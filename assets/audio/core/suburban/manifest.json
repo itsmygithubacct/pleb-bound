@@ -1,0 +1,542 @@
+{
+  "schema_version": 1,
+  "generator": "quirky_rpg_sound_generator",
+  "command": "pack",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "source_audio": "optional CC0 cloth, gear, body, panel, and latch recordings reused by logical path and reduced to a cartridge-like texture",
+  "source_licensing": "CC0 1.0",
+  "source_provenance": "generators/quirky_rpg_sound_generator/sources/provenance.json",
+  "synthesis": "deterministic original reduced-resolution synthesis; optional cartridge-treated Foley; no copied game assets",
+  "pack": "core",
+  "provenance": {
+    "source_audio": "optional CC0 cloth, gear, body, panel, and latch recordings reused by logical path and reduced to a cartridge-like texture",
+    "source_licensing": "CC0 1.0",
+    "source_provenance": "generators/quirky_rpg_sound_generator/sources/provenance.json",
+    "synthesis": "deterministic original reduced-resolution synthesis; optional cartridge-treated Foley; no copied game assets"
+  },
+  "artifacts": [
+    {
+      "file": "interface/cursor_move.wav",
+      "cue": "cursor_move",
+      "group": "interface",
+      "seed": 8903023839364544205,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.08,
+      "peak_dbfs": -10.0,
+      "rms_dbfs": -22.162,
+      "sha256": "40b65a68676ca9824f22e24ee1129e4f02890016db8d36bb3be4c2d465ea61a3",
+      "loop": false
+    },
+    {
+      "file": "interface/menu_confirm.wav",
+      "cue": "menu_confirm",
+      "group": "interface",
+      "seed": 2539775055364248256,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.24,
+      "peak_dbfs": -7.0,
+      "rms_dbfs": -14.577,
+      "sha256": "0aa0514afe5c609ce7f8a64d1f314203046ca82875dbab6431a3b152b7dd0ece",
+      "loop": false
+    },
+    {
+      "file": "interface/menu_cancel.wav",
+      "cue": "menu_cancel",
+      "group": "interface",
+      "seed": 2686429997847029079,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.24,
+      "peak_dbfs": -8.0,
+      "rms_dbfs": -15.943,
+      "sha256": "8aedeab7da9ba8b6f5f187efb4cc3aeaea64ebd06b299131bc88ad2a2ffcda5a",
+      "loop": false
+    },
+    {
+      "file": "interface/menu_error.wav",
+      "cue": "menu_error",
+      "group": "interface",
+      "seed": 3969636132319578986,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.32,
+      "peak_dbfs": -6.0,
+      "rms_dbfs": -16.925,
+      "sha256": "efd3a98f9a845dc86f7d94155a20efefd72a5258f7a93f9cbf8a4a32cb7374b9",
+      "loop": false
+    },
+    {
+      "file": "dialogue/text_blip.wav",
+      "cue": "text_blip",
+      "group": "dialogue",
+      "seed": 7556364205400524660,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.09,
+      "peak_dbfs": -12.0,
+      "rms_dbfs": -23.757,
+      "sha256": "b1c7e70ae4727774b73cc986efeb59fdd4f89abba164849c3a1b5ea026a39b44",
+      "loop": false
+    },
+    {
+      "file": "dialogue/dialogue_open.wav",
+      "cue": "dialogue_open",
+      "group": "dialogue",
+      "seed": 8215792460506640631,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.38,
+      "peak_dbfs": -8.0,
+      "rms_dbfs": -19.614,
+      "sha256": "05c87c92997f0c416542329d60b26f65d82973d1ae3f67c92352273564767e8c",
+      "loop": false
+    },
+    {
+      "file": "dialogue/exclamation.wav",
+      "cue": "exclamation",
+      "group": "dialogue",
+      "seed": 4009348152053080918,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.3,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -11.109,
+      "sha256": "458d3c51d8c8bae0d135c23eaae146c762788d983985faeb81aa4db12ea58cd1",
+      "loop": false
+    },
+    {
+      "file": "dialogue/comedy_sting.wav",
+      "cue": "comedy_sting",
+      "group": "dialogue",
+      "seed": 6745391140105195307,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.58,
+      "peak_dbfs": -5.5,
+      "rms_dbfs": -15.252,
+      "sha256": "6b7a27bc1d338c7e0cf3ee1b5fabe8d5d38be669c423638914de452e8d5349e9",
+      "loop": false
+    },
+    {
+      "file": "items/item_get.wav",
+      "cue": "item_get",
+      "group": "items",
+      "seed": 6011658549662099280,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.62,
+      "peak_dbfs": -5.0,
+      "rms_dbfs": -14.078,
+      "sha256": "787d2bdeed53a2343368952e2ea5b6e7f64cf4208c1283adffefa12cdc4bc8a4",
+      "loop": false
+    },
+    {
+      "file": "items/equip.wav",
+      "cue": "equip",
+      "group": "items",
+      "seed": 3217670131605449853,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [
+        "creature_foley_generator/sources/artisticdude_armor_light.wav"
+      ],
+      "duration_seconds": 0.42,
+      "peak_dbfs": -4.5,
+      "rms_dbfs": -16.033,
+      "sha256": "7669a0bbe5ee2247d60555e8ae6861ae1607c1197181682a1ac99008086a5064",
+      "loop": false
+    },
+    {
+      "file": "items/heal.wav",
+      "cue": "heal",
+      "group": "items",
+      "seed": 7839859498093607077,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.78,
+      "peak_dbfs": -5.0,
+      "rms_dbfs": -14.384,
+      "sha256": "c4289e4947dd87e5885a975a9ce670839c21bf799a304e52aa35055683721c5c",
+      "loop": false
+    },
+    {
+      "file": "items/status_inflicted.wav",
+      "cue": "status_inflicted",
+      "group": "items",
+      "seed": 334665739747571040,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.64,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -9.621,
+      "sha256": "a5132f2d62f5c049f4709be5b24f4c15997a9fb0bc5ca2d7fe361c3f23989fac",
+      "loop": false
+    },
+    {
+      "file": "items/level_up.wav",
+      "cue": "level_up",
+      "group": "items",
+      "seed": 8881161359305643219,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 1.05,
+      "peak_dbfs": -3.5,
+      "rms_dbfs": -12.921,
+      "sha256": "fc98b302445091f7656e96a0dcc0020bda18a3e3ec87de0621d61a01c753fcec",
+      "loop": false
+    },
+    {
+      "file": "psychic/psi_charge.wav",
+      "cue": "psi_charge",
+      "group": "psychic",
+      "seed": 1630763516368066629,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.88,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -13.45,
+      "sha256": "ab7941c762133a838caa72aed54a6b24d545c48282e1e21012ab47fbe45141ab",
+      "loop": false
+    },
+    {
+      "file": "psychic/psi_cast.wav",
+      "cue": "psi_cast",
+      "group": "psychic",
+      "seed": 8480093698526498853,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.64,
+      "peak_dbfs": -2.5,
+      "rms_dbfs": -8.669,
+      "sha256": "e0d286a4b96f1632f180655779870fc329f7570ce482797afd45285ae44e73db",
+      "loop": false
+    },
+    {
+      "file": "psychic/psi_impact.wav",
+      "cue": "psi_impact",
+      "group": "psychic",
+      "seed": 8193808420522093888,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.72,
+      "peak_dbfs": -1.5,
+      "rms_dbfs": -13.951,
+      "sha256": "0cf5b923cb6916a4b9a8f27ff0bc95e25724c6bdc644686cd4ebc04eec07ede4",
+      "loop": false
+    },
+    {
+      "file": "psychic/shield_up.wav",
+      "cue": "shield_up",
+      "group": "psychic",
+      "seed": 9219856195793647132,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.76,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -13.073,
+      "sha256": "9e40e1eb61182bb47989fc1b2d9b7ae772d13b3be3c4b329631e3d94af61821b",
+      "loop": false
+    },
+    {
+      "file": "psychic/teleport.wav",
+      "cue": "teleport",
+      "group": "psychic",
+      "seed": 1627317175997909039,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.98,
+      "peak_dbfs": -2.5,
+      "rms_dbfs": -12.809,
+      "sha256": "5d3752622ce6a2d2080af5633df585a0fb100fa589d61dbc401475a2f93285b2",
+      "loop": false
+    },
+    {
+      "file": "battle/battle_start.wav",
+      "cue": "battle_start",
+      "group": "battle",
+      "seed": 56902020246704186,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.92,
+      "peak_dbfs": -2.5,
+      "rms_dbfs": -12.995,
+      "sha256": "435291ed274e8fa21239df3084615e8cb0aeed0bb164ed8d187213eba54454ba",
+      "loop": false
+    },
+    {
+      "file": "battle/player_hit.wav",
+      "cue": "player_hit",
+      "group": "battle",
+      "seed": 6692579354211124178,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [
+        "unarmed_foley_generator/sources/independent_nu_hit_20.wav"
+      ],
+      "duration_seconds": 0.34,
+      "peak_dbfs": -2.5,
+      "rms_dbfs": -16.041,
+      "sha256": "866d41a4b653bb04eda5722aa577607ba94b583d1d978d11f8062c8df20d3168",
+      "loop": false
+    },
+    {
+      "file": "battle/enemy_hit.wav",
+      "cue": "enemy_hit",
+      "group": "battle",
+      "seed": 5608902698140258620,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [
+        "unarmed_foley_generator/sources/independent_nu_hit_08.wav"
+      ],
+      "duration_seconds": 0.38,
+      "peak_dbfs": -3.0,
+      "rms_dbfs": -15.924,
+      "sha256": "0449447cc1c2e65695ad3b4e257f2bce34502f63260a657950cd0d908f55b167",
+      "loop": false
+    },
+    {
+      "file": "battle/critical_hit.wav",
+      "cue": "critical_hit",
+      "group": "battle",
+      "seed": 7414434453721649246,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [
+        "unarmed_foley_generator/sources/independent_nu_hit_34.wav"
+      ],
+      "duration_seconds": 0.68,
+      "peak_dbfs": -1.0,
+      "rms_dbfs": -12.526,
+      "sha256": "1cdd4acc130c71a2c798271b5f9b0f41704da9d8f83bfc4944be4bd45988231c",
+      "loop": false
+    },
+    {
+      "file": "battle/victory.wav",
+      "cue": "victory",
+      "group": "battle",
+      "seed": 7411752417024795151,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 1.18,
+      "peak_dbfs": -2.5,
+      "rms_dbfs": -12.195,
+      "sha256": "ca030fac23ede6e25eb756338e4bde136da823e82292e6bfca14d0cbeed3f1ba",
+      "loop": false
+    },
+    {
+      "file": "world/door_transition.wav",
+      "cue": "door_transition",
+      "group": "world",
+      "seed": 990222571979665450,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [
+        "wood_noise_generator/sources/rutgermuller_wood_plank_scraping.wav",
+        "door_sound_generator/sources/laleksic_lock.wav"
+      ],
+      "duration_seconds": 0.48,
+      "peak_dbfs": -6.0,
+      "rms_dbfs": -13.739,
+      "sha256": "74eb4bc44ac54db02c694f149a9afcb07ebb1a80ac6b7698f5daa51c7a55e8b4",
+      "loop": false
+    },
+    {
+      "file": "world/phone_ring.wav",
+      "cue": "phone_ring",
+      "group": "world",
+      "seed": 906878561940857066,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.92,
+      "peak_dbfs": -6.0,
+      "rms_dbfs": -16.702,
+      "sha256": "76b0447396f44d932df4f3c445178531a7f11fb42b079b60e2de8602af45d316",
+      "loop": false
+    },
+    {
+      "file": "world/save_complete.wav",
+      "cue": "save_complete",
+      "group": "world",
+      "seed": 2345758984523986693,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.84,
+      "peak_dbfs": -7.0,
+      "rms_dbfs": -16.902,
+      "sha256": "4242033864764ae4da3072be941f7ae252c35612c2746cce49c1a4016d93aaf4",
+      "loop": false
+    },
+    {
+      "file": "world/party_join.wav",
+      "cue": "party_join",
+      "group": "world",
+      "seed": 6614564530720905745,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 1.1,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -13.976,
+      "sha256": "06e2691672da950156aa5047b5c4d304d06c26b78e9cf667a08e7a576fbe0dd1",
+      "loop": false
+    },
+    {
+      "file": "world/strange_event.wav",
+      "cue": "strange_event",
+      "group": "world",
+      "seed": 1741668717473892256,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.35
+      },
+      "sources": [],
+      "duration_seconds": 0.88,
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -13.357,
+      "sha256": "676bb1117d061ac6459eb616a880c902d900493d80c1a4d681dfcaeab4c09db0",
+      "loop": false
+    }
+  ],
+  "asset_catalog": "assets/catalog.json"
+}

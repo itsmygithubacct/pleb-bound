@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "content": [
+    {
+      "id": "pleb-bound",
+      "label": "Pleb-Bound",
+      "kind": "game",
+      "icon": "",
+      "description": "An offbeat suburban party-RPG skeleton.",
+      "source": {
+        "type": "custom"
+      },
+      "binary": "pleb-bound",
+      "capabilities": [
+        "kitty-graphics",
+        "keyboard",
+        "audio",
+        "persistent-state"
+      ],
+      "launch": {
+        "mode": "terminal",
+        "preferred_size": "100x35"
+      }
+    }
+  ]
+}

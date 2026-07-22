@@ -1,0 +1,5 @@
+/build/
+/pleb-bound
+*.o
+*.swp
+__pycache__/
