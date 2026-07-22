@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "areas": [
+    {
+      "id": "maple_loop",
+      "name": "Maple Loop",
+      "location": "A street where every mailbox knows your name",
+      "start": [2, 3],
+      "encounter_stride": 22,
+      "encounter_groups": [0, 1],
+      "map": [
+        "####################",
+        "#....N......P......#",
+        "#..####.......####.#",
+        "#..................#",
+        "#..D.....N.........#",
+        "#..................#",
+        "#.....####.........#",
+        "#..............D...#",
+        "#..~~~~............#",
+        "#..~~~~.......O....#",
+        "#..................#",
+        "####################"
+      ]
+    },
+    {
+      "id": "corner_mart",
+      "name": "Questionable Corner Mart",
+      "location": "A shop whose sale signs have legal counsel",
+      "start": [2, 9],
+      "encounter_stride": 0,
+      "encounter_groups": [],
+      "map": [
+        "####################",
+        "#..................#",
+        "#....N.......N.....#",
+        "#..####....####....#",
+        "#..................#",
+        "#.....O............#",
+        "#..####....####....#",
+        "#..................#",
+        "#............P.....#",
+        "#..................#",
+        "#.D................#",
+        "####################"
+      ]
+    },
+    {
+      "id": "civic_mall",
+      "name": "Civic Mall Annex",
+      "location": "Proud home of one store and eleven corridors",
+      "start": [2, 9],
+      "encounter_stride": 16,
+      "encounter_groups": [2, 3, 4],
+      "map": [
+        "####################",
+        "#...............D..#",
+        "#..####....####....#",
+        "#.....N............#",
+        "#..........P.......#",
+        "#..................#",
+        "#..####....####....#",
+        "#..............O...#",
+        "#.....N............#",
+        "#..................#",
+        "#.D................#",
+        "####################"
+      ]
+    },
+    {
+      "id": "moon_basement",
+      "name": "Moon Basement",
+      "location": "The part of the moon zoned for laundry",
+      "start": [2, 9],
+      "encounter_stride": 12,
+      "encounter_groups": [3, 4],
+      "map": [
+        "####################",
+        "#...............O..#",
+        "#..~~~~....~~~~....#",
+        "#..................#",
+        "#......N...........#",
+        "#..####....####....#",
+        "#..................#",
+        "#............P.....#",
+        "#..............O...#",
+        "#..................#",
+        "#.D................#",
+        "####################"
+      ]
+    }
+  ],
+  "items": [
+    {"id": "hero_sandwich", "name": "Hero Sandwich", "description": "Restores 40 rolling HP and makes no promises.", "kind": "consumable", "price": 8, "heal_hp": 40},
+    {"id": "fizzy_juice", "name": "Fizzy Juice", "description": "Restores 18 PP; contains an ambitious amount of fizz.", "kind": "consumable", "price": 7, "heal_pp": 18},
+    {"id": "smelling_socks", "name": "Smelling Socks", "description": "Cures personality trouble by replacing it with a smell.", "kind": "consumable", "price": 5, "cures_condition": true},
+    {"id": "bent_bat", "name": "Bent Bat", "description": "A familiar-looking bat with an original bend.", "kind": "weapon", "price": 18, "power": 6},
+    {"id": "raincoat", "name": "Raincoat", "description": "Defense against weather and unsolicited opinions.", "kind": "body", "price": 20, "defense": 4},
+    {"id": "friendship_pin", "name": "Friendship Pin", "description": "A tiny reminder that the party is not facing this alone.", "kind": "charm", "price": 24, "power": 1, "defense": 1},
+    {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Expired here, valid somewhere increasingly lunar.", "kind": "key", "price": 0},
+    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Legal tender in exactly one impossible basement.", "kind": "key", "price": 0}
+  ],
+  "psi": [
+    {"id": "pulse_a", "name": "PK Pulse Alpha", "description": "A focused suburban psychic thump.", "owner": 0, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 17, "effect": "damage"},
+    {"id": "pulse_b", "name": "PK Pulse Beta", "description": "Hits every active complaint at once.", "owner": 0, "unlock_level": 4, "unlock_bond": 1, "cost": 9, "power": 24, "effect": "damage"},
+    {"id": "courage_field", "name": "Courage Field", "description": "Makes the party inspired instead of merely loud.", "owner": 0, "unlock_level": 2, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "inspire"},
+    {"id": "lifeup_a", "name": "Lifeup Alpha", "description": "Raises the lowest rolling HP target.", "owner": 1, "unlock_level": 1, "unlock_bond": 0, "cost": 4, "power": 34, "effect": "heal"},
+    {"id": "lifeup_b", "name": "Lifeup Beta", "description": "A bigger promise to the rolling counter.", "owner": 1, "unlock_level": 3, "unlock_bond": 1, "cost": 8, "power": 58, "effect": "heal"},
+    {"id": "homeward_hug", "name": "Homeward Hug", "description": "Cures the whole party's worst current feeling.", "owner": 1, "unlock_level": 2, "unlock_bond": 3, "cost": 7, "power": 0, "effect": "cure"},
+    {"id": "brainshock_a", "name": "Brainshock Alpha", "description": "Damages mood and a small amount of dignity.", "owner": 2, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 28, "effect": "mood"},
+    {"id": "hypnosis", "name": "Hypnosis", "description": "Suggests that an enemy has already gone to bed.", "owner": 2, "unlock_level": 3, "unlock_bond": 1, "cost": 7, "power": 0, "effect": "sleep"},
+    {"id": "weird_weather", "name": "Weird Weather", "description": "Confuses the entire forecast and enemy group.", "owner": 2, "unlock_level": 2, "unlock_bond": 3, "cost": 9, "power": 0, "effect": "mood"}
+  ],
+  "enemies": [
+    {"id": "parking_meter", "name": "Unpaid Parking Meter", "max_hp": 42, "mood": 70, "attack": 9, "defense": 1, "timing": "center", "inflicts": "blue", "status_chance": 9, "surrender_threshold": 22},
+    {"id": "corporate_pigeon", "name": "Corporate Pigeon", "max_hp": 34, "mood": 58, "attack": 8, "defense": 0, "timing": "bounce", "inflicts": "homesick", "status_chance": 10, "surrender_threshold": 18},
+    {"id": "mall_cop", "name": "Cosmic Mall Cop", "max_hp": 76, "mood": 90, "attack": 14, "defense": 4, "timing": "double", "inflicts": "dizzy", "status_chance": 7, "surrender_threshold": 25},
+    {"id": "hostile_coupon", "name": "Hostile Coupon", "max_hp": 28, "mood": 46, "attack": 7, "defense": 0, "timing": "center", "inflicts": "nauseous", "status_chance": 8, "surrender_threshold": 16},
+    {"id": "roomba", "name": "Exhausted Roomba", "max_hp": 48, "mood": 62, "attack": 10, "defense": 3, "timing": "bounce", "inflicts": "strange", "status_chance": 11, "surrender_threshold": 24},
+    {"id": "cloud", "name": "Unlicensed Cloud", "max_hp": 54, "mood": 72, "attack": 12, "defense": 2, "timing": "double", "inflicts": "blue", "status_chance": 8, "surrender_threshold": 20},
+    {"id": "watch_lawn", "name": "Neighborhood Watch Lawn", "max_hp": 66, "mood": 80, "attack": 13, "defense": 5, "timing": "center", "inflicts": "homesick", "status_chance": 6, "surrender_threshold": 26},
+    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 18, "defense": 6, "timing": "double", "inflicts": "dizzy", "status_chance": 5, "surrender_threshold": 30}
+  ],
+  "groups": [
+    {"id": "curbside_fees", "enemies": [0, 3], "cash": 16, "xp": 16},
+    {"id": "pigeon_meeting", "enemies": [1, 1], "cash": 14, "xp": 15},
+    {"id": "mall_patrol", "enemies": [2, 4], "cash": 24, "xp": 26},
+    {"id": "weather_committee", "enemies": [5, 6], "cash": 28, "xp": 30},
+    {"id": "retail_nightmare", "enemies": [3, 1, 4], "cash": 30, "xp": 34},
+    {"id": "lunar_discipline", "enemies": [7, 5, 5], "cash": 60, "xp": 72, "boss": true}
+  ],
+  "objects": [
+    {"id": "beryl", "area": 0, "position": [5, 1], "kind": "npc", "script": "gift", "set_stage": 1, "flag": 0, "once": true, "reward_item": 0, "reward_cash": 4, "dialogue": ["BERYL: The mailboxes have started voting.", "BERYL: Take this sandwich. Democracy is hungry."]},
+    {"id": "maple_phone", "area": 0, "position": [12, 1], "kind": "phone", "script": "phone", "dialogue": ["DAD: Save your progress before the phone starts charging rent."]},
+    {"id": "mart_door", "area": 0, "position": [3, 4], "kind": "door", "script": "door", "target": [1, 2, 9], "dialogue": ["The Questionable Corner Mart is technically open."]},
+    {"id": "dog_walker", "area": 0, "position": [9, 4], "kind": "npc", "script": "arc", "flag": 1, "once": true, "actor": 0, "reward_item": 3, "dialogue": ["DOG WALKER: Pip, this bat followed my dog home.", "PIP: That sentence solved two mysteries and caused one."]},
+    {"id": "mall_door", "area": 0, "position": [15, 7], "kind": "door", "script": "door", "required_stage": 2, "target": [2, 2, 9], "dialogue": ["The bus pass hums. The mall door reluctantly agrees."]},
+    {"id": "voting_hydrant", "area": 0, "position": [14, 9], "kind": "prop", "script": "surreal", "set_stage": 2, "flag": 2, "once": true, "actor": 2, "reward_item": 6, "dialogue": ["The hydrant casts a ballot for THE MOON.", "A bus pass emerges from a procedural loophole."]},
+    {"id": "mart_exit", "area": 1, "position": [2, 10], "kind": "door", "script": "door", "target": [0, 4, 4], "dialogue": ["The automatic door remembers being manual."]},
+    {"id": "cashier", "area": 1, "position": [5, 2], "kind": "shop", "script": "shop", "reward_item": 1, "dialogue": ["CASHIER: Fizzy Juice is seven dollars and three opinions."]},
+    {"id": "coupon_sage", "area": 1, "position": [13, 2], "kind": "npc", "script": "arc", "flag": 3, "once": true, "actor": 1, "reward_item": 5, "dialogue": ["COUPON SAGE: Mo, loyalty is a currency with no expiration.", "MO: Then why is it printed on a coupon?"]},
+    {"id": "sentient_freezer", "area": 1, "position": [6, 5], "kind": "prop", "script": "surreal", "flag": 4, "once": true, "actor": 0, "reward_item": 4, "dialogue": ["FREEZER: Please take a raincoat. I am experimenting with summer."]},
+    {"id": "mart_phone", "area": 1, "position": [13, 8], "kind": "phone", "script": "phone", "dialogue": ["DAD: Shopping is just combat where everybody keeps receipts."]},
+    {"id": "mall_exit", "area": 2, "position": [2, 10], "kind": "door", "script": "door", "target": [0, 14, 7], "dialogue": ["Outside remains available while supplies last."]},
+    {"id": "mos_cousin", "area": 2, "position": [6, 3], "kind": "npc", "script": "arc", "set_stage": 3, "flag": 5, "once": true, "actor": 1, "reward_item": 2, "dialogue": ["COUSIN: Mo, kindness is tactical when everyone else is weird.", "MO learned to cure feelings with deeply questionable socks."]},
+    {"id": "mall_phone", "area": 2, "position": [11, 4], "kind": "phone", "script": "phone", "dialogue": ["DAD: The moon called. It asked whether you had a hall pass."]},
+    {"id": "mall_cop", "area": 2, "position": [15, 7], "kind": "boss", "script": "boss", "required_stage": 3, "set_stage": 4, "flag": 6, "once": true, "encounter_group": 2, "dialogue": ["MALL COP: This corridor is loitering in itself.", "PIP: We would like to appeal to a different dimension."]},
+    {"id": "dots_pen_pal", "area": 2, "position": [6, 8], "kind": "npc", "script": "arc", "flag": 7, "once": true, "actor": 2, "reward_item": 7, "dialogue": ["PEN PAL: Dot, the weather inside your head has a basement.", "DOT: Finally, a forecast with directions."]},
+    {"id": "moon_escalator", "area": 2, "position": [16, 1], "kind": "door", "script": "door", "required_stage": 4, "target": [3, 2, 9], "dialogue": ["The escalator goes sideways, then emotionally downward."]},
+    {"id": "basement_exit", "area": 3, "position": [2, 10], "kind": "door", "script": "door", "target": [2, 15, 1], "dialogue": ["The stairs lead back to ordinary impossible retail."]},
+    {"id": "lunar_laundress", "area": 3, "position": [7, 4], "kind": "npc", "script": "arc", "flag": 8, "once": true, "actor": 2, "dialogue": ["LAUNDRESS: Friendship separates colors better than cold water.", "DOT: I will pretend that made perfect sense."]},
+    {"id": "moon_phone", "area": 3, "position": [13, 7], "kind": "phone", "script": "phone", "dialogue": ["DAD: Long-distance charges do not cover astronomical metaphor."]},
+    {"id": "moon_principal", "area": 3, "position": [15, 8], "kind": "boss", "script": "boss", "required_stage": 4, "set_stage": 5, "flag": 9, "once": true, "encounter_group": 5, "dialogue": ["VICE PRINCIPAL: Earth students require lunar detention.", "PIP: We brought a signed note from the voting hydrant."]},
+    {"id": "laundry_console", "area": 3, "position": [16, 1], "kind": "ending", "script": "ending", "required_stage": 5, "flag": 10, "once": true, "dialogue": ["The moon washer completes its SPIN CYCLE OF DESTINY.", "Maple Loop is safe. The mailboxes demand a recount.", "PIP, MO, and DOT go home before dinner gets symbolic."]}
+  ]
+}

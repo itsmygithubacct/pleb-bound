@@ -1,0 +1,117 @@
+#include "content.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "generated_campaign.h"
+
+static bool close_to(int left_x, int left_y, int right_x, int right_y)
+{
+    int dx = left_x - right_x;
+    int dy = left_y - right_y;
+    if (dx < 0) dx = -dx;
+    if (dy < 0) dy = -dy;
+    return dx + dy <= 1;
+}
+
+const pleb_area_def *pleb_area(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_AREA_COUNT ?
+           &PLEB_AREAS[index] : NULL;
+}
+
+const pleb_item_def *pleb_item(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_ITEM_COUNT ?
+           &PLEB_ITEMS[index] : NULL;
+}
+
+const pleb_psi_def *pleb_psi(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_PSI_COUNT ?
+           &PLEB_PSI[index] : NULL;
+}
+
+const pleb_enemy_def *pleb_enemy(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_ENEMY_COUNT ?
+           &PLEB_ENEMIES[index] : NULL;
+}
+
+const pleb_group_def *pleb_group(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_GROUP_COUNT ?
+           &PLEB_GROUPS[index] : NULL;
+}
+
+const pleb_object_def *pleb_object(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_OBJECT_COUNT ?
+           &PLEB_OBJECTS[index] : NULL;
+}
+
+int pleb_object_near(int area, int x, int y)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        if (object->area == area && close_to(x, y, object->x, object->y))
+            return (int)index;
+    }
+    return -1;
+}
+
+int pleb_psi_for_member(int member, int ordinal)
+{
+    size_t index;
+    int found = 0;
+    for (index = 0u; index < PLEB_PSI_COUNT; ++index) {
+        if (PLEB_PSI[index].owner != member) continue;
+        if (found == ordinal) return (int)index;
+        found++;
+    }
+    return -1;
+}
+
+int pleb_psi_count_for_member(int member)
+{
+    size_t index;
+    int count = 0;
+    for (index = 0u; index < PLEB_PSI_COUNT; ++index)
+        if (PLEB_PSI[index].owner == member) count++;
+    return count;
+}
+
+bool pleb_content_validate(char *error, size_t error_size)
+{
+    const char *message = NULL;
+    size_t index;
+    int row;
+    if (PLEB_AREA_COUNT < 4u || PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
+        PLEB_PSI_COUNT < 9u || PLEB_ENEMY_COUNT < 8u ||
+        PLEB_GROUP_COUNT < 6u || PLEB_OBJECT_COUNT < 12u)
+        message = "compiled campaign is incomplete";
+    for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
+        const pleb_area_def *area = &PLEB_AREAS[index];
+        for (row = 0; row < GAME_WORLD_ROWS; ++row)
+            if (!area->tiles[row] ||
+                strlen(area->tiles[row]) != GAME_WORLD_COLUMNS)
+                message = "compiled area dimensions are invalid";
+        if (!message && (area->encounter_group_count < 0 ||
+                         area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
+            message = "compiled encounter table is invalid";
+    }
+    for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        if (!pleb_area(object->area) || object->x < 0 ||
+            object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
+            object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
+            object->dialogue_count > PLEB_MAX_DIALOGUE_LINES)
+            message = "compiled object is invalid";
+    }
+    if (message && error && error_size)
+        (void)snprintf(error, error_size, "%s", message);
+    else if (!message && error && error_size)
+        error[0] = '\0';
+    return message == NULL;
+}

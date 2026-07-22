@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""Validate and compile Pleb-Bound's authoritative campaign JSON."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import zlib
+
+
+ROWS = 12
+COLUMNS = 20
+MAX_AREA_GROUPS = 4
+MAX_DIALOGUE = 4
+MAX_ENEMIES = 3
+EXPECTED_ITEMS = 8
+MIN_ENEMIES = 8
+MIN_GROUPS = 6
+MIN_OBJECTS = 12
+MAX_STAGE = 20
+MAX_LEVEL = 20
+MAX_BOND = 10
+MAX_MOOD = 140
+MAX_CASH = 999_999
+MAX_STAT = 100_000
+TILE_CHARS = set("#.~NDPO")
+
+ITEM_KINDS = {
+    "consumable": "PLEB_ITEM_CONSUMABLE",
+    "weapon": "PLEB_ITEM_WEAPON",
+    "body": "PLEB_ITEM_BODY",
+    "charm": "PLEB_ITEM_CHARM",
+    "key": "PLEB_ITEM_KEY",
+}
+PSI_EFFECTS = {
+    "damage": "PLEB_PSI_DAMAGE",
+    "heal": "PLEB_PSI_HEAL",
+    "mood": "PLEB_PSI_MOOD",
+    "sleep": "PLEB_PSI_SLEEP",
+    "cure": "PLEB_PSI_CURE",
+    "inspire": "PLEB_PSI_INSPIRE",
+}
+TIMING = {
+    "center": "PLEB_TIMING_CENTER",
+    "bounce": "PLEB_TIMING_BOUNCE",
+    "double": "PLEB_TIMING_DOUBLE",
+}
+CONDITIONS = {
+    "none": "PLEB_CONDITION_NONE",
+    "blue": "PLEB_CONDITION_BLUE",
+    "strange": "PLEB_CONDITION_STRANGE",
+    "homesick": "PLEB_CONDITION_HOMESICK",
+    "dizzy": "PLEB_CONDITION_DIZZY",
+    "inspired": "PLEB_CONDITION_INSPIRED",
+    "nauseous": "PLEB_CONDITION_NAUSEOUS",
+}
+OBJECT_KINDS = {
+    "npc": "PLEB_OBJECT_NPC",
+    "door": "PLEB_OBJECT_DOOR",
+    "phone": "PLEB_OBJECT_PHONE",
+    "prop": "PLEB_OBJECT_PROP",
+    "shop": "PLEB_OBJECT_SHOP",
+    "boss": "PLEB_OBJECT_BOSS",
+    "ending": "PLEB_OBJECT_ENDING",
+}
+SCRIPTS = {
+    "dialogue": "PLEB_SCRIPT_DIALOGUE",
+    "gift": "PLEB_SCRIPT_GIFT",
+    "door": "PLEB_SCRIPT_DOOR",
+    "phone": "PLEB_SCRIPT_PHONE",
+    "shop": "PLEB_SCRIPT_SHOP",
+    "surreal": "PLEB_SCRIPT_SURREAL",
+    "arc": "PLEB_SCRIPT_ARC",
+    "boss": "PLEB_SCRIPT_BOSS",
+    "ending": "PLEB_SCRIPT_ENDING",
+}
+
+
+def fail(message: str) -> None:
+    raise ValueError(message)
+
+
+def is_integer(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def integer(record: dict, key: str, default: int = 0) -> int:
+    value = record.get(key, default)
+    if not is_integer(value):
+        fail(f"{key} must be an integer")
+    return value
+
+
+def bounded_integer(
+    record: dict,
+    key: str,
+    minimum: int,
+    maximum: int,
+    default: int = 0,
+) -> int:
+    value = integer(record, key, default)
+    if value < minimum or value > maximum:
+        fail(f"{key} must be between {minimum} and {maximum}")
+    return value
+
+
+def identifier(record: dict, context: str) -> str:
+    value = record.get("id")
+    if not isinstance(value, str) or not value or not value.replace("_", "").isalnum():
+        fail(f"{context} has an invalid id")
+    return value
+
+
+def unique_ids(records: list[dict], context: str) -> None:
+    ids = [identifier(record, context) for record in records]
+    if len(ids) != len(set(ids)):
+        fail(f"{context} ids must be unique")
+
+
+def require_string(record: dict, key: str, context: str) -> str:
+    value = record.get(key)
+    if not isinstance(value, str) or not value:
+        fail(f"{context}.{key} must be a non-empty string")
+    return value
+
+
+def validate(data: object) -> dict:
+    if not isinstance(data, dict) or data.get("schema_version") != 1:
+        fail("campaign schema_version must be 1")
+    required = {"schema_version", "areas", "items", "psi", "enemies", "groups", "objects"}
+    if set(data) != required:
+        fail("campaign top-level keys do not match schema")
+    for key in required - {"schema_version"}:
+        if not isinstance(data[key], list) or not data[key]:
+            fail(f"{key} must be a non-empty array")
+        unique_ids(data[key], key)
+
+    areas = data["areas"]
+    if len(areas) < 4:
+        fail("at least four authored areas are required")
+    if len(data["enemies"]) < MIN_ENEMIES:
+        fail(f"at least {MIN_ENEMIES} enemies are required")
+    if len(data["groups"]) < MIN_GROUPS:
+        fail(f"at least {MIN_GROUPS} encounter groups are required")
+    if len(data["objects"]) < MIN_OBJECTS:
+        fail(f"at least {MIN_OBJECTS} campaign objects are required")
+    for area in areas:
+        context = f"area {identifier(area, 'area')}"
+        require_string(area, "name", context)
+        require_string(area, "location", context)
+        start = area.get("start")
+        rows = area.get("map")
+        groups = area.get("encounter_groups")
+        if not isinstance(start, list) or len(start) != 2 or not all(is_integer(v) for v in start):
+            fail(f"{context}.start must contain two integers")
+        if not isinstance(rows, list) or len(rows) != ROWS:
+            fail(f"{context}.map must have {ROWS} rows")
+        for row in rows:
+            if not isinstance(row, str) or len(row) != COLUMNS or set(row) - TILE_CHARS:
+                fail(f"{context} has an invalid map row")
+        x, y = start
+        if not (0 <= x < COLUMNS and 0 <= y < ROWS) or rows[y][x] in "#~":
+            fail(f"{context}.start is blocked")
+        if not isinstance(groups, list) or len(groups) > MAX_AREA_GROUPS or not all(is_integer(v) for v in groups):
+            fail(f"{context}.encounter_groups is invalid")
+        bounded_integer(area, "encounter_stride", 0, MAX_STAT)
+
+    items = data["items"]
+    if len(items) != EXPECTED_ITEMS:
+        fail(f"campaign must define exactly {EXPECTED_ITEMS} inventory items")
+    for item in items:
+        context = f"item {identifier(item, 'item')}"
+        require_string(item, "name", context)
+        require_string(item, "description", context)
+        if item.get("kind") not in ITEM_KINDS:
+            fail(f"{context}.kind is invalid")
+        bounded_integer(item, "price", 0, MAX_CASH)
+        for field in ("power", "defense", "heal_hp", "heal_pp"):
+            bounded_integer(item, field, 0, MAX_STAT)
+        if not isinstance(item.get("cures_condition", False), bool):
+            fail(f"{context}.cures_condition must be boolean")
+
+    psi = data["psi"]
+    owners = {0: 0, 1: 0, 2: 0}
+    for power in psi:
+        context = f"psi {identifier(power, 'psi')}"
+        require_string(power, "name", context)
+        require_string(power, "description", context)
+        owner = integer(power, "owner", -1)
+        if owner not in owners or power.get("effect") not in PSI_EFFECTS:
+            fail(f"{context} owner or effect is invalid")
+        owners[owner] += 1
+        bounded_integer(power, "unlock_level", 1, MAX_LEVEL)
+        bounded_integer(power, "unlock_bond", 0, MAX_BOND)
+        bounded_integer(power, "cost", 0, MAX_STAT)
+        bounded_integer(power, "power", 0, MAX_STAT)
+    if set(owners.values()) != {3}:
+        fail("each companion must define exactly three PSI powers")
+
+    enemies = data["enemies"]
+    for enemy in enemies:
+        context = f"enemy {identifier(enemy, 'enemy')}"
+        require_string(enemy, "name", context)
+        if enemy.get("timing") not in TIMING or enemy.get("inflicts", "none") not in CONDITIONS:
+            fail(f"{context} timing or condition is invalid")
+        bounded_integer(enemy, "max_hp", 1, MAX_STAT)
+        mood = bounded_integer(enemy, "mood", 1, MAX_MOOD)
+        bounded_integer(enemy, "attack", 0, MAX_STAT)
+        bounded_integer(enemy, "defense", 0, MAX_STAT)
+        bounded_integer(enemy, "status_chance", 0, MAX_STAT)
+        bounded_integer(enemy, "surrender_threshold", 0, mood)
+
+    groups = data["groups"]
+    for group in groups:
+        context = f"group {identifier(group, 'group')}"
+        members = group.get("enemies")
+        if not isinstance(members, list) or not 1 <= len(members) <= MAX_ENEMIES:
+            fail(f"{context}.enemies must contain one to {MAX_ENEMIES} ids")
+        if not all(is_integer(v) and 0 <= v < len(enemies) for v in members):
+            fail(f"{context}.enemies contains an unknown enemy")
+        bounded_integer(group, "cash", 0, MAX_CASH)
+        bounded_integer(group, "xp", 0, MAX_CASH)
+        if not isinstance(group.get("boss", False), bool):
+            fail(f"{context}.boss must be boolean")
+    for area in areas:
+        if not all(0 <= value < len(groups) for value in area["encounter_groups"]):
+            fail(f"area {area['id']} references an unknown group")
+
+    objects = data["objects"]
+    flags: set[int] = set()
+    positions: set[tuple[int, int, int]] = set()
+    for obj in objects:
+        context = f"object {identifier(obj, 'object')}"
+        area_index = integer(obj, "area", -1)
+        position = obj.get("position")
+        if area_index < 0 or area_index >= len(areas):
+            fail(f"{context}.area is invalid")
+        if not isinstance(position, list) or len(position) != 2 or not all(is_integer(v) for v in position):
+            fail(f"{context}.position must contain two integers")
+        x, y = position
+        if not (0 <= x < COLUMNS and 0 <= y < ROWS) or areas[area_index]["map"][y][x] in "#~.":
+            fail(f"{context}.position does not identify an authored object tile")
+        location = (area_index, x, y)
+        if location in positions:
+            fail(f"{context}.position is already occupied")
+        positions.add(location)
+        if obj.get("kind") not in OBJECT_KINDS or obj.get("script") not in SCRIPTS:
+            fail(f"{context} kind or script is invalid")
+        dialogue = obj.get("dialogue", [])
+        if not isinstance(dialogue, list) or not 1 <= len(dialogue) <= MAX_DIALOGUE or not all(isinstance(v, str) and v for v in dialogue):
+            fail(f"{context}.dialogue must contain one to {MAX_DIALOGUE} lines")
+        bounded_integer(obj, "required_stage", 0, MAX_STAGE)
+        bounded_integer(obj, "set_stage", 0, MAX_STAGE)
+        flag = bounded_integer(obj, "flag", -1, 63, -1)
+        if flag >= 0:
+            if flag in flags:
+                fail(f"{context}.flag must be unique and below 64")
+            flags.add(flag)
+        if not isinstance(obj.get("once", False), bool):
+            fail(f"{context}.once must be boolean")
+        target = obj.get("target", [-1, 0, 0])
+        if not isinstance(target, list) or len(target) != 3 or not all(is_integer(v) for v in target):
+            fail(f"{context}.target must contain area, x, y")
+        if obj.get("script") == "door":
+            target_area, target_x, target_y = target
+            if not (0 <= target_area < len(areas) and
+                    0 <= target_x < COLUMNS and 0 <= target_y < ROWS and
+                    areas[target_area]["map"][target_y][target_x] not in "#~"):
+                fail(f"{context} door target is invalid")
+        elif target != [-1, 0, 0]:
+            fail(f"{context} has a target but is not a door")
+        reward_item = bounded_integer(obj, "reward_item", -1, len(items) - 1, -1)
+        encounter_group = bounded_integer(
+            obj, "encounter_group", -1, len(groups) - 1, -1
+        )
+        bounded_integer(obj, "reward_cash", 0, MAX_CASH)
+        actor = integer(obj, "actor", -1)
+        if actor not in (-1, 0, 1, 2):
+            fail(f"{context}.actor is invalid")
+        if obj.get("script") == "shop" and (
+            reward_item < 0 or items[reward_item]["price"] <= 0
+        ):
+            fail(f"{context} shop reward is invalid")
+        if obj.get("script") == "boss" and encounter_group < 0:
+            fail(f"{context} boss encounter is missing")
+
+    for area_index, area in enumerate(areas):
+        reachable = {tuple(area["start"])}
+        pending = list(reachable)
+        while pending:
+            current_x, current_y = pending.pop()
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                next_x, next_y = current_x + dx, current_y + dy
+                candidate = (next_x, next_y)
+                if (candidate not in reachable and 0 <= next_x < COLUMNS and
+                        0 <= next_y < ROWS and
+                        area["map"][next_y][next_x] not in "#~"):
+                    reachable.add(candidate)
+                    pending.append(candidate)
+        for obj in objects:
+            if obj["area"] == area_index and tuple(obj["position"]) not in reachable:
+                fail(f"object {obj['id']} is unreachable from {area['id']}.start")
+    return data
+
+
+def c_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=True)
+
+
+def emit(data: dict, source_bytes: bytes) -> str:
+    lines = [
+        "/* Generated by tools/compile_content.py; do not edit. */",
+        "#ifndef PLEB_BOUND_GENERATED_CAMPAIGN_H",
+        "#define PLEB_BOUND_GENERATED_CAMPAIGN_H",
+        "",
+    ]
+    areas = data["areas"]
+    lines.append("const pleb_area_def PLEB_AREAS[] = {")
+    for area in areas:
+        groups = list(area["encounter_groups"]) + [-1] * (MAX_AREA_GROUPS - len(area["encounter_groups"]))
+        rows = ", ".join(c_string(row) for row in area["map"])
+        lines.append("    {")
+        lines.append(f"        .id = {c_string(area['id'])}, .name = {c_string(area['name'])},")
+        lines.append(f"        .location = {c_string(area['location'])},")
+        lines.append(f"        .tiles = {{{rows}}},")
+        lines.append(f"        .start_x = {area['start'][0]}, .start_y = {area['start'][1]},")
+        lines.append(f"        .encounter_stride = {area['encounter_stride']},")
+        lines.append(f"        .encounter_groups = {{{', '.join(map(str, groups))}}},")
+        lines.append(f"        .encounter_group_count = {len(area['encounter_groups'])}")
+        lines.append("    },")
+    lines.extend(["};", f"const size_t PLEB_AREA_COUNT = {len(areas)}u;", ""])
+
+    lines.append("const pleb_item_def PLEB_ITEMS[] = {")
+    for item in data["items"]:
+        lines.append("    {")
+        lines.append(f"        .id = {c_string(item['id'])}, .name = {c_string(item['name'])},")
+        lines.append(f"        .description = {c_string(item['description'])},")
+        lines.append(f"        .kind = {ITEM_KINDS[item['kind']]}, .price = {integer(item, 'price')},")
+        lines.append(f"        .power = {integer(item, 'power')}, .defense = {integer(item, 'defense')},")
+        lines.append(f"        .heal_hp = {integer(item, 'heal_hp')}, .heal_pp = {integer(item, 'heal_pp')},")
+        lines.append(f"        .cures_condition = {'true' if item.get('cures_condition', False) else 'false'}")
+        lines.append("    },")
+    lines.extend(["};", f"const size_t PLEB_ITEM_COUNT = {len(data['items'])}u;", ""])
+
+    lines.append("const pleb_psi_def PLEB_PSI[] = {")
+    for power in data["psi"]:
+        lines.append("    {")
+        lines.append(f"        .id = {c_string(power['id'])}, .name = {c_string(power['name'])},")
+        lines.append(f"        .description = {c_string(power['description'])},")
+        lines.append(f"        .owner = {power['owner']}, .unlock_level = {power['unlock_level']},")
+        lines.append(f"        .unlock_bond = {power['unlock_bond']}, .cost = {power['cost']},")
+        lines.append(f"        .power = {integer(power, 'power')}, .effect = {PSI_EFFECTS[power['effect']]}")
+        lines.append("    },")
+    lines.extend(["};", f"const size_t PLEB_PSI_COUNT = {len(data['psi'])}u;", ""])
+
+    lines.append("const pleb_enemy_def PLEB_ENEMIES[] = {")
+    for enemy in data["enemies"]:
+        lines.append("    {")
+        lines.append(f"        .id = {c_string(enemy['id'])}, .name = {c_string(enemy['name'])},")
+        lines.append(f"        .max_hp = {enemy['max_hp']}, .mood = {enemy['mood']},")
+        lines.append(f"        .attack = {enemy['attack']}, .defense = {enemy['defense']},")
+        lines.append(f"        .timing = {TIMING[enemy['timing']]}, .inflicts = {CONDITIONS[enemy.get('inflicts', 'none')]},")
+        lines.append(f"        .status_chance = {enemy['status_chance']}, .surrender_threshold = {enemy['surrender_threshold']}")
+        lines.append("    },")
+    lines.extend(["};", f"const size_t PLEB_ENEMY_COUNT = {len(data['enemies'])}u;", ""])
+
+    lines.append("const pleb_group_def PLEB_GROUPS[] = {")
+    for group in data["groups"]:
+        members = list(group["enemies"]) + [-1] * (MAX_ENEMIES - len(group["enemies"]))
+        lines.append("    {")
+        lines.append(f"        .id = {c_string(group['id'])}, .enemies = {{{', '.join(map(str, members))}}},")
+        lines.append(f"        .enemy_count = {len(group['enemies'])}, .cash = {group['cash']},")
+        lines.append(f"        .xp = {group['xp']}, .boss = {'true' if group.get('boss', False) else 'false'}")
+        lines.append("    },")
+    lines.extend(["};", f"const size_t PLEB_GROUP_COUNT = {len(data['groups'])}u;", ""])
+
+    lines.append("const pleb_object_def PLEB_OBJECTS[] = {")
+    for obj in data["objects"]:
+        target = obj.get("target", [-1, 0, 0])
+        dialogue = list(obj["dialogue"]) + [None] * (MAX_DIALOGUE - len(obj["dialogue"]))
+        dialogue_c = ", ".join("NULL" if line is None else c_string(line) for line in dialogue)
+        lines.append("    {")
+        lines.append(f"        .id = {c_string(obj['id'])}, .area = {obj['area']},")
+        lines.append(f"        .x = {obj['position'][0]}, .y = {obj['position'][1]},")
+        lines.append(f"        .kind = {OBJECT_KINDS[obj['kind']]}, .script = {SCRIPTS[obj['script']]},")
+        lines.append(f"        .required_stage = {integer(obj, 'required_stage')}, .set_stage = {integer(obj, 'set_stage')},")
+        lines.append(f"        .flag = {integer(obj, 'flag', -1)}, .once = {'true' if obj.get('once', False) else 'false'},")
+        lines.append(f"        .target_area = {target[0]}, .target_x = {target[1]}, .target_y = {target[2]},")
+        lines.append(f"        .reward_item = {integer(obj, 'reward_item', -1)}, .reward_cash = {integer(obj, 'reward_cash')},")
+        lines.append(f"        .actor = {integer(obj, 'actor', -1)}, .encounter_group = {integer(obj, 'encounter_group', -1)},")
+        lines.append(f"        .dialogue = {{{dialogue_c}}}, .dialogue_count = {len(obj['dialogue'])}")
+        lines.append("    },")
+    lines.extend(["};", f"const size_t PLEB_OBJECT_COUNT = {len(data['objects'])}u;", ""])
+    lines.append(f"const uint32_t PLEB_CONTENT_CRC = UINT32_C(0x{zlib.crc32(source_bytes) & 0xffffffff:08x});")
+    lines.extend(["", "#endif", ""])
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("output", nargs="?", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    if args.check and args.output is not None:
+        parser.error("--check does not accept an output path")
+    if not args.check and args.output is None:
+        parser.error("an output path is required unless --check is used")
+    try:
+        source_bytes = args.source.read_bytes()
+        data = validate(json.loads(source_bytes))
+        generated = emit(data, source_bytes)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        print(f"content error: {exc}", file=sys.stderr)
+        return 1
+    if args.check:
+        print(
+            "PASS campaign "
+            f"areas={len(data['areas'])} objects={len(data['objects'])} "
+            f"items={len(data['items'])} psi={len(data['psi'])} "
+            f"enemies={len(data['enemies'])} groups={len(data['groups'])} "
+            f"crc={zlib.crc32(source_bytes) & 0xffffffff:08x}"
+        )
+        return 0
+    assert args.output is not None
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{args.output.name}.", dir=args.output.parent
+    )
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            output.write(generated)
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_name, args.output)
+    except BaseException:
+        try:
+            os.unlink(temporary_name)
+        except FileNotFoundError:
+            pass
+        raise
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

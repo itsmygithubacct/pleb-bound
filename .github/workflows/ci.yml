@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game and immutable shared libraries
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          token: ${{ secrets.KILIX_REPO_TOKEN || github.token }}
+
+      - name: Install native build dependencies
+        run: >-
+          sudo apt-get update &&
+          sudo apt-get install -y clang ripgrep zlib1g-dev
+
+      - name: Run portable release gate
+        run: make release-gate
+
+      - name: Upload reproducible release archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pleb-bound-0.3.0
+          path: |
+            build/dist/pleb-bound-0.3.0.tar.gz
+            build/dist/pleb-bound-0.3.0.tar.gz.sha256
+          if-no-files-found: error
+
+  audio-authoring-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out game and immutable shared libraries
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+          token: ${{ secrets.KILIX_REPO_TOKEN || github.token }}
+
+      - name: Check out pinned sound authoring provider
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: itsmygithubacct/python-sound-generator
+          ref: 5a385c6d569fe41ae1770328047a46273489b74d
+          path: python_sound_generator
+          token: ${{ secrets.KILIX_REPO_TOKEN || github.token }}
+
+      - name: Audit pinned authoring provider and bundled provenance
+        run: |
+          make authoring-gate SOUND_GENERATOR_DIR="$GITHUB_WORKSPACE/python_sound_generator"
+          make test-audio

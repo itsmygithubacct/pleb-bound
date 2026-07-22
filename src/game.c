@@ -1,15 +1,60 @@
 #include "game.h"
 
+#include "content.h"
+
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
-#define GAME_SAVE_MAGIC UINT32_C(0x3147524b)
-#define GAME_SAVE_VERSION UINT32_C(1)
+#define GAME_SAVE_MAGIC UINT32_C(0x42454c50)
+#define GAME_SAVE_VERSION UINT32_C(3)
+#define GAME_V2_BYTES 160u
+#define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
+#define GAME_LEGACY_BYTES 40u
+
+static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
+    "PIP", "MO", "DOT"
+};
+
+static const char *const ROLE_NAMES[PLEB_PARTY_COUNT] = {
+    "BASEBALL KID", "LOYAL PAL", "ODDBALL"
+};
 
 static void set_message(game_state *game, const char *message)
 {
     if (!game) return;
     (void)snprintf(game->message, sizeof game->message, "%s", message);
+}
+
+static bool fail_test(char *error, size_t error_size, const char *message)
+{
+    if (error && error_size)
+        (void)snprintf(error, error_size, "%s", message);
+    return false;
+}
+
+static int minimum_int(int left, int right)
+{
+    return left < right ? left : right;
+}
+
+static int maximum_int(int left, int right)
+{
+    return left > right ? left : right;
+}
+
+static int clamp_int(int value, int minimum, int maximum)
+{
+    if (value < minimum) return minimum;
+    if (value > maximum) return maximum;
+    return value;
+}
+
+static int capped_add(int value, int addition, int maximum)
+{
+    if (value < 0 || addition < 0) return value;
+    if (value >= maximum || addition >= maximum - value) return maximum;
+    return value + addition;
 }
 
 static uint32_t next_random(game_state *game)
@@ -22,155 +67,1099 @@ static uint32_t next_random(game_state *game)
     return game->rng;
 }
 
-static bool tile_walkable(int x, int y)
+const char *game_party_name(int index)
 {
+    return index >= 0 && index < PLEB_PARTY_COUNT ? PARTY_NAMES[index] : "?";
+}
+
+const char *game_role_name(int index)
+{
+    return index >= 0 && index < PLEB_PARTY_COUNT ? ROLE_NAMES[index] : "?";
+}
+
+const char *game_condition_name(pleb_condition condition)
+{
+    switch (condition) {
+    case PLEB_CONDITION_NONE: return "OK";
+    case PLEB_CONDITION_BLUE: return "BLUE";
+    case PLEB_CONDITION_STRANGE: return "STRANGE";
+    case PLEB_CONDITION_HOMESICK: return "HOMESICK";
+    case PLEB_CONDITION_DIZZY: return "DIZZY";
+    case PLEB_CONDITION_INSPIRED: return "INSPIRED";
+    case PLEB_CONDITION_NAUSEOUS: return "NAUSEOUS";
+    }
+    return "?";
+}
+
+const char *game_enemy_condition_name(pleb_enemy_condition condition)
+{
+    switch (condition) {
+    case PLEB_ENEMY_NORMAL: return "READY";
+    case PLEB_ENEMY_CONFUSED: return "CONFUSED";
+    case PLEB_ENEMY_ASLEEP: return "ASLEEP";
+    case PLEB_ENEMY_SURRENDERED: return "SURRENDER";
+    }
+    return "?";
+}
+
+const char *game_area_name(const game_state *game)
+{
+    const pleb_area_def *area = game ? pleb_area(game->area) : NULL;
+    return area ? area->name : "NOWHERE";
+}
+
+static int member_max_hp(int index, int level)
+{
+    static const int base[PLEB_PARTY_COUNT] = {82, 96, 74};
+    static const int growth[PLEB_PARTY_COUNT] = {8, 9, 7};
+    return base[index] + growth[index] * level;
+}
+
+static int member_max_pp(int index, int level)
+{
+    static const int base[PLEB_PARTY_COUNT] = {20, 12, 28};
+    static const int growth[PLEB_PARTY_COUNT] = {4, 3, 5};
+    return base[index] + growth[index] * level;
+}
+
+static int item_attack(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->power : 0;
+}
+
+static int item_defense(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->defense : 0;
+}
+
+static int member_attack_bonus(const pleb_party_member *member)
+{
+    return item_attack(member->weapon) + item_attack(member->charm);
+}
+
+static int member_defense_bonus(const pleb_party_member *member)
+{
+    return item_defense(member->body) + item_defense(member->charm);
+}
+
+static bool psi_unlocked(const pleb_party_member *member,
+                         const pleb_psi_def *power)
+{
+    return member && power && member->level >= power->unlock_level &&
+           member->bond >= power->unlock_bond;
+}
+
+static void refresh_member_psi(game_state *game, int member_index)
+{
+    pleb_party_member *member;
+    size_t index;
+    if (!game || member_index < 0 || member_index >= PLEB_PARTY_COUNT) return;
+    member = &game->party[member_index];
+    for (index = 0u; index < PLEB_PSI_COUNT && index < 32u; ++index)
+        if (PLEB_PSI[index].owner == member_index &&
+            psi_unlocked(member, &PLEB_PSI[index]))
+            member->learned_psi |= UINT32_C(1) << (unsigned int)index;
+    if (game->selected_psi[member_index] < 0 ||
+        (size_t)game->selected_psi[member_index] >= PLEB_PSI_COUNT ||
+        (member->learned_psi &
+         (UINT32_C(1) << (unsigned int)game->selected_psi[member_index])) == 0u)
+        game->selected_psi[member_index] = pleb_psi_for_member(member_index, 0);
+}
+
+const char *game_selected_psi_name(const game_state *game)
+{
+    const pleb_psi_def *power;
+    if (!game || game->active_member < 0 ||
+        game->active_member >= PLEB_PARTY_COUNT)
+        return "NO PSI";
+    power = pleb_psi(game->selected_psi[game->active_member]);
+    return power ? power->name : "NO PSI";
+}
+
+static bool tile_walkable_in_area(int area_index, int x, int y)
+{
+    const pleb_area_def *area = pleb_area(area_index);
     char tile;
-    if (x < 0 || x >= GAME_WORLD_COLUMNS ||
+    if (!area || x < 0 || x >= GAME_WORLD_COLUMNS ||
         y < 0 || y >= GAME_WORLD_ROWS)
         return false;
-    tile = GAME_PROFILE.world[y][x];
+    tile = area->tiles[y][x];
     return tile != '#' && tile != '~';
 }
 
-static bool objective_nearby(const game_state *game)
+static bool party_conscious(const game_state *game)
 {
-    static const int offsets[][2] = {
-        {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}
-    };
-    size_t index;
-    for (index = 0; index < sizeof offsets / sizeof offsets[0]; ++index) {
-        int x = game->player_x + offsets[index][0];
-        int y = game->player_y + offsets[index][1];
-        if (x >= 0 && x < GAME_WORLD_COLUMNS &&
-            y >= 0 && y < GAME_WORLD_ROWS &&
-            GAME_PROFILE.world[y][x] == 'N')
+    int index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) != 0u &&
+            game->party[index].hp > 0)
             return true;
-    }
     return false;
+}
+
+static int first_conscious(const game_state *game)
+{
+    int index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) != 0u &&
+            game->party[index].hp > 0)
+            return index;
+    return -1;
+}
+
+static int next_conscious(const game_state *game, int after)
+{
+    int offset;
+    for (offset = 1; offset <= PLEB_PARTY_COUNT; ++offset) {
+        int index = (after + offset) % PLEB_PARTY_COUNT;
+        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) != 0u &&
+            game->party[index].hp > 0)
+            return index;
+    }
+    return -1;
+}
+
+static int lowest_target_hp(const game_state *game)
+{
+    int result = -1;
+    int index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_party_member *member = &game->party[index];
+        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) == 0u ||
+            member->hp <= 0)
+            continue;
+        if (result < 0 || member->target_hp * game->party[result].max_hp <
+                          game->party[result].target_hp * member->max_hp)
+            result = index;
+    }
+    return result;
+}
+
+static bool enemy_active(const pleb_enemy_state *enemy)
+{
+    return enemy && enemy->hp > 0 &&
+           enemy->condition != PLEB_ENEMY_SURRENDERED;
+}
+
+static int first_active_enemy(const game_state *game)
+{
+    int index;
+    for (index = 0; index < game->enemy_count; ++index)
+        if (enemy_active(&game->enemies[index])) return index;
+    return -1;
+}
+
+static int resolved_enemy_count(const game_state *game)
+{
+    int count = 0;
+    int index;
+    for (index = 0; index < game->enemy_count; ++index)
+        if (!enemy_active(&game->enemies[index])) count++;
+    return count;
+}
+
+static void update_timing_pattern(game_state *game)
+{
+    const pleb_enemy_def *definition;
+    if (!game || game->target_enemy < 0 ||
+        game->target_enemy >= game->enemy_count)
+        return;
+    definition = pleb_enemy(game->enemies[game->target_enemy].kind);
+    if (definition) game->timing_pattern = definition->timing;
+}
+
+int game_timing_grade(const game_state *game)
+{
+    int phase;
+    int distance;
+    int perfect;
+    int good;
+    if (!game) return 0;
+    perfect = game->timing_assist ? 6 : 3;
+    good = game->timing_assist ? 15 : 10;
+    if (game->timing_pattern == PLEB_TIMING_BOUNCE) {
+        phase = (int)(game->tick % UINT32_C(48));
+        if (phase > 24) phase = 48 - phase;
+        distance = phase > 12 ? phase - 12 : 12 - phase;
+    } else if (game->timing_pattern == PLEB_TIMING_DOUBLE) {
+        int first;
+        int second;
+        phase = (int)(game->tick % UINT32_C(72));
+        first = phase > 18 ? phase - 18 : 18 - phase;
+        second = phase > 54 ? phase - 54 : 54 - phase;
+        distance = minimum_int(first, second);
+    } else {
+        phase = (int)(game->tick % UINT32_C(60));
+        distance = phase > 30 ? phase - 30 : 30 - phase;
+    }
+    if (distance <= perfect) return 2;
+    if (distance <= good) return 1;
+    return 0;
+}
+
+static bool level_member(pleb_party_member *member, int index)
+{
+    bool leveled = false;
+    while (member->level < PLEB_MAX_LEVEL &&
+           member->xp >= member->level * 18) {
+        int old_hp = member->max_hp;
+        int old_pp = member->max_pp;
+        member->xp -= member->level * 18;
+        member->level++;
+        member->max_hp = member_max_hp(index, member->level);
+        member->max_pp = member_max_pp(index, member->level);
+        member->target_hp = minimum_int(member->max_hp,
+                                        member->target_hp +
+                                        member->max_hp - old_hp + 7);
+        member->hp = minimum_int(member->max_hp,
+                                 member->hp + member->max_hp - old_hp + 7);
+        member->pp = minimum_int(member->max_pp,
+                                 member->pp + member->max_pp - old_pp + 3);
+        leveled = true;
+    }
+    return leveled;
+}
+
+static void recover_party(game_state *game)
+{
+    const pleb_area_def *area = pleb_area(game->area);
+    int index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member = &game->party[index];
+        member->hp = maximum_int(1, member->max_hp / 2);
+        member->target_hp = member->hp;
+        member->pp = member->max_pp / 2;
+        member->condition = PLEB_CONDITION_NONE;
+        member->guarding = false;
+    }
+    game->active_member = first_conscious(game);
+    game->selected_party = game->active_member;
+    game->mode = GAME_MODE_WORLD;
+    game->return_mode = GAME_MODE_WORLD;
+    game->enemy_count = 0;
+    game->encounter_group = -1;
+    game->scripted_battle_object = -1;
+    game->cash = game->cash > 5 ? game->cash - 5 : 0;
+    if (area) {
+        game->player_x = area->start_x;
+        game->player_y = area->start_y;
+    }
+    set_message(game, "Mom picked everyone up. Five dollars vanished somehow.");
+}
+
+static void apply_script_completion(game_state *game)
+{
+    const pleb_object_def *object = pleb_object(game->scripted_battle_object);
+    if (!object) return;
+    if (object->flag >= 0)
+        game->object_flags |= UINT64_C(1) << (unsigned int)object->flag;
+    if (object->set_stage > game->story_stage)
+        game->story_stage = object->set_stage;
+    game->scripted_battle_object = -1;
+}
+
+static game_event complete_battle(game_state *game)
+{
+    const pleb_group_def *group = pleb_group(game->encounter_group);
+    bool peaceful = true;
+    bool leveled = false;
+    int index;
+    int cash;
+    int xp;
+    if (!group) return GAME_EVENT_NONE;
+    for (index = 0; index < game->enemy_count; ++index)
+        if (game->enemies[index].condition != PLEB_ENEMY_SURRENDERED)
+            peaceful = false;
+    cash = group->cash + game->story_stage * 2;
+    xp = group->xp + game->story_stage;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member = &game->party[index];
+        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) == 0u)
+            continue;
+        member->xp = capped_add(member->xp, xp, PLEB_MAX_XP);
+        if (member->hp <= 0) member->hp = 1;
+        if (member->target_hp <= 0) member->target_hp = 1;
+        if (peaceful && member->bond < 10) member->bond++;
+        member->condition = PLEB_CONDITION_NONE;
+        member->guarding = false;
+        if (level_member(member, index)) leveled = true;
+        refresh_member_psi(game, index);
+    }
+    game->cash = capped_add(game->cash, cash, PLEB_MAX_CASH);
+    if ((game->event_serial & UINT32_C(1)) == 0u &&
+        game->inventory[0] < 99)
+        game->inventory[0]++;
+    apply_script_completion(game);
+    game->mode = game->campaign_complete ? GAME_MODE_COMPLETE : GAME_MODE_WORLD;
+    game->enemy_count = 0;
+    game->target_enemy = 0;
+    game->encounter_group = -1;
+    game->transition_ticks = 0;
+    game->event_serial++;
+    if (peaceful)
+        (void)snprintf(game->message, sizeof game->message,
+                       "Everyone backs down. The party earns %d XP and $%d.",
+                       xp, cash);
+    else if (leveled)
+        set_message(game, "Victory! Someone leveled up and tried to act casual.");
+    else
+        (void)snprintf(game->message, sizeof game->message,
+                       "Victory! The party earns %d XP and $%d.", xp, cash);
+    return GAME_EVENT_VICTORY;
+}
+
+static int conscious_target_by_roll(const game_state *game, uint32_t roll)
+{
+    int conscious[PLEB_PARTY_COUNT];
+    int count = 0;
+    int index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) != 0u &&
+            game->party[index].hp > 0)
+            conscious[count++] = index;
+    if (count == 0) return -1;
+    return conscious[roll % (uint32_t)count];
+}
+
+static void enemy_phase(game_state *game)
+{
+    int enemy_index;
+    int party_index;
+    for (enemy_index = 0; enemy_index < game->enemy_count; ++enemy_index) {
+        pleb_enemy_state *enemy = &game->enemies[enemy_index];
+        const pleb_enemy_def *definition;
+        uint32_t roll;
+        int damage;
+        if (!enemy_active(enemy)) continue;
+        definition = pleb_enemy(enemy->kind);
+        if (!definition) continue;
+        roll = next_random(game);
+        if (enemy->condition == PLEB_ENEMY_ASLEEP) {
+            if (roll % UINT32_C(3) == 0u)
+                enemy->condition = PLEB_ENEMY_NORMAL;
+            continue;
+        }
+        if (enemy->condition == PLEB_ENEMY_CONFUSED &&
+            roll % UINT32_C(2) == 0u) {
+            enemy->hp = maximum_int(0, enemy->hp - definition->attack);
+            if (enemy->hp == 0 &&
+                resolved_enemy_count(game) == game->enemy_count) {
+                (void)complete_battle(game);
+                return;
+            }
+            continue;
+        }
+        party_index = conscious_target_by_roll(game, roll);
+        if (party_index < 0) {
+            recover_party(game);
+            return;
+        }
+        damage = definition->attack + game->story_stage / 3 -
+                 member_defense_bonus(&game->party[party_index]);
+        if (game->party[party_index].guarding) damage = (damage + 1) / 2;
+        if (game->party[party_index].condition == PLEB_CONDITION_INSPIRED)
+            damage -= 2;
+        damage = maximum_int(1, damage);
+        game->party[party_index].target_hp =
+            maximum_int(0, game->party[party_index].target_hp - damage);
+        if (definition->status_chance > 0 &&
+            roll % (uint32_t)definition->status_chance == 0u)
+            game->party[party_index].condition = definition->inflicts;
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s inconveniences %s for %d rolling HP.",
+                       definition->name, game_party_name(party_index), damage);
+    }
+    for (party_index = 0; party_index < PLEB_PARTY_COUNT; ++party_index) {
+        game->party[party_index].guarding = false;
+        if (game->party[party_index].condition == PLEB_CONDITION_NAUSEOUS)
+            game->party[party_index].target_hp =
+                maximum_int(0, game->party[party_index].target_hp - 3);
+    }
+    game->battle_round++;
+    game->active_member = first_conscious(game);
+    game->flash_ticks = game->reduced_motion ? 0 : 5;
+}
+
+static void advance_party_turn(game_state *game, int previous)
+{
+    int next;
+    if (game->mode != GAME_MODE_ENCOUNTER) return;
+    next = next_conscious(game, previous);
+    if (next < 0) {
+        recover_party(game);
+        return;
+    }
+    if (next <= previous) {
+        enemy_phase(game);
+        return;
+    }
+    game->active_member = next;
 }
 
 void game_init(game_state *game)
 {
+    const pleb_area_def *area;
+    int index;
     if (!game) return;
     (void)memset(game, 0, sizeof *game);
-    game->player_x = GAME_PROFILE.start_x;
-    game->player_y = GAME_PROFILE.start_y;
-    game->max_hp = 100;
-    game->hp = game->max_hp;
-    game->max_resource = 24;
-    game->resource = game->max_resource;
-    game->currency = 25;
-    game->rng = UINT32_C(0xc11f00d);
+    game->area = 0;
+    area = pleb_area(game->area);
+    if (area) {
+        game->player_x = area->start_x;
+        game->player_y = area->start_y;
+    }
+    game->cash = 18;
+    game->rng = UINT32_C(0xb0a2d123);
     game->mode = GAME_MODE_WORLD;
-    set_message(game, GAME_PROFILE.objective);
+    game->return_mode = GAME_MODE_WORLD;
+    game->joined_mask = UINT32_C(7);
+    game->active_member = 0;
+    game->selected_party = 0;
+    game->selected_item = 0;
+    game->encounter_group = -1;
+    game->dialogue_object = -1;
+    game->scripted_battle_object = -1;
+    game->inventory[0] = 3;
+    game->inventory[1] = 1;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member = &game->party[index];
+        member->level = 1;
+        member->max_hp = member_max_hp(index, member->level);
+        member->max_pp = member_max_pp(index, member->level);
+        member->hp = member->max_hp;
+        member->target_hp = member->max_hp;
+        member->pp = member->max_pp;
+        member->condition = PLEB_CONDITION_NONE;
+        member->weapon = -1;
+        member->body = -1;
+        member->charm = -1;
+        member->bond = 0;
+        game->selected_psi[index] = pleb_psi_for_member(index, 0);
+        refresh_member_psi(game, index);
+    }
+    set_message(game, "Find Beryl. The neighborhood mailboxes are organizing.");
 }
 
 void game_update(game_state *game)
 {
+    int index;
     if (!game) return;
     game->tick++;
     if (game->flash_ticks > 0) game->flash_ticks--;
-    if (game->mode == GAME_MODE_ENCOUNTER &&
-        game->tick % UINT32_C(90) == 0 && game->hp < game->max_hp)
-        game->hp++;
+    if (game->transition_ticks > 0) game->transition_ticks--;
+    if (game->tick % UINT32_C(2) == 0u) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+            pleb_party_member *member = &game->party[index];
+            if (member->hp > member->target_hp) member->hp--;
+            else if (member->hp < member->target_hp) member->hp++;
+        }
+    }
+    if (!party_conscious(game)) recover_party(game);
+}
+
+game_event game_begin_group(game_state *game, int group_index,
+                            int scripted_object)
+{
+    const pleb_group_def *group = pleb_group(group_index);
+    int index;
+    if (!game || !group || game->mode == GAME_MODE_ENCOUNTER ||
+        !party_conscious(game))
+        return GAME_EVENT_NONE;
+    game->enemy_count = group->enemy_count;
+    for (index = 0; index < PLEB_ENEMY_SLOTS; ++index) {
+        pleb_enemy_state *enemy = &game->enemies[index];
+        (void)memset(enemy, 0, sizeof *enemy);
+        if (index < group->enemy_count) {
+            const pleb_enemy_def *definition = pleb_enemy(group->enemies[index]);
+            int scale = game->story_stage * 2;
+            if (!definition) return GAME_EVENT_NONE;
+            enemy->kind = group->enemies[index];
+            enemy->max_hp = definition->max_hp + scale;
+            enemy->hp = enemy->max_hp;
+            enemy->mood = minimum_int(PLEB_MAX_MOOD,
+                                      definition->mood + game->story_stage);
+            enemy->condition = PLEB_ENEMY_NORMAL;
+        }
+    }
+    game->encounter_group = group_index;
+    game->scripted_battle_object = scripted_object;
+    game->target_enemy = first_active_enemy(game);
+    game->battle_round = 1;
+    game->timing_grade = 0;
+    game->active_member = first_conscious(game);
+    game->mode = GAME_MODE_ENCOUNTER;
+    game->return_mode = GAME_MODE_WORLD;
+    game->transition_ticks = game->reduced_motion ? 3 : 12;
+    game->flash_ticks = game->reduced_motion ? 0 : 6;
+    update_timing_pattern(game);
+    (void)snprintf(game->message, sizeof game->message,
+                   "%s arrives with %d unresolved complaint%s.",
+                   pleb_enemy(game->enemies[0].kind)->name,
+                   game->enemy_count, game->enemy_count == 1 ? "" : "s");
+    return GAME_EVENT_ENCOUNTER;
 }
 
 game_event game_begin_encounter(game_state *game)
 {
-    if (!game || game->mode == GAME_MODE_ENCOUNTER)
-        return GAME_EVENT_NONE;
-    game->mode = GAME_MODE_ENCOUNTER;
-    game->enemy_max_hp = 24 + game->progress * 4;
-    if (game->enemy_max_hp > 96) game->enemy_max_hp = 96;
-    game->enemy_hp = game->enemy_max_hp;
-    game->flash_ticks = 8;
-    (void)snprintf(game->message, sizeof game->message,
-                   "%s closes in.", GAME_PROFILE.enemy_name);
-    return GAME_EVENT_ENCOUNTER;
+    const pleb_area_def *area;
+    int slot;
+    if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    area = pleb_area(game->area);
+    if (!area || area->encounter_group_count <= 0) {
+        set_message(game, "Nothing here is currently picking a fight.");
+        return GAME_EVENT_ERROR;
+    }
+    slot = (int)(next_random(game) % (uint32_t)area->encounter_group_count);
+    return game_begin_group(game, area->encounter_groups[slot], -1);
 }
 
 game_event game_move(game_state *game, int dx, int dy)
 {
+    const pleb_area_def *area;
     int next_x;
     int next_y;
+    char tile;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    area = pleb_area(game->area);
+    if (!area) return GAME_EVENT_NONE;
     next_x = game->player_x + dx;
     next_y = game->player_y + dy;
-    if (!tile_walkable(next_x, next_y)) {
-        set_message(game, "That route is blocked.");
-        return GAME_EVENT_NONE;
+    if (!tile_walkable_in_area(game->area, next_x, next_y)) {
+        set_message(game, "That route is blocked by extremely normal architecture.");
+        return GAME_EVENT_ERROR;
     }
     game->player_x = next_x;
     game->player_y = next_y;
     game->steps++;
-    if (GAME_PROFILE.world[next_y][next_x] == 'N')
-        set_message(game, "A contact is waiting. Press Enter.");
+    tile = area->tiles[next_y][next_x];
+    if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O')
+        set_message(game, "Something nearby seems interactable. Press Enter.");
     else
         (void)snprintf(game->message, sizeof game->message,
-                       "%s // step %u", GAME_PROFILE.location,
-                       game->steps);
-    if (GAME_PROFILE.encounter_stride > 0 && game->steps > 0u &&
-        game->steps % (uint32_t)GAME_PROFILE.encounter_stride == 0u)
+                       "%s // sidewalk step %u", area->location, game->steps);
+    if (area->encounter_stride > 0 && game->steps > 0u &&
+        game->steps % (uint32_t)area->encounter_stride == 0u)
         return game_begin_encounter(game);
     return GAME_EVENT_CONFIRM;
 }
 
+static bool begin_actor_turn(game_state *game, int actor_index)
+{
+    pleb_party_member *actor = &game->party[actor_index];
+    uint32_t roll;
+    if (actor->condition == PLEB_CONDITION_INSPIRED) return true;
+    roll = next_random(game);
+    if ((actor->condition == PLEB_CONDITION_BLUE &&
+         roll % UINT32_C(4) == 0u) ||
+        (actor->condition == PLEB_CONDITION_HOMESICK &&
+         roll % UINT32_C(3) == 0u)) {
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s thinks about home and loses the turn.",
+                       game_party_name(actor_index));
+        advance_party_turn(game, actor_index);
+        return false;
+    }
+    if (actor->condition == PLEB_CONDITION_STRANGE &&
+        roll % UINT32_C(2) == 0u) {
+        actor->target_hp = maximum_int(0, actor->target_hp - 4);
+        actor->condition = PLEB_CONDITION_NONE;
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s argues with an imaginary mailbox.",
+                       game_party_name(actor_index));
+        advance_party_turn(game, actor_index);
+        return false;
+    }
+    return true;
+}
+
+static game_event use_inventory_item(game_state *game, bool consumes_turn)
+{
+    const pleb_item_def *item = pleb_item(game->selected_item);
+    pleb_party_member *member;
+    int target = game->selected_party;
+    if (!item || target < 0 || target >= PLEB_PARTY_COUNT ||
+        game->inventory[game->selected_item] <= 0) {
+        set_message(game, "That inventory slot contains only potential.");
+        return GAME_EVENT_ERROR;
+    }
+    member = &game->party[target];
+    if (item->kind == PLEB_ITEM_CONSUMABLE) {
+        bool useful = false;
+        if (item->heal_hp > 0 && member->target_hp < member->max_hp) {
+            member->target_hp = minimum_int(member->max_hp,
+                                             member->target_hp + item->heal_hp);
+            useful = true;
+        }
+        if (item->heal_pp > 0 && member->pp < member->max_pp) {
+            member->pp = minimum_int(member->max_pp,
+                                     member->pp + item->heal_pp);
+            useful = true;
+        }
+        if (item->cures_condition &&
+            member->condition != PLEB_CONDITION_NONE) {
+            member->condition = PLEB_CONDITION_NONE;
+            useful = true;
+        }
+        if (!useful) {
+            set_message(game, "That item would accomplish almost nothing.");
+            return GAME_EVENT_ERROR;
+        }
+        game->inventory[game->selected_item]--;
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s uses %s.", game_party_name(target), item->name);
+        if (consumes_turn) advance_party_turn(game, game->active_member);
+        return GAME_EVENT_HEAL;
+    }
+    if (item->kind == PLEB_ITEM_WEAPON) member->weapon = game->selected_item;
+    else if (item->kind == PLEB_ITEM_BODY) member->body = game->selected_item;
+    else if (item->kind == PLEB_ITEM_CHARM) member->charm = game->selected_item;
+    else {
+        set_message(game, "Key items equip themselves to the plot.");
+        return GAME_EVENT_ERROR;
+    }
+    (void)snprintf(game->message, sizeof game->message,
+                   "%s equips %s.", game_party_name(target), item->name);
+    return GAME_EVENT_EQUIP;
+}
+
+static void maybe_surrender(game_state *game, int target)
+{
+    pleb_enemy_state *enemy = &game->enemies[target];
+    const pleb_enemy_def *definition = pleb_enemy(enemy->kind);
+    if (definition && enemy->mood <= definition->surrender_threshold) {
+        enemy->mood = maximum_int(0, enemy->mood);
+        enemy->condition = PLEB_ENEMY_SURRENDERED;
+    }
+}
+
+static void apply_psi(game_state *game, const pleb_psi_def *power,
+                      int target, int grade)
+{
+    pleb_party_member *actor = &game->party[game->active_member];
+    int amount = power->power + actor->level * 2 + grade * 3;
+    int index;
+    if (power->effect == PLEB_PSI_DAMAGE) {
+        if (strcmp(power->id, "pulse_b") == 0) {
+            for (index = 0; index < game->enemy_count; ++index)
+                if (enemy_active(&game->enemies[index]))
+                    game->enemies[index].hp = maximum_int(
+                        0, game->enemies[index].hp - amount);
+        } else {
+            game->enemies[target].hp = maximum_int(
+                0, game->enemies[target].hp - amount);
+        }
+    } else if (power->effect == PLEB_PSI_HEAL) {
+        int party_target = lowest_target_hp(game);
+        if (party_target >= 0)
+            game->party[party_target].target_hp = minimum_int(
+                game->party[party_target].max_hp,
+                game->party[party_target].target_hp + amount);
+    } else if (power->effect == PLEB_PSI_MOOD) {
+        bool all = strcmp(power->id, "weird_weather") == 0;
+        for (index = 0; index < game->enemy_count; ++index) {
+            pleb_enemy_state *enemy = &game->enemies[index];
+            if (!enemy_active(enemy) || (!all && index != target)) continue;
+            enemy->mood = maximum_int(0, enemy->mood - amount);
+            if (all) enemy->condition = PLEB_ENEMY_CONFUSED;
+            maybe_surrender(game, index);
+        }
+    } else if (power->effect == PLEB_PSI_SLEEP) {
+        game->enemies[target].condition = PLEB_ENEMY_ASLEEP;
+    } else if (power->effect == PLEB_PSI_CURE) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            game->party[index].condition = PLEB_CONDITION_NONE;
+    } else if (power->effect == PLEB_PSI_INSPIRE) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            if (game->party[index].hp > 0)
+                game->party[index].condition = PLEB_CONDITION_INSPIRED;
+    }
+}
+
+game_event game_battle_command(game_state *game, pleb_command command)
+{
+    pleb_party_member *actor;
+    pleb_enemy_state *target;
+    const pleb_enemy_def *enemy_definition;
+    int actor_index;
+    int grade;
+    int damage;
+    game_event event = GAME_EVENT_CONFIRM;
+    if (!game || game->mode != GAME_MODE_ENCOUNTER ||
+        game->transition_ticks > 0 || game->active_member < 0 ||
+        game->active_member >= PLEB_PARTY_COUNT)
+        return GAME_EVENT_NONE;
+    if (game->target_enemy < 0 || game->target_enemy >= game->enemy_count ||
+        !enemy_active(&game->enemies[game->target_enemy]))
+        game->target_enemy = first_active_enemy(game);
+    if (game->target_enemy < 0) return complete_battle(game);
+    actor_index = game->active_member;
+    actor = &game->party[actor_index];
+    target = &game->enemies[game->target_enemy];
+    enemy_definition = pleb_enemy(target->kind);
+    if (!enemy_definition || actor->hp <= 0) {
+        advance_party_turn(game, actor_index);
+        return GAME_EVENT_NONE;
+    }
+    if (!begin_actor_turn(game, actor_index)) return GAME_EVENT_STATUS;
+    grade = game_timing_grade(game);
+    if (actor->condition == PLEB_CONDITION_DIZZY && grade > 0) grade--;
+    game->timing_grade = grade;
+    game->selected_party = actor_index;
+
+    if (command == PLEB_COMMAND_PSI) {
+        const pleb_psi_def *power = pleb_psi(game->selected_psi[actor_index]);
+        if (!power || power->owner != actor_index ||
+            (actor->learned_psi &
+             (UINT32_C(1) << (unsigned int)game->selected_psi[actor_index])) == 0u ||
+            actor->pp < power->cost) {
+            set_message(game, "That PSI is unavailable or needs more PP.");
+            return GAME_EVENT_ERROR;
+        }
+        actor->pp -= power->cost;
+        apply_psi(game, power, game->target_enemy, grade);
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s uses %s!", game_party_name(actor_index), power->name);
+        event = GAME_EVENT_PSI;
+    } else if (command == PLEB_COMMAND_ITEM) {
+        int start = game->selected_item;
+        int offset;
+        for (offset = 0; offset < PLEB_INVENTORY_COUNT; ++offset) {
+            int candidate = (start + offset) % PLEB_INVENTORY_COUNT;
+            const pleb_item_def *item = pleb_item(candidate);
+            if (item && item->kind == PLEB_ITEM_CONSUMABLE &&
+                game->inventory[candidate] > 0) {
+                game->selected_item = candidate;
+                return use_inventory_item(game, true);
+            }
+        }
+        set_message(game, "No usable consumable is available.");
+        return GAME_EVENT_ERROR;
+    } else if (command == PLEB_COMMAND_TALK) {
+        int calm = 12 + actor->bond + grade * 5;
+        target->mood = maximum_int(0, target->mood - calm);
+        maybe_surrender(game, game->target_enemy);
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s tries basic manners. Mood -%d.",
+                       game_party_name(actor_index), calm);
+        event = GAME_EVENT_DIALOGUE;
+    } else if (command == PLEB_COMMAND_GUARD) {
+        actor->guarding = true;
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s assumes a surprisingly sturdy pose.",
+                       game_party_name(actor_index));
+    } else {
+        static const int base_power[PLEB_PARTY_COUNT] = {10, 12, 7};
+        damage = base_power[actor_index] + actor->level * 2 +
+                 member_attack_bonus(actor) + grade * 4 -
+                 enemy_definition->defense;
+        if (actor->condition == PLEB_CONDITION_INSPIRED) damage += 4;
+        damage = maximum_int(1, damage);
+        target->hp = maximum_int(0, target->hp - damage);
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s bashes %s for %d%s.",
+                       game_party_name(actor_index), enemy_definition->name,
+                       damage, grade == 2 ? " -- SMAAAASH!" : "");
+        event = grade == 2 ? GAME_EVENT_CRITICAL : GAME_EVENT_HIT;
+    }
+    if (resolved_enemy_count(game) == game->enemy_count)
+        return complete_battle(game);
+    if (!enemy_active(&game->enemies[game->target_enemy]))
+        game->target_enemy = first_active_enemy(game);
+    update_timing_pattern(game);
+    game->flash_ticks = game->reduced_motion ? 0 : (grade == 2 ? 7 : 4);
+    if (actor->condition == PLEB_CONDITION_INSPIRED)
+        actor->condition = PLEB_CONDITION_NONE;
+    advance_party_turn(game, actor_index);
+    return event;
+}
+
+static bool object_already_done(const game_state *game,
+                                const pleb_object_def *object)
+{
+    return object->once && object->flag >= 0 &&
+           (game->object_flags &
+            (UINT64_C(1) << (unsigned int)object->flag)) != 0u;
+}
+
+static game_event resolve_object(game_state *game, int object_index)
+{
+    const pleb_object_def *object = pleb_object(object_index);
+    const pleb_item_def *reward;
+    if (!object) return GAME_EVENT_NONE;
+    game->mode = GAME_MODE_WORLD;
+    game->dialogue_object = -1;
+    game->dialogue_line = 0;
+    if (object_already_done(game, object)) {
+        set_message(game, "That conversation has entered syndication.");
+        return GAME_EVENT_DIALOGUE;
+    }
+    if (object->script == PLEB_SCRIPT_DOOR) {
+        const pleb_area_def *area = pleb_area(object->target_area);
+        if (!area || !tile_walkable_in_area(object->target_area,
+                                            object->target_x,
+                                            object->target_y)) {
+            set_message(game, "That door leads to invalid municipal planning.");
+            return GAME_EVENT_ERROR;
+        }
+        game->area = object->target_area;
+        game->player_x = object->target_x;
+        game->player_y = object->target_y;
+        (void)snprintf(game->message, sizeof game->message,
+                       "Now entering %s.", area->name);
+        return GAME_EVENT_DOOR;
+    }
+    if (object->script == PLEB_SCRIPT_PHONE) {
+        set_message(game, "The phone records this exact point in the weirdness.");
+        return GAME_EVENT_PHONE;
+    }
+    if (object->script == PLEB_SCRIPT_SHOP) {
+        reward = pleb_item(object->reward_item);
+        if (!reward || reward->price <= 0 || game->cash < reward->price ||
+            game->inventory[object->reward_item] >= 99) {
+            set_message(game, "The cashier rejects that financial narrative.");
+            return GAME_EVENT_ERROR;
+        }
+        game->cash -= reward->price;
+        game->inventory[object->reward_item]++;
+        (void)snprintf(game->message, sizeof game->message,
+                       "Bought %s for $%d.", reward->name, reward->price);
+        return GAME_EVENT_ITEM;
+    }
+    if (object->script == PLEB_SCRIPT_BOSS) {
+        return game_begin_group(game, object->encounter_group, object_index);
+    }
+    if (object->flag >= 0)
+        game->object_flags |= UINT64_C(1) << (unsigned int)object->flag;
+    if (object->set_stage > game->story_stage)
+        game->story_stage = object->set_stage;
+    if (object->reward_cash > 0)
+        game->cash = capped_add(game->cash, object->reward_cash,
+                                PLEB_MAX_CASH);
+    if (object->reward_item >= 0 &&
+        object->reward_item < PLEB_INVENTORY_COUNT &&
+        game->inventory[object->reward_item] < 99)
+        game->inventory[object->reward_item]++;
+    if (object->script == PLEB_SCRIPT_ARC && object->actor >= 0 &&
+        object->actor < PLEB_PARTY_COUNT) {
+        game->party[object->actor].bond = minimum_int(
+            10, game->party[object->actor].bond + 2);
+        refresh_member_psi(game, object->actor);
+    }
+    if (object->script == PLEB_SCRIPT_SURREAL) {
+        int actor = object->actor >= 0 ? object->actor : PLEB_ROLE_ODDBALL;
+        game->party[actor].condition = PLEB_CONDITION_STRANGE;
+        set_message(game, "Reality folds the receipt and puts it in its pocket.");
+        return GAME_EVENT_STRANGE;
+    }
+    if (object->script == PLEB_SCRIPT_ENDING) {
+        game->campaign_complete = true;
+        game->mode = GAME_MODE_COMPLETE;
+        set_message(game, "THE END? The mailboxes have filed an appeal.");
+        return GAME_EVENT_VICTORY;
+    }
+    reward = pleb_item(object->reward_item);
+    if (reward)
+        (void)snprintf(game->message, sizeof game->message,
+                       "Received %s. The plot thickens responsibly.", reward->name);
+    else
+        set_message(game, "The conversation changes something small but important.");
+    return object->script == PLEB_SCRIPT_ARC ? GAME_EVENT_PARTY :
+                                               GAME_EVENT_ITEM;
+}
+
 game_event game_action(game_state *game)
 {
+    const pleb_object_def *object;
+    int object_index;
     if (!game) return GAME_EVENT_NONE;
-    if (game->mode == GAME_MODE_WORLD) {
-        if (objective_nearby(game)) {
-            game->progress++;
-            game->currency += 5 + game->progress;
-            game->resource += 2;
-            if (game->resource > game->max_resource)
-                game->resource = game->max_resource;
-            set_message(game, "Objective advanced; prototype reward granted.");
-        } else {
-            set_message(game, "Nothing unusual here yet.");
-        }
+    if (game->mode == GAME_MODE_ENCOUNTER)
+        return game_battle_command(game, PLEB_COMMAND_BASH);
+    if (game->mode == GAME_MODE_INVENTORY)
+        return use_inventory_item(game, false);
+    if (game->mode == GAME_MODE_COMPLETE) {
+        set_message(game, "The credits are imaginary, but the victory is real.");
         return GAME_EVENT_CONFIRM;
     }
-
-    {
-        int damage = 7 + game->progress % 5;
-        if (game->resource > 0) {
-            game->resource--;
-            damage += 3;
-        }
-        game->enemy_hp -= damage;
-        game->flash_ticks = 5;
-        if (game->enemy_hp <= 0) {
-            game->enemy_hp = 0;
+    if (game->mode == GAME_MODE_DIALOGUE) {
+        object = pleb_object(game->dialogue_object);
+        if (!object) {
             game->mode = GAME_MODE_WORLD;
-            game->progress++;
-            game->currency += 8 + game->progress * 2;
-            set_message(game, "Encounter cleared; exploration resumed.");
+            return GAME_EVENT_ERROR;
+        }
+        game->dialogue_line++;
+        if (game->dialogue_line < object->dialogue_count) {
+            set_message(game, object->dialogue[game->dialogue_line]);
+            return GAME_EVENT_DIALOGUE;
+        }
+        return resolve_object(game, game->dialogue_object);
+    }
+    object_index = pleb_object_near(game->area, game->player_x,
+                                    game->player_y);
+    object = pleb_object(object_index);
+    if (!object) {
+        set_message(game, "Nobody nearby has useful gossip.");
+        return GAME_EVENT_CONFIRM;
+    }
+    if (game->story_stage < object->required_stage) {
+        (void)snprintf(game->message, sizeof game->message,
+                       "The plot requests chapter %d before proceeding.",
+                       object->required_stage);
+        return GAME_EVENT_ERROR;
+    }
+    game->dialogue_object = object_index;
+    game->dialogue_line = 0;
+    game->return_mode = GAME_MODE_WORLD;
+    game->mode = GAME_MODE_DIALOGUE;
+    set_message(game, object->dialogue[0]);
+    return GAME_EVENT_DIALOGUE;
+}
+
+game_event game_target_next(game_state *game, int direction)
+{
+    int offset;
+    int start;
+    if (!game || game->mode != GAME_MODE_ENCOUNTER ||
+        game->enemy_count <= 0)
+        return GAME_EVENT_NONE;
+    start = game->target_enemy;
+    for (offset = 1; offset <= game->enemy_count; ++offset) {
+        int index = (start + direction * offset) % game->enemy_count;
+        if (index < 0) index += game->enemy_count;
+        if (enemy_active(&game->enemies[index])) {
+            game->target_enemy = index;
+            update_timing_pattern(game);
+            (void)snprintf(game->message, sizeof game->message,
+                           "Target: %s.", pleb_enemy(game->enemies[index].kind)->name);
             return GAME_EVENT_CONFIRM;
         }
-        game->hp -= 2 + (int)(next_random(game) % UINT32_C(5));
-        if (game->hp <= 0) {
-            game->hp = game->max_hp / 2;
-            game->mode = GAME_MODE_WORLD;
-            set_message(game, "Prototype recovery returned the party to safety.");
-        } else {
+    }
+    return GAME_EVENT_NONE;
+}
+
+game_event game_cycle_psi(game_state *game, int direction)
+{
+    pleb_party_member *member;
+    int current;
+    int offset;
+    if (!game || game->active_member < 0 ||
+        game->active_member >= PLEB_PARTY_COUNT)
+        return GAME_EVENT_NONE;
+    member = &game->party[game->active_member];
+    current = game->selected_psi[game->active_member];
+    for (offset = 1; offset <= (int)PLEB_PSI_COUNT; ++offset) {
+        int index = (current + direction * offset) % (int)PLEB_PSI_COUNT;
+        const pleb_psi_def *power;
+        if (index < 0) index += (int)PLEB_PSI_COUNT;
+        power = pleb_psi(index);
+        if (power && power->owner == game->active_member &&
+            (member->learned_psi &
+             (UINT32_C(1) << (unsigned int)index)) != 0u) {
+            game->selected_psi[game->active_member] = index;
             (void)snprintf(game->message, sizeof game->message,
-                           "Action dealt %d; hostile has %d HP.",
-                           damage, game->enemy_hp);
+                           "PSI selected: %s.", power->name);
+            return GAME_EVENT_CONFIRM;
         }
+    }
+    return GAME_EVENT_NONE;
+}
+
+game_event game_toggle_inventory(game_state *game)
+{
+    if (!game) return GAME_EVENT_NONE;
+    if (game->mode == GAME_MODE_INVENTORY) {
+        game->mode = game->return_mode;
+        set_message(game, "Inventory closed with minimal paperwork.");
+        return GAME_EVENT_CANCEL;
+    }
+    if (game->mode == GAME_MODE_WORLD) {
+        game->return_mode = GAME_MODE_WORLD;
+        game->mode = GAME_MODE_INVENTORY;
+        set_message(game, "UP/DOWN item, LEFT/RIGHT friend, ENTER use or equip.");
+        return GAME_EVENT_CONFIRM;
+    }
+    if (game->mode == GAME_MODE_ENCOUNTER) {
+        int offset;
+        for (offset = 1; offset <= PLEB_INVENTORY_COUNT; ++offset) {
+            int index = (game->selected_item + offset) % PLEB_INVENTORY_COUNT;
+            const pleb_item_def *item = pleb_item(index);
+            if (item && item->kind == PLEB_ITEM_CONSUMABLE &&
+                game->inventory[index] > 0) {
+                game->selected_item = index;
+                (void)snprintf(game->message, sizeof game->message,
+                               "Battle item: %s.", item->name);
+                return GAME_EVENT_CONFIRM;
+            }
+        }
+        return GAME_EVENT_ERROR;
+    }
+    return GAME_EVENT_NONE;
+}
+
+game_event game_menu_move(game_state *game, int dx, int dy)
+{
+    if (!game || game->mode != GAME_MODE_INVENTORY) return GAME_EVENT_NONE;
+    if (dx != 0) {
+        game->selected_party =
+            (game->selected_party + (dx > 0 ? 1 : PLEB_PARTY_COUNT - 1)) %
+            PLEB_PARTY_COUNT;
+    }
+    if (dy != 0) {
+        game->selected_item =
+            (game->selected_item +
+             (dy > 0 ? 1 : PLEB_INVENTORY_COUNT - 1)) %
+            PLEB_INVENTORY_COUNT;
+    }
+    return GAME_EVENT_CONFIRM;
+}
+
+game_event game_toggle_accessibility(game_state *game, int option)
+{
+    if (!game) return GAME_EVENT_NONE;
+    if (option == 0) {
+        game->reduced_motion = !game->reduced_motion;
+        set_message(game, game->reduced_motion ?
+                    "Reduced motion enabled." : "Reduced motion disabled.");
+    } else if (option == 1) {
+        game->high_contrast = !game->high_contrast;
+        set_message(game, game->high_contrast ?
+                    "High contrast enabled." : "High contrast disabled.");
+    } else if (option == 2) {
+        game->timing_assist = !game->timing_assist;
+        set_message(game, game->timing_assist ?
+                    "Timing assist enabled." : "Timing assist disabled.");
+    } else {
+        return GAME_EVENT_NONE;
     }
     return GAME_EVENT_CONFIRM;
 }
 
 game_event game_back(game_state *game)
 {
+    const pleb_group_def *group;
     if (!game) return GAME_EVENT_NONE;
+    if (game->mode == GAME_MODE_DIALOGUE) {
+        game->mode = game->return_mode;
+        game->dialogue_object = -1;
+        set_message(game, "Conversation paused before it became a podcast.");
+        return GAME_EVENT_CANCEL;
+    }
+    if (game->mode == GAME_MODE_INVENTORY)
+        return game_toggle_inventory(game);
     if (game->mode == GAME_MODE_ENCOUNTER) {
+        group = pleb_group(game->encounter_group);
+        if ((group && group->boss) || game->scripted_battle_object >= 0) {
+            set_message(game, "This particular authority figure blocks the exit.");
+            return GAME_EVENT_ERROR;
+        }
         game->mode = GAME_MODE_WORLD;
-        game->hp -= 3;
-        if (game->hp < 1) game->hp = 1;
-        set_message(game, "The party withdrew from the encounter.");
-        return GAME_EVENT_CONFIRM;
+        game->enemy_count = 0;
+        game->encounter_group = -1;
+        game->scripted_battle_object = -1;
+        game->cash = game->cash > 3 ? game->cash - 3 : 0;
+        set_message(game, "The party runs away and drops three dollars.");
+        return GAME_EVENT_CANCEL;
     }
     game->quit = true;
     return GAME_EVENT_NONE;
@@ -184,43 +1173,142 @@ void game_autopilot(game_state *game)
     unsigned int direction;
     unsigned int attempt;
     if (!game) return;
-    if (game->mode == GAME_MODE_ENCOUNTER) {
-        if (game->tick % UINT32_C(4) == 0u) (void)game_action(game);
+    if (game->mode == GAME_MODE_DIALOGUE) {
+        (void)game_action(game);
         return;
     }
+    if (game->mode == GAME_MODE_INVENTORY) {
+        (void)game_toggle_inventory(game);
+        return;
+    }
+    if (game->mode == GAME_MODE_ENCOUNTER) {
+        if (game->transition_ticks == 0 && game->tick % UINT32_C(7) == 0u) {
+            pleb_party_member *member = &game->party[game->active_member];
+            if (game->battle_round % 4 == 0)
+                (void)game_battle_command(game, PLEB_COMMAND_TALK);
+            else if (member->pp >= 5)
+                (void)game_battle_command(game, PLEB_COMMAND_PSI);
+            else
+                (void)game_battle_command(game, PLEB_COMMAND_BASH);
+        }
+        return;
+    }
+    if (game->mode == GAME_MODE_COMPLETE) return;
     direction = (unsigned int)((game->tick / UINT32_C(12)) % UINT32_C(4));
-    for (attempt = 0; attempt < 4u; ++attempt) {
+    for (attempt = 0u; attempt < 4u; ++attempt) {
         unsigned int selected = (direction + attempt) % 4u;
         int old_x = game->player_x;
         int old_y = game->player_y;
         (void)game_move(game, directions[selected][0], directions[selected][1]);
         if (old_x != game->player_x || old_y != game->player_y) break;
     }
-    if (game->tick > 0u && game->tick % UINT32_C(120) == 0u)
+    if (game->tick > 0u && game->tick % UINT32_C(190) == 0u)
         (void)game_begin_encounter(game);
+}
+
+static bool equipment_valid(const pleb_party_member *member)
+{
+    const pleb_item_def *weapon = pleb_item(member->weapon);
+    const pleb_item_def *body = pleb_item(member->body);
+    const pleb_item_def *charm = pleb_item(member->charm);
+    return (!weapon || weapon->kind == PLEB_ITEM_WEAPON) &&
+           (!body || body->kind == PLEB_ITEM_BODY) &&
+           (!charm || charm->kind == PLEB_ITEM_CHARM);
 }
 
 bool game_validate(const game_state *game, char *error, size_t error_size)
 {
-    int row;
     const char *message = NULL;
+    int index;
     if (!game) message = "state pointer is null";
-    for (row = 0; !message && row < GAME_WORLD_ROWS; ++row)
-        if (!GAME_PROFILE.world[row] ||
-            strlen(GAME_PROFILE.world[row]) != GAME_WORLD_COLUMNS)
-            message = "profile map dimensions are invalid";
-    if (!message && !tile_walkable(game->player_x, game->player_y))
+    if (!message && !pleb_content_validate(NULL, 0u))
+        message = "compiled campaign data is invalid";
+    if (!message && !pleb_area(game->area)) message = "area is invalid";
+    if (!message && !tile_walkable_in_area(game->area, game->player_x,
+                                            game->player_y))
         message = "player occupies a blocked tile";
-    if (!message && (game->hp < 1 || game->hp > game->max_hp))
-        message = "HP is outside its bounds";
-    if (!message && (game->resource < 0 ||
-                     game->resource > game->max_resource))
-        message = "resource is outside its bounds";
-    if (!message && (game->currency < 0 || game->progress < 0))
-        message = "progress counters are negative";
-    if (!message && game->mode != GAME_MODE_WORLD &&
-        game->mode != GAME_MODE_ENCOUNTER)
+    if (!message && (game->cash < 0 || game->cash > PLEB_MAX_CASH ||
+                     game->story_stage < 0 ||
+                     game->story_stage > 20 || game->joined_mask == 0u ||
+                     (game->joined_mask & ~UINT32_C(7)) != 0u))
+        message = "campaign progression is invalid";
+    if (!message && (game->active_member < 0 ||
+                     game->active_member >= PLEB_PARTY_COUNT ||
+                     game->selected_party < 0 ||
+                     game->selected_party >= PLEB_PARTY_COUNT ||
+                     game->selected_item < 0 ||
+                     game->selected_item >= PLEB_INVENTORY_COUNT))
+        message = "party or menu selection is invalid";
+    if (!message &&
+        ((game->joined_mask &
+          (UINT32_C(1) << (unsigned int)game->active_member)) == 0u ||
+         (game->joined_mask &
+          (UINT32_C(1) << (unsigned int)game->selected_party)) == 0u))
+        message = "selected party member has not joined";
+    for (index = 0; !message && index < PLEB_INVENTORY_COUNT; ++index)
+        if (game->inventory[index] < 0 || game->inventory[index] > 99)
+            message = "inventory quantity is invalid";
+    for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_party_member *member = &game->party[index];
+        if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
+            member->xp < 0 || member->xp > PLEB_MAX_XP ||
+            member->bond < 0 || member->bond > 10)
+            message = "party progression is invalid";
+        else if (member->max_hp != member_max_hp(index, member->level) ||
+                 member->max_pp != member_max_pp(index, member->level) ||
+                 member->hp < 0 || member->hp > member->max_hp ||
+                 member->target_hp < 0 || member->target_hp > member->max_hp ||
+                 member->pp < 0 || member->pp > member->max_pp)
+            message = "rolling HP or PP is invalid";
+        else if (member->condition < PLEB_CONDITION_NONE ||
+                 member->condition > PLEB_CONDITION_NAUSEOUS ||
+                 !equipment_valid(member))
+            message = "party condition or equipment is invalid";
+        else if (game->selected_psi[index] < 0 ||
+                 (size_t)game->selected_psi[index] >= PLEB_PSI_COUNT ||
+                 PLEB_PSI[game->selected_psi[index]].owner != index ||
+                 (member->learned_psi &
+                  (UINT32_C(1) <<
+                   (unsigned int)game->selected_psi[index])) == 0u)
+            message = "selected PSI is invalid";
+    }
+    if (!message && !party_conscious(game)) message = "the party is unconscious";
+    if (!message && (game->mode < GAME_MODE_WORLD ||
+                     game->mode > GAME_MODE_COMPLETE))
         message = "game mode is invalid";
+    if (!message && (game->return_mode < GAME_MODE_WORLD ||
+                     game->return_mode > GAME_MODE_COMPLETE ||
+                     game->timing_pattern < PLEB_TIMING_CENTER ||
+                     game->timing_pattern > PLEB_TIMING_DOUBLE ||
+                     game->transition_ticks < 0 ||
+                     game->transition_ticks > 12))
+        message = "return mode or timing state is invalid";
+    if (!message && game->mode == GAME_MODE_DIALOGUE &&
+        (!pleb_object(game->dialogue_object) || game->dialogue_line < 0 ||
+         game->dialogue_line >=
+         pleb_object(game->dialogue_object)->dialogue_count))
+        message = "dialogue state is invalid";
+    if (!message && game->mode == GAME_MODE_ENCOUNTER) {
+        if (!pleb_group(game->encounter_group) || game->enemy_count < 1 ||
+            game->enemy_count > PLEB_ENEMY_SLOTS || game->target_enemy < 0 ||
+            game->target_enemy >= game->enemy_count)
+            message = "encounter group is invalid";
+        for (index = 0; !message && index < game->enemy_count; ++index) {
+            const pleb_enemy_state *enemy = &game->enemies[index];
+            if (!pleb_enemy(enemy->kind) || enemy->max_hp < 1 ||
+                enemy->hp < 0 || enemy->hp > enemy->max_hp ||
+                enemy->mood < 0 || enemy->mood > PLEB_MAX_MOOD ||
+                enemy->condition < PLEB_ENEMY_NORMAL ||
+                enemy->condition > PLEB_ENEMY_SURRENDERED)
+                message = "enemy state is invalid";
+        }
+    }
+    if (!message && game->campaign_complete &&
+        (game->story_stage < 5 || game->mode != GAME_MODE_COMPLETE))
+        message = "campaign ended before its final chapter";
+    if (!message && !game->campaign_complete &&
+        game->mode == GAME_MODE_COMPLETE)
+        message = "campaign completion state is inconsistent";
     if (message && error && error_size)
         (void)snprintf(error, error_size, "%s", message);
     else if (!message && error && error_size)
@@ -244,42 +1332,372 @@ static uint32_t get_u32(const uint8_t *bytes)
            (uint32_t)bytes[3] << 24;
 }
 
+static void write_field(uint8_t *payload, size_t *offset, uint32_t value)
+{
+    put_u32(payload + *offset, value);
+    *offset += 4u;
+}
+
+static void write_int(uint8_t *payload, size_t *offset, int value)
+{
+    write_field(payload, offset, (uint32_t)value);
+}
+
+static bool read_int(const uint8_t *payload, size_t size, size_t *offset,
+                     int *value)
+{
+    uint32_t raw;
+    if (*offset > size || size - *offset < 4u) return false;
+    raw = get_u32(payload + *offset);
+    *offset += 4u;
+    if (raw <= (uint32_t)INT_MAX) {
+        *value = (int)raw;
+        return true;
+    }
+    if (raw >= UINT32_C(0x80000000)) {
+        uint32_t magnitude = UINT32_MAX - raw;
+        if (magnitude > (uint32_t)INT_MAX) return false;
+        *value = -1 - (int)magnitude;
+        return true;
+    }
+    return false;
+}
+
+static bool read_u32(const uint8_t *payload, size_t size, size_t *offset,
+                     uint32_t *value)
+{
+    if (*offset > size || size - *offset < 4u) return false;
+    *value = get_u32(payload + *offset);
+    *offset += 4u;
+    return true;
+}
+
+static bool read_bool(const uint8_t *payload, size_t size, size_t *offset,
+                      bool *value)
+{
+    int raw;
+    if (!read_int(payload, size, offset, &raw) || (raw != 0 && raw != 1))
+        return false;
+    *value = raw != 0;
+    return true;
+}
+
 size_t game_save_encode(const game_state *game,
                         uint8_t payload[GAME_SAVE_BYTES])
 {
-    if (!game || !payload) return 0u;
-    put_u32(payload + 0u, GAME_SAVE_MAGIC);
-    put_u32(payload + 4u, GAME_SAVE_VERSION);
-    put_u32(payload + 8u, (uint32_t)game->player_x);
-    put_u32(payload + 12u, (uint32_t)game->player_y);
-    put_u32(payload + 16u, (uint32_t)game->hp);
-    put_u32(payload + 20u, (uint32_t)game->resource);
-    put_u32(payload + 24u, (uint32_t)game->currency);
-    put_u32(payload + 28u, (uint32_t)game->progress);
-    put_u32(payload + 32u, game->steps);
-    put_u32(payload + 36u, game->rng);
-    return GAME_SAVE_BYTES;
+    size_t offset = 0u;
+    int index;
+    if (!game || !payload || !game_validate(game, NULL, 0u)) return 0u;
+    (void)memset(payload, 0, GAME_SAVE_BYTES);
+    write_field(payload, &offset, GAME_SAVE_MAGIC);
+    write_field(payload, &offset, GAME_SAVE_VERSION);
+    write_int(payload, &offset, game->area);
+    write_int(payload, &offset, game->player_x);
+    write_int(payload, &offset, game->player_y);
+    write_int(payload, &offset, game->cash);
+    write_int(payload, &offset, game->story_stage);
+    write_field(payload, &offset, (uint32_t)game->story_flags);
+    write_field(payload, &offset, (uint32_t)(game->story_flags >> 32));
+    write_field(payload, &offset, (uint32_t)game->object_flags);
+    write_field(payload, &offset, (uint32_t)(game->object_flags >> 32));
+    write_field(payload, &offset, game->steps);
+    write_field(payload, &offset, game->tick);
+    write_field(payload, &offset, game->rng);
+    write_int(payload, &offset, (int)game->mode);
+    write_int(payload, &offset, (int)game->return_mode);
+    write_field(payload, &offset, game->joined_mask);
+    write_int(payload, &offset, game->active_member);
+    write_int(payload, &offset, game->selected_party);
+    write_int(payload, &offset, game->selected_item);
+    write_int(payload, &offset, game->enemy_count);
+    write_int(payload, &offset, game->target_enemy);
+    write_int(payload, &offset, game->encounter_group);
+    write_int(payload, &offset, game->battle_round);
+    write_int(payload, &offset, (int)game->timing_pattern);
+    write_int(payload, &offset, game->transition_ticks);
+    write_int(payload, &offset, game->dialogue_object);
+    write_int(payload, &offset, game->dialogue_line);
+    write_int(payload, &offset, game->scripted_battle_object);
+    write_field(payload, &offset, game->event_serial);
+    write_int(payload, &offset, game->reduced_motion ? 1 : 0);
+    write_int(payload, &offset, game->high_contrast ? 1 : 0);
+    write_int(payload, &offset, game->timing_assist ? 1 : 0);
+    write_int(payload, &offset, game->campaign_complete ? 1 : 0);
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_party_member *member = &game->party[index];
+        write_int(payload, &offset, member->hp);
+        write_int(payload, &offset, member->target_hp);
+        write_int(payload, &offset, member->pp);
+        write_int(payload, &offset, member->level);
+        write_int(payload, &offset, member->xp);
+        write_int(payload, &offset, (int)member->condition);
+        write_int(payload, &offset, member->guarding ? 1 : 0);
+        write_field(payload, &offset, member->learned_psi);
+        write_int(payload, &offset, member->weapon);
+        write_int(payload, &offset, member->body);
+        write_int(payload, &offset, member->charm);
+        write_int(payload, &offset, member->bond);
+        write_int(payload, &offset, game->selected_psi[index]);
+    }
+    for (index = 0; index < PLEB_INVENTORY_COUNT; ++index)
+        write_int(payload, &offset, game->inventory[index]);
+    for (index = 0; index < PLEB_ENEMY_SLOTS; ++index) {
+        const pleb_enemy_state *enemy = &game->enemies[index];
+        write_int(payload, &offset, enemy->kind);
+        write_int(payload, &offset, enemy->hp);
+        write_int(payload, &offset, enemy->max_hp);
+        write_int(payload, &offset, enemy->mood);
+        write_int(payload, &offset, (int)enemy->condition);
+    }
+    return offset <= GAME_SAVE_BYTES ? GAME_SAVE_BYTES : 0u;
+}
+
+static bool decode_legacy(game_state *game, const uint8_t *payload,
+                          size_t payload_size)
+{
+    game_state restored;
+    int hp;
+    int pp;
+    if (payload_size != GAME_LEGACY_BYTES ||
+        get_u32(payload) != GAME_LEGACY_MAGIC ||
+        get_u32(payload + 4u) != UINT32_C(1) ||
+        get_u32(payload + 8u) > (uint32_t)INT_MAX ||
+        get_u32(payload + 12u) > (uint32_t)INT_MAX ||
+        get_u32(payload + 16u) > (uint32_t)INT_MAX ||
+        get_u32(payload + 20u) > (uint32_t)INT_MAX ||
+        get_u32(payload + 24u) > (uint32_t)INT_MAX ||
+        get_u32(payload + 28u) > (uint32_t)INT_MAX)
+        return false;
+    game_init(&restored);
+    restored.player_x = (int)get_u32(payload + 8u);
+    restored.player_y = (int)get_u32(payload + 12u);
+    hp = (int)get_u32(payload + 16u);
+    pp = (int)get_u32(payload + 20u);
+    restored.party[0].hp = minimum_int(hp, restored.party[0].max_hp);
+    restored.party[0].target_hp = restored.party[0].hp;
+    restored.party[0].pp = minimum_int(pp, restored.party[0].max_pp);
+    restored.cash = (int)get_u32(payload + 24u);
+    restored.story_stage = (int)get_u32(payload + 28u);
+    restored.steps = get_u32(payload + 32u);
+    restored.rng = get_u32(payload + 36u);
+    set_message(&restored, "Version-1 save migrated into the authored campaign.");
+    if (!game_validate(&restored, NULL, 0u)) return false;
+    *game = restored;
+    return true;
+}
+
+static bool decode_v2(game_state *game, const uint8_t *payload,
+                      size_t payload_size)
+{
+    game_state restored;
+    size_t offset = 8u;
+    int old_mode;
+    int old_active;
+    int old_snacks;
+    int enemy_hp;
+    int enemy_max_hp;
+    int enemy_mood;
+    int enemy_kind;
+    int battle_round;
+    int ignored_flash;
+    int index;
+    if (payload_size != GAME_V2_BYTES || get_u32(payload) != GAME_SAVE_MAGIC ||
+        get_u32(payload + 4u) != UINT32_C(2))
+        return false;
+    game_init(&restored);
+    if (!read_int(payload, payload_size, &offset, &restored.player_x) ||
+        !read_int(payload, payload_size, &offset, &restored.player_y) ||
+        !read_int(payload, payload_size, &offset, &restored.cash) ||
+        !read_int(payload, payload_size, &offset, &restored.story_stage))
+        return false;
+    restored.object_flags = get_u32(payload + offset); offset += 4u;
+    restored.steps = get_u32(payload + offset); offset += 4u;
+    restored.tick = get_u32(payload + offset); offset += 4u;
+    restored.rng = get_u32(payload + offset); offset += 4u;
+    if (!read_int(payload, payload_size, &offset, &old_mode) ||
+        !read_int(payload, payload_size, &offset, &old_active) ||
+        !read_int(payload, payload_size, &offset, &old_snacks) ||
+        !read_int(payload, payload_size, &offset, &enemy_hp) ||
+        !read_int(payload, payload_size, &offset, &enemy_max_hp) ||
+        !read_int(payload, payload_size, &offset, &enemy_mood) ||
+        !read_int(payload, payload_size, &offset, &enemy_kind) ||
+        !read_int(payload, payload_size, &offset, &battle_round) ||
+        !read_int(payload, payload_size, &offset, &ignored_flash))
+        return false;
+    restored.active_member = clamp_int(old_active, 0, PLEB_PARTY_COUNT - 1);
+    restored.selected_party = restored.active_member;
+    restored.inventory[0] = clamp_int(old_snacks, 0, 99);
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member = &restored.party[index];
+        int condition;
+        int guarding;
+        if (!read_int(payload, payload_size, &offset, &member->hp) ||
+            !read_int(payload, payload_size, &offset, &member->target_hp) ||
+            !read_int(payload, payload_size, &offset, &member->pp) ||
+            !read_int(payload, payload_size, &offset, &member->level) ||
+            !read_int(payload, payload_size, &offset, &member->xp) ||
+            !read_int(payload, payload_size, &offset, &condition) ||
+            !read_int(payload, payload_size, &offset, &guarding))
+            return false;
+        if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
+            guarding < 0 || guarding > 1)
+            return false;
+        member->max_hp = member_max_hp(index, member->level);
+        member->max_pp = member_max_pp(index, member->level);
+        member->condition = condition == 1 ? PLEB_CONDITION_BLUE :
+                            condition == 2 ? PLEB_CONDITION_STRANGE :
+                                             PLEB_CONDITION_NONE;
+        member->guarding = guarding != 0;
+        refresh_member_psi(&restored, index);
+    }
+    if (old_mode == 1 && enemy_hp > 0 && enemy_max_hp >= enemy_hp) {
+        restored.mode = GAME_MODE_ENCOUNTER;
+        restored.encounter_group = 0;
+        restored.enemy_count = 1;
+        restored.target_enemy = 0;
+        restored.enemies[0].kind = clamp_int(enemy_kind, 0, 2);
+        restored.enemies[0].hp = enemy_hp;
+        restored.enemies[0].max_hp = enemy_max_hp;
+        restored.enemies[0].mood = clamp_int(enemy_mood, 1, PLEB_MAX_MOOD);
+        restored.enemies[0].condition = PLEB_ENEMY_NORMAL;
+        restored.battle_round = maximum_int(1, battle_round);
+        update_timing_pattern(&restored);
+    }
+    restored.flash_ticks = 0;
+    set_message(&restored, "Version-2 party save migrated to campaign version 3.");
+    if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
+        return false;
+    *game = restored;
+    return true;
 }
 
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     game_state restored;
-    if (!game || !payload || payload_size != GAME_SAVE_BYTES ||
-        get_u32(payload + 0u) != GAME_SAVE_MAGIC ||
+    size_t offset = 8u;
+    uint32_t low;
+    uint32_t high;
+    int value;
+    int index;
+    size_t padding;
+    if (!game || !payload) return false;
+    if (payload_size == GAME_LEGACY_BYTES)
+        return decode_legacy(game, payload, payload_size);
+    if (payload_size == GAME_V2_BYTES)
+        return decode_v2(game, payload, payload_size);
+    if (payload_size != GAME_SAVE_BYTES ||
+        get_u32(payload) != GAME_SAVE_MAGIC ||
         get_u32(payload + 4u) != GAME_SAVE_VERSION)
         return false;
     game_init(&restored);
-    restored.player_x = (int)get_u32(payload + 8u);
-    restored.player_y = (int)get_u32(payload + 12u);
-    restored.hp = (int)get_u32(payload + 16u);
-    restored.resource = (int)get_u32(payload + 20u);
-    restored.currency = (int)get_u32(payload + 24u);
-    restored.progress = (int)get_u32(payload + 28u);
-    restored.steps = get_u32(payload + 32u);
-    restored.rng = get_u32(payload + 36u);
-    set_message(&restored, "Save loaded; exploration resumed.");
+    if (!read_int(payload, payload_size, &offset, &restored.area) ||
+        !read_int(payload, payload_size, &offset, &restored.player_x) ||
+        !read_int(payload, payload_size, &offset, &restored.player_y) ||
+        !read_int(payload, payload_size, &offset, &restored.cash) ||
+        !read_int(payload, payload_size, &offset, &restored.story_stage) ||
+        !read_u32(payload, payload_size, &offset, &low) ||
+        !read_u32(payload, payload_size, &offset, &high))
+        return false;
+    restored.story_flags = (uint64_t)low | (uint64_t)high << 32;
+    if (!read_u32(payload, payload_size, &offset, &low) ||
+        !read_u32(payload, payload_size, &offset, &high) ||
+        !read_u32(payload, payload_size, &offset, &restored.steps) ||
+        !read_u32(payload, payload_size, &offset, &restored.tick) ||
+        !read_u32(payload, payload_size, &offset, &restored.rng))
+        return false;
+    restored.object_flags = (uint64_t)low | (uint64_t)high << 32;
+    if (!read_int(payload, payload_size, &offset, &value)) return false;
+    restored.mode = (game_mode)value;
+    if (!read_int(payload, payload_size, &offset, &value)) return false;
+    restored.return_mode = (game_mode)value;
+    if (!read_u32(payload, payload_size, &offset, &restored.joined_mask) ||
+        !read_int(payload, payload_size, &offset, &restored.active_member) ||
+        !read_int(payload, payload_size, &offset, &restored.selected_party) ||
+        !read_int(payload, payload_size, &offset, &restored.selected_item) ||
+        !read_int(payload, payload_size, &offset, &restored.enemy_count) ||
+        !read_int(payload, payload_size, &offset, &restored.target_enemy) ||
+        !read_int(payload, payload_size, &offset, &restored.encounter_group) ||
+        !read_int(payload, payload_size, &offset, &restored.battle_round) ||
+        !read_int(payload, payload_size, &offset, &value))
+        return false;
+    restored.timing_pattern = (pleb_timing_pattern)value;
+    if (!read_int(payload, payload_size, &offset, &restored.transition_ticks) ||
+        !read_int(payload, payload_size, &offset, &restored.dialogue_object) ||
+        !read_int(payload, payload_size, &offset, &restored.dialogue_line) ||
+        !read_int(payload, payload_size, &offset,
+                  &restored.scripted_battle_object) ||
+        !read_u32(payload, payload_size, &offset, &restored.event_serial))
+        return false;
+    if (!read_bool(payload, payload_size, &offset,
+                   &restored.reduced_motion) ||
+        !read_bool(payload, payload_size, &offset,
+                   &restored.high_contrast) ||
+        !read_bool(payload, payload_size, &offset,
+                   &restored.timing_assist) ||
+        !read_bool(payload, payload_size, &offset,
+                   &restored.campaign_complete))
+        return false;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member = &restored.party[index];
+        int condition;
+        int guarding;
+        if (!read_int(payload, payload_size, &offset, &member->hp) ||
+            !read_int(payload, payload_size, &offset, &member->target_hp) ||
+            !read_int(payload, payload_size, &offset, &member->pp) ||
+            !read_int(payload, payload_size, &offset, &member->level) ||
+            !read_int(payload, payload_size, &offset, &member->xp) ||
+            !read_int(payload, payload_size, &offset, &condition) ||
+            !read_int(payload, payload_size, &offset, &guarding) ||
+            !read_u32(payload, payload_size, &offset, &member->learned_psi) ||
+            !read_int(payload, payload_size, &offset, &member->weapon) ||
+            !read_int(payload, payload_size, &offset, &member->body) ||
+            !read_int(payload, payload_size, &offset, &member->charm) ||
+            !read_int(payload, payload_size, &offset, &member->bond) ||
+            !read_int(payload, payload_size, &offset,
+                      &restored.selected_psi[index]))
+            return false;
+        if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
+            (guarding != 0 && guarding != 1))
+            return false;
+        member->max_hp = member_max_hp(index, member->level);
+        member->max_pp = member_max_pp(index, member->level);
+        member->condition = (pleb_condition)condition;
+        member->guarding = guarding != 0;
+    }
+    for (index = 0; index < PLEB_INVENTORY_COUNT; ++index)
+        if (!read_int(payload, payload_size, &offset,
+                      &restored.inventory[index]))
+            return false;
+    for (index = 0; index < PLEB_ENEMY_SLOTS; ++index) {
+        pleb_enemy_state *enemy = &restored.enemies[index];
+        int condition;
+        if (!read_int(payload, payload_size, &offset, &enemy->kind) ||
+            !read_int(payload, payload_size, &offset, &enemy->hp) ||
+            !read_int(payload, payload_size, &offset, &enemy->max_hp) ||
+            !read_int(payload, payload_size, &offset, &enemy->mood) ||
+            !read_int(payload, payload_size, &offset, &condition))
+            return false;
+        enemy->condition = (pleb_enemy_condition)condition;
+    }
+    restored.timing_grade = 0;
+    restored.flash_ticks = 0;
+    restored.quit = false;
+    if (offset > GAME_SAVE_BYTES) return false;
+    for (padding = offset; padding < GAME_SAVE_BYTES; ++padding)
+        if (payload[padding] != 0u) return false;
     if (!game_validate(&restored, NULL, 0u)) return false;
+    if (restored.mode == GAME_MODE_DIALOGUE) {
+        const pleb_object_def *object = pleb_object(restored.dialogue_object);
+        set_message(&restored, object->dialogue[restored.dialogue_line]);
+    } else if (restored.mode == GAME_MODE_ENCOUNTER) {
+        set_message(&restored, "The unresolved encounter resumes.");
+    } else if (restored.mode == GAME_MODE_COMPLETE) {
+        set_message(&restored, "THE END? The mailboxes have filed an appeal.");
+    } else {
+        set_message(&restored,
+                    "Campaign version 3 restored exactly where it got odd.");
+    }
     *game = restored;
     return true;
 }
@@ -303,4 +1721,290 @@ kilixstate_result game_load_store(kilixstate_store *store,
     if (result != KILIXSTATE_OK) return result;
     return game_save_decode(game, payload, size) ?
            KILIXSTATE_OK : KILIXSTATE_CORRUPT;
+}
+
+static void finish_dialogue(game_state *game)
+{
+    int guard = 0;
+    while (game->mode == GAME_MODE_DIALOGUE && guard++ < 8)
+        (void)game_action(game);
+}
+
+static bool interact_object_for_test(game_state *game, int object_index)
+{
+    const pleb_object_def *object = pleb_object(object_index);
+    if (!object) return false;
+    game->area = object->area;
+    game->player_x = object->x;
+    game->player_y = object->y;
+    if (game_action(game) == GAME_EVENT_ERROR) return false;
+    finish_dialogue(game);
+    return game->mode != GAME_MODE_DIALOGUE;
+}
+
+static bool settle_test_battle(game_state *game)
+{
+    int guard = 0;
+    while (game->mode == GAME_MODE_ENCOUNTER && guard++ < 64) {
+        int target;
+        game->transition_ticks = 0;
+        target = first_active_enemy(game);
+        if (target < 0) break;
+        game->target_enemy = target;
+        game->enemies[target].mood = 0;
+        (void)game_battle_command(game, PLEB_COMMAND_TALK);
+    }
+    return game->mode != GAME_MODE_ENCOUNTER;
+}
+
+static bool run_authored_campaign(game_state *game)
+{
+    const pleb_object_def *mall_door;
+    if (!game) return false;
+    game_init(game);
+    if (!interact_object_for_test(game, 0)) return false;
+    mall_door = pleb_object(4);
+    if (!mall_door) return false;
+    game->area = mall_door->area;
+    game->player_x = mall_door->x;
+    game->player_y = mall_door->y;
+    if (game_action(game) != GAME_EVENT_ERROR || game->story_stage != 1)
+        return false;
+    if (!interact_object_for_test(game, 2) || game->area != 1 ||
+        !interact_object_for_test(game, 6) || game->area != 0 ||
+        !interact_object_for_test(game, 5) ||
+        !interact_object_for_test(game, 4) || game->area != 2 ||
+        !interact_object_for_test(game, 12) || game->story_stage != 3 ||
+        !interact_object_for_test(game, 14) || !settle_test_battle(game) ||
+        game->story_stage != 4 || !interact_object_for_test(game, 16) ||
+        game->area != 3 || !interact_object_for_test(game, 18) ||
+        !interact_object_for_test(game, 20) || !settle_test_battle(game) ||
+        game->story_stage != 5 || !interact_object_for_test(game, 21) ||
+        !game->campaign_complete || game->mode != GAME_MODE_COMPLETE)
+        return false;
+    return true;
+}
+
+bool game_genre_selftest(char *error, size_t error_size)
+{
+    game_state game;
+    game_state restored;
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t legacy[GAME_LEGACY_BYTES] = {0};
+    uint8_t v2[GAME_V2_BYTES] = {0};
+    int old_value;
+    size_t offset;
+
+    if (!pleb_content_validate(error, error_size)) return false;
+    game_init(&game);
+    game.tick = UINT32_C(41);
+    if (game_timing_grade(&game) != 0 ||
+        game_toggle_accessibility(&game, 2) == GAME_EVENT_NONE ||
+        game_timing_grade(&game) != 1 ||
+        game_toggle_accessibility(&game, 0) == GAME_EVENT_NONE ||
+        game_toggle_accessibility(&game, 1) == GAME_EVENT_NONE ||
+        !game.reduced_motion || !game.high_contrast)
+        return fail_test(error, error_size, "accessibility options failed");
+    game.timing_pattern = PLEB_TIMING_BOUNCE;
+    game.tick = UINT32_C(12);
+    if (game_timing_grade(&game) != 2)
+        return fail_test(error, error_size, "bounce timing pattern failed");
+    game.timing_pattern = PLEB_TIMING_DOUBLE;
+    game.tick = UINT32_C(18);
+    if (game_timing_grade(&game) != 2)
+        return fail_test(error, error_size, "double timing pattern failed");
+
+    game_init(&game);
+    old_value = game.cash;
+    if (!interact_object_for_test(&game, 7) ||
+        game.inventory[1] != 2 || game.cash != old_value - 7)
+        return fail_test(error, error_size, "authored shop script failed");
+    game_init(&game);
+    game.player_x = PLEB_OBJECTS[1].x;
+    game.player_y = PLEB_OBJECTS[1].y;
+    if (game_action(&game) != GAME_EVENT_DIALOGUE ||
+        game_action(&game) != GAME_EVENT_PHONE)
+        return fail_test(error, error_size, "phone-save script failed");
+
+    game_init(&game);
+    game.story_stage = 3;
+    if (game_begin_group(&game, 2, 14) != GAME_EVENT_ENCOUNTER) {
+        return fail_test(error, error_size, "scripted boss did not start");
+    }
+    game.transition_ticks = 0;
+    if (game_back(&game) != GAME_EVENT_ERROR ||
+        game.mode != GAME_MODE_ENCOUNTER ||
+        game.scripted_battle_object != 14) {
+        return fail_test(error, error_size, "scripted boss allowed escape");
+    }
+    game_init(&game);
+    if (game_begin_group(&game, 0, -1) != GAME_EVENT_ENCOUNTER) {
+        return fail_test(error, error_size, "ordinary encounter did not start");
+    }
+    game.transition_ticks = 0;
+    if (game_back(&game) != GAME_EVENT_CANCEL ||
+        game.mode != GAME_MODE_WORLD || game.scripted_battle_object != -1) {
+        return fail_test(error, error_size, "ordinary escape cleanup failed");
+    }
+    if (capped_add(PLEB_MAX_CASH - 1, 10, PLEB_MAX_CASH) !=
+        PLEB_MAX_CASH) {
+        return fail_test(error, error_size, "reward saturation failed");
+    }
+
+    game_init(&game);
+    if (!interact_object_for_test(&game, 0) || game.story_stage != 1 ||
+        game.inventory[0] != 4)
+        return fail_test(error, error_size, "authored gift script failed");
+    if (!interact_object_for_test(&game, 5) || game.story_stage != 2 ||
+        game.inventory[6] != 1)
+        return fail_test(error, error_size, "surreal campaign gate failed");
+    if (!interact_object_for_test(&game, 3) || game.party[0].bond != 2 ||
+        game.inventory[3] != 1)
+        return fail_test(error, error_size, "companion arc failed");
+    game.party[0].level = 2;
+    game.party[0].max_hp = member_max_hp(0, 2);
+    game.party[0].max_pp = member_max_pp(0, 2);
+    game.party[0].hp = game.party[0].max_hp;
+    game.party[0].target_hp = game.party[0].max_hp;
+    game.party[0].pp = game.party[0].max_pp;
+    game.party[0].bond = 3;
+    refresh_member_psi(&game, 0);
+    if ((game.party[0].learned_psi & (UINT32_C(1) << 2)) == 0u)
+        return fail_test(error, error_size, "bond PSI unlock failed");
+    game.mode = GAME_MODE_WORLD;
+    game.selected_item = 3;
+    game.selected_party = 0;
+    (void)game_toggle_inventory(&game);
+    if (game_action(&game) != GAME_EVENT_EQUIP || game.party[0].weapon != 3)
+        return fail_test(error, error_size, "equipment menu failed");
+    (void)game_toggle_inventory(&game);
+
+    if (game_begin_group(&game, 4, -1) != GAME_EVENT_ENCOUNTER ||
+        game.enemy_count != 3)
+        return fail_test(error, error_size, "enemy group did not start");
+    game.transition_ticks = 0;
+    old_value = game.target_enemy;
+    if (game_target_next(&game, 1) == GAME_EVENT_NONE ||
+        game.target_enemy == old_value)
+        return fail_test(error, error_size, "battle targeting failed");
+    game.tick = UINT32_C(30);
+    old_value = game.enemies[game.target_enemy].hp;
+    if (game_battle_command(&game, PLEB_COMMAND_BASH) == GAME_EVENT_NONE ||
+        game.enemies[game.target_enemy].hp >= old_value)
+        return fail_test(error, error_size, "timed equipment attack failed");
+
+    game_init(&game);
+    (void)game_begin_group(&game, 0, -1);
+    game.transition_ticks = 0;
+    game.active_member = PLEB_ROLE_ODDBALL;
+    old_value = game.enemies[0].mood;
+    if (game_battle_command(&game, PLEB_COMMAND_PSI) != GAME_EVENT_PSI ||
+        game.enemies[0].mood >= old_value)
+        return fail_test(error, error_size, "PSI mood effect failed");
+    game.enemies[0].mood = 0;
+    (void)game_battle_command(&game, PLEB_COMMAND_TALK);
+    if (game.enemies[0].condition != PLEB_ENEMY_SURRENDERED)
+        return fail_test(error, error_size, "surrender state failed");
+
+    if (!run_authored_campaign(&game))
+        return fail_test(error, error_size, "end-to-end campaign path failed");
+
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.object_flags != game.object_flags ||
+        !restored.campaign_complete)
+        return fail_test(error, error_size, "version-3 save round-trip failed");
+    payload[4] = UINT8_C(99);
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size, "unknown save version accepted");
+    game_init(&game);
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be encoded");
+    payload[GAME_SAVE_BYTES - 1u] = UINT8_C(1);
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size, "noncanonical save padding accepted");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    put_u32(payload + 20u, (uint32_t)PLEB_MAX_CASH + UINT32_C(1));
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size, "unsafe cash value accepted");
+
+    put_u32(legacy, GAME_LEGACY_MAGIC);
+    put_u32(legacy + 4u, UINT32_C(1));
+    put_u32(legacy + 8u, UINT32_C(2));
+    put_u32(legacy + 12u, UINT32_C(3));
+    put_u32(legacy + 16u, UINT32_C(70));
+    put_u32(legacy + 20u, UINT32_C(9));
+    put_u32(legacy + 24u, UINT32_C(25));
+    put_u32(legacy + 28u, UINT32_C(2));
+    put_u32(legacy + 32u, UINT32_C(16));
+    put_u32(legacy + 36u, UINT32_C(11));
+    if (!game_save_decode(&restored, legacy, sizeof legacy) ||
+        restored.cash != 25 || restored.story_stage != 2)
+        return fail_test(error, error_size, "version-1 migration failed");
+
+    offset = 0u;
+    write_field(v2, &offset, GAME_SAVE_MAGIC);
+    write_field(v2, &offset, UINT32_C(2));
+    write_int(v2, &offset, 2);
+    write_int(v2, &offset, 3);
+    write_int(v2, &offset, 31);
+    write_int(v2, &offset, 2);
+    write_field(v2, &offset, UINT32_C(3));
+    write_field(v2, &offset, UINT32_C(42));
+    write_field(v2, &offset, UINT32_C(77));
+    write_field(v2, &offset, UINT32_C(12345));
+    write_int(v2, &offset, 0);
+    write_int(v2, &offset, 1);
+    write_int(v2, &offset, 6);
+    write_int(v2, &offset, 0);
+    write_int(v2, &offset, 0);
+    write_int(v2, &offset, 0);
+    write_int(v2, &offset, 0);
+    write_int(v2, &offset, 1);
+    write_int(v2, &offset, 0);
+    for (old_value = 0; old_value < PLEB_PARTY_COUNT; ++old_value) {
+        pleb_party_member *member;
+        game_init(&restored);
+        member = &restored.party[old_value];
+        write_int(v2, &offset, member->hp);
+        write_int(v2, &offset, member->target_hp);
+        write_int(v2, &offset, member->pp);
+        write_int(v2, &offset, member->level);
+        write_int(v2, &offset, member->xp);
+        write_int(v2, &offset, (int)member->condition);
+        write_int(v2, &offset, 0);
+    }
+    if (offset != GAME_V2_BYTES ||
+        !game_save_decode(&restored, v2, sizeof v2) ||
+        restored.cash != 31 || restored.inventory[0] != 6 ||
+        restored.story_stage != 2)
+        return fail_test(error, error_size, "version-2 migration failed");
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
+bool game_long_campaign_test(uint32_t ticks, uint32_t *hash,
+                             char *error, size_t error_size)
+{
+    game_state soak;
+    game_state campaign;
+    uint8_t payload[GAME_SAVE_BYTES * 2u];
+    uint32_t index;
+    game_init(&soak);
+    for (index = 0u; index < ticks; ++index) {
+        game_autopilot(&soak);
+        game_update(&soak);
+        if (!game_validate(&soak, error, error_size)) return false;
+    }
+    if (!run_authored_campaign(&campaign) ||
+        !game_validate(&campaign, error, error_size))
+        return fail_test(error, error_size, "long authored campaign failed");
+    if (game_save_encode(&soak, payload) != GAME_SAVE_BYTES ||
+        game_save_encode(&campaign, payload + GAME_SAVE_BYTES) !=
+        GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "long campaign saves failed");
+    if (hash) *hash = kilixstate_crc32(payload, sizeof payload);
+    if (error && error_size) error[0] = '\0';
+    return true;
 }

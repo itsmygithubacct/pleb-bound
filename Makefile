@@ -1,7 +1,13 @@
 CC ?= cc
 PYTHON ?= python3
 NM ?= nm
+STRIP ?= strip
 .DEFAULT_GOAL := all
+
+PREFIX ?= /usr/local
+BINDIR ?= $(PREFIX)/bin
+DATADIR ?= $(PREFIX)/share/pleb-bound
+DOCDIR ?= $(PREFIX)/share/doc/pleb-bound
 
 KILIX_GAME_KIT_DIR ?= third_party/kilix-game-kit
 KILIX_GAME_KIT_ROOT := $(abspath $(KILIX_GAME_KIT_DIR))
@@ -14,6 +20,7 @@ KILIX_CONTENT_DIR ?= third_party/kilix-content
 SOUND_GENERATOR_DIR ?= ../../python_sound_generator
 
 override CPPFLAGS += -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L \
+	-DPLEB_BOUND_DATA_DIR=\"$(DATADIR)\" -Ibuild \
 	$(KILIX_GAME_KIT_CPPFLAGS) $(KILIX_TD_CPPFLAGS)
 CFLAGS ?= -O2 -g -std=c11 -Wall -Wextra -Wpedantic
 LDLIBS := $(KILIX_GAME_KIT_LDLIBS)
@@ -23,8 +30,12 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 	-fsanitize=address,undefined -fno-omit-frame-pointer
 
 BIN := pleb-bound
-SRC := src/main.c src/game.c src/render.c src/audio.c src/profile.c
+SRC := src/main.c src/game.c src/content.c src/render.c src/audio.c src/profile.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
+DEP := $(OBJ:.o=.d)
+CAMPAIGN_SOURCE := content/campaign.json
+CAMPAIGN_COMPILER := tools/compile_content.py
+CAMPAIGN_HEADER := build/generated_campaign.h
 
 AUDIO_PROVIDER := quirky-rpg
 AUDIO_STYLE_FLAG := --style
@@ -42,12 +53,19 @@ $(BIN): $(OBJ) $(KILIX_TD_LIBS) $(KILIX_GAME_KIT_LIB)
 		$(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
 build/%.o: src/%.c src/game.h $(KILIX_TD_PUBLIC_HEADERS) | build
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+build/content.o: src/content.c src/content.h $(CAMPAIGN_HEADER)
+
+$(CAMPAIGN_HEADER): $(CAMPAIGN_SOURCE) $(CAMPAIGN_COMPILER) | build
+	$(PYTHON) $(CAMPAIGN_COMPILER) $(CAMPAIGN_SOURCE) $@
 
 build:
 	mkdir -p $@
 
-test: $(BIN) test-headless test-content test-audio test-link
+-include $(DEP)
+
+test: $(BIN) test-headless test-long test-content test-audio test-link
 
 test-headless: $(BIN) | build
 	./$(BIN) --selftest
@@ -56,7 +74,15 @@ test-headless: $(BIN) | build
 	./$(BIN) --save-test "$(abspath build/state-test)"
 	./$(BIN) --audio-test
 
+test-long: $(BIN)
+	./$(BIN) --long-test 12000
+
+test-fixtures: $(BIN)
+	./$(BIN) --fixture-test tests/fixtures
+
 test-content:
+	$(PYTHON) $(CAMPAIGN_COMPILER) $(CAMPAIGN_SOURCE) --check
+	$(PYTHON) -m unittest -v tests/test_content_compiler.py
 	PYTHONPATH="$(KILIX_CONTENT_DIR)/src" $(PYTHON) \
 		tools/validate_catalog.py packaging/kilix-content.json $(BIN)
 
@@ -101,15 +127,102 @@ sanitize:
 
 release-gate:
 	$(MAKE) test
-	$(MAKE) audio-check
+	$(MAKE) test-fixtures
 	$(MAKE) test-shared
 	$(MAKE) test-clang
 	$(MAKE) sanitize
 	$(MAKE) clean
 	$(MAKE) all
+	$(MAKE) release-smoke
+	$(MAKE) test-package
+
+authoring-gate: audio-check
+
+install: $(BIN)
+	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(DATADIR)/content" \
+		"$(DESTDIR)$(DATADIR)/audio" "$(DESTDIR)$(DOCDIR)/licenses"
+	install -m 0755 $(BIN) "$(DESTDIR)$(BINDIR)/$(BIN)"
+	install -m 0644 $(CAMPAIGN_SOURCE) \
+		"$(DESTDIR)$(DATADIR)/content/campaign.json"
+	install -m 0644 README.md LICENSE "$(DESTDIR)$(DOCDIR)/"
+	cp -R assets/audio/core assets/audio/source-provenance.json \
+		"$(DESTDIR)$(DATADIR)/audio/"
+	install -m 0644 third_party/kilix-game-kit/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kilix-game-kit.txt"
+	install -m 0644 third_party/kilix-top-down-engine/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kilix-top-down-engine.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/kilix-state/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kilix-state.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/pcm-mixer/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/pcm-mixer.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/soft-raster/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/soft-raster.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/kitty-terminal-session/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kitty-terminal-session.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/kitty-terminal-session/third_party/kitty-framebuffer/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kitty-framebuffer.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/kitty-terminal-session/third_party/kitty-input/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kitty-input.txt"
+	install -m 0644 third_party/kilix-game-kit/third_party/kitty-terminal-session/third_party/kitty-input/third_party/kitty_keyboard/LICENSE \
+		"$(DESTDIR)$(DOCDIR)/licenses/kitty-keyboard.txt"
+	find "$(DESTDIR)$(DATADIR)" -type d -exec chmod 0755 {} +
+	find "$(DESTDIR)$(DATADIR)" -type f -exec chmod 0644 {} +
+
+package: $(BIN)
+	$(RM) -r build/package-root build/dist
+	$(MAKE) install DESTDIR="$(abspath build/package-root)" PREFIX=/usr
+	$(STRIP) --strip-unneeded build/package-root/usr/bin/$(BIN)
+	mkdir -p build/dist
+	tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 \
+		--numeric-owner -C build/package-root \
+		-cf build/dist/pleb-bound-0.3.0.tar .
+	gzip -n -f build/dist/pleb-bound-0.3.0.tar
+	cd build/dist && sha256sum pleb-bound-0.3.0.tar.gz \
+		> pleb-bound-0.3.0.tar.gz.sha256
+
+test-package: package
+	cp build/dist/pleb-bound-0.3.0.tar.gz.sha256 \
+		build/pleb-bound-package-first.sha256
+	$(MAKE) package
+	cmp build/pleb-bound-package-first.sha256 \
+		build/dist/pleb-bound-0.3.0.tar.gz.sha256
+	cd build/dist && sha256sum -c pleb-bound-0.3.0.tar.gz.sha256
+	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '\.wav$$' | wc -l)" -eq 64
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/audio/core/suburban/manifest.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/audio/source-provenance.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/content/campaign.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/doc/pleb-bound/LICENSE$$'
+	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/doc/pleb-bound/licenses/.+\.txt$$' | wc -l)" -eq 9
+	! strings build/package-root/usr/bin/$(BIN) | \
+		rg -q '/home/|/Users/|gpu_terminal'
+	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
+		build/package-root/usr/bin/$(BIN) --selftest
+	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
+		build/package-root/usr/bin/$(BIN) --audio-test | \
+		rg 'semantic-cues=19$$'
+
+release-smoke: $(BIN)
+	$(RM) -r build/install-smoke build/smoke-cwd
+	$(MAKE) install DESTDIR="$(abspath build/install-smoke)" PREFIX=/usr
+	mkdir -p build/smoke-cwd
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" --version
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" --selftest
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
+		rg 'semantic-cues=19$$'
+	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
 
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-content test-audio test-link audio audio-check \
-	test-shared test-clang sanitize release-gate clean
+.PHONY: all test test-headless test-long test-fixtures test-content test-audio \
+	test-link audio audio-check test-shared test-clang sanitize release-gate \
+	authoring-gate install package test-package release-smoke clean

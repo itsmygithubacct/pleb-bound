@@ -1,0 +1,158 @@
+#ifndef PLEB_BOUND_CONTENT_H
+#define PLEB_BOUND_CONTENT_H
+
+#include "game.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define PLEB_MAX_AREA_GROUPS 4
+#define PLEB_MAX_DIALOGUE_LINES 4
+
+typedef enum pleb_item_kind {
+    PLEB_ITEM_CONSUMABLE = 0,
+    PLEB_ITEM_WEAPON,
+    PLEB_ITEM_BODY,
+    PLEB_ITEM_CHARM,
+    PLEB_ITEM_KEY
+} pleb_item_kind;
+
+typedef enum pleb_psi_effect {
+    PLEB_PSI_DAMAGE = 0,
+    PLEB_PSI_HEAL,
+    PLEB_PSI_MOOD,
+    PLEB_PSI_SLEEP,
+    PLEB_PSI_CURE,
+    PLEB_PSI_INSPIRE
+} pleb_psi_effect;
+
+typedef enum pleb_object_kind {
+    PLEB_OBJECT_NPC = 0,
+    PLEB_OBJECT_DOOR,
+    PLEB_OBJECT_PHONE,
+    PLEB_OBJECT_PROP,
+    PLEB_OBJECT_SHOP,
+    PLEB_OBJECT_BOSS,
+    PLEB_OBJECT_ENDING
+} pleb_object_kind;
+
+typedef enum pleb_script_kind {
+    PLEB_SCRIPT_DIALOGUE = 0,
+    PLEB_SCRIPT_GIFT,
+    PLEB_SCRIPT_DOOR,
+    PLEB_SCRIPT_PHONE,
+    PLEB_SCRIPT_SHOP,
+    PLEB_SCRIPT_SURREAL,
+    PLEB_SCRIPT_ARC,
+    PLEB_SCRIPT_BOSS,
+    PLEB_SCRIPT_ENDING
+} pleb_script_kind;
+
+typedef struct pleb_area_def {
+    const char *id;
+    const char *name;
+    const char *location;
+    const char *tiles[GAME_WORLD_ROWS];
+    int start_x;
+    int start_y;
+    int encounter_stride;
+    int encounter_groups[PLEB_MAX_AREA_GROUPS];
+    int encounter_group_count;
+} pleb_area_def;
+
+typedef struct pleb_item_def {
+    const char *id;
+    const char *name;
+    const char *description;
+    pleb_item_kind kind;
+    int price;
+    int power;
+    int defense;
+    int heal_hp;
+    int heal_pp;
+    bool cures_condition;
+} pleb_item_def;
+
+typedef struct pleb_psi_def {
+    const char *id;
+    const char *name;
+    const char *description;
+    int owner;
+    int unlock_level;
+    int unlock_bond;
+    int cost;
+    int power;
+    pleb_psi_effect effect;
+} pleb_psi_def;
+
+typedef struct pleb_enemy_def {
+    const char *id;
+    const char *name;
+    int max_hp;
+    int mood;
+    int attack;
+    int defense;
+    pleb_timing_pattern timing;
+    pleb_condition inflicts;
+    int status_chance;
+    int surrender_threshold;
+} pleb_enemy_def;
+
+typedef struct pleb_group_def {
+    const char *id;
+    int enemies[PLEB_ENEMY_SLOTS];
+    int enemy_count;
+    int cash;
+    int xp;
+    bool boss;
+} pleb_group_def;
+
+typedef struct pleb_object_def {
+    const char *id;
+    int area;
+    int x;
+    int y;
+    pleb_object_kind kind;
+    pleb_script_kind script;
+    int required_stage;
+    int set_stage;
+    int flag;
+    bool once;
+    int target_area;
+    int target_x;
+    int target_y;
+    int reward_item;
+    int reward_cash;
+    int actor;
+    int encounter_group;
+    const char *dialogue[PLEB_MAX_DIALOGUE_LINES];
+    int dialogue_count;
+} pleb_object_def;
+
+extern const pleb_area_def PLEB_AREAS[];
+extern const size_t PLEB_AREA_COUNT;
+extern const pleb_item_def PLEB_ITEMS[];
+extern const size_t PLEB_ITEM_COUNT;
+extern const pleb_psi_def PLEB_PSI[];
+extern const size_t PLEB_PSI_COUNT;
+extern const pleb_enemy_def PLEB_ENEMIES[];
+extern const size_t PLEB_ENEMY_COUNT;
+extern const pleb_group_def PLEB_GROUPS[];
+extern const size_t PLEB_GROUP_COUNT;
+extern const pleb_object_def PLEB_OBJECTS[];
+extern const size_t PLEB_OBJECT_COUNT;
+extern const uint32_t PLEB_CONTENT_CRC;
+
+const pleb_area_def *pleb_area(int index);
+const pleb_item_def *pleb_item(int index);
+const pleb_psi_def *pleb_psi(int index);
+const pleb_enemy_def *pleb_enemy(int index);
+const pleb_group_def *pleb_group(int index);
+const pleb_object_def *pleb_object(int index);
+int pleb_object_near(int area, int x, int y);
+int pleb_psi_for_member(int member, int ordinal);
+int pleb_psi_count_for_member(int member);
+bool pleb_content_validate(char *error, size_t error_size);
+
+#endif

@@ -1,15 +1,45 @@
 #include "game.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+#ifndef PLEB_BOUND_DATA_DIR
+#define PLEB_BOUND_DATA_DIR "/usr/local/share/pleb-bound"
+#endif
+
+static bool audio_path(char *buffer, size_t buffer_size, const char *relative)
+{
+    static const char local_prefix[] = "assets/audio/core/suburban";
+    const char *override = getenv("PLEB_BOUND_DATA_DIR");
+    int written;
+    if (!buffer || buffer_size == 0u || !relative) return false;
+    if (override && override[0] != '\0') {
+        written = snprintf(buffer, buffer_size, "%s/audio/core/suburban/%s",
+                           override, relative);
+        if (written > 0 && (size_t)written < buffer_size &&
+            access(buffer, R_OK) == 0)
+            return true;
+    }
+    written = snprintf(buffer, buffer_size, "%s/audio/core/suburban/%s",
+                       PLEB_BOUND_DATA_DIR, relative);
+    if (written > 0 && (size_t)written < buffer_size &&
+        access(buffer, R_OK) == 0)
+        return true;
+    written = snprintf(buffer, buffer_size, "%s/%s", local_prefix, relative);
+    return written > 0 && (size_t)written < buffer_size &&
+           access(buffer, R_OK) == 0;
+}
 
 static void load_optional_cues(game_audio *audio)
 {
     uint32_t cue;
     for (cue = 0u; cue < GAME_AUDIO_CUE_COUNT; ++cue) {
-        const char *path = GAME_PROFILE.audio_paths[cue];
+        const char *relative = GAME_PROFILE.audio_paths[cue];
+        char path[512];
         char error[160];
-        if (path && access(path, R_OK) == 0)
+        if (audio_path(path, sizeof path, relative))
             (void)pcmmix_bank_load_wav(&audio->bank, cue, 0u, path,
                                        1.0f, 1.0f, error, sizeof error);
     }
@@ -33,7 +63,7 @@ bool game_audio_init(game_audio *audio, bool live)
 void game_audio_play(game_audio *audio, game_audio_cue cue)
 {
     if (!audio || !audio->running || cue < GAME_AUDIO_CONFIRM ||
-        cue > GAME_AUDIO_SAVE)
+        (uint32_t)cue >= GAME_AUDIO_CUE_COUNT)
         return;
     (void)pcmmix_bank_play(&audio->mixer, &audio->bank,
                            (uint32_t)cue, 1.0f, 1.0f);

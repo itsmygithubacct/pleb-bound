@@ -1,34 +1,110 @@
 # Pleb-Bound
 
-Pleb-Bound is a runnable skeleton for an original offbeat suburban party RPG.
-It currently demonstrates exploration, a deterministic encounter seam,
-headless simulation, rendering, audio-bank hooks, and crash-safe saves. The
-map, battle rules, story, humor, and art are deliberately small placeholders.
+Pleb-Bound is an original offbeat suburban party RPG with a compact,
+start-to-finish campaign. Pip, Mo, and Dot investigate democratic mailboxes,
+an impossible corner mart, a nearly vacant civic mall, and the Moon Basement.
+The campaign supports both forceful and peaceful encounter resolutions and is
+implemented on the shared Kilix top-down stack.
 
-## Shared stack
+## Authored campaign
 
-- `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer, and
-  transformed primitives.
-- `kilix-game-kit`: fixed-step clock plus pinned Kitty terminal/input,
-  soft-raster, PCM mixer/bank, and kilix-state libraries.
-- `kilix-content`: validates the local launch/catalog fragment; it is not part
-  of the in-game runtime.
-- `python_sound_generator`: external authoring tool selected through `make
-  audio`; generated manifests retain deterministic and CC0 Foley provenance.
+`content/campaign.json` is the single source of truth for four maps, collision
+layers, encounter tables, items, PSI abilities, enemies, groups, dialogue, NPCs,
+doors, phone/save points, shops, companion scenes, surreal props, bosses, and
+the ending. `tools/compile_content.py` strictly validates cross-references and
+dimensions, then deterministically generates a C header under `build/`.
+Generated content is never checked in.
 
-## Build and run
+The game-local compiler owns game rules and campaign data. `kilix-content`
+retains its narrower security boundary: it validates immutable installation and
+launch metadata in `packaging/kilix-content.json`; it is not a game-content
+schema or scripting runtime.
+
+## RPG systems
+
+- Pip, Mo, and Dot retain rolling HP, PP, level, experience, equipment, bonds,
+  learned PSI, and personality conditions including Blue, Strange, Homesick,
+  Dizzy, Inspired, and Nauseous.
+- Eight inventory items cover healing, PP, condition cures, weapon/body/charm
+  equipment, and plot keys. The in-game menu supports character targeting,
+  using consumables, and equipping gear.
+- Nine PSI abilities unlock by level and companion bond. They provide targeted
+  and group damage, rolling-HP recovery, mood pressure, sleep, condition cures,
+  and party inspiration.
+- Encounters contain up to three independently targetable opponents. Three
+  timing patterns, defense, equipment, group enemy phases, sleep/confusion,
+  condition combinations, rolling knockout windows, surrender thresholds, and
+  boss escape rules are active.
+- HP and Mood are separate victory routes. Peaceful victories improve companion
+  bonds and can unlock their strongest PSI.
+- Scripted dialogue drives gifts, purchases, companion scenes, doors, phone
+  saves, strange events, bosses, chapter gates, jokes, and the campaign ending.
+
+## Presentation and accessibility
+
+The renderer uses original code-native pixel shapes for neighborhood tiles,
+interiors, water, doors, phones, NPCs, props, party followers, grouped enemies,
+rolling meters, dialogue, inventory, encounter transitions, and the ending.
+F2 toggles reduced motion, F3 toggles high contrast, and F4 widens timing
+windows. These settings are stored in the campaign save.
+
+The bundled sound bank maps 19 semantic runtime roles onto the approved
+`quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
+and the five cues that incorporate aggressively processed CC0 Foley. The full
+64-WAV source bank, manifest, and provenance ledger are included in release
+packages.
+
+## Controls
+
+- World: WASD/arrows move, Enter/Space interacts, I opens inventory, and B
+  starts an available area encounter.
+- Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
+  selects the next carried consumable; 1 Bashes, 2 uses PSI, 3 uses the selected
+  consumable, 4 Talks, and G Guards.
+- Menus: arrows select an item and party member; Enter uses or equips it; Escape
+  backs out. Enter advances dialogue.
+- System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
+  load, Escape withdraw/back, and Q quit. Authored phones also save.
+
+## Build, test, and package
 
 ```sh
 git submodule update --init --recursive
 make
 make test
+make release-gate
 ./pleb-bound
 ```
 
-Controls: WASD or arrows move, Enter/Space acts, B opens the encounter demo,
-Escape withdraws, F5 saves, F9 loads, and Q quits. The game requires a Kitty
-graphics-capable terminal for interactive play; every test is headless.
+`make test` covers genre mechanics, the complete authored campaign path, a
+12,000-tick deterministic simulation, six mandatory render-state goldens,
+version-3 save storage, audio, campaign-schema tests, `kilix-content`, and
+shared-library linkage.
+`make release-gate` adds version-1/version-2 migration fixtures, shared-library
+suites, strict Clang, ASan/UBSan, staged-install audio smoke testing, and a
+reproducible checked release archive. `make authoring-gate` separately verifies
+the external pinned sound generator; portable source and CI builds do not
+require that sibling checkout.
 
-`make release-gate` additionally runs all shared-library suites and checks the
-audio provider. `make audio` renders the `quirky-rpg/core/suburban` sound bank
-from the workspace sound generator.
+`make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
+file. The archive installs the binary, authoritative campaign JSON, all runtime
+WAV files, the generated manifest, source-provenance ledger, and the license
+notices for every statically linked Kilix component.
+
+## Save compatibility
+
+Campaign saves use a fixed 512-byte version-3 payload that preserves maps,
+scripts, inventory, equipment, PSI progression, bonds, grouped battles,
+rolling HP, and accessibility settings. The loader explicitly migrates both
+the 160-byte version-2 party slice and the original 40-byte version-1 prototype;
+golden fixtures for both formats live in `tests/fixtures/`.
+
+## Shared stack
+
+- `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer, and
+  transformed software-rendering primitives.
+- `kilix-game-kit`: fixed-step clock plus pinned Kitty terminal/input,
+  soft-raster, PCM mixer/bank, and kilix-state libraries.
+- `kilix-content`: validates immutable installation/catalog metadata only.
+- `python_sound_generator`: external, pinned authoring provider used by
+  `make audio` and `make authoring-gate`.

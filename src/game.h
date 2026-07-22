@@ -12,41 +12,116 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_BYTES 40u
-#define GAME_AUDIO_CUE_COUNT 3u
+#define GAME_SAVE_BYTES 512u
+#define GAME_AUDIO_CUE_COUNT 19u
+#define PLEB_PARTY_COUNT 3
+#define PLEB_ENEMY_SLOTS 3
+#define PLEB_INVENTORY_COUNT 8
+#define PLEB_MAX_MOOD 140
+#define PLEB_MAX_LEVEL 20
+#define PLEB_MAX_CASH 999999
+#define PLEB_MAX_XP 999999
+
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x7dbd7dc3)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x64162018)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x75dbb1e1)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x8579d504)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
-    GAME_MODE_ENCOUNTER = 1
+    GAME_MODE_ENCOUNTER = 1,
+    GAME_MODE_DIALOGUE = 2,
+    GAME_MODE_INVENTORY = 3,
+    GAME_MODE_COMPLETE = 4
 } game_mode;
 
 typedef enum game_event {
     GAME_EVENT_NONE = 0,
-    GAME_EVENT_CONFIRM = 1,
-    GAME_EVENT_ENCOUNTER = 2,
-    GAME_EVENT_SAVE = 3
+    GAME_EVENT_CONFIRM,
+    GAME_EVENT_ENCOUNTER,
+    GAME_EVENT_SAVE,
+    GAME_EVENT_CANCEL,
+    GAME_EVENT_ERROR,
+    GAME_EVENT_DIALOGUE,
+    GAME_EVENT_ITEM,
+    GAME_EVENT_EQUIP,
+    GAME_EVENT_HEAL,
+    GAME_EVENT_STATUS,
+    GAME_EVENT_LEVEL,
+    GAME_EVENT_PSI,
+    GAME_EVENT_HIT,
+    GAME_EVENT_CRITICAL,
+    GAME_EVENT_VICTORY,
+    GAME_EVENT_DOOR,
+    GAME_EVENT_PHONE,
+    GAME_EVENT_PARTY,
+    GAME_EVENT_STRANGE
 } game_event;
 
 typedef enum game_audio_cue {
     GAME_AUDIO_CONFIRM = 0,
-    GAME_AUDIO_ENCOUNTER = 1,
-    GAME_AUDIO_SAVE = 2
+    GAME_AUDIO_ENCOUNTER,
+    GAME_AUDIO_SAVE,
+    GAME_AUDIO_CANCEL,
+    GAME_AUDIO_ERROR,
+    GAME_AUDIO_DIALOGUE,
+    GAME_AUDIO_ITEM,
+    GAME_AUDIO_EQUIP,
+    GAME_AUDIO_HEAL,
+    GAME_AUDIO_STATUS,
+    GAME_AUDIO_LEVEL,
+    GAME_AUDIO_PSI,
+    GAME_AUDIO_HIT,
+    GAME_AUDIO_CRITICAL,
+    GAME_AUDIO_VICTORY,
+    GAME_AUDIO_DOOR,
+    GAME_AUDIO_PHONE,
+    GAME_AUDIO_PARTY,
+    GAME_AUDIO_STRANGE
 } game_audio_cue;
+
+typedef enum pleb_role {
+    PLEB_ROLE_KID = 0,
+    PLEB_ROLE_PAL = 1,
+    PLEB_ROLE_ODDBALL = 2
+} pleb_role;
+
+typedef enum pleb_command {
+    PLEB_COMMAND_BASH = 0,
+    PLEB_COMMAND_PSI = 1,
+    PLEB_COMMAND_ITEM = 2,
+    PLEB_COMMAND_TALK = 3,
+    PLEB_COMMAND_GUARD = 4
+} pleb_command;
+
+typedef enum pleb_condition {
+    PLEB_CONDITION_NONE = 0,
+    PLEB_CONDITION_BLUE,
+    PLEB_CONDITION_STRANGE,
+    PLEB_CONDITION_HOMESICK,
+    PLEB_CONDITION_DIZZY,
+    PLEB_CONDITION_INSPIRED,
+    PLEB_CONDITION_NAUSEOUS
+} pleb_condition;
+
+typedef enum pleb_enemy_condition {
+    PLEB_ENEMY_NORMAL = 0,
+    PLEB_ENEMY_CONFUSED,
+    PLEB_ENEMY_ASLEEP,
+    PLEB_ENEMY_SURRENDERED
+} pleb_enemy_condition;
+
+typedef enum pleb_timing_pattern {
+    PLEB_TIMING_CENTER = 0,
+    PLEB_TIMING_BOUNCE,
+    PLEB_TIMING_DOUBLE
+} pleb_timing_pattern;
 
 typedef struct game_profile {
     const char *id;
     const char *title;
     const char *tagline;
-    const char *location;
-    const char *resource_label;
-    const char *currency_label;
-    const char *enemy_name;
-    const char *objective;
-    const char *world[GAME_WORLD_ROWS];
     const char *audio_paths[GAME_AUDIO_CUE_COUNT];
-    int start_x;
-    int start_y;
-    int encounter_stride;
     uint32_t background;
     uint32_t panel;
     uint32_t ground;
@@ -58,24 +133,70 @@ typedef struct game_profile {
     uint32_t text;
 } game_profile;
 
-typedef struct game_state {
-    int player_x;
-    int player_y;
+typedef struct pleb_party_member {
+    int hp;
+    int target_hp;
+    int max_hp;
+    int pp;
+    int max_pp;
+    int level;
+    int xp;
+    pleb_condition condition;
+    bool guarding;
+    uint32_t learned_psi;
+    int weapon;
+    int body;
+    int charm;
+    int bond;
+} pleb_party_member;
+
+typedef struct pleb_enemy_state {
+    int kind;
     int hp;
     int max_hp;
-    int resource;
-    int max_resource;
-    int currency;
-    int progress;
-    int enemy_hp;
-    int enemy_max_hp;
+    int mood;
+    pleb_enemy_condition condition;
+} pleb_enemy_state;
+
+typedef struct game_state {
+    int area;
+    int player_x;
+    int player_y;
+    int cash;
+    int story_stage;
+    uint64_t story_flags;
+    uint64_t object_flags;
     uint32_t steps;
     uint32_t tick;
     uint32_t rng;
-    int flash_ticks;
     game_mode mode;
+    game_mode return_mode;
+    pleb_party_member party[PLEB_PARTY_COUNT];
+    uint32_t joined_mask;
+    int active_member;
+    int selected_party;
+    int selected_item;
+    int selected_psi[PLEB_PARTY_COUNT];
+    int inventory[PLEB_INVENTORY_COUNT];
+    pleb_enemy_state enemies[PLEB_ENEMY_SLOTS];
+    int enemy_count;
+    int target_enemy;
+    int encounter_group;
+    int battle_round;
+    pleb_timing_pattern timing_pattern;
+    int timing_grade;
+    int transition_ticks;
+    int dialogue_object;
+    int dialogue_line;
+    int scripted_battle_object;
+    int flash_ticks;
+    uint32_t event_serial;
+    bool reduced_motion;
+    bool high_contrast;
+    bool timing_assist;
+    bool campaign_complete;
     bool quit;
-    char message[80];
+    char message[128];
 } game_state;
 
 typedef struct game_audio {
@@ -86,14 +207,33 @@ typedef struct game_audio {
 
 extern const game_profile GAME_PROFILE;
 
+const char *game_party_name(int index);
+const char *game_role_name(int index);
+const char *game_condition_name(pleb_condition condition);
+const char *game_enemy_condition_name(pleb_enemy_condition condition);
+const char *game_area_name(const game_state *game);
+const char *game_selected_psi_name(const game_state *game);
+int game_timing_grade(const game_state *game);
+
 void game_init(game_state *game);
 void game_update(game_state *game);
 game_event game_move(game_state *game, int dx, int dy);
 game_event game_action(game_state *game);
+game_event game_battle_command(game_state *game, pleb_command command);
 game_event game_begin_encounter(game_state *game);
+game_event game_begin_group(game_state *game, int group_index,
+                            int scripted_object);
 game_event game_back(game_state *game);
+game_event game_target_next(game_state *game, int direction);
+game_event game_cycle_psi(game_state *game, int direction);
+game_event game_toggle_inventory(game_state *game);
+game_event game_menu_move(game_state *game, int dx, int dy);
+game_event game_toggle_accessibility(game_state *game, int option);
 void game_autopilot(game_state *game);
 bool game_validate(const game_state *game, char *error, size_t error_size);
+bool game_genre_selftest(char *error, size_t error_size);
+bool game_long_campaign_test(uint32_t ticks, uint32_t *hash,
+                             char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,
                         uint8_t payload[GAME_SAVE_BYTES]);

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Regression tests for the game-local authored campaign schema."""
+
+from copy import deepcopy
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "compile_content", ROOT / "tools" / "compile_content.py"
+)
+assert SPEC and SPEC.loader
+COMPILER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(COMPILER)
+
+
+class CampaignCompilerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.source = (ROOT / "content" / "campaign.json").read_bytes()
+        cls.data = json.loads(cls.source)
+
+    def test_production_campaign_is_valid_and_deterministic(self) -> None:
+        first = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
+        second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
+        self.assertEqual(first, second)
+        self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
+        self.assertIn("UINT32_C(0x9ee0340c)", first)
+
+    def test_rejects_wrong_map_width(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["map"][0] = "too-short"
+        with self.assertRaisesRegex(ValueError, "invalid map row"):
+            COMPILER.validate(data)
+
+    def test_rejects_duplicate_script_flags(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][1]["flag"] = data["objects"][0]["flag"]
+        with self.assertRaisesRegex(ValueError, "flag must be unique"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_encounter_reference(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["encounter_groups"] = [999]
+        with self.assertRaisesRegex(ValueError, "unknown group"):
+            COMPILER.validate(data)
+
+    def test_rejects_boolean_coordinate(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["start"] = [True, 3]
+        with self.assertRaisesRegex(ValueError, "start must contain two integers"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_door_destination(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][2]["target"] = [1, 999, 999]
+        with self.assertRaisesRegex(ValueError, "door target is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_negative_story_gate(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][0]["required_stage"] = -1
+        with self.assertRaisesRegex(ValueError, "required_stage must be between"):
+            COMPILER.validate(data)
+
+    def test_rejects_scalar_that_cannot_be_safely_used(self) -> None:
+        data = deepcopy(self.data)
+        data["groups"][0]["cash"] = 2**40
+        with self.assertRaisesRegex(ValueError, "cash must be between"):
+            COMPILER.validate(data)
+
+    def test_rejects_unreachable_campaign_object(self) -> None:
+        data = deepcopy(self.data)
+        row = list(data["areas"][0]["map"][1])
+        row[4] = "#"
+        row[6] = "#"
+        data["areas"][0]["map"][1] = "".join(row)
+        with self.assertRaisesRegex(ValueError, "beryl is unreachable"):
+            COMPILER.validate(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

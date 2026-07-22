@@ -1,5 +1,7 @@
 #include "game.h"
 
+#include "content.h"
+
 #include <stdio.h>
 
 #define MAP_X 20.0f
@@ -7,14 +9,43 @@
 #define TILE_W 14.0f
 #define TILE_H 10.0f
 
-static uint32_t tile_color(char tile)
+typedef struct render_palette {
+    uint32_t background;
+    uint32_t panel;
+    uint32_t ground;
+    uint32_t wall;
+    uint32_t hazard;
+    uint32_t accent;
+    uint32_t player;
+    uint32_t enemy;
+    uint32_t text;
+} render_palette;
+
+static render_palette palette_for(const game_state *game)
 {
-    switch (tile) {
-    case '#': return GAME_PROFILE.wall;
-    case '~': return GAME_PROFILE.hazard;
-    case 'N': return GAME_PROFILE.accent;
-    default: return GAME_PROFILE.ground;
+    render_palette palette;
+    if (game->high_contrast) {
+        palette.background = UINT32_C(0x07070a);
+        palette.panel = UINT32_C(0x20242a);
+        palette.ground = UINT32_C(0x58d68d);
+        palette.wall = UINT32_C(0xff8c42);
+        palette.hazard = UINT32_C(0x45aaf2);
+        palette.accent = UINT32_C(0xffeb3b);
+        palette.player = UINT32_C(0xff70c8);
+        palette.enemy = UINT32_C(0xb69cff);
+        palette.text = UINT32_C(0xffffff);
+    } else {
+        palette.background = GAME_PROFILE.background;
+        palette.panel = GAME_PROFILE.panel;
+        palette.ground = GAME_PROFILE.ground;
+        palette.wall = GAME_PROFILE.wall;
+        palette.hazard = GAME_PROFILE.hazard;
+        palette.accent = GAME_PROFILE.accent;
+        palette.player = GAME_PROFILE.player;
+        palette.enemy = GAME_PROFILE.enemy;
+        palette.text = GAME_PROFILE.text;
     }
+    return palette;
 }
 
 static int title_scale(const ki_td_view *view)
@@ -32,84 +63,319 @@ static void text_at(sr_canvas *canvas, const ki_td_view *view,
 
 static void draw_bar(ki_td_soft_renderer *renderer, const ki_td_view *view,
                      float x, float y, float width, int value, int maximum,
-                     uint32_t color)
+                     uint32_t color, uint32_t background)
 {
     float fill = 0.0f;
     if (maximum > 0) fill = width * (float)value / (float)maximum;
     if (fill < 0.0f) fill = 0.0f;
     if (fill > width) fill = width;
     ki_td_soft_fill_rect(renderer, view, x, y, width, 5.0f,
-                         UINT32_C(0x081018), 1.0f);
+                         background, 1.0f);
     ki_td_soft_fill_rect(renderer, view, x + 1.0f, y + 1.0f,
                          fill > 2.0f ? fill - 2.0f : 0.0f, 3.0f,
                          color, 1.0f);
 }
 
-static void draw_world(ki_td_soft_renderer *renderer,
-                       const ki_td_view *world_view,
-                       const game_state *game)
+static void draw_rolling_bar(ki_td_soft_renderer *renderer,
+                             const ki_td_view *view, float x, float y,
+                             float width, const pleb_party_member *member,
+                             const render_palette *palette)
 {
+    float target_fill = width * (float)member->target_hp /
+                        (float)member->max_hp;
+    float current_fill = width * (float)member->hp / (float)member->max_hp;
+    ki_td_soft_fill_rect(renderer, view, x, y, width, 6.0f,
+                         palette->background, 1.0f);
+    ki_td_soft_fill_rect(renderer, view, x + 1.0f, y + 1.0f,
+                         target_fill > 2.0f ? target_fill - 2.0f : 0.0f,
+                         4.0f, palette->hazard, 1.0f);
+    ki_td_soft_fill_rect(renderer, view, x + 1.0f, y + 2.0f,
+                         current_fill > 2.0f ? current_fill - 2.0f : 0.0f,
+                         2.0f, palette->player, 1.0f);
+}
+
+static int object_at(int area, int x, int y)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index)
+        if (PLEB_OBJECTS[index].area == area &&
+            PLEB_OBJECTS[index].x == x && PLEB_OBJECTS[index].y == y)
+            return (int)index;
+    return -1;
+}
+
+static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
+                      const game_state *game, const render_palette *palette,
+                      char tile, int x, int y)
+{
+    float px = MAP_X + (float)x * TILE_W;
+    float py = MAP_Y + (float)y * TILE_H;
+    uint32_t base = palette->ground;
+    if (tile == '#') base = palette->wall;
+    else if (tile == '~') base = palette->hazard;
+    else if ((x + y) % 3 == 0) base = UINT32_C(0x91bd61);
+    ki_td_soft_fill_rect(renderer, view, px, py, TILE_W - 1.0f,
+                         TILE_H - 1.0f, base, 1.0f);
+    if (tile == '#') {
+        ki_td_soft_fill_rect(renderer, view, px + 1.0f, py + 1.0f,
+                             TILE_W - 3.0f, 2.0f,
+                             palette->background, 0.32f);
+    } else if (tile == '~') {
+        ki_td_soft_line(renderer, view, px + 2.0f, py + 3.0f,
+                        px + 7.0f, py + 3.0f, 1.0f,
+                        palette->text, 0.65f);
+        ki_td_soft_line(renderer, view, px + 6.0f, py + 6.0f,
+                        px + 11.0f, py + 6.0f, 1.0f,
+                        palette->text, 0.45f);
+    } else if (tile == 'N') {
+        int object = object_at(game->area, x, y);
+        bool done = object >= 0 && PLEB_OBJECTS[object].flag >= 0 &&
+                    (game->object_flags &
+                     (UINT64_C(1) <<
+                      (unsigned int)PLEB_OBJECTS[object].flag)) != 0u;
+        uint32_t color = done ? palette->panel : palette->accent;
+        ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 3.0f,
+                               2.3f, color, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, px + 4.0f, py + 5.0f,
+                             5.0f, 4.0f, color, 1.0f);
+    } else if (tile == 'D') {
+        ki_td_soft_fill_rect(renderer, view, px + 3.0f, py + 1.0f,
+                             7.0f, 8.0f, palette->background, 1.0f);
+        ki_td_soft_fill_circle(renderer, view, px + 8.0f, py + 5.0f,
+                               1.0f, palette->accent, 1.0f);
+    } else if (tile == 'P') {
+        ki_td_soft_fill_rect(renderer, view, px + 3.0f, py + 1.0f,
+                             7.0f, 8.0f, palette->accent, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, px + 5.0f, py + 2.0f,
+                             3.0f, 5.0f, palette->background, 1.0f);
+    } else if (tile == 'O') {
+        ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 4.5f,
+                               3.0f, palette->accent, 1.0f);
+        ki_td_soft_line(renderer, view, px + 2.0f, py + 4.5f,
+                        px + 11.0f, py + 4.5f, 1.0f,
+                        palette->text, 1.0f);
+    }
+}
+
+static void draw_world(ki_td_soft_renderer *renderer,
+                       const ki_td_view *view, const game_state *game,
+                       const render_palette *palette)
+{
+    const pleb_area_def *area = pleb_area(game->area);
     int x;
     int y;
-    for (y = 0; y < GAME_WORLD_ROWS; ++y) {
-        for (x = 0; x < GAME_WORLD_COLUMNS; ++x) {
-            char tile = GAME_PROFILE.world[y][x];
-            float px = MAP_X + (float)x * TILE_W;
-            float py = MAP_Y + (float)y * TILE_H;
-            ki_td_soft_fill_rect(renderer, world_view, px, py,
-                                 TILE_W - 1.0f, TILE_H - 1.0f,
-                                 tile_color(tile), 1.0f);
-            if (tile == 'N')
-                ki_td_soft_fill_circle(renderer, world_view,
-                                       px + TILE_W * 0.5f,
-                                       py + TILE_H * 0.5f, 2.3f,
-                                       GAME_PROFILE.background, 1.0f);
-        }
-    }
+    if (!area) return;
+    for (y = 0; y < GAME_WORLD_ROWS; ++y)
+        for (x = 0; x < GAME_WORLD_COLUMNS; ++x)
+            draw_tile(renderer, view, game, palette, area->tiles[y][x], x, y);
     {
-        float player_x = MAP_X + (float)game->player_x * TILE_W +
-                         TILE_W * 0.5f;
-        float player_y = MAP_Y + (float)game->player_y * TILE_H +
-                         TILE_H * 0.5f;
-        ki_td_soft_fill_circle(renderer, world_view, player_x, player_y,
-                               4.2f, GAME_PROFILE.player, 1.0f);
-        ki_td_soft_fill_circle(renderer, world_view, player_x + 1.0f,
-                               player_y - 1.0f, 1.2f,
-                               GAME_PROFILE.background, 1.0f);
+        float px = MAP_X + (float)game->player_x * TILE_W + TILE_W * 0.5f;
+        float py = MAP_Y + (float)game->player_y * TILE_H + TILE_H * 0.5f;
+        ki_td_soft_fill_circle(renderer, view, px - 5.0f, py + 2.5f, 2.7f,
+                               palette->accent, 1.0f);
+        ki_td_soft_fill_circle(renderer, view, px + 5.0f, py + 2.5f, 2.7f,
+                               palette->enemy, 1.0f);
+        ki_td_soft_fill_circle(renderer, view, px, py, 4.0f,
+                               palette->player, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, px - 2.0f, py - 5.0f,
+                             4.0f, 2.0f, palette->text, 1.0f);
     }
+}
+
+static void draw_party_card(ki_td_soft_renderer *renderer,
+                            const ki_td_view *view, sr_canvas *canvas,
+                            const game_state *game, int index, float y,
+                            const render_palette *palette)
+{
+    const pleb_party_member *member = &game->party[index];
+    uint32_t border = index == game->active_member ?
+                      palette->accent : palette->wall;
+    char label[96];
+    ki_td_soft_fill_rect(renderer, view, 20.0f, y, 147.0f, 31.0f,
+                         border, 1.0f);
+    ki_td_soft_fill_rect(renderer, view, 22.0f, y + 2.0f, 143.0f, 27.0f,
+                         palette->background, 1.0f);
+    (void)snprintf(label, sizeof label, "%s L%d B%d %s%s",
+                   game_party_name(index), member->level, member->bond,
+                   game_condition_name(member->condition),
+                   member->guarding ? " GUARD" : "");
+    text_at(canvas, view, 26.0f, y + 4.0f, label, palette->text, 1);
+    draw_rolling_bar(renderer, view, 26.0f, y + 17.0f, 68.0f, member,
+                     palette);
+    draw_bar(renderer, view, 98.0f, y + 17.0f, 31.0f,
+             member->pp, member->max_pp, palette->accent,
+             palette->background);
+    (void)snprintf(label, sizeof label, "%d>%d", member->hp,
+                   member->target_hp);
+    text_at(canvas, view, 132.0f, y + 15.0f, label,
+            member->hp > 0 ? palette->text : palette->enemy, 1);
+}
+
+static void draw_enemy(ki_td_soft_renderer *renderer, const ki_td_view *view,
+                       const game_state *game, int index,
+                       const render_palette *palette)
+{
+    const pleb_enemy_state *enemy = &game->enemies[index];
+    float x = 201.0f + (float)index * 40.0f;
+    float y = 70.0f + (float)(index % 2) * 8.0f;
+    float radius = index == game->target_enemy ? 17.0f : 14.0f;
+    uint32_t color = enemy->condition == PLEB_ENEMY_SURRENDERED ?
+                     palette->ground : palette->enemy;
+    if (index == game->target_enemy)
+        ki_td_soft_fill_circle(renderer, view, x, y, radius + 3.0f,
+                               palette->accent, 1.0f);
+    ki_td_soft_fill_circle(renderer, view, x, y, radius, color, 1.0f);
+    ki_td_soft_fill_circle(renderer, view, x - 5.0f, y - 3.0f, 2.0f,
+                           palette->background, 1.0f);
+    ki_td_soft_fill_circle(renderer, view, x + 5.0f, y - 3.0f, 2.0f,
+                           palette->background, 1.0f);
+    if (enemy->kind % 2 == 0)
+        ki_td_soft_line(renderer, view, x - 8.0f, y + 7.0f,
+                        x + 8.0f, y + 4.0f, 2.0f,
+                        palette->background, 1.0f);
+    else
+        ki_td_soft_line(renderer, view, x - 8.0f, y + 4.0f,
+                        x + 8.0f, y + 7.0f, 2.0f,
+                        palette->background, 1.0f);
+}
+
+static float timing_marker(const game_state *game)
+{
+    if (game->timing_pattern == PLEB_TIMING_BOUNCE) {
+        int phase = (int)(game->tick % UINT32_C(48));
+        if (phase > 24) phase = 48 - phase;
+        return (float)phase / 24.0f;
+    }
+    if (game->timing_pattern == PLEB_TIMING_DOUBLE)
+        return (float)(game->tick % UINT32_C(72)) / 71.0f;
+    return (float)(game->tick % UINT32_C(60)) / 59.0f;
+}
+
+static void draw_timing_meter(ki_td_soft_renderer *renderer,
+                              const ki_td_view *view, sr_canvas *canvas,
+                              const game_state *game,
+                              const render_palette *palette)
+{
+    float x = 189.0f;
+    float width = 102.0f;
+    float marker = x + width * timing_marker(game);
+    ki_td_soft_fill_rect(renderer, view, x, 137.0f, width, 8.0f,
+                         palette->wall, 1.0f);
+    if (game->timing_pattern == PLEB_TIMING_DOUBLE) {
+        ki_td_soft_fill_rect(renderer, view, x + 21.0f, 137.0f,
+                             game->timing_assist ? 16.0f : 10.0f, 8.0f,
+                             palette->accent, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, x + 70.0f, 137.0f,
+                             game->timing_assist ? 16.0f : 10.0f, 8.0f,
+                             palette->accent, 1.0f);
+    } else {
+        ki_td_soft_fill_rect(renderer, view, x + 44.0f, 137.0f,
+                             game->timing_assist ? 18.0f : 12.0f, 8.0f,
+                             palette->accent, 1.0f);
+    }
+    ki_td_soft_line(renderer, view, marker, 134.0f, marker, 148.0f,
+                    2.0f, palette->text, 1.0f);
+    text_at(canvas, view, 190.0f, 127.0f,
+            game->timing_assist ? "TIMING [ASSIST]" : "TIMING",
+            palette->text, 1);
 }
 
 static void draw_encounter(ki_td_soft_renderer *renderer,
                            const ki_td_view *world_view,
                            const ki_td_view *ui_view,
-                           const game_state *game)
+                           const game_state *game,
+                           const render_palette *palette)
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
-    char label[96];
-    ki_td_soft_fill_rect(renderer, world_view, 28.0f, 44.0f,
-                         264.0f, 116.0f, GAME_PROFILE.panel, 0.98f);
-    ki_td_soft_fill_rect(renderer, world_view, 34.0f, 50.0f,
-                         252.0f, 12.0f, GAME_PROFILE.background, 1.0f);
-    text_at(canvas, ui_view, 42.0f, 49.0f, GAME_PROFILE.enemy_name,
-            GAME_PROFILE.text, 1);
+    const pleb_enemy_state *target = &game->enemies[game->target_enemy];
+    const pleb_enemy_def *definition = pleb_enemy(target->kind);
+    const pleb_item_def *item = pleb_item(game->selected_item);
+    char label[128];
+    int index;
+    ki_td_soft_fill_rect(renderer, world_view, 13.0f, 33.0f,
+                         294.0f, 129.0f, palette->panel, 0.99f);
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        draw_party_card(renderer, world_view, canvas, game, index,
+                        39.0f + (float)index * 33.0f, palette);
+    for (index = 0; index < game->enemy_count; ++index)
+        draw_enemy(renderer, world_view, game, index, palette);
+    if (definition) {
+        (void)snprintf(label, sizeof label, "TARGET %d: %.26s // %s",
+                       game->target_enemy + 1, definition->name,
+                       game_enemy_condition_name(target->condition));
+        text_at(canvas, ui_view, 178.0f, 104.0f, label,
+                palette->text, 1);
+        draw_bar(renderer, world_view, 180.0f, 116.0f, 111.0f,
+                 target->hp, target->max_hp, palette->enemy,
+                 palette->background);
+        draw_bar(renderer, world_view, 180.0f, 123.0f, 111.0f,
+                 target->mood, PLEB_MAX_MOOD, palette->accent,
+                 palette->background);
+    }
+    draw_timing_meter(renderer, world_view, canvas, game, palette);
+    (void)snprintf(label, sizeof label,
+                   "R%d %s // 1 BASH 2 %.19s 3 %.12s 4 TALK G GUARD",
+                   game->battle_round, game_party_name(game->active_member),
+                   game_selected_psi_name(game), item ? item->name : "ITEM");
+    text_at(canvas, ui_view, 18.0f, 151.0f, label, palette->accent, 1);
+    if (game->transition_ticks > 0) {
+        float width = 286.0f * (float)game->transition_ticks / 12.0f;
+        ki_td_soft_fill_rect(renderer, ui_view, 17.0f, 35.0f, width,
+                             122.0f, palette->accent, 0.34f);
+        text_at(canvas, ui_view, 111.0f, 90.0f, "ENCOUNTER!",
+                palette->text, 2);
+    }
+}
 
-    ki_td_soft_fill_circle(renderer, world_view, 88.0f, 108.0f, 16.0f,
-                           GAME_PROFILE.player, 1.0f);
-    ki_td_soft_fill_rect(renderer, world_view, 76.0f, 120.0f,
-                         24.0f, 22.0f, GAME_PROFILE.player, 1.0f);
-    ki_td_soft_fill_circle(renderer, world_view, 228.0f, 104.0f, 23.0f,
-                           GAME_PROFILE.enemy, 1.0f);
-    ki_td_soft_fill_rect(renderer, world_view, 207.0f, 120.0f,
-                         42.0f, 20.0f, GAME_PROFILE.enemy, 1.0f);
-    ki_td_soft_line(renderer, world_view, 109.0f, 110.0f,
-                    196.0f, 106.0f, 2.0f, GAME_PROFILE.accent, 0.8f);
+static void draw_inventory(ki_td_soft_renderer *renderer,
+                           const ki_td_view *view, const game_state *game,
+                           const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char label[128];
+    int index;
+    ki_td_soft_fill_rect(renderer, view, 18.0f, 34.0f, 284.0f, 128.0f,
+                         palette->panel, 1.0f);
+    (void)snprintf(label, sizeof label, "INVENTORY // TARGET %s",
+                   game_party_name(game->selected_party));
+    text_at(canvas, view, 26.0f, 40.0f, label, palette->accent, 1);
+    for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
+        const pleb_item_def *item = pleb_item(index);
+        int column = index / 4;
+        int row = index % 4;
+        float x = 27.0f + (float)column * 138.0f;
+        float y = 57.0f + (float)row * 20.0f;
+        if (index == game->selected_item)
+            ki_td_soft_fill_rect(renderer, view, x - 4.0f, y - 3.0f,
+                                 132.0f, 17.0f, palette->accent, 1.0f);
+        (void)snprintf(label, sizeof label, "%s x%d",
+                       item ? item->name : "?", game->inventory[index]);
+        text_at(canvas, view, x, y, label,
+                index == game->selected_item ? palette->background :
+                                               palette->text, 1);
+    }
+    {
+        const pleb_item_def *item = pleb_item(game->selected_item);
+        (void)snprintf(label, sizeof label, "%.70s",
+                       item ? item->description : "Nothing selected.");
+        text_at(canvas, view, 27.0f, 143.0f, label, palette->text, 1);
+    }
+}
 
-    draw_bar(renderer, world_view, 48.0f, 148.0f, 92.0f,
-             game->hp, game->max_hp, GAME_PROFILE.player);
-    draw_bar(renderer, world_view, 180.0f, 148.0f, 92.0f,
-             game->enemy_hp, game->enemy_max_hp, GAME_PROFILE.enemy);
-    (void)snprintf(label, sizeof label, "HP %d/%d", game->hp, game->max_hp);
-    text_at(canvas, ui_view, 48.0f, 132.0f, label, GAME_PROFILE.text, 1);
+static void draw_complete(ki_td_soft_renderer *renderer,
+                          const ki_td_view *view,
+                          const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    ki_td_soft_fill_rect(renderer, view, 35.0f, 49.0f, 250.0f, 102.0f,
+                         palette->background, 0.96f);
+    ki_td_soft_fill_rect(renderer, view, 39.0f, 53.0f, 242.0f, 94.0f,
+                         palette->panel, 1.0f);
+    text_at(canvas, view, 91.0f, 68.0f, "MAPLE LOOP SAVED", palette->accent, 2);
+    text_at(canvas, view, 65.0f, 99.0f,
+            "THE MAILBOXES DEMAND A RECOUNT.", palette->text, 1);
+    text_at(canvas, view, 81.0f, 119.0f,
+            "ENTER REMINISCES // Q QUITS", palette->text, 1);
 }
 
 bool game_render(ki_td_soft_renderer *renderer, const game_state *game)
@@ -118,8 +384,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game)
     ki_td_view ui_view;
     ki_td_view world_view;
     sr_canvas *canvas;
-    char status[128];
-    char message[64];
+    render_palette palette;
+    char status[160];
+    char message[96];
+    const pleb_area_def *area;
     if (!renderer || !game ||
         !ki_td_fit_spec_init(&spec, GAME_LOGICAL_WIDTH,
                              GAME_LOGICAL_HEIGHT,
@@ -131,45 +399,67 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game)
     spec.minimum_scale = 0.5f;
     if (!ki_td_view_fit(&ui_view, &spec)) return false;
     world_view = ui_view;
-    if (game->flash_ticks > 0) {
-        int x = ki_td_shake_axis(game->tick, 5.0f, UINT32_C(0x43));
-        int y = ki_td_shake_axis(game->tick, 4.0f, UINT32_C(0xa7));
+    palette = palette_for(game);
+    if (!game->reduced_motion && game->flash_ticks > 0) {
+        int x = ki_td_shake_axis(game->tick, 4.0f, UINT32_C(0x77));
+        int y = ki_td_shake_axis(game->tick, 3.0f, UINT32_C(0x19));
         ki_td_view_set_offset(&world_view, x, y);
     }
-
-    ki_td_soft_clear(renderer, GAME_PROFILE.background);
+    ki_td_soft_clear(renderer, palette.background);
     ki_td_soft_fill_rect(renderer, &ui_view, 8.0f, 6.0f, 304.0f, 226.0f,
-                         GAME_PROFILE.panel, 1.0f);
+                         palette.panel, 1.0f);
     ki_td_soft_fill_rect(renderer, &ui_view, 12.0f, 10.0f, 296.0f, 20.0f,
-                         GAME_PROFILE.background, 1.0f);
-    draw_world(renderer, &world_view, game);
+                         palette.background, 1.0f);
+    draw_world(renderer, &world_view, game, &palette);
     if (game->mode == GAME_MODE_ENCOUNTER)
-        draw_encounter(renderer, &world_view, &ui_view, game);
+        draw_encounter(renderer, &world_view, &ui_view, game, &palette);
+    else if (game->mode == GAME_MODE_INVENTORY)
+        draw_inventory(renderer, &ui_view, game, &palette);
+    else if (game->mode == GAME_MODE_COMPLETE)
+        draw_complete(renderer, &ui_view, &palette);
 
     ki_td_soft_fill_rect(renderer, &ui_view, 16.0f, 166.0f,
-                         288.0f, 60.0f, GAME_PROFILE.background, 0.96f);
-    draw_bar(renderer, &ui_view, 22.0f, 191.0f, 82.0f,
-             game->hp, game->max_hp, GAME_PROFILE.player);
-    draw_bar(renderer, &ui_view, 112.0f, 191.0f, 82.0f,
-             game->resource, game->max_resource, GAME_PROFILE.accent);
-
+                         288.0f, 60.0f, palette.background, 0.98f);
     canvas = ki_td_soft_canvas(renderer);
     text_at(canvas, &ui_view, 18.0f, 10.0f, GAME_PROFILE.title,
-            GAME_PROFILE.accent, title_scale(&ui_view));
-    text_at(canvas, &ui_view, 142.0f, 14.0f, GAME_PROFILE.tagline,
-            GAME_PROFILE.text, 1);
-    (void)snprintf(message, sizeof message, "%.52s", game->message);
-    text_at(canvas, &ui_view, 22.0f, 169.0f, message,
-            GAME_PROFILE.text, 1);
+            palette.accent, title_scale(&ui_view));
+    area = pleb_area(game->area);
+    (void)snprintf(status, sizeof status, "%.22s // CHAPTER %d // $%d",
+                   area ? area->name : "NOWHERE", game->story_stage,
+                   game->cash);
+    text_at(canvas, &ui_view, 153.0f, 14.0f, status, palette.text, 1);
+    (void)snprintf(message, sizeof message, "%.78s", game->message);
+    text_at(canvas, &ui_view, 22.0f, 169.0f, message, palette.text, 1);
     (void)snprintf(status, sizeof status,
-                   "HP %d  %s %d  %s %d  RANK %d",
-                   game->hp, GAME_PROFILE.resource_label, game->resource,
-                   GAME_PROFILE.currency_label, game->currency,
-                   game->progress);
-    text_at(canvas, &ui_view, 22.0f, 197.0f, status,
-            GAME_PROFILE.text, 1);
-    text_at(canvas, &ui_view, 22.0f, 211.0f,
-            "WASD/ARROWS MOVE  ENTER ACT  B BATTLE  F5 SAVE  F9 LOAD  Q QUIT",
-            GAME_PROFILE.accent, 1);
+                   "HP P%d>%d M%d>%d D%d>%d  BONDS %d/%d/%d  %s%s%s",
+                   game->party[0].hp, game->party[0].target_hp,
+                   game->party[1].hp, game->party[1].target_hp,
+                   game->party[2].hp, game->party[2].target_hp,
+                   game->party[0].bond, game->party[1].bond,
+                   game->party[2].bond,
+                   game->reduced_motion ? "RM " : "",
+                   game->high_contrast ? "HC " : "",
+                   game->timing_assist ? "TA" : "");
+    text_at(canvas, &ui_view, 22.0f, 187.0f, status, palette.accent, 1);
+    if (game->mode == GAME_MODE_WORLD)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "WASD MOVE ENTER ACT I ITEMS B BATTLE F2/F3/F4 ACCESS F5 SAVE",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_ENCOUNTER)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "LEFT/RIGHT TARGET UP/DOWN PSI I ITEM 1-4 ACTION G GUARD ESC",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_INVENTORY)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "ARROWS SELECT ENTER USE/EQUIP I OR ESC CLOSE F5 SAVE",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_DIALOGUE)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "ENTER CONTINUE  ESC PAUSE CONVERSATION  F5 SAVE",
+                palette.text, 1);
+    else
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "CAMPAIGN COMPLETE // F5 SAVE // Q QUIT",
+                palette.text, 1);
     return ki_td_soft_pack_rgba(renderer) != NULL;
 }

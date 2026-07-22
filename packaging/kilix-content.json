@@ -6,7 +6,7 @@
       "label": "Pleb-Bound",
       "kind": "game",
       "icon": "",
-      "description": "An offbeat suburban party-RPG skeleton.",
+      "description": "An authored offbeat suburban party-RPG campaign.",
       "source": {
         "type": "git",
         "repository": "https://github.com/itsmygithubacct/pleb-bound",
