@@ -8,12 +8,18 @@
       "icon": "",
       "description": "An offbeat suburban party-RPG skeleton.",
       "source": {
-        "type": "custom"
+        "type": "git",
+        "repository": "https://github.com/itsmygithubacct/pleb-bound",
+        "ref": "7e49274c455b1e89a1737e12d6b0f24bd8343d4a"
       },
       "binary": "pleb-bound",
+      "build": [
+        "make"
+      ],
+      "dependency_hint": "needs a C compiler, make, and zlib",
       "capabilities": [
         "kitty-graphics",
-        "keyboard",
+        "kitty-keyboard",
         "audio",
         "persistent-state"
       ],
