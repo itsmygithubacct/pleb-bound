@@ -54,6 +54,14 @@ and the five cues that incorporate aggressively processed CC0 Foley. The full
 64-WAV source bank, manifest, and provenance ledger are included in release
 packages.
 
+The game also ships an original pixel-art pack under `assets/graphics/` with
+party animation, all eight enemy families, four area tile rows, items/PSI/
+status icons, portraits, scrapbook UI components, and four battle backdrops.
+Cleaned sheets have exact manifest-defined grids; backdrops are additionally
+available as 320x180 PNG and load-ready P6 PPM files. The existing code-native
+renderer remains a deterministic fallback while these assets are adopted
+screen by screen.
+
 ## Controls
 
 - World: WASD/arrows move, Enter/Space interacts, I opens inventory, and B
@@ -88,8 +96,8 @@ require that sibling checkout.
 
 `make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
 file. The archive installs the binary, authoritative campaign JSON, all runtime
-WAV files, the generated manifest, source-provenance ledger, and the license
-notices for every statically linked Kilix component.
+WAV files, cleaned graphics atlases and bitmaps, their provenance manifests,
+and the license notices for every statically linked Kilix component.
 
 ## Save compatibility
 

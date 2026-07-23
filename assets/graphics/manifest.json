@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "game": "pleb-bound",
+  "generated_at": "2026-07-22",
+  "generator": {
+    "name": "OpenAI built-in image generation",
+    "mode": "generation and reference-guided generation",
+    "postprocess": "border-sampled chroma removal, despill, and nearest-neighbor grid normalization"
+  },
+  "provenance": {
+    "original_project_material_only": true,
+    "statement": "All prompts and image references were original Pleb-bound concepts created specifically for this project."
+  },
+  "atlases": [
+    {
+      "id": "backdrops",
+      "path": "assets/graphics/atlases/backdrops.png",
+      "source": "assets/graphics/source/backdrops.png",
+      "sha256": "fc1262e689ab513a704201fec109b06de6aba7590b733b5c0cbfad6da4b80062",
+      "alpha_required": false,
+      "grid": {"columns": 2, "rows": 2, "width": 1254, "height": 1254, "cell_width": 627, "cell_height": 627},
+      "row_labels": ["top", "bottom"],
+      "column_labels": ["left", "right"],
+      "prompt_brief": "Maple Loop, Corner Mart, Civic Mall Annex, and Moon Basement battle scenes."
+    },
+    {
+      "id": "characters",
+      "path": "assets/graphics/atlases/characters.png",
+      "source": "assets/graphics/source/characters-chroma.png",
+      "sha256": "9431a60ead3b0bc6806d3e8ef9a018c1f25f59b79bf47c0daf022f1deeee644d",
+      "alpha_required": true,
+      "grid": {"columns": 8, "rows": 4, "width": 1776, "height": 888, "cell_width": 222, "cell_height": 222},
+      "row_labels": ["pip", "mo", "dot", "beryl"],
+      "column_labels": ["front-idle", "front-walk-a", "front-walk-b", "back-idle", "left-idle", "left-walk", "right-action", "hurt"],
+      "prompt_brief": "Original small-town party and inventor, with eight travel/action poses."
+    },
+    {
+      "id": "enemies",
+      "path": "assets/graphics/atlases/enemies.png",
+      "source": "assets/graphics/source/enemies-chroma.png",
+      "sha256": "f0ae76f453eafe72261acab0e6549ee2eb38c4dd82d8e39df71b0cc231312ec5",
+      "alpha_required": true,
+      "grid": {"columns": 4, "rows": 8, "width": 888, "height": 1776, "cell_width": 222, "cell_height": 222},
+      "row_labels": ["unpaid-parking-meter", "corporate-pigeon", "cosmic-mall-cop", "hostile-coupon", "exhausted-roomba", "unlicensed-cloud", "neighborhood-watch-lawn", "vice-principal-of-the-moon"],
+      "column_labels": ["idle", "attack", "hurt", "defeated"],
+      "prompt_brief": "Eight comic paranormal encounter families with four battle states each."
+    },
+    {
+      "id": "environment",
+      "path": "assets/graphics/atlases/environment.png",
+      "source": "assets/graphics/source/environment.png",
+      "sha256": "cf25ad951025fb46660bfc1662183032555179dcadd7ee1370c32aa8bbc35228",
+      "alpha_required": false,
+      "grid": {"columns": 8, "rows": 4, "width": 1776, "height": 888, "cell_width": 222, "cell_height": 222},
+      "row_labels": ["maple-loop", "questionable-corner-mart", "civic-mall-annex", "moon-basement"],
+      "column_labels": ["tile-01", "tile-02", "tile-03", "tile-04", "tile-05", "tile-06", "tile-07", "tile-08"],
+      "prompt_brief": "Thirty-two opaque top-down neighborhood, shop, mall, and lunar tiles."
+    },
+    {
+      "id": "interface",
+      "path": "assets/graphics/atlases/interface.png",
+      "source": "assets/graphics/source/interface-chroma.png",
+      "sha256": "eb4476eba30b7c30c13600848fdd213b1fad06699d3ff8fb7fb552724e84cc8c",
+      "alpha_required": true,
+      "grid": {"columns": 8, "rows": 4, "width": 1728, "height": 912, "cell_width": 216, "cell_height": 228},
+      "row_labels": ["nine-slice-top", "nine-slice-bottom-and-slots", "cursors-and-bars", "controls"],
+      "column_labels": ["slot-01", "slot-02", "slot-03", "slot-04", "slot-05", "slot-06", "slot-07", "slot-08"],
+      "prompt_brief": "Cream-and-coral scrapbook frames, slots, cursors, meters, and controls."
+    },
+    {
+      "id": "items-effects",
+      "path": "assets/graphics/atlases/items-effects.png",
+      "source": "assets/graphics/source/items-effects-chroma.png",
+      "sha256": "25cce635c8b6155a260688cdac4192fca4d3aaad2de9019a31e718f9f33a99d3",
+      "alpha_required": true,
+      "grid": {"columns": 8, "rows": 4, "width": 1536, "height": 1024, "cell_width": 192, "cell_height": 256},
+      "row_labels": ["inventory", "psi-and-support", "statuses", "world-and-interaction"],
+      "column_labels": ["slot-01", "slot-02", "slot-03", "slot-04", "slot-05", "slot-06", "slot-07", "slot-08"],
+      "prompt_brief": "Campaign items, seven PSI families, statuses, and interaction icons."
+    },
+    {
+      "id": "portraits",
+      "path": "assets/graphics/atlases/portraits.png",
+      "source": "assets/graphics/source/portraits-chroma.png",
+      "sha256": "fa9d7869c77cb70583f0a412003019d4085931b6f38350de1caf81cfdb513cc1",
+      "alpha_required": true,
+      "grid": {"columns": 4, "rows": 2, "width": 1776, "height": 888, "cell_width": 444, "cell_height": 444},
+      "row_labels": ["neutral", "story-expression"],
+      "column_labels": ["pip", "mo", "dot", "beryl"],
+      "prompt_brief": "Identity-consistent party and inventor dialogue portraits."
+    }
+  ],
+  "bitmaps": [
+    {"id": "civic-mall-annex", "png": "assets/graphics/bitmaps/backdrops/civic-mall-annex.png", "ppm": "assets/graphics/bitmaps/backdrops/civic-mall-annex.ppm", "width": 320, "height": 180, "sha256_png": "686c3a247d6ef8679870e25bd34bbbe9ae60e6336b725efe5b9346993fa09b38", "sha256_ppm": "5311a1fdf081b7a43a3f5f292d77ff61ec64a138ce05595a29565e1296343640"},
+    {"id": "corner-mart", "png": "assets/graphics/bitmaps/backdrops/corner-mart.png", "ppm": "assets/graphics/bitmaps/backdrops/corner-mart.ppm", "width": 320, "height": 180, "sha256_png": "5ed3186fd962f13afc74144d39fd95b3fc9f65676f7e34a911f838571b58b548", "sha256_ppm": "18a9a810b5ebd4886161c88eb4c8f46e1fc4c82dd19a4076838440b1801cb472"},
+    {"id": "maple-loop", "png": "assets/graphics/bitmaps/backdrops/maple-loop.png", "ppm": "assets/graphics/bitmaps/backdrops/maple-loop.ppm", "width": 320, "height": 180, "sha256_png": "5f686f792a96808e95d42206f1697a715f998e937f3de630ff103d6f77732645", "sha256_ppm": "b203d88b2b72a02fca25c449f2ddca38230370cc02c1463ea0d13d5c4ab3f0f1"},
+    {"id": "moon-basement", "png": "assets/graphics/bitmaps/backdrops/moon-basement.png", "ppm": "assets/graphics/bitmaps/backdrops/moon-basement.ppm", "width": 320, "height": 180, "sha256_png": "5be574aac7d0814359f02e87c6c82627c6803abe7b0d94c8303fb73634373c99", "sha256_ppm": "43cc9e9c7fe6627f6d7d376171c5269074dc5091f9479ff980ec2121813c000a"}
+  ]
+}

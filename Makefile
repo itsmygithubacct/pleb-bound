@@ -45,6 +45,7 @@ AUDIO_FOLEY_MIX ?= 0.35
 AUDIO_OUTPUT_DIR := assets/audio/core/$(AUDIO_STYLE)
 AUDIO_MANIFEST := $(AUDIO_OUTPUT_DIR)/manifest.json
 AUDIO_LEDGER := assets/audio/source-provenance.json
+GRAPHICS_MANIFEST := assets/graphics/manifest.json
 
 all: $(BIN)
 
@@ -65,7 +66,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-long test-content test-audio test-link
+test: $(BIN) test-headless test-long test-content test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
 	./$(BIN) --selftest
@@ -88,6 +89,9 @@ test-content:
 
 test-audio:
 	$(PYTHON) tools/validate_audio.py $(AUDIO_MANIFEST) $(AUDIO_LEDGER)
+
+test-graphics:
+	$(PYTHON) tools/validate_graphics.py $(GRAPHICS_MANIFEST)
 
 test-link: $(BIN)
 	NM=$(NM) tools/verify_shared_link.sh ./$(BIN)
@@ -140,13 +144,22 @@ authoring-gate: audio-check
 
 install: $(BIN)
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(DATADIR)/content" \
-		"$(DESTDIR)$(DATADIR)/audio" "$(DESTDIR)$(DOCDIR)/licenses"
+		"$(DESTDIR)$(DATADIR)/audio" \
+		"$(DESTDIR)$(DATADIR)/graphics/atlases" \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops" \
+		"$(DESTDIR)$(DOCDIR)/licenses"
 	install -m 0755 $(BIN) "$(DESTDIR)$(BINDIR)/$(BIN)"
 	install -m 0644 $(CAMPAIGN_SOURCE) \
 		"$(DESTDIR)$(DATADIR)/content/campaign.json"
 	install -m 0644 README.md LICENSE "$(DESTDIR)$(DOCDIR)/"
 	cp -R assets/audio/core assets/audio/source-provenance.json \
 		"$(DESTDIR)$(DATADIR)/audio/"
+	install -m 0644 assets/graphics/README.md assets/graphics/manifest.json \
+		"$(DESTDIR)$(DATADIR)/graphics/"
+	install -m 0644 assets/graphics/atlases/*.png \
+		"$(DESTDIR)$(DATADIR)/graphics/atlases/"
+	install -m 0644 assets/graphics/bitmaps/backdrops/* \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops/"
 	install -m 0644 third_party/kilix-game-kit/LICENSE \
 		"$(DESTDIR)$(DOCDIR)/licenses/kilix-game-kit.txt"
 	install -m 0644 third_party/kilix-top-down-engine/LICENSE \
@@ -168,7 +181,7 @@ install: $(BIN)
 	find "$(DESTDIR)$(DATADIR)" -type d -exec chmod 0755 {} +
 	find "$(DESTDIR)$(DATADIR)" -type f -exec chmod 0644 {} +
 
-package: $(BIN)
+package: $(BIN) test-graphics
 	$(RM) -r build/package-root build/dist
 	$(MAKE) install DESTDIR="$(abspath build/package-root)" PREFIX=/usr
 	$(STRIP) --strip-unneeded build/package-root/usr/bin/$(BIN)
@@ -196,6 +209,12 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/content/campaign.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/graphics/manifest.json$$'
+	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 11
+	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 4
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/LICENSE$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/licenses/.+\.txt$$' | wc -l)" -eq 9
@@ -219,10 +238,11 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
 		rg 'semantic-cues=19$$'
 	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
+	test -r build/install-smoke/usr/share/pleb-bound/graphics/manifest.json
 
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-long test-fixtures test-content test-audio \
+.PHONY: all test test-headless test-long test-fixtures test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package release-smoke clean
