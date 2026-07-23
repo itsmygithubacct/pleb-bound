@@ -10,7 +10,7 @@
       "source": {
         "type": "git",
         "repository": "https://github.com/itsmygithubacct/pleb-bound",
-        "ref": "16ef7d4234888d097840e6a9bbf4a780a1587437"
+        "ref": "88eb7ff567fcd463263c9c0f706a041fd65c3129"
       },
       "binary": "pleb-bound",
       "build": [
