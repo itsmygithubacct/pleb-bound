@@ -117,7 +117,9 @@ fixtures for both formats live in `tests/fixtures/`.
 ## Shared stack
 
 - `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer, and
-  transformed software-rendering primitives.
+  transformed software-rendering primitives plus visible-cell culling.
+- `kilix-world`: projection-independent grid rules and the top-down cell
+  layout adapter used by movement and rendering.
 - `kilix-game-kit`: fixed-step clock plus pinned Kitty terminal/input,
   soft-raster, PCM mixer/bank, and kilix-state libraries.
 - `kilix-assets`: installed/source asset resolution, graphics-manifest parsing,

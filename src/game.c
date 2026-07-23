@@ -178,15 +178,28 @@ const char *game_selected_psi_name(const game_state *game)
     return power ? power->name : "NO PSI";
 }
 
-static bool tile_walkable_in_area(int area_index, int x, int y)
+static bool area_cell_walkable(void *context, kilix_world_cell cell)
+{
+    const pleb_area_def *area = context;
+    char tile = area->tiles[cell.y][cell.x];
+    return tile != '#' && tile != '~';
+}
+
+static bool area_world_grid_init(int area_index, kilix_world_grid *grid)
 {
     const pleb_area_def *area = pleb_area(area_index);
-    char tile;
-    if (!area || x < 0 || x >= GAME_WORLD_COLUMNS ||
-        y < 0 || y >= GAME_WORLD_ROWS)
-        return false;
-    tile = area->tiles[y][x];
-    return tile != '#' && tile != '~';
+    return area && grid &&
+           kilix_world_grid_init(
+               grid, GAME_WORLD_COLUMNS, GAME_WORLD_ROWS, (void *)area,
+               area_cell_walkable, NULL, NULL) == KILIX_WORLD_OK;
+}
+
+static bool tile_walkable_in_area(int area_index, int x, int y)
+{
+    kilix_world_grid grid;
+    return area_world_grid_init(area_index, &grid) &&
+           kilix_world_cell_walkable(
+               &grid, (kilix_world_cell){(int32_t)x, (int32_t)y});
 }
 
 static bool party_conscious(const game_state *game)
