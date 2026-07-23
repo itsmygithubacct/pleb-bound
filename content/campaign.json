@@ -109,7 +109,10 @@
     {"id": "homeward_hug", "name": "Homeward Hug", "description": "Cures the whole party's worst current feeling.", "owner": 1, "unlock_level": 2, "unlock_bond": 3, "cost": 7, "power": 0, "effect": "cure"},
     {"id": "brainshock_a", "name": "Brainshock Alpha", "description": "Damages mood and a small amount of dignity.", "owner": 2, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 28, "effect": "mood"},
     {"id": "hypnosis", "name": "Hypnosis", "description": "Suggests that an enemy has already gone to bed.", "owner": 2, "unlock_level": 3, "unlock_bond": 1, "cost": 7, "power": 0, "effect": "sleep"},
-    {"id": "weird_weather", "name": "Weird Weather", "description": "Confuses the entire forecast and enemy group.", "owner": 2, "unlock_level": 2, "unlock_bond": 3, "cost": 9, "power": 0, "effect": "mood"}
+    {"id": "weird_weather", "name": "Weird Weather", "description": "Confuses the entire forecast and enemy group.", "owner": 2, "unlock_level": 2, "unlock_bond": 3, "cost": 9, "power": 0, "effect": "mood"},
+    {"id": "diagnostic_ping", "name": "Diagnostic Ping", "description": "Beryl finds the loose screw in an opponent's argument.", "owner": 3, "unlock_level": 1, "unlock_bond": 0, "cost": 4, "power": 15, "effect": "damage"},
+    {"id": "field_repair", "name": "Field Repair", "description": "A careful adjustment restores one friend's rolling HP.", "owner": 3, "unlock_level": 2, "unlock_bond": 1, "cost": 6, "power": 42, "effect": "heal"},
+    {"id": "signal_jammer", "name": "Signal Jammer", "description": "A pocket transmitter puts one hostile complaint to sleep.", "owner": 3, "unlock_level": 3, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "sleep"}
   ],
   "enemies": [
     {"id": "parking_meter", "name": "Unpaid Parking Meter", "max_hp": 42, "mood": 70, "attack": 9, "defense": 1, "timing": "center", "inflicts": "blue", "status_chance": 9, "surrender_threshold": 22},
@@ -130,7 +133,7 @@
     {"id": "lunar_discipline", "enemies": [7, 5, 5], "cash": 60, "xp": 72, "boss": true}
   ],
   "objects": [
-    {"id": "beryl", "area": 0, "position": [5, 1], "kind": "npc", "script": "gift", "set_stage": 1, "flag": 0, "once": true, "reward_item": 0, "reward_cash": 4, "dialogue": ["BERYL: The mailboxes have started voting.", "BERYL: Take this sandwich. Democracy is hungry."]},
+    {"id": "beryl", "area": 0, "position": [5, 1], "kind": "npc", "script": "gift", "set_stage": 1, "flag": 0, "once": true, "reward_item": 0, "reward_cash": 4, "join_actor": 3, "dialogue": ["BERYL: The mailboxes have started voting.", "BERYL: Take this sandwich. Democracy is hungry. I am coming with you."]},
     {"id": "maple_phone", "area": 0, "position": [12, 1], "kind": "phone", "script": "phone", "dialogue": ["DAD: Save your progress before the phone starts charging rent."]},
     {"id": "mart_door", "area": 0, "position": [3, 4], "kind": "door", "script": "door", "target": [1, 2, 9], "dialogue": ["The Questionable Corner Mart is technically open."]},
     {"id": "dog_walker", "area": 0, "position": [9, 4], "kind": "npc", "script": "arc", "flag": 1, "once": true, "actor": 0, "reward_item": 3, "dialogue": ["DOG WALKER: Pip, this bat followed my dog home.", "PIP: That sentence solved two mysteries and caused one."]},
@@ -151,6 +154,6 @@
     {"id": "lunar_laundress", "area": 3, "position": [7, 4], "kind": "npc", "script": "arc", "flag": 8, "once": true, "actor": 2, "dialogue": ["LAUNDRESS: Friendship separates colors better than cold water.", "DOT: I will pretend that made perfect sense."]},
     {"id": "moon_phone", "area": 3, "position": [13, 7], "kind": "phone", "script": "phone", "dialogue": ["DAD: Long-distance charges do not cover astronomical metaphor."]},
     {"id": "moon_principal", "area": 3, "position": [15, 8], "kind": "boss", "script": "boss", "required_stage": 4, "set_stage": 5, "flag": 9, "once": true, "encounter_group": 5, "dialogue": ["VICE PRINCIPAL: Earth students require lunar detention.", "PIP: We brought a signed note from the voting hydrant."]},
-    {"id": "laundry_console", "area": 3, "position": [16, 1], "kind": "ending", "script": "ending", "required_stage": 5, "flag": 10, "once": true, "dialogue": ["The moon washer completes its SPIN CYCLE OF DESTINY.", "Maple Loop is safe. The mailboxes demand a recount.", "PIP, MO, and DOT go home before dinner gets symbolic."]}
+    {"id": "laundry_console", "area": 3, "position": [16, 1], "kind": "ending", "script": "ending", "required_stage": 5, "flag": 10, "once": true, "dialogue": ["The moon washer completes its SPIN CYCLE OF DESTINY.", "Maple Loop is safe. The mailboxes demand a recount.", "PIP, MO, DOT, and BERYL go home before dinner gets symbolic."]}
   ]
 }

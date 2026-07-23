@@ -15,9 +15,10 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_BYTES 512u
+#define GAME_SAVE_VERSION 4u
+#define GAME_SAVE_BYTES 768u
 #define GAME_AUDIO_CUE_COUNT 19u
-#define PLEB_PARTY_COUNT 3
+#define PLEB_PARTY_COUNT 4
 #define PLEB_ENEMY_SLOTS 3
 #define PLEB_INVENTORY_COUNT 8
 #define PLEB_MAX_MOOD 140
@@ -25,10 +26,10 @@
 #define PLEB_MAX_CASH 999999
 #define PLEB_MAX_XP 999999
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x7dbd7dc3)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x64162018)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x077dbf90)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xba132840)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xdb12c2b3)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xe6e1c628)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x0535b5d3)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x73861c7b)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -93,7 +94,8 @@ typedef enum game_audio_cue {
 typedef enum pleb_role {
     PLEB_ROLE_KID = 0,
     PLEB_ROLE_PAL = 1,
-    PLEB_ROLE_ODDBALL = 2
+    PLEB_ROLE_ODDBALL = 2,
+    PLEB_ROLE_INVENTOR = 3
 } pleb_role;
 
 typedef enum pleb_command {
@@ -101,8 +103,15 @@ typedef enum pleb_command {
     PLEB_COMMAND_PSI = 1,
     PLEB_COMMAND_ITEM = 2,
     PLEB_COMMAND_TALK = 3,
-    PLEB_COMMAND_GUARD = 4
+    PLEB_COMMAND_GUARD = 4,
+    PLEB_COMMAND_ROLE = 5
 } pleb_command;
+
+typedef enum pleb_guest_kind {
+    PLEB_GUEST_NONE = -1,
+    PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER = 0,
+    PLEB_GUEST_KIND_COUNT
+} pleb_guest_kind;
 
 typedef enum pleb_condition {
     PLEB_CONDITION_NONE = 0,
@@ -168,6 +177,14 @@ typedef struct pleb_enemy_state {
     pleb_enemy_condition condition;
 } pleb_enemy_state;
 
+typedef struct pleb_guest_state {
+    pleb_guest_kind kind;
+    int hp;
+    int max_hp;
+    uint32_t assists;
+    bool active;
+} pleb_guest_state;
+
 typedef struct game_state {
     int area;
     int player_x;
@@ -186,6 +203,7 @@ typedef struct game_state {
     game_mode return_mode;
     pleb_party_member party[PLEB_PARTY_COUNT];
     uint32_t joined_mask;
+    pleb_guest_state guest;
     int active_member;
     int selected_party;
     int selected_item;
@@ -204,6 +222,9 @@ typedef struct game_state {
     int cinematic_index;
     int scripted_battle_object;
     int flash_ticks;
+    int standard_attack_ticks;
+    int standard_attack_actor;
+    int standard_attack_target;
     uint32_t event_serial;
     bool reduced_motion;
     bool high_contrast;
@@ -223,11 +244,15 @@ extern const game_profile GAME_PROFILE;
 
 const char *game_party_name(int index);
 const char *game_role_name(int index);
+const char *game_role_command_name(int index);
+const char *game_guest_name(pleb_guest_kind kind);
 const char *game_condition_name(pleb_condition condition);
 const char *game_enemy_condition_name(pleb_enemy_condition condition);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
 int game_timing_grade(const game_state *game);
+int game_standard_bash_damage(const game_state *game, int party_index,
+                              int enemy_index, int timing_grade);
 
 void game_init(game_state *game);
 void game_update(game_state *game);
@@ -243,6 +268,10 @@ game_event game_cycle_psi(game_state *game, int direction);
 game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
 game_event game_toggle_accessibility(game_state *game, int option);
+bool game_party_join(game_state *game, int member_index);
+bool game_party_leave(game_state *game, int member_index);
+bool game_guest_join(game_state *game, pleb_guest_kind kind);
+bool game_guest_leave(game_state *game);
 void game_autopilot(game_state *game);
 bool game_validate(const game_state *game, char *error, size_t error_size);
 bool game_genre_selftest(char *error, size_t error_size);

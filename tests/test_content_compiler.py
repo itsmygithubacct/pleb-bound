@@ -28,7 +28,7 @@ class CampaignCompilerTests(unittest.TestCase):
         second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
-        self.assertIn("UINT32_C(0x9ee0340c)", first)
+        self.assertIn("UINT32_C(0xb3553f5f)", first)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
@@ -79,6 +79,18 @@ class CampaignCompilerTests(unittest.TestCase):
         row[6] = "#"
         data["areas"][0]["map"][1] = "".join(row)
         with self.assertRaisesRegex(ValueError, "beryl is unreachable"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_party_transition(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][0]["join_actor"] = 0
+        with self.assertRaisesRegex(ValueError, "join_actor is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_conflicting_party_transition(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][0]["leave_actor"] = 3
+        with self.assertRaisesRegex(ValueError, "cannot join and leave"):
             COMPILER.validate(data)
 
 

@@ -88,7 +88,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     size_t index;
     int row;
     if (PLEB_AREA_COUNT < 4u || PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
-        PLEB_PSI_COUNT < 9u || PLEB_ENEMY_COUNT < 8u ||
+        PLEB_PSI_COUNT < 12u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
     for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
@@ -106,7 +106,12 @@ bool pleb_content_validate(char *error, size_t error_size)
         if (!pleb_area(object->area) || object->x < 0 ||
             object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
             object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
-            object->dialogue_count > PLEB_MAX_DIALOGUE_LINES)
+            object->dialogue_count > PLEB_MAX_DIALOGUE_LINES ||
+            object->join_actor < -1 ||
+            object->join_actor >= PLEB_PARTY_COUNT ||
+            object->leave_actor < -1 ||
+            object->leave_actor >= PLEB_PARTY_COUNT ||
+            (object->join_actor >= 0 && object->leave_actor >= 0))
             message = "compiled object is invalid";
     }
     if (message && error && error_size)

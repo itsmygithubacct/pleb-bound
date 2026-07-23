@@ -195,6 +195,8 @@ static int render_test(const char *path)
 
     game_init(&game);
     game.story_stage = 3;
+    (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+    (void)game_guest_join(&game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER);
     game.inventory[3] = 1;
     game.party[0].weapon = 3;
     game.party[1].condition = PLEB_CONDITION_INSPIRED;
@@ -202,6 +204,8 @@ static int render_test(const char *path)
     (void)game_begin_group(&game, 4, -1);
     game.transition_ticks = 0;
     game.tick = UINT32_C(54);
+    if (game_battle_command(&game, PLEB_COMMAND_BASH) == GAME_EVENT_NONE)
+        goto fail;
     if (!game_render(&renderer, &game, &graphics)) {
         goto fail;
     }
@@ -294,6 +298,11 @@ static int save_test(const char *base_directory)
         return EXIT_FAILURE;
     }
     game_init(&expected);
+    if (!game_party_join(&expected, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(&expected, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER)) {
+        kilixstate_store_close(&store);
+        return EXIT_FAILURE;
+    }
     expected.cash = 31;
     expected.story_stage = 4;
     expected.object_flags = UINT64_C(7);
@@ -304,6 +313,9 @@ static int save_test(const char *base_directory)
     expected.party[PLEB_ROLE_PAL].target_hp = 54;
     expected.party[PLEB_ROLE_PAL].pp = 11;
     expected.party[PLEB_ROLE_PAL].charm = 5;
+    expected.party[PLEB_ROLE_INVENTOR].xp = 17;
+    expected.guest.hp = 39;
+    expected.guest.assists = 3u;
     if (game_save_store(&store, &expected) != KILIXSTATE_OK) {
         kilixstate_store_close(&store);
         return EXIT_FAILURE;
@@ -322,8 +334,9 @@ static int save_test(const char *base_directory)
         return EXIT_FAILURE;
     }
     kilixstate_store_close(&store);
-    (void)printf("PASS save game=%s version=3 bytes=%u\n",
-                 GAME_PROFILE.id, (unsigned int)GAME_SAVE_BYTES);
+    (void)printf("PASS save game=%s version=%u bytes=%u\n",
+                 GAME_PROFILE.id, (unsigned int)GAME_SAVE_VERSION,
+                 (unsigned int)GAME_SAVE_BYTES);
     return EXIT_SUCCESS;
 }
 
@@ -361,8 +374,10 @@ static size_t read_hex_file(const char *path, uint8_t *bytes, size_t capacity)
 
 static int fixture_test(const char *directory)
 {
-    static const char *const names[] = {"save-v1.hex", "save-v2.hex"};
-    static const size_t sizes[] = {40u, 160u};
+    static const char *const names[] = {
+        "save-v1.hex", "save-v2.hex", "save-v3.hex"
+    };
+    static const size_t sizes[] = {40u, 160u, 512u};
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
     size_t index;
@@ -377,16 +392,19 @@ static int fixture_test(const char *directory)
             game.cash != (index == 0u ? 25 : 31) ||
             game.player_x != 2 || game.player_y != 3 ||
             game.story_stage != 2 ||
+            (game.joined_mask &
+             (UINT32_C(1) << (unsigned int)PLEB_ROLE_INVENTOR)) == 0u ||
             game.steps != (index == 0u ? 16u : 42u) ||
             game.rng != (index == 0u ? 11u : 12345u) ||
-            (index == 1u &&
+            (index > 0u &&
              (game.active_member != 1 || game.inventory[0] != 6))) {
             (void)fprintf(stderr, "FAIL migration fixture=%s size=%zu\n",
                           names[index], size);
             return EXIT_FAILURE;
         }
     }
-    (void)printf("PASS migration-fixtures versions=1,2 target=3\n");
+    (void)printf("PASS migration-fixtures versions=1,2,3 target=%u\n",
+                 (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
 
@@ -479,6 +497,8 @@ static void handle_key(const kittykb_event *event, game_state *game,
         result = game_battle_command(game, PLEB_COMMAND_ITEM);
     else if (!repeat && kittykb_event_matches_key(event, '4'))
         result = game_battle_command(game, PLEB_COMMAND_TALK);
+    else if (!repeat && event_letter(event, 'r'))
+        result = game_battle_command(game, PLEB_COMMAND_ROLE);
     else if (!repeat && event_letter(event, 'g'))
         result = game_battle_command(game, PLEB_COMMAND_GUARD);
     else if (!repeat && event_letter(event, 'p'))
@@ -640,8 +660,9 @@ int main(int argc, char **argv)
     if (argc == 2 && strcmp(argv[1], "--graphics-test") == 0)
         return graphics_test();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
-        (void)printf("%s 0.3.0 content=%08x save=3\n",
-                     GAME_PROFILE.id, PLEB_CONTENT_CRC);
+        (void)printf("%s 0.3.0 content=%08x save=%u\n",
+                     GAME_PROFILE.id, PLEB_CONTENT_CRC,
+                     (unsigned int)GAME_SAVE_VERSION);
         return EXIT_SUCCESS;
     }
     usage(argv[0]);

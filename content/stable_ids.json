@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "namespace": "pleb-bound",
+  "party": [
+    "pip",
+    "mo",
+    "dot",
+    "beryl"
+  ],
+  "abilities": [
+    "pulse_a",
+    "pulse_b",
+    "courage_field",
+    "lifeup_a",
+    "lifeup_b",
+    "homeward_hug",
+    "brainshock_a",
+    "hypnosis",
+    "weird_weather",
+    "diagnostic_ping",
+    "field_repair",
+    "signal_jammer"
+  ],
+  "goods": [
+    "hero_sandwich",
+    "fizzy_juice",
+    "smelling_socks",
+    "bent_bat",
+    "raincoat",
+    "friendship_pin",
+    "bus_pass",
+    "moon_token"
+  ],
+  "conditions": [
+    "none",
+    "blue",
+    "strange",
+    "homesick",
+    "dizzy",
+    "inspired",
+    "nauseous"
+  ],
+  "milestones": [
+    "dusk_arrival",
+    "raincheck_ledger",
+    "plain_forecast",
+    "open_route",
+    "second_plan",
+    "public_comment",
+    "dead_letter",
+    "listening_vote"
+  ],
+  "services": [
+    "checkpoint_phone",
+    "corner_mart_shop",
+    "neighborhood_bank",
+    "parcel_storage",
+    "overnight_lodging",
+    "condition_clinic",
+    "objective_hint",
+    "route_travel"
+  ],
+  "destinations": [
+    "maple_loop",
+    "corner_mart",
+    "civic_mall",
+    "moon_basement"
+  ],
+  "cinematics": [
+    "cin_dusk_arrival",
+    "cin_raincheck_ledger",
+    "cin_glasshouse_plain_forecast",
+    "cin_wqst_ten_seconds",
+    "cin_library_open_route",
+    "cin_fair_second_plan",
+    "cin_office_public_comment",
+    "cin_dead_letter_arrival",
+    "cin_unanimous_confrontation",
+    "cin_ending_listening",
+    "cin_ending_rebuild",
+    "cin_ending_patchwork",
+    "cin_dinner_coda"
+  ]
+}

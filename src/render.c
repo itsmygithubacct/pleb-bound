@@ -417,23 +417,41 @@ static void draw_world(ki_td_soft_renderer *renderer,
             player_rect.y + player_rect.height * 0.5f :
             MAP_Y + (float)game->player_y * TILE_H + TILE_H * 0.5f;
         ki_td_rgba8 pip = player_motion_cell(game, graphics);
-        bool mo_drawn = draw_atlas_cell(
-            renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 1, 0,
-            px - 14.0f, py - 5.0f, 10, 14, 0.92f);
-        bool dot_drawn = draw_atlas_cell(
-            renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 2, 0,
-            px + 5.0f, py - 5.0f, 10, 14, 0.92f);
+        bool mo_drawn = false;
+        bool dot_drawn = false;
+        bool beryl_drawn = false;
         bool pip_drawn;
+        if ((game->joined_mask & (UINT32_C(1) << PLEB_ROLE_PAL)) != 0u)
+            mo_drawn = draw_atlas_cell(
+                renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 1, 0,
+                px - 15.0f, py - 5.0f, 10, 14, 0.92f);
+        if ((game->joined_mask & (UINT32_C(1) << PLEB_ROLE_ODDBALL)) != 0u)
+            dot_drawn = draw_atlas_cell(
+                renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 2, 0,
+                px + 5.0f, py - 5.0f, 10, 14, 0.92f);
+        if ((game->joined_mask & (UINT32_C(1) << PLEB_ROLE_INVENTOR)) != 0u)
+            beryl_drawn = draw_atlas_cell(
+                renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 3, 0,
+                px - 5.0f, py - 11.0f, 10, 14, 0.92f);
         ki_td_soft_fill_ellipse(renderer, view, px, py + 8.0f,
                                 6.0f, 2.0f, UINT32_C(0x160c10), 0.48f);
         pip_drawn = draw_foot_anchored(
             renderer, view, &pip, px, py + 8.0f, 20, 20, 1.0f);
-        if (!mo_drawn)
+        if (!mo_drawn &&
+            (game->joined_mask & (UINT32_C(1) << PLEB_ROLE_PAL)) != 0u)
             ki_td_soft_fill_circle(renderer, view, px - 5.0f, py + 2.5f,
                                    2.7f, palette->accent, 1.0f);
-        if (!dot_drawn)
+        if (!dot_drawn &&
+            (game->joined_mask & (UINT32_C(1) << PLEB_ROLE_ODDBALL)) != 0u)
             ki_td_soft_fill_circle(renderer, view, px + 5.0f, py + 2.5f,
                                    2.7f, palette->enemy, 1.0f);
+        if (!beryl_drawn &&
+            (game->joined_mask & (UINT32_C(1) << PLEB_ROLE_INVENTOR)) != 0u)
+            ki_td_soft_fill_circle(renderer, view, px, py - 4.0f,
+                                   2.7f, palette->wall, 1.0f);
+        if (game->guest.active)
+            ki_td_soft_fill_circle(renderer, view, px + 13.0f, py + 7.0f,
+                                   2.2f, palette->text, 0.88f);
         if (!pip_drawn) {
             ki_td_soft_fill_circle(renderer, view, px, py, 4.0f,
                                    palette->player, 1.0f);
@@ -453,36 +471,34 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
     const pleb_party_member *member = &game->party[index];
     uint32_t border = index == game->active_member ?
                       palette->accent : palette->wall;
+    bool attacking = member->hp > 0 &&
+                     game->standard_attack_ticks > 0 &&
+                     game->standard_attack_actor == index;
     char label[96];
-    ki_td_soft_fill_rect(renderer, view, 20.0f, y, 147.0f, 31.0f,
+    ki_td_soft_fill_rect(renderer, view, 20.0f, y, 147.0f, 25.0f,
                          border, 1.0f);
-    ki_td_soft_fill_rect(renderer, view, 22.0f, y + 2.0f, 143.0f, 27.0f,
+    ki_td_soft_fill_rect(renderer, view, 22.0f, y + 2.0f, 143.0f, 21.0f,
                          palette->background, 1.0f);
+    if (attacking)
+        (void)draw_atlas_cell(
+            renderer, view, graphics, GAME_GRAPHICS_CHARACTERS,
+            index, 6, 21.0f, y, 24, 25, 1.0f);
     (void)snprintf(label, sizeof label, "%s L%d B%d %s%s",
                    game_party_name(index), member->level, member->bond,
                    game_condition_name(member->condition),
                    member->guarding ? " GUARD" : "");
-    text_at(canvas, view, 26.0f, y + 4.0f, label, palette->text, 1);
-    draw_rolling_bar(renderer, view, 26.0f, y + 17.0f, 68.0f, member,
+    text_at(canvas, view, attacking ? 46.0f : 26.0f, y + 4.0f,
+            label, palette->text, 1);
+    draw_rolling_bar(renderer, view, attacking ? 47.0f : 26.0f,
+                     y + 14.0f, attacking ? 47.0f : 68.0f, member,
                      palette);
-    draw_bar(renderer, view, 98.0f, y + 17.0f, 31.0f,
+    draw_bar(renderer, view, 98.0f, y + 14.0f, 31.0f,
              member->pp, member->max_pp, palette->accent,
              palette->background);
     (void)snprintf(label, sizeof label, "%d>%d", member->hp,
                    member->target_hp);
-    text_at(canvas, view, 132.0f, y + 15.0f, label,
+    text_at(canvas, view, 132.0f, y + 12.0f, label,
             member->hp > 0 ? palette->text : palette->enemy, 1);
-    if (member->condition != PLEB_CONDITION_NONE) {
-        static const int condition_columns[] = {0, 3, 2, 1, 2, 0, 6};
-        int condition = (int)member->condition;
-        if (condition >= 0 &&
-            (size_t)condition < sizeof condition_columns /
-                                sizeof condition_columns[0])
-            (void)draw_atlas_cell(renderer, view, graphics,
-                                  GAME_GRAPHICS_ITEMS_EFFECTS, 2,
-                                  condition_columns[condition],
-                                  151.0f, y + 14.0f, 11, 11, 1.0f);
-    }
 }
 
 static void draw_enemy(ki_td_soft_renderer *renderer, const ki_td_view *view,
@@ -599,9 +615,17 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     ki_td_soft_fill_rect(renderer, world_view, 13.0f, 33.0f,
                          294.0f, 129.0f, palette->panel,
                          backdrop_drawn ? 0.68f : 0.99f);
-    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
-        draw_party_card(renderer, world_view, canvas, game, graphics, index,
-                        39.0f + (float)index * 33.0f, palette);
+    {
+        int slot = 0;
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+            if ((game->joined_mask &
+                 (UINT32_C(1) << (unsigned int)index)) == 0u)
+                continue;
+            draw_party_card(renderer, world_view, canvas, game, graphics,
+                            index, 35.0f + (float)slot * 28.0f, palette);
+            slot++;
+        }
+    }
     for (index = 0; index < game->enemy_count; ++index)
         draw_enemy(renderer, world_view, game, index, graphics, palette);
     if (definition) {
@@ -619,8 +643,9 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     }
     draw_timing_meter(renderer, world_view, canvas, game, palette);
     (void)snprintf(label, sizeof label,
-                   "R%d %s // 1 BASH 2 PSI 3 ITEM 4 TALK G GUARD",
-                   game->battle_round, game_party_name(game->active_member));
+                   "R%d %s // R %s // 1-4 COMMON G GUARD",
+                   game->battle_round, game_party_name(game->active_member),
+                   game_role_command_name(game->active_member));
     text_at(canvas, ui_view, 18.0f, 151.0f, label, palette->accent, 1);
     if (game->active_member >= 0 && game->active_member < PLEB_PARTY_COUNT) {
         int selected_power = game->selected_psi[game->active_member];
@@ -750,13 +775,16 @@ static void draw_complete(ki_td_soft_renderer *renderer,
     text_at(canvas, view, 91.0f, 55.0f, "MAPLE LOOP SAVED", palette->accent, 2);
     (void)draw_atlas_cell(renderer, view, graphics,
                           GAME_GRAPHICS_CHARACTERS, 0, 6,
-                          78.0f, 76.0f, 35, 45, 1.0f);
+                          55.0f, 76.0f, 35, 45, 1.0f);
     (void)draw_atlas_cell(renderer, view, graphics,
                           GAME_GRAPHICS_CHARACTERS, 1, 6,
-                          143.0f, 76.0f, 35, 45, 1.0f);
+                          112.0f, 76.0f, 35, 45, 1.0f);
     (void)draw_atlas_cell(renderer, view, graphics,
                           GAME_GRAPHICS_CHARACTERS, 2, 6,
-                          208.0f, 76.0f, 35, 45, 1.0f);
+                          169.0f, 76.0f, 35, 45, 1.0f);
+    (void)draw_atlas_cell(renderer, view, graphics,
+                          GAME_GRAPHICS_CHARACTERS, 3, 6,
+                          226.0f, 76.0f, 35, 45, 1.0f);
     (void)draw_atlas_cell(renderer, view, graphics,
                           GAME_GRAPHICS_ITEMS_EFFECTS, 3, 6,
                           253.0f, 54.0f, 20, 21, 1.0f);
@@ -855,10 +883,14 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     render_palette palette;
     char status[160];
     char message[96];
+    char hp_status[PLEB_PARTY_COUNT][24] = {{0}};
+    char bond_status[PLEB_PARTY_COUNT][12] = {{0}};
+    char guest_status[32] = "";
     const pleb_area_def *area;
     kilix_ui_style frame_style;
     kilix_ui_style header_style;
     kilix_ui_style status_style;
+    int index;
     if (!renderer || !game ||
         !ki_td_fit_spec_init(&spec, GAME_LOGICAL_WIDTH,
                              GAME_LOGICAL_HEIGHT,
@@ -931,25 +963,39 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         (void)snprintf(message, sizeof message, "%.78s", game->message);
         text_at(canvas, &ui_view, 22.0f, 169.0f, message, palette.text, 1);
     }
-    (void)snprintf(status, sizeof status,
-                   "HP P%d>%d M%d>%d D%d>%d  BONDS %d/%d/%d  %s%s%s",
-                   game->party[0].hp, game->party[0].target_hp,
-                   game->party[1].hp, game->party[1].target_hp,
-                   game->party[2].hp, game->party[2].target_hp,
-                   game->party[0].bond, game->party[1].bond,
-                   game->party[2].bond,
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        static const char initials[PLEB_PARTY_COUNT] = {'P', 'M', 'D', 'B'};
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == 0u)
+            continue;
+        (void)snprintf(hp_status[index], sizeof hp_status[index],
+                       " %c%d>%d", initials[index], game->party[index].hp,
+                       game->party[index].target_hp);
+        (void)snprintf(bond_status[index], sizeof bond_status[index],
+                       " %c%d", initials[index], game->party[index].bond);
+    }
+    (void)snprintf(status, sizeof status, "HP%s%s%s%s",
+                   hp_status[0], hp_status[1], hp_status[2], hp_status[3]);
+    if (game->mode != GAME_MODE_DIALOGUE)
+        text_at(canvas, &ui_view, 22.0f, 184.0f, status, palette.accent, 1);
+    if (game->guest.active)
+        (void)snprintf(guest_status, sizeof guest_status, "  GUEST %d/%d",
+                       game->guest.hp, game->guest.max_hp);
+    (void)snprintf(status, sizeof status, "BONDS%s%s%s%s%s  %s%s%s",
+                   bond_status[0], bond_status[1],
+                   bond_status[2], bond_status[3], guest_status,
                    game->reduced_motion ? "RM " : "",
                    game->high_contrast ? "HC " : "",
                    game->timing_assist ? "TA" : "");
     if (game->mode != GAME_MODE_DIALOGUE)
-        text_at(canvas, &ui_view, 22.0f, 187.0f, status, palette.accent, 1);
+        text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "WASD MOVE ENTER ACT I ITEMS B BATTLE F2/F3/F4 ACCESS F5 SAVE",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "LEFT/RIGHT TARGET UP/DOWN PSI I ITEM 1-4 ACTION G GUARD ESC",
+                "ARROWS TARGET/PSI 1-4 COMMON R ROLE G GUARD ESC",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_INVENTORY)
         text_at(canvas, &ui_view, 22.0f, 211.0f,

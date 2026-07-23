@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Regression tests for the machine-readable parity evidence profile."""
+
+from copy import deepcopy
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location(
+    "validate_parity", ROOT / "tools" / "validate_parity.py"
+)
+assert SPEC and SPEC.loader
+VALIDATOR = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(VALIDATOR)
+
+
+class ParityProfileTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.profile = json.loads(
+            (ROOT / "packaging" / "full-parity.json").read_text()
+        )
+        cls.registry = json.loads(
+            (ROOT / "content" / "stable_ids.json").read_text()
+        )
+        cls.campaign = json.loads(
+            (ROOT / "content" / "campaign.json").read_text()
+        )
+        cls.cinematics = json.loads(
+            (ROOT / "assets" / "graphics" / "cinematics" / "index.json")
+            .read_text()
+        )
+
+    def test_production_profile_is_complete_and_deterministic(self) -> None:
+        first = VALIDATOR.validate_all()
+        second = VALIDATOR.validate_all()
+        self.assertEqual(first, second)
+        self.assertEqual(first["requirement_count"], 87)
+        self.assertEqual(sum(first["status_counts"].values()), 87)
+        self.assertEqual(first["stable_id_counts"]["party"], 4)
+
+    def test_rejects_omitted_requirement(self) -> None:
+        profile = deepcopy(self.profile)
+        profile["requirements"].pop()
+        with self.assertRaisesRegex(ValueError, "omits PB-PROD-013"):
+            VALIDATOR.validate_profile(profile)
+
+    def test_rejects_claim_without_evidence(self) -> None:
+        profile = deepcopy(self.profile)
+        profile["requirements"][0]["status"] = "DONE"
+        with self.assertRaisesRegex(ValueError, "needs evidence"):
+            VALIDATOR.validate_profile(profile)
+
+    def test_rejects_untracked_runtime_id(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["abilities"].pop()
+        with self.assertRaisesRegex(ValueError, "do not match campaign psi"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_runtime_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["abilities"][0], registry["abilities"][1] = (
+            registry["abilities"][1], registry["abilities"][0]
+        )
+        with self.assertRaisesRegex(ValueError, "do not match campaign psi"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_core_party(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["party"][0], registry["party"][1] = (
+            registry["party"][1], registry["party"][0]
+        )
+        with self.assertRaisesRegex(ValueError, "preserve.*order"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

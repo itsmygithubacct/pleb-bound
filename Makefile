@@ -53,6 +53,9 @@ SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 CAMPAIGN_SOURCE := content/campaign.json
+STABLE_IDS := content/stable_ids.json
+PARITY_PROFILE := packaging/full-parity.json
+PARITY_VALIDATOR := tools/validate_parity.py
 CAMPAIGN_COMPILER := tools/compile_content.py
 CAMPAIGN_HEADER := build/generated_campaign.h
 
@@ -108,9 +111,12 @@ test-long: $(BIN)
 test-fixtures: $(BIN)
 	./$(BIN) --fixture-test tests/fixtures
 
-test-content:
+test-content: | build
 	$(PYTHON) $(CAMPAIGN_COMPILER) $(CAMPAIGN_SOURCE) --check
 	$(PYTHON) -m unittest -v tests/test_content_compiler.py
+	$(PYTHON) $(PARITY_VALIDATOR) --check \
+		--report build/full-parity-report.json
+	$(PYTHON) -m unittest -v tests/test_parity_profile.py
 	PYTHONPATH="$(KILIX_GAME_TOOLS_PYTHONPATH)" $(PYTHON) \
 		-m kilix_game_tools validate-catalog packaging/kilix-content.json $(BIN)
 
@@ -189,7 +195,10 @@ install: $(BIN)
 	install -m 0755 $(BIN) "$(DESTDIR)$(BINDIR)/$(BIN)"
 	install -m 0644 $(CAMPAIGN_SOURCE) \
 		"$(DESTDIR)$(DATADIR)/content/campaign.json"
-	install -m 0644 README.md LICENSE "$(DESTDIR)$(DOCDIR)/"
+	install -m 0644 $(STABLE_IDS) \
+		"$(DESTDIR)$(DATADIR)/content/stable_ids.json"
+	install -m 0644 README.md LICENSE docs/STATE_MODEL.md \
+		$(PARITY_PROFILE) "$(DESTDIR)$(DOCDIR)/"
 	cp -R assets/audio/core assets/audio/source-provenance.json \
 		"$(DESTDIR)$(DATADIR)/audio/"
 	install -m 0644 assets/graphics/README.md assets/graphics/manifest.json \
@@ -259,6 +268,8 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/content/campaign.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/content/stable_ids.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/manifest.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/cinematics/index.json$$'
@@ -268,6 +279,10 @@ test-package: package
 		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 17
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/LICENSE$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/doc/pleb-bound/STATE_MODEL.md$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/doc/pleb-bound/full-parity.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/licenses/.+\.txt$$' | wc -l)" -eq 13
 	! strings build/package-root/usr/bin/$(BIN) | \
@@ -296,6 +311,7 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
 	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
+	test -r build/install-smoke/usr/share/pleb-bound/content/stable_ids.json
 	test -r build/install-smoke/usr/share/pleb-bound/graphics/manifest.json
 
 clean:

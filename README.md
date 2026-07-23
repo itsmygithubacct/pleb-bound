@@ -1,10 +1,10 @@
 # Pleb-Bound
 
 Pleb-Bound is an original offbeat suburban party RPG with a compact,
-start-to-finish campaign. Pip, Mo, and Dot investigate democratic mailboxes,
-an impossible corner mart, a nearly vacant civic mall, and the Moon Basement.
-The campaign supports both forceful and peaceful encounter resolutions and is
-implemented on the shared Kilix top-down stack.
+start-to-finish campaign. Pip, Mo, Dot, and inventor Beryl investigate
+democratic mailboxes, an impossible corner mart, a nearly vacant civic mall,
+and the Moon Basement. The campaign supports both forceful and peaceful
+encounter resolutions and is implemented on the shared Kilix top-down stack.
 
 ## Authored campaign
 
@@ -22,21 +22,27 @@ schema or scripting runtime.
 
 ## RPG systems
 
-- Pip, Mo, and Dot retain rolling HP, PP, level, experience, equipment, bonds,
-  learned PSI, and personality conditions including Blue, Strange, Homesick,
-  Dizzy, Inspired, and Nauseous.
+- Pip, Mo, Dot, and Beryl retain rolling HP, PP, level, experience, equipment,
+  bonds, learned PSI, and personality conditions including Blue, Strange,
+  Homesick, Dizzy, Inspired, and Nauseous. Beryl joins through the authored
+  introduction; join, leave, rejoin, and temporary support-guest state survive
+  battle and save/load without resetting absent members.
 - Eight inventory items cover healing, PP, condition cures, weapon/body/charm
   equipment, and plot keys. The in-game menu supports character targeting,
   using consumables, and equipping gear.
-- Nine PSI abilities unlock by level and companion bond. They provide targeted
+- Twelve PSI abilities unlock by level and companion bond. They provide targeted
   and group damage, rolling-HP recovery, mood pressure, sleep, condition cures,
-  and party inspiration.
+  party inspiration, and Beryl's diagnostic, repair, and signal tools.
 - Encounters contain up to three independently targetable opponents. Three
   timing patterns, defense, equipment, group enemy phases, sleep/confusion,
   condition combinations, rolling knockout windows, surrender thresholds, and
   boss escape rules are active.
 - HP and Mood are separate victory routes. Peaceful victories improve companion
   bonds and can unlock their strongest PSI.
+- Every core member has an original role action: Pip throws a Curveball, Mo
+  takes Cover, Dot forecasts strange weather, and Beryl Diagnoses a target.
+  Temporary guests assist automatically and remain outside core XP, equipment,
+  and command ownership.
 - Scripted dialogue drives gifts, purchases, companion scenes, doors, phone
   saves, strange events, bosses, chapter gates, jokes, and the campaign ending.
 
@@ -68,9 +74,9 @@ to the renderer. Runtime rendering consumes those PNG assets with straight-
 alpha, nearest-neighbor sampling, while `kilix-ui` supplies the common frame,
 dialogue, and meter primitives. The inventory screen uses its reusable RPG
 inventory composite. Pip's world sprite is rendered at a square aspect ratio
-and aligned to his lowest opaque foot pixel; walk-pose legs are registered
-beneath his stable idle upper body so the exaggerated source poses read as
-steps instead of whole-body hops.
+and aligned to his lowest opaque foot pixel. His downward cycle preserves the
+idle upper body byte-for-byte and alternately lifts the straight frontal legs,
+so he no longer leans sideways or shifts his torso while walking.
 
 ## Controls
 
@@ -78,7 +84,7 @@ steps instead of whole-body hops.
   starts an available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next carried consumable; 1 Bashes, 2 uses PSI, 3 uses the selected
-  consumable, 4 Talks, and G Guards.
+  consumable, 4 Talks, R uses the active member's role action, and G Guards.
 - Menus: arrows select an item and party member; Enter uses or equips it; Escape
   backs out. Enter advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
@@ -98,28 +104,39 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, seven mandatory asset-backed render-state
-goldens plus code-native fallback coverage, version-3 save storage, runtime
-graphics and audio loading, campaign-schema tests, `kilix-content`, and
+goldens plus code-native fallback coverage, version-4 save storage, runtime
+graphics and audio loading, campaign/parity-schema tests, `kilix-content`, and
 shared-library linkage.
-`make release-gate` adds version-1/version-2 migration fixtures, shared-library
+`make release-gate` adds version-1/version-2/version-3 migration fixtures, shared-library
 suites, strict Clang, ASan/UBSan, staged-install audio smoke testing, and a
 reproducible checked release archive. `make authoring-gate` separately verifies
 the external pinned sound generator; portable source and CI builds do not
 require that sibling checkout.
 
 `make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
-file. The archive installs the binary, authoritative campaign JSON, all runtime
-WAV files, cleaned graphics atlases and bitmaps, their provenance manifests,
-and the license notices for every statically linked Kilix component.
+file. The archive installs the binary, authoritative campaign and stable-ID
+JSON, parity profile and state policy, all runtime WAV files, cleaned graphics
+atlases and bitmaps, their provenance manifests, and the license notices for
+every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 512-byte version-3 payload that preserves maps,
-scripts, inventory, equipment, PSI progression, bonds, grouped battles,
-rolling HP, and accessibility settings. The loader explicitly migrates both
-the 160-byte version-2 party slice and the original 40-byte version-1 prototype;
-the shared bounded migration dispatcher selects each exact layout, and golden
-fixtures for both formats live in `tests/fixtures/`.
+Campaign saves use a fixed 768-byte version-4 payload that preserves the
+four-member formation, temporary guests, maps, scripts, inventory, equipment,
+PSI progression, bonds, grouped battles, rolling HP, cinematic state, movement
+presentation, and accessibility settings. The loader explicitly migrates the
+512-byte version-3 campaign, 160-byte version-2 party slice, and original
+40-byte version-1 prototype. The bounded dispatcher selects each exact layout,
+and a golden fixture for every legacy version lives in `tests/fixtures/`.
+The precise rolling-HP and migration policy is documented in
+`docs/STATE_MODEL.md`.
+
+## Parity evidence
+
+`packaging/full-parity.json` tracks all 87 public parity requirements without
+claiming unfinished rows. `content/stable_ids.json` freezes shipped gameplay and
+cinematic identifiers. `make test-content` cross-checks both against runtime
+content and writes a deterministic evidence summary under `build/`.
 
 ## Shared stack
 

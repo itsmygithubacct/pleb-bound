@@ -125,6 +125,8 @@ typedef struct pleb_object_def {
     int reward_item;
     int reward_cash;
     int actor;
+    int join_actor;
+    int leave_actor;
     int encounter_group;
     const char *dialogue[PLEB_MAX_DIALOGUE_LINES];
     int dialogue_count;

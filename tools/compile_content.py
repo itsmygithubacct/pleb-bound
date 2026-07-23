@@ -185,7 +185,7 @@ def validate(data: object) -> dict:
             fail(f"{context}.cures_condition must be boolean")
 
     psi = data["psi"]
-    owners = {0: 0, 1: 0, 2: 0}
+    owners = {0: 0, 1: 0, 2: 0, 3: 0}
     for power in psi:
         context = f"psi {identifier(power, 'psi')}"
         require_string(power, "name", context)
@@ -279,8 +279,16 @@ def validate(data: object) -> dict:
         )
         bounded_integer(obj, "reward_cash", 0, MAX_CASH)
         actor = integer(obj, "actor", -1)
-        if actor not in (-1, 0, 1, 2):
+        if actor not in (-1, 0, 1, 2, 3):
             fail(f"{context}.actor is invalid")
+        join_actor = integer(obj, "join_actor", -1)
+        leave_actor = integer(obj, "leave_actor", -1)
+        if join_actor not in (-1, 1, 2, 3):
+            fail(f"{context}.join_actor is invalid")
+        if leave_actor not in (-1, 1, 2, 3):
+            fail(f"{context}.leave_actor is invalid")
+        if join_actor >= 0 and leave_actor >= 0:
+            fail(f"{context} cannot join and leave a member together")
         if obj.get("script") == "shop" and (
             reward_item < 0 or items[reward_item]["price"] <= 0
         ):
@@ -391,7 +399,9 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .flag = {integer(obj, 'flag', -1)}, .once = {'true' if obj.get('once', False) else 'false'},")
         lines.append(f"        .target_area = {target[0]}, .target_x = {target[1]}, .target_y = {target[2]},")
         lines.append(f"        .reward_item = {integer(obj, 'reward_item', -1)}, .reward_cash = {integer(obj, 'reward_cash')},")
-        lines.append(f"        .actor = {integer(obj, 'actor', -1)}, .encounter_group = {integer(obj, 'encounter_group', -1)},")
+        lines.append(f"        .actor = {integer(obj, 'actor', -1)},")
+        lines.append(f"        .join_actor = {integer(obj, 'join_actor', -1)}, .leave_actor = {integer(obj, 'leave_actor', -1)},")
+        lines.append(f"        .encounter_group = {integer(obj, 'encounter_group', -1)},")
         lines.append(f"        .dialogue = {{{dialogue_c}}}, .dialogue_count = {len(obj['dialogue'])}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_OBJECT_COUNT = {len(data['objects'])}u;", ""])
