@@ -48,8 +48,8 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 	-fsanitize=address,undefined -fno-omit-frame-pointer
 
 BIN := pleb-bound
-SRC := src/main.c src/game.c src/content.c src/render.c src/audio.c \
-	src/graphics.c src/profile.c
+SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
+	src/audio.c src/graphics.c src/profile.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 CAMPAIGN_SOURCE := content/campaign.json
@@ -74,7 +74,7 @@ $(BIN): $(OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
 		$(KILIX_TD_LIBS) \
 		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
-build/%.o: src/%.c src/game.h $(KILIX_TD_PUBLIC_HEADERS) \
+build/%.o: src/%.c src/game.h src/cinematics.h $(KILIX_TD_PUBLIC_HEADERS) \
 	$(KILIX_ASSETS_ROOT)/include/kilix_assets.h \
 	$(KILIX_UI_ROOT)/include/kilix_ui.h \
 	$(KILIX_STORY_ROOT)/include/kilix_story.h \
@@ -183,6 +183,8 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/audio" \
 		"$(DESTDIR)$(DATADIR)/graphics/atlases" \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops" \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/cinematics" \
+		"$(DESTDIR)$(DATADIR)/graphics/cinematics" \
 		"$(DESTDIR)$(DOCDIR)/licenses"
 	install -m 0755 $(BIN) "$(DESTDIR)$(BINDIR)/$(BIN)"
 	install -m 0644 $(CAMPAIGN_SOURCE) \
@@ -196,6 +198,10 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/graphics/atlases/"
 	install -m 0644 assets/graphics/bitmaps/backdrops/* \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops/"
+	install -m 0644 assets/graphics/bitmaps/cinematics/* \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/cinematics/"
+	install -m 0644 assets/graphics/cinematics/index.json \
+		"$(DESTDIR)$(DATADIR)/graphics/cinematics/index.json"
 	install -m 0644 third_party/kilix-game-kit/LICENSE \
 		"$(DESTDIR)$(DOCDIR)/licenses/kilix-game-kit.txt"
 	install -m 0644 third_party/kilix-top-down-engine/LICENSE \
@@ -254,10 +260,12 @@ test-package: package
 		rg '^\./usr/share/pleb-bound/content/campaign.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/manifest.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/graphics/cinematics/index.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 11
+		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 24
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 4
+		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 17
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/LICENSE$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -271,7 +279,7 @@ test-package: package
 		rg 'semantic-cues=19$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
-		rg 'images=10 atlas-cells=yes$$'
+		rg 'images=23 atlas-cells=yes$$'
 
 release-smoke: $(BIN)
 	$(RM) -r build/install-smoke build/smoke-cwd
@@ -286,7 +294,7 @@ release-smoke: $(BIN)
 		rg 'semantic-cues=19$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
-		rg 'images=10 atlas-cells=yes$$'
+		rg 'images=23 atlas-cells=yes$$'
 	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
 	test -r build/install-smoke/usr/share/pleb-bound/graphics/manifest.json
 

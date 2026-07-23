@@ -27,8 +27,8 @@
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x7dbd7dc3)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x64162018)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xef49e98f)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x10f96cd6)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x077dbf90)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xba132840)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -37,6 +37,13 @@ typedef enum game_mode {
     GAME_MODE_INVENTORY = 3,
     GAME_MODE_COMPLETE = 4
 } game_mode;
+
+typedef enum game_player_facing {
+    GAME_PLAYER_DOWN = 0,
+    GAME_PLAYER_LEFT = 1,
+    GAME_PLAYER_RIGHT = 2,
+    GAME_PLAYER_UP = 3
+} game_player_facing;
 
 typedef enum game_event {
     GAME_EVENT_NONE = 0,
@@ -171,6 +178,9 @@ typedef struct game_state {
     uint64_t object_flags;
     uint32_t steps;
     uint32_t tick;
+    game_player_facing player_facing;
+    uint32_t walk_ticks;
+    uint32_t walk_phase;
     uint32_t rng;
     game_mode mode;
     game_mode return_mode;
@@ -191,6 +201,7 @@ typedef struct game_state {
     int transition_ticks;
     int dialogue_object;
     int dialogue_line;
+    int cinematic_index;
     int scripted_battle_object;
     int flash_ticks;
     uint32_t event_serial;

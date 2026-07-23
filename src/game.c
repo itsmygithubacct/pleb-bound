@@ -1,5 +1,6 @@
 #include "game.h"
 
+#include "cinematics.h"
 #include "content.h"
 
 #include <limits.h>
@@ -576,6 +577,7 @@ void game_init(game_state *game)
     game->selected_item = 0;
     game->encounter_group = -1;
     game->dialogue_object = -1;
+    game->cinematic_index = -1;
     game->scripted_battle_object = -1;
     game->inventory[0] = 3;
     game->inventory[1] = 1;
@@ -605,6 +607,10 @@ void game_update(game_state *game)
     game->tick++;
     if (game->flash_ticks > 0) game->flash_ticks--;
     if (game->transition_ticks > 0) game->transition_ticks--;
+    if (game->walk_ticks > 0u) {
+        game->walk_ticks--;
+        game->walk_phase++;
+    }
     if (game->tick % UINT32_C(2) == 0u) {
         for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
             pleb_party_member *member = &game->party[index];
@@ -671,6 +677,20 @@ game_event game_begin_encounter(game_state *game)
     return game_begin_group(game, area->encounter_groups[slot], -1);
 }
 
+static void face_movement(game_state *game, int dx, int dy)
+{
+    game_player_facing facing = game->player_facing;
+    if (dx < 0) facing = GAME_PLAYER_LEFT;
+    else if (dx > 0) facing = GAME_PLAYER_RIGHT;
+    else if (dy < 0) facing = GAME_PLAYER_UP;
+    else if (dy > 0) facing = GAME_PLAYER_DOWN;
+    if (facing != game->player_facing) {
+        game->player_facing = facing;
+        game->walk_ticks = 0u;
+        game->walk_phase = 0u;
+    }
+}
+
 game_event game_move(game_state *game, int dx, int dy)
 {
     const pleb_area_def *area;
@@ -678,6 +698,7 @@ game_event game_move(game_state *game, int dx, int dy)
     int next_y;
     char tile;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    face_movement(game, dx, dy);
     area = pleb_area(game->area);
     if (!area) return GAME_EVENT_NONE;
     next_x = game->player_x + dx;
@@ -689,6 +710,7 @@ game_event game_move(game_state *game, int dx, int dy)
     game->player_x = next_x;
     game->player_y = next_y;
     game->steps++;
+    game->walk_ticks = game->reduced_motion ? 0u : 12u;
     tile = area->tiles[next_y][next_x];
     if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O')
         set_message(game, "Something nearby seems interactable. Press Enter.");
@@ -1033,7 +1055,16 @@ game_event game_action(game_state *game)
     if (game->mode == GAME_MODE_INVENTORY)
         return use_inventory_item(game, false);
     if (game->mode == GAME_MODE_COMPLETE) {
-        set_message(game, "The credits are imaginary, but the victory is real.");
+        const game_cinematic_def *cinematic;
+        if (game->cinematic_index + 1 >= GAME_CINEMATIC_COUNT) {
+            game->cinematic_index = -1;
+            set_message(game, "THE END? The mailboxes have filed an appeal.");
+            return GAME_EVENT_CONFIRM;
+        }
+        game->cinematic_index++;
+        cinematic = game_cinematic(game->cinematic_index);
+        set_message(game, cinematic ? cinematic->caption :
+                    "The recollection has temporarily misplaced its picture.");
         return GAME_EVENT_CONFIRM;
     }
     if (game->mode == GAME_MODE_DIALOGUE) {
@@ -1201,6 +1232,11 @@ game_event game_back(game_state *game)
     }
     if (game->mode == GAME_MODE_INVENTORY)
         return game_toggle_inventory(game);
+    if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
+        game->cinematic_index = -1;
+        set_message(game, "THE END? The mailboxes have filed an appeal.");
+        return GAME_EVENT_CANCEL;
+    }
     if (game->mode == GAME_MODE_ENCOUNTER) {
         group = pleb_group(game->encounter_group);
         if ((group && group->boss) || game->scripted_battle_object >= 0) {
@@ -1330,6 +1366,17 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     if (!message && (game->mode < GAME_MODE_WORLD ||
                      game->mode > GAME_MODE_COMPLETE))
         message = "game mode is invalid";
+    if (!message &&
+        (game->player_facing < GAME_PLAYER_DOWN ||
+         game->player_facing > GAME_PLAYER_UP ||
+         game->walk_ticks > 12u))
+        message = "player movement presentation is invalid";
+    if (!message && (game->cinematic_index < -1 ||
+                     game->cinematic_index >= GAME_CINEMATIC_COUNT))
+        message = "cinematic selection is invalid";
+    if (!message && game->cinematic_index >= 0 &&
+        (!game->campaign_complete || game->mode != GAME_MODE_COMPLETE))
+        message = "cinematic state is inconsistent";
     if (!message && (game->return_mode < GAME_MODE_WORLD ||
                      game->return_mode > GAME_MODE_COMPLETE ||
                      game->timing_pattern < PLEB_TIMING_CENTER ||
@@ -2007,6 +2054,27 @@ bool game_genre_selftest(char *error, size_t error_size)
 
     if (!run_authored_campaign(&game))
         return fail_test(error, error_size, "end-to-end campaign path failed");
+
+    if (game.cinematic_index != -1 ||
+        game_action(&game) != GAME_EVENT_CONFIRM ||
+        game.cinematic_index != 0 ||
+        game_action(&game) != GAME_EVENT_CONFIRM ||
+        game.cinematic_index != 1 ||
+        game_back(&game) != GAME_EVENT_CANCEL ||
+        game.cinematic_index != -1 || game.quit)
+        return fail_test(error, error_size, "cinematic gallery controls failed");
+    if (game_action(&game) != GAME_EVENT_CONFIRM ||
+        game.cinematic_index != 0)
+        return fail_test(error, error_size, "cinematic gallery did not reopen");
+    for (old_value = 1; old_value < GAME_CINEMATIC_COUNT; ++old_value) {
+        if (game_action(&game) != GAME_EVENT_CONFIRM ||
+            game.cinematic_index != old_value)
+            return fail_test(error, error_size,
+                             "cinematic gallery sequence failed");
+    }
+    if (game_action(&game) != GAME_EVENT_CONFIRM ||
+        game.cinematic_index != -1)
+        return fail_test(error, error_size, "cinematic gallery did not close");
 
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
         !game_save_decode(&restored, payload, sizeof payload) ||

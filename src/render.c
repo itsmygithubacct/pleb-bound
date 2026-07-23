@@ -1,5 +1,6 @@
 #include "game.h"
 
+#include "cinematics.h"
 #include "content.h"
 #include "graphics.h"
 #include "kilix_ui.h"
@@ -36,6 +37,102 @@ static bool draw_atlas_cell(ki_td_soft_renderer *renderer,
     ki_td_soft_rgba_resized(renderer, view, x, y, &image, width, height,
                             alpha);
     return true;
+}
+
+static bool sprite_anchor(const ki_td_rgba8 *image, float *anchor_x,
+                          float *anchor_y)
+{
+    uint64_t head_x_total = 0u;
+    uint64_t head_pixels = 0u;
+    int top;
+    int bottom;
+    int y;
+    if (!ki_td_rgba8_is_valid(image) || !anchor_x || !anchor_y)
+        return false;
+    top = image->height;
+    bottom = -1;
+    for (y = 0; y < image->height; ++y) {
+        const uint8_t *row =
+            image->pixels + (size_t)y * image->stride;
+        int x;
+        for (x = 0; x < image->width; ++x) {
+            if (row[(size_t)x * 4u + 3u] < UINT8_C(8)) continue;
+            if (y < top) top = y;
+            if (y > bottom) bottom = y;
+        }
+    }
+    if (bottom < top) return false;
+    {
+        int head_bottom = top + (bottom - top + 1) * 2 / 5;
+        for (y = top; y <= head_bottom; ++y) {
+            const uint8_t *row =
+                image->pixels + (size_t)y * image->stride;
+            int x;
+            for (x = 0; x < image->width; ++x) {
+                if (row[(size_t)x * 4u + 3u] < UINT8_C(8)) continue;
+                head_x_total += (uint64_t)(unsigned int)x;
+                ++head_pixels;
+            }
+        }
+    }
+    *anchor_x = head_pixels > 0u ?
+        (float)((double)head_x_total / (double)head_pixels) :
+        (float)image->width * 0.5f;
+    *anchor_y = (float)bottom;
+    return true;
+}
+
+static bool draw_foot_anchored(ki_td_soft_renderer *renderer,
+                               const ki_td_view *view,
+                               const ki_td_rgba8 *image,
+                               float foot_x, float foot_y,
+                               int width, int height, float alpha)
+{
+    float anchor_x;
+    float anchor_y;
+    if (!sprite_anchor(image, &anchor_x, &anchor_y)) return false;
+    ki_td_soft_rgba_resized(
+        renderer, view,
+        foot_x - anchor_x * (float)width / (float)image->width,
+        foot_y - anchor_y * (float)height / (float)image->height,
+        image, width, height, alpha);
+    return true;
+}
+
+static ki_td_rgba8 player_motion_cell(const game_state *game,
+                                      const game_graphics *graphics)
+{
+    static const int side_columns[] = {4, 5, 4, 5};
+    bool moving = game->walk_ticks > 0u;
+    int phase = (int)((game->walk_phase / 3u) % 4u);
+    int column;
+    bool mirrored = false;
+    game_hero_motion_variant variant = GAME_HERO_MOTION_DOWN_A;
+    if (game->player_facing == GAME_PLAYER_DOWN) {
+        if (!moving || (phase & 1) == 0)
+            column = 0;
+        else
+            return game_graphics_hero_motion_cell(
+                graphics, 0,
+                phase == 1 ? GAME_HERO_MOTION_DOWN_A :
+                             GAME_HERO_MOTION_DOWN_B);
+    }
+    else if (game->player_facing == GAME_PLAYER_UP) {
+        column = 3;
+        if (moving && (phase & 1) != 0)
+            return game_graphics_hero_motion_cell(
+                graphics, 0, GAME_HERO_MOTION_UP_STEP);
+    } else {
+        column = moving ? side_columns[phase] : 4;
+        mirrored = game->player_facing == GAME_PLAYER_LEFT;
+    }
+    if (mirrored) {
+        variant = column == 4 ? GAME_HERO_MOTION_MIRRORED_SIDE :
+                                GAME_HERO_MOTION_MIRRORED_WALK;
+        return game_graphics_hero_motion_cell(graphics, 0, variant);
+    }
+    return game_graphics_cell(graphics, GAME_GRAPHICS_CHARACTERS, 0,
+                              column);
 }
 
 static int environment_column(int area, char tile, int x, int y)
@@ -319,17 +416,18 @@ static void draw_world(ki_td_soft_renderer *renderer,
         float py = have_player_rect ?
             player_rect.y + player_rect.height * 0.5f :
             MAP_Y + (float)game->player_y * TILE_H + TILE_H * 0.5f;
-        int pose = game->reduced_motion ? 0 :
-                   1 + (int)((game->tick / UINT32_C(10)) % UINT32_C(2));
+        ki_td_rgba8 pip = player_motion_cell(game, graphics);
         bool mo_drawn = draw_atlas_cell(
             renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 1, 0,
             px - 14.0f, py - 5.0f, 10, 14, 0.92f);
         bool dot_drawn = draw_atlas_cell(
             renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 2, 0,
             px + 5.0f, py - 5.0f, 10, 14, 0.92f);
-        bool pip_drawn = draw_atlas_cell(
-            renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 0, pose,
-            px - 6.0f, py - 8.0f, 12, 17, 1.0f);
+        bool pip_drawn;
+        ki_td_soft_fill_ellipse(renderer, view, px, py + 8.0f,
+                                6.0f, 2.0f, UINT32_C(0x160c10), 0.48f);
+        pip_drawn = draw_foot_anchored(
+            renderer, view, &pip, px, py + 8.0f, 20, 20, 1.0f);
         if (!mo_drawn)
             ki_td_soft_fill_circle(renderer, view, px - 5.0f, py + 2.5f,
                                    2.7f, palette->accent, 1.0f);
@@ -684,6 +782,69 @@ static void split_dialogue_message(const char *message,
     (void)snprintf(second, 58u, "%.56s", message + remainder);
 }
 
+static void split_cinematic_caption(const char *message,
+                                    char first[50], char second[50])
+{
+    size_t length = strlen(message);
+    size_t split = length < 48u ? length : 48u;
+    size_t remainder;
+    if (split < length)
+        while (split > 0u && message[split] != ' ') split--;
+    if (split == 0u) split = length < 48u ? length : 48u;
+    (void)memcpy(first, message, split);
+    first[split] = '\0';
+    remainder = split;
+    while (remainder < length && message[remainder] == ' ') remainder++;
+    (void)snprintf(second, 50u, "%.48s", message + remainder);
+}
+
+static void draw_cinematic(ki_td_soft_renderer *renderer,
+                           const ki_td_view *view,
+                           const game_state *game,
+                           const game_graphics *graphics,
+                           const render_palette *palette)
+{
+    const game_cinematic_def *cinematic =
+        game_cinematic(game->cinematic_index);
+    ki_td_rgba8 image =
+        game_graphics_cinematic(graphics, game->cinematic_index);
+    kilix_ui_style deck =
+        game_ui_style(palette, palette->background, palette->accent);
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char heading[64];
+    char first[50];
+    char second[50];
+
+    if (ki_td_rgba8_is_valid(&image)) {
+        ki_td_soft_rgba_resized(renderer, view, 0.0f, 0.0f, &image,
+                                320, 180, 1.0f);
+    } else {
+        kilix_ui_style fallback =
+            game_ui_style(palette, palette->panel, palette->wall);
+        kilix_ui_draw_panel(renderer, view, (ki_td_rect){0, 0, 320, 180},
+                            &fallback, NULL);
+        text_at(canvas, view, 88.0f, 85.0f, "ILLUSTRATION UNAVAILABLE",
+                palette->text, 1);
+    }
+
+    deck.panel_alpha = 1.0f;
+    kilix_ui_draw_panel(renderer, view, (ki_td_rect){0, 180, 320, 60},
+                        &deck, NULL);
+    (void)snprintf(heading, sizeof heading, "%02d/%02d // %s",
+                   game->cinematic_index + 1, GAME_CINEMATIC_COUNT,
+                   cinematic ? cinematic->title : "MISSING RECOLLECTION");
+    split_cinematic_caption(
+        cinematic ? cinematic->caption :
+        "The recollection has temporarily misplaced its picture.",
+        first, second);
+    text_at(canvas, view, 8.0f, 184.0f, heading, palette->accent, 1);
+    text_at(canvas, view, 8.0f, 198.0f, first, palette->text, 1);
+    if (second[0] != '\0')
+        text_at(canvas, view, 8.0f, 209.0f, second, palette->text, 1);
+    text_at(canvas, view, 56.0f, 228.0f,
+            "ENTER NEXT  ESC RETURN  F5 SAVE", palette->text, 1);
+}
+
 bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                  const game_graphics *graphics)
 {
@@ -716,6 +877,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         ki_td_view_set_offset(&world_view, x, y);
     }
     ki_td_soft_clear(renderer, palette.background);
+    if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
+        draw_cinematic(renderer, &ui_view, game, graphics, &palette);
+        return ki_td_soft_pack_rgba(renderer) != NULL;
+    }
     frame_style = game_ui_style(&palette, palette.panel, palette.wall);
     header_style = game_ui_style(&palette, palette.background,
                                  palette.accent);

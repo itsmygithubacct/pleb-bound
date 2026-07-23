@@ -15,6 +15,16 @@
 #define GRAPHICS_MANIFEST_LIMIT (1024u * 1024u)
 #define GRAPHICS_CACHE_BYTES (128u * 1024u * 1024u)
 #define GRAPHICS_BACKDROP_COUNT 4
+#define CHARACTER_CELL 222u
+#define HERO_ROW_COUNT 3u
+
+typedef struct sprite_metrics {
+    int left;
+    int right;
+    int top;
+    int bottom;
+    double spine_x;
+} sprite_metrics;
 
 typedef struct atlas_expectation {
     const char *id;
@@ -28,6 +38,10 @@ typedef struct game_graphics_impl {
     const kilix_asset_image *atlas_images[GAME_GRAPHICS_ATLAS_COUNT];
     kilix_asset_atlas atlases[GAME_GRAPHICS_ATLAS_COUNT];
     const kilix_asset_image *backdrops[GRAPHICS_BACKDROP_COUNT];
+    const kilix_asset_image *cinematics[GAME_CINEMATIC_COUNT];
+    uint8_t *hero_motion_pixels;
+    ki_td_rgba8 hero_motion_cells[
+        HERO_ROW_COUNT][GAME_HERO_MOTION_VARIANT_COUNT];
     size_t loaded_images;
     bool cache_ready;
     bool ready;
@@ -71,6 +85,267 @@ static bool resolve_png(const kilix_asset_locator *locator,
                KILIX_ASSET_OK &&
            kilix_asset_cache_load_png(cache, path, limits, image) ==
                KILIX_ASSET_OK;
+}
+
+static bool hero_source_cell(const game_graphics_impl *implementation,
+                             int row, int column, ki_td_rgba8 *image)
+{
+    kilix_asset_region region;
+    if (image) *image = (ki_td_rgba8){0};
+    if (!implementation || !image || row < 0 ||
+        row >= (int)HERO_ROW_COUNT || column < 0 || column >= 8)
+        return false;
+    region = kilix_asset_atlas_cell(
+        &implementation->atlases[GAME_GRAPHICS_CHARACTERS],
+        (uint32_t)column, (uint32_t)row);
+    if (!kilix_asset_region_is_valid(&region) ||
+        region.width != CHARACTER_CELL || region.height != CHARACTER_CELL)
+        return false;
+    *image = ki_td_rgba8_make(region.pixels, (int)region.width,
+                              (int)region.height);
+    image->stride = region.stride;
+    return ki_td_rgba8_is_valid(image);
+}
+
+static bool measure_sprite(const ki_td_rgba8 *image, sprite_metrics *metrics)
+{
+    uint64_t spine_total = 0u;
+    uint64_t spine_pixels = 0u;
+    int y;
+    if (!ki_td_rgba8_is_valid(image) || !metrics) return false;
+    metrics->left = image->width;
+    metrics->right = -1;
+    metrics->top = image->height;
+    metrics->bottom = -1;
+    for (y = 0; y < image->height; ++y) {
+        const uint8_t *pixels =
+            image->pixels + (size_t)y * image->stride;
+        int x;
+        for (x = 0; x < image->width; ++x) {
+            if (pixels[(size_t)x * 4u + 3u] < UINT8_C(8)) continue;
+            if (x < metrics->left) metrics->left = x;
+            if (x > metrics->right) metrics->right = x;
+            if (y < metrics->top) metrics->top = y;
+            if (y > metrics->bottom) metrics->bottom = y;
+        }
+    }
+    if (metrics->bottom < metrics->top ||
+        metrics->right < metrics->left)
+        return false;
+    {
+        int upper_bottom =
+            metrics->top + (metrics->bottom - metrics->top + 1) * 2 / 5;
+        for (y = metrics->top; y <= upper_bottom; ++y) {
+            const uint8_t *pixels =
+                image->pixels + (size_t)y * image->stride;
+            int x;
+            for (x = metrics->left; x <= metrics->right; ++x) {
+                if (pixels[(size_t)x * 4u + 3u] < UINT8_C(8)) continue;
+                spine_total += (uint64_t)(unsigned int)x;
+                ++spine_pixels;
+            }
+        }
+    }
+    metrics->spine_x = spine_pixels > 0u ?
+        (double)spine_total / (double)spine_pixels :
+        ((double)metrics->left + (double)metrics->right) * 0.5;
+    return true;
+}
+
+static void copy_cell(uint8_t *destination, const ki_td_rgba8 *source)
+{
+    int y;
+    for (y = 0; y < source->height; ++y)
+        (void)memcpy(
+            destination + (size_t)y * CHARACTER_CELL * 4u,
+            source->pixels + (size_t)y * source->stride,
+            (size_t)CHARACTER_CELL * 4u);
+}
+
+static bool build_leg_motion_cell(uint8_t *destination,
+                                  const ki_td_rgba8 *base,
+                                  const ki_td_rgba8 *step,
+                                  bool mirror_step)
+{
+    sprite_metrics base_metrics;
+    sprite_metrics step_metrics;
+    int half_width;
+    int left;
+    int right;
+    int split;
+    int step_split;
+    int offset_y;
+    int y;
+    if (!destination || !measure_sprite(base, &base_metrics) ||
+        !measure_sprite(step, &step_metrics))
+        return false;
+    copy_cell(destination, base);
+    half_width =
+        (base_metrics.right - base_metrics.left + 1) * 31 / 100;
+    if (half_width < 24) half_width = 24;
+    left = (int)(base_metrics.spine_x + 0.5) - half_width;
+    right = (int)(base_metrics.spine_x + 0.5) + half_width;
+    if (left < 0) left = 0;
+    if (right >= (int)CHARACTER_CELL)
+        right = (int)CHARACTER_CELL - 1;
+    split = base_metrics.bottom -
+        (base_metrics.bottom - base_metrics.top + 1) * 34 / 100;
+    step_split = step_metrics.bottom -
+        (step_metrics.bottom - step_metrics.top + 1) * 34 / 100;
+    offset_y = base_metrics.bottom - step_metrics.bottom;
+    for (y = split; y < (int)CHARACTER_CELL; ++y) {
+        int source_y = y - offset_y;
+        int x;
+        for (x = left; x <= right; ++x) {
+            uint8_t *output =
+                destination +
+                ((size_t)y * CHARACTER_CELL + (size_t)x) * 4u;
+            double aligned_x =
+                (double)x - base_metrics.spine_x + step_metrics.spine_x;
+            int source_x;
+            (void)memset(output, 0, 4u);
+            if (mirror_step)
+                aligned_x = step_metrics.spine_x -
+                            (aligned_x - step_metrics.spine_x);
+            source_x = (int)(aligned_x + 0.5);
+            if (source_y < step_split || source_y < 0 ||
+                source_y >= step->height || source_x < 0 ||
+                source_x >= step->width)
+                continue;
+            (void)memcpy(
+                output,
+                step->pixels + (size_t)source_y * step->stride +
+                    (size_t)source_x * 4u,
+                4u);
+        }
+    }
+    return true;
+}
+
+/*
+ * The authored front-walk cells rotate the whole pose. Preserve the frontal
+ * idle pose above the knees and alternately retract one existing leg so the
+ * hero walks straight without the torso sliding sideways.
+ */
+static bool build_straight_step_cell(uint8_t *destination,
+                                     const ki_td_rgba8 *base,
+                                     bool lift_left)
+{
+    sprite_metrics metrics;
+    int half_width;
+    int center;
+    int left;
+    int right;
+    int split;
+    int lift;
+    int leg_height;
+    int y;
+    if (!destination || !measure_sprite(base, &metrics)) return false;
+    copy_cell(destination, base);
+    center = (int)(metrics.spine_x + 0.5);
+    half_width = (metrics.right - metrics.left + 1) * 24 / 100;
+    if (half_width < 20) half_width = 20;
+    left = center - half_width;
+    right = center + half_width;
+    if (left < 0) left = 0;
+    if (right >= (int)CHARACTER_CELL)
+        right = (int)CHARACTER_CELL - 1;
+    leg_height = (metrics.bottom - metrics.top + 1) * 27 / 100;
+    split = metrics.bottom - leg_height;
+    lift = (metrics.bottom - metrics.top + 24) / 24;
+    if (lift < 5) lift = 5;
+    for (y = split; y < (int)CHARACTER_CELL; ++y) {
+        int x;
+        for (x = left; x <= right; ++x)
+            (void)memset(
+                destination +
+                    ((size_t)y * CHARACTER_CELL + (size_t)x) * 4u,
+                0, 4u);
+    }
+    for (y = split; y <= metrics.bottom; ++y) {
+        int x;
+        for (x = left; x <= right; ++x) {
+            bool pixel_is_left = x < center;
+            int shift = pixel_is_left == lift_left && leg_height > 0 ?
+                lift * (y - split) / leg_height : 0;
+            int target_y = y - shift;
+            if (target_y < 0 || target_y >= (int)CHARACTER_CELL)
+                continue;
+            (void)memcpy(
+                destination +
+                    ((size_t)target_y * CHARACTER_CELL + (size_t)x) * 4u,
+                base->pixels + (size_t)y * base->stride +
+                    (size_t)x * 4u,
+                4u);
+        }
+    }
+    return true;
+}
+
+static bool build_full_mirror(uint8_t *destination,
+                              const ki_td_rgba8 *source)
+{
+    uint32_t y;
+    if (!destination || !ki_td_rgba8_is_valid(source)) return false;
+    for (y = 0u; y < CHARACTER_CELL; ++y) {
+        uint32_t x;
+        for (x = 0u; x < CHARACTER_CELL; ++x) {
+            const uint8_t *pixel =
+                source->pixels + (size_t)y * source->stride +
+                (size_t)(CHARACTER_CELL - 1u - x) * 4u;
+            uint8_t *output =
+                destination +
+                ((size_t)y * CHARACTER_CELL + (size_t)x) * 4u;
+            (void)memcpy(output, pixel, 4u);
+        }
+    }
+    return true;
+}
+
+static bool build_hero_motion_cells(game_graphics_impl *implementation)
+{
+    const size_t cell_bytes =
+        (size_t)CHARACTER_CELL * CHARACTER_CELL * 4u;
+    int row;
+    implementation->hero_motion_pixels = malloc(
+        cell_bytes * HERO_ROW_COUNT * GAME_HERO_MOTION_VARIANT_COUNT);
+    if (!implementation->hero_motion_pixels) return false;
+    for (row = 0; row < (int)HERO_ROW_COUNT; ++row) {
+        ki_td_rgba8 cells[6];
+        int column;
+        int variant;
+        for (column = 0; column < 6; ++column)
+            if (!hero_source_cell(
+                    implementation, row, column, &cells[column]))
+                return false;
+        for (variant = 0;
+             variant < GAME_HERO_MOTION_VARIANT_COUNT; ++variant) {
+            uint8_t *destination =
+                implementation->hero_motion_pixels +
+                ((size_t)row * GAME_HERO_MOTION_VARIANT_COUNT +
+                 (size_t)variant) * cell_bytes;
+            bool built;
+            if (variant == GAME_HERO_MOTION_DOWN_A)
+                built = build_straight_step_cell(
+                    destination, &cells[0], false);
+            else if (variant == GAME_HERO_MOTION_DOWN_B)
+                built = build_straight_step_cell(
+                    destination, &cells[0], true);
+            else if (variant == GAME_HERO_MOTION_UP_STEP)
+                built = build_leg_motion_cell(
+                    destination, &cells[3], &cells[3], true);
+            else
+                built = build_full_mirror(
+                    destination,
+                    &cells[
+                        variant == GAME_HERO_MOTION_MIRRORED_SIDE ? 4 : 5]);
+            if (!built) return false;
+            implementation->hero_motion_cells[row][variant] =
+                ki_td_rgba8_make(destination, (int)CHARACTER_CELL,
+                                 (int)CHARACTER_CELL);
+        }
+    }
+    return true;
 }
 
 bool game_graphics_init(game_graphics *graphics)
@@ -130,6 +405,7 @@ bool game_graphics_init(game_graphics *graphics)
         implementation->atlas_images[index] = image;
         ++implementation->loaded_images;
     }
+    if (!build_hero_motion_cells(implementation)) return false;
     for (index = 0; index < GRAPHICS_BACKDROP_COUNT; ++index) {
         const kilix_asset_manifest_bitmap *record =
             kilix_asset_manifest_find_bitmap(&implementation->manifest,
@@ -143,6 +419,20 @@ bool game_graphics_init(game_graphics *graphics)
         implementation->backdrops[index] = image;
         ++implementation->loaded_images;
     }
+    for (index = 0; index < GAME_CINEMATIC_COUNT; ++index) {
+        const game_cinematic_def *cinematic = game_cinematic(index);
+        const kilix_asset_manifest_bitmap *record = cinematic ?
+            kilix_asset_manifest_find_bitmap(&implementation->manifest,
+                                             cinematic->asset_id) : NULL;
+        const kilix_asset_image *image = NULL;
+        if (!record || record->width != 320u || record->height != 180u ||
+            !resolve_png(&locator, &implementation->cache, &limits,
+                         record->path, &image) ||
+            image->width != record->width || image->height != record->height)
+            continue;
+        implementation->cinematics[index] = image;
+        ++implementation->loaded_images;
+    }
     implementation->ready =
         implementation->loaded_images == GAME_GRAPHICS_EXPECTED_IMAGE_COUNT;
     return implementation->ready;
@@ -154,6 +444,7 @@ void game_graphics_destroy(game_graphics *graphics)
     if (!graphics) return;
     implementation = graphics->implementation;
     if (!implementation) return;
+    free(implementation->hero_motion_pixels);
     kilix_asset_manifest_clear(&implementation->manifest);
     if (implementation->cache_ready)
         kilix_asset_cache_clear(&implementation->cache);
@@ -211,6 +502,19 @@ ki_td_rgba8 game_graphics_cell(const game_graphics *graphics,
     return descriptor;
 }
 
+ki_td_rgba8 game_graphics_hero_motion_cell(
+    const game_graphics *graphics, int row,
+    game_hero_motion_variant variant)
+{
+    const game_graphics_impl *implementation =
+        graphics ? graphics->implementation : NULL;
+    if (!implementation || row < 0 || row >= (int)HERO_ROW_COUNT ||
+        variant < GAME_HERO_MOTION_DOWN_A ||
+        variant > GAME_HERO_MOTION_MIRRORED_WALK)
+        return (ki_td_rgba8){0};
+    return implementation->hero_motion_cells[row][variant];
+}
+
 ki_td_rgba8 game_graphics_backdrop(const game_graphics *graphics, int area)
 {
     const game_graphics_impl *implementation =
@@ -218,6 +522,15 @@ ki_td_rgba8 game_graphics_backdrop(const game_graphics *graphics, int area)
     if (!implementation || area < 0 || area >= GRAPHICS_BACKDROP_COUNT)
         return (ki_td_rgba8){0};
     return image_descriptor(implementation->backdrops[area]);
+}
+
+ki_td_rgba8 game_graphics_cinematic(const game_graphics *graphics, int index)
+{
+    const game_graphics_impl *implementation =
+        graphics ? graphics->implementation : NULL;
+    if (!implementation || index < 0 || index >= GAME_CINEMATIC_COUNT)
+        return (ki_td_rgba8){0};
+    return image_descriptor(implementation->cinematics[index]);
 }
 
 bool game_graphics_assets_selftest(size_t *loaded_images)
@@ -239,10 +552,23 @@ bool game_graphics_assets_selftest(size_t *loaded_images)
         if (!ki_td_rgba8_is_valid(&first) || !ki_td_rgba8_is_valid(&last))
             success = false;
     }
+    for (atlas = 0; success && atlas < (int)HERO_ROW_COUNT; ++atlas) {
+        ki_td_rgba8 motion = game_graphics_hero_motion_cell(
+            &graphics, atlas,
+            (game_hero_motion_variant)(
+                atlas % GAME_HERO_MOTION_VARIANT_COUNT));
+        if (!ki_td_rgba8_is_valid(&motion)) success = false;
+    }
     for (atlas = 0; success && atlas < GRAPHICS_BACKDROP_COUNT; ++atlas) {
         ki_td_rgba8 backdrop = game_graphics_backdrop(&graphics, atlas);
         if (!ki_td_rgba8_is_valid(&backdrop) || backdrop.width != 320 ||
             backdrop.height != 180)
+            success = false;
+    }
+    for (atlas = 0; success && atlas < GAME_CINEMATIC_COUNT; ++atlas) {
+        ki_td_rgba8 cinematic = game_graphics_cinematic(&graphics, atlas);
+        if (!ki_td_rgba8_is_valid(&cinematic) || cinematic.width != 320 ||
+            cinematic.height != 180)
             success = false;
     }
     game_graphics_destroy(&graphics);

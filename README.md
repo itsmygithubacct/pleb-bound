@@ -44,11 +44,12 @@ schema or scripting runtime.
 
 The renderer loads the bundled graphics pack at runtime and uses its area
 tiles, animated party and enemy sprites, item/PSI/status icons, portraits,
-scrapbook UI pieces, and battle backdrops throughout world, dialogue,
-inventory, encounter, and ending states. Original code-native pixel shapes
-remain as a deterministic per-asset fallback if an installed image is missing
-or invalid. F2 toggles reduced motion, F3 toggles high contrast, and F4 widens
-timing windows. These settings are stored in the campaign save.
+scrapbook UI pieces, battle backdrops, and thirteen illustrated story plates
+throughout world, dialogue, inventory, encounter, ending, and postgame
+reminiscence states. Original code-native pixel shapes and a neutral cinematic
+panel remain deterministic per-asset fallbacks if an installed image is
+missing or invalid. F2 toggles reduced motion, F3 toggles high contrast, and
+F4 widens timing windows. These settings are stored in the campaign save.
 
 The bundled sound bank maps 19 semantic runtime roles onto the approved
 `quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
@@ -58,14 +59,18 @@ packages.
 
 The game also ships an original pixel-art pack under `assets/graphics/` with
 party animation, all eight enemy families, four area tile rows, items/PSI/
-status icons, portraits, scrapbook UI components, and four battle backdrops.
-Cleaned sheets have exact manifest-defined grids; backdrops are additionally
-available as 320x180 PNG and P6 PPM files. `kilix-assets` resolves source-tree
-and installed roots, validates the manifest, owns the bounded PNG cache, and
-provides atlas cells to the renderer. Runtime rendering consumes those PNG
-atlases and backdrop bitmaps with straight-alpha, nearest-neighbor sampling,
-while `kilix-ui` supplies the common frame, dialogue, and meter primitives.
-The inventory screen uses its reusable RPG inventory composite.
+status icons, portraits, scrapbook UI components, four battle backdrops, and
+thirteen 16:9 cinematic plates. Cleaned sheets have exact manifest-defined
+grids; backdrops and cinematics are additionally available as 320x180 PNG and
+P6 PPM files. `kilix-assets` resolves source-tree and installed roots, validates
+the manifest, owns the bounded PNG cache, and provides atlas cells and bitmaps
+to the renderer. Runtime rendering consumes those PNG assets with straight-
+alpha, nearest-neighbor sampling, while `kilix-ui` supplies the common frame,
+dialogue, and meter primitives. The inventory screen uses its reusable RPG
+inventory composite. Pip's world sprite is rendered at a square aspect ratio
+and aligned to his lowest opaque foot pixel; walk-pose legs are registered
+beneath his stable idle upper body so the exaggerated source poses read as
+steps instead of whole-body hops.
 
 ## Controls
 
@@ -76,6 +81,8 @@ The inventory screen uses its reusable RPG inventory composite.
   consumable, 4 Talks, and G Guards.
 - Menus: arrows select an item and party member; Enter uses or equips it; Escape
   backs out. Enter advances dialogue.
+- Postgame: Enter opens and advances the illustrated Reminisces gallery;
+  Escape returns to the completed-campaign screen.
 - System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
   load, Escape withdraw/back, and Q quit. Authored phones also save.
 
@@ -90,7 +97,7 @@ make release-gate
 ```
 
 `make test` covers genre mechanics, the complete authored campaign path, a
-12,000-tick deterministic simulation, six mandatory asset-backed render-state
+12,000-tick deterministic simulation, seven mandatory asset-backed render-state
 goldens plus code-native fallback coverage, version-3 save storage, runtime
 graphics and audio loading, campaign-schema tests, `kilix-content`, and
 shared-library linkage.

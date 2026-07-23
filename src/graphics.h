@@ -1,12 +1,14 @@
 #ifndef PLEB_BOUND_GRAPHICS_H
 #define PLEB_BOUND_GRAPHICS_H
 
+#include "cinematics.h"
 #include "kilix_top_down.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 
-#define GAME_GRAPHICS_EXPECTED_IMAGE_COUNT 10u
+#define GAME_GRAPHICS_EXPECTED_IMAGE_COUNT (10u + GAME_CINEMATIC_COUNT)
+#define GAME_HERO_MOTION_VARIANT_COUNT 5
 
 typedef enum game_graphics_atlas {
     GAME_GRAPHICS_CHARACTERS = 0,
@@ -17,6 +19,14 @@ typedef enum game_graphics_atlas {
     GAME_GRAPHICS_PORTRAITS,
     GAME_GRAPHICS_ATLAS_COUNT
 } game_graphics_atlas;
+
+typedef enum game_hero_motion_variant {
+    GAME_HERO_MOTION_DOWN_A = 0,
+    GAME_HERO_MOTION_DOWN_B = 1,
+    GAME_HERO_MOTION_UP_STEP = 2,
+    GAME_HERO_MOTION_MIRRORED_SIDE = 3,
+    GAME_HERO_MOTION_MIRRORED_WALK = 4
+} game_hero_motion_variant;
 
 typedef struct game_graphics {
     void *implementation;
@@ -33,7 +43,11 @@ size_t game_graphics_loaded_images(const game_graphics *graphics);
 ki_td_rgba8 game_graphics_cell(const game_graphics *graphics,
                                game_graphics_atlas atlas,
                                int row, int column);
+ki_td_rgba8 game_graphics_hero_motion_cell(
+    const game_graphics *graphics, int row,
+    game_hero_motion_variant variant);
 ki_td_rgba8 game_graphics_backdrop(const game_graphics *graphics, int area);
+ki_td_rgba8 game_graphics_cinematic(const game_graphics *graphics, int index);
 
 bool game_graphics_assets_selftest(size_t *loaded_images);
 
