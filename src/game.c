@@ -349,14 +349,57 @@ static void recover_party(game_state *game)
     set_message(game, "Mom picked everyone up. Five dollars vanished somehow.");
 }
 
+static bool story_flag_is_set(const game_state *game, int flag)
+{
+    kilix_story_state story;
+    uint64_t flags;
+    bool value = false;
+    if (!game || flag < 0 || flag >= 64) return false;
+    flags = game->object_flags;
+    if (kilix_story_state_bind(&story, &flags, 1u, NULL, 0u) !=
+        KILIX_STORY_OK)
+        return false;
+    return kilix_story_flag_get(&story, (uint32_t)flag, &value) ==
+               KILIX_STORY_OK && value;
+}
+
+static bool apply_story_progress(game_state *game,
+                                 const pleb_object_def *object)
+{
+    kilix_story_action actions[2];
+    kilix_story_state story;
+    uint64_t flags;
+    int32_t stage;
+    size_t action_count = 0u;
+    if (!game || !object) return false;
+    flags = game->object_flags;
+    stage = game->story_stage;
+    if (kilix_story_state_bind(&story, &flags, 1u, &stage, 1u) !=
+        KILIX_STORY_OK)
+        return false;
+    if (object->flag >= 0) {
+        actions[action_count++] = (kilix_story_action){
+            KILIX_STORY_ACTION_SET_FLAG, (uint32_t)object->flag, 0
+        };
+    }
+    if (object->set_stage > stage) {
+        actions[action_count++] = (kilix_story_action){
+            KILIX_STORY_ACTION_SET_COUNTER, 0u, object->set_stage
+        };
+    }
+    if (kilix_story_apply_actions(&story, actions, action_count) !=
+        KILIX_STORY_OK)
+        return false;
+    game->object_flags = flags;
+    game->story_stage = stage;
+    return true;
+}
+
 static void apply_script_completion(game_state *game)
 {
     const pleb_object_def *object = pleb_object(game->scripted_battle_object);
     if (!object) return;
-    if (object->flag >= 0)
-        game->object_flags |= UINT64_C(1) << (unsigned int)object->flag;
-    if (object->set_stage > game->story_stage)
-        game->story_stage = object->set_stage;
+    (void)apply_story_progress(game, object);
     game->scripted_battle_object = -1;
 }
 
@@ -878,9 +921,7 @@ game_event game_battle_command(game_state *game, pleb_command command)
 static bool object_already_done(const game_state *game,
                                 const pleb_object_def *object)
 {
-    return object->once && object->flag >= 0 &&
-           (game->object_flags &
-            (UINT64_C(1) << (unsigned int)object->flag)) != 0u;
+    return object->once && story_flag_is_set(game, object->flag);
 }
 
 static game_event resolve_object(game_state *game, int object_index)
@@ -930,10 +971,10 @@ static game_event resolve_object(game_state *game, int object_index)
     if (object->script == PLEB_SCRIPT_BOSS) {
         return game_begin_group(game, object->encounter_group, object_index);
     }
-    if (object->flag >= 0)
-        game->object_flags |= UINT64_C(1) << (unsigned int)object->flag;
-    if (object->set_stage > game->story_stage)
-        game->story_stage = object->set_stage;
+    if (!apply_story_progress(game, object)) {
+        set_message(game, "The story state rejected an invalid transition.");
+        return GAME_EVENT_ERROR;
+    }
     if (object->reward_cash > 0)
         game->cash = capped_add(game->cash, object->reward_cash,
                                 PLEB_MAX_CASH);
@@ -1571,7 +1612,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     return true;
 }
 
-bool game_save_decode(game_state *game, const uint8_t *payload,
+static bool decode_v3(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     game_state restored;
@@ -1582,10 +1623,6 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
     int index;
     size_t padding;
     if (!game || !payload) return false;
-    if (payload_size == GAME_LEGACY_BYTES)
-        return decode_legacy(game, payload, payload_size);
-    if (payload_size == GAME_V2_BYTES)
-        return decode_v2(game, payload, payload_size);
     if (payload_size != GAME_SAVE_BYTES ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
         get_u32(payload + 4u) != GAME_SAVE_VERSION)
@@ -1700,6 +1737,55 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
     }
     *game = restored;
     return true;
+}
+
+typedef struct save_decode_context {
+    game_state *game;
+    const uint8_t *payload;
+    size_t payload_size;
+} save_decode_context;
+
+static bool finish_migration(kilixstate_reader *reader, bool decoded)
+{
+    return decoded &&
+           kilixstate_skip(reader, kilixstate_reader_remaining(reader));
+}
+
+static bool migrate_v1(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_legacy(decode->game, decode->payload, decode->payload_size));
+}
+
+static bool migrate_v2(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v2(decode->game, decode->payload, decode->payload_size));
+}
+
+static bool migrate_v3(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v3(decode->game, decode->payload, decode->payload_size));
+}
+
+bool game_save_decode(game_state *game, const uint8_t *payload,
+                      size_t payload_size)
+{
+    static const kilixstate_migration migrations[] = {
+        {UINT32_C(1), GAME_LEGACY_BYTES - 4u, false, migrate_v1},
+        {UINT32_C(2), GAME_V2_BYTES - 4u, false, migrate_v2},
+        {GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v3}
+    };
+    save_decode_context context = {game, payload, payload_size};
+    if (!game || !payload || payload_size < 8u) return false;
+    return kilixstate_migrate(
+               payload + 4u, payload_size - 4u,
+               migrations, sizeof migrations / sizeof migrations[0],
+               &context, NULL) == KILIXSTATE_CODEC_OK;
 }
 
 kilixstate_result game_save_store(kilixstate_store *store,

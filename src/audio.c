@@ -1,79 +1,72 @@
 #include "game.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #ifndef PLEB_BOUND_DATA_DIR
 #define PLEB_BOUND_DATA_DIR "/usr/local/share/pleb-bound"
 #endif
 
-static bool audio_path(char *buffer, size_t buffer_size, const char *relative)
+static kilix_game_audio_bus cue_bus(game_audio_cue cue)
 {
-    static const char local_prefix[] = "assets/audio/core/suburban";
-    const char *override = getenv("PLEB_BOUND_DATA_DIR");
-    int written;
-    if (!buffer || buffer_size == 0u || !relative) return false;
-    if (override && override[0] != '\0') {
-        written = snprintf(buffer, buffer_size, "%s/audio/core/suburban/%s",
-                           override, relative);
-        if (written > 0 && (size_t)written < buffer_size &&
-            access(buffer, R_OK) == 0)
-            return true;
-    }
-    written = snprintf(buffer, buffer_size, "%s/audio/core/suburban/%s",
-                       PLEB_BOUND_DATA_DIR, relative);
-    if (written > 0 && (size_t)written < buffer_size &&
-        access(buffer, R_OK) == 0)
-        return true;
-    written = snprintf(buffer, buffer_size, "%s/%s", local_prefix, relative);
-    return written > 0 && (size_t)written < buffer_size &&
-           access(buffer, R_OK) == 0;
-}
-
-static void load_optional_cues(game_audio *audio)
-{
-    uint32_t cue;
-    for (cue = 0u; cue < GAME_AUDIO_CUE_COUNT; ++cue) {
-        const char *relative = GAME_PROFILE.audio_paths[cue];
-        char path[512];
-        char error[160];
-        if (audio_path(path, sizeof path, relative))
-            (void)pcmmix_bank_load_wav(&audio->bank, cue, 0u, path,
-                                       1.0f, 1.0f, error, sizeof error);
-    }
+    return cue == GAME_AUDIO_CONFIRM || cue == GAME_AUDIO_CANCEL ||
+           cue == GAME_AUDIO_ERROR || cue == GAME_AUDIO_DIALOGUE
+        ? KILIX_GAME_AUDIO_BUS_UI
+        : KILIX_GAME_AUDIO_BUS_SFX;
 }
 
 bool game_audio_init(game_audio *audio, bool live)
 {
-    pcmmix_options options;
+    kilix_game_audio_cue_spec cues[GAME_AUDIO_CUE_COUNT];
+    kilix_game_audio_options options;
+    char paths[GAME_AUDIO_CUE_COUNT][256];
+    char error[160];
+    uint32_t cue;
+
     if (!audio) return false;
     (void)memset(audio, 0, sizeof *audio);
-    if (!pcmmix_bank_init(&audio->bank, GAME_AUDIO_CUE_COUNT,
-                          UINT32_C(0xa710)))
-        return false;
-    pcmmix_options_init(&options);
-    options.offline = !live;
-    audio->running = pcmmix_start(&audio->mixer, &options);
-    load_optional_cues(audio);
-    return audio->running;
+    for (cue = 0u; cue < GAME_AUDIO_CUE_COUNT; ++cue) {
+        int written = snprintf(paths[cue], sizeof paths[cue],
+                               "audio/core/suburban/%s",
+                               GAME_PROFILE.audio_paths[cue]);
+        if (written < 0 || (size_t)written >= sizeof paths[cue])
+            return false;
+        cues[cue] = (kilix_game_audio_cue_spec){
+            cue, 0u, paths[cue], 1.0f, 1.0f, false
+        };
+    }
+    kilix_game_audio_options_init(&options);
+    options.cue_count = GAME_AUDIO_CUE_COUNT;
+    options.random_seed = UINT32_C(0xa710);
+    options.data.environment_variable = "PLEB_BOUND_DATA_DIR";
+    options.data.local_root = "assets";
+    options.data.installed_root = PLEB_BOUND_DATA_DIR;
+    options.cues = cues;
+    options.cue_spec_count = GAME_AUDIO_CUE_COUNT;
+    options.mixer.offline = !live;
+    options.require_mixer = !live;
+    return kilix_game_audio_init(&audio->runtime, &options,
+                                 error, sizeof error);
 }
 
 void game_audio_play(game_audio *audio, game_audio_cue cue)
 {
-    if (!audio || !audio->running || cue < GAME_AUDIO_CONFIRM ||
+    if (!audio || cue < GAME_AUDIO_CONFIRM ||
         (uint32_t)cue >= GAME_AUDIO_CUE_COUNT)
         return;
-    (void)pcmmix_bank_play(&audio->mixer, &audio->bank,
-                           (uint32_t)cue, 1.0f, 1.0f);
+    (void)kilix_game_audio_play(&audio->runtime, (uint32_t)cue,
+                                cue_bus(cue), 1.0f, 1.0f);
+}
+
+void game_audio_update(game_audio *audio, float seconds)
+{
+    if (audio) kilix_game_audio_update(&audio->runtime, seconds);
 }
 
 void game_audio_shutdown(game_audio *audio)
 {
     if (!audio) return;
-    pcmmix_stop(&audio->mixer);
-    pcmmix_bank_clear(&audio->bank);
+    kilix_game_audio_shutdown(&audio->runtime);
     (void)memset(audio, 0, sizeof *audio);
 }
 
@@ -82,38 +75,38 @@ bool game_audio_selftest(void)
     static const int16_t impulse[] = {
         12000, 7000, 2000, -3000, -5000, -2500, 0, 0
     };
-    pcmmix_sample sample = {impulse, sizeof impulse / sizeof impulse[0]};
+    const pcmmix_sample sample = {
+        impulse, sizeof impulse / sizeof impulse[0]
+    };
+    kilix_game_audio_options options;
     game_audio audio;
+    char error[160];
     int16_t output[64];
     bool nonzero = false;
     size_t index;
 
     (void)memset(&audio, 0, sizeof audio);
-    if (!pcmmix_bank_init(&audio.bank, GAME_AUDIO_CUE_COUNT,
-                          UINT32_C(7)))
+    kilix_game_audio_options_init(&options);
+    options.cue_count = GAME_AUDIO_CUE_COUNT;
+    options.mixer.offline = true;
+    options.require_mixer = true;
+    if (!kilix_game_audio_init(&audio.runtime, &options,
+                               error, sizeof error))
         return false;
-    if (!pcmmix_bank_set_borrowed(&audio.bank, GAME_AUDIO_CONFIRM, 0u,
+    if (!pcmmix_bank_set_borrowed(&audio.runtime.bank,
+                                  GAME_AUDIO_CONFIRM, 0u,
                                   &sample, 1.0f, 1.0f)) {
-        pcmmix_bank_clear(&audio.bank);
+        game_audio_shutdown(&audio);
         return false;
     }
-    {
-        pcmmix_options options;
-        pcmmix_options_init(&options);
-        options.offline = true;
-        if (!pcmmix_start(&audio.mixer, &options)) {
-            pcmmix_bank_clear(&audio.bank);
-            return false;
-        }
-    }
-    audio.running = true;
-    if (pcmmix_bank_play(&audio.mixer, &audio.bank, GAME_AUDIO_CONFIRM,
-                         1.0f, 1.0f) <= 0) {
+    if (kilix_game_audio_play(&audio.runtime, GAME_AUDIO_CONFIRM,
+                              KILIX_GAME_AUDIO_BUS_UI,
+                              1.0f, 1.0f) <= 0) {
         game_audio_shutdown(&audio);
         return false;
     }
     (void)memset(output, 0, sizeof output);
-    pcmmix_mix_block(&audio.mixer, output,
+    pcmmix_mix_block(&audio.runtime.mixer, output,
                      sizeof output / sizeof output[0]);
     for (index = 0u; index < sizeof output / sizeof output[0]; ++index)
         if (output[index] != 0) nonzero = true;
@@ -125,32 +118,28 @@ bool game_audio_assets_selftest(size_t *loaded_cues)
 {
     game_audio audio;
     int16_t output[8192];
-    size_t loaded = 0u;
     size_t index;
     uint32_t cue;
     bool nonzero = false;
+
     if (loaded_cues) *loaded_cues = 0u;
     if (!game_audio_init(&audio, false)) return false;
-    for (cue = 0u; cue < GAME_AUDIO_CUE_COUNT; ++cue) {
-        if (pcmmix_bank_variant_count(&audio.bank, cue) > 0u) {
-            loaded++;
-            game_audio_play(&audio, (game_audio_cue)cue);
-        }
-    }
-    if (loaded == 0u) {
+    if (audio.runtime.loaded_cues == 0u) {
         game_audio_shutdown(&audio);
         return true;
     }
-    if (loaded != GAME_AUDIO_CUE_COUNT) {
+    if (audio.runtime.loaded_cues != GAME_AUDIO_CUE_COUNT) {
         game_audio_shutdown(&audio);
         return false;
     }
+    for (cue = 0u; cue < GAME_AUDIO_CUE_COUNT; ++cue)
+        game_audio_play(&audio, (game_audio_cue)cue);
     (void)memset(output, 0, sizeof output);
-    pcmmix_mix_block(&audio.mixer, output,
+    pcmmix_mix_block(&audio.runtime.mixer, output,
                      sizeof output / sizeof output[0]);
     for (index = 0u; index < sizeof output / sizeof output[0]; ++index)
         if (output[index] != 0) nonzero = true;
+    if (loaded_cues) *loaded_cues = audio.runtime.loaded_cues;
     game_audio_shutdown(&audio);
-    if (loaded_cues) *loaded_cues = loaded;
     return nonzero;
 }

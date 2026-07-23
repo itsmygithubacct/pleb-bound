@@ -2,6 +2,7 @@
 #define PLEB_BOUND_GAME_H
 
 #include "kilix_game_kit.h"
+#include "kilix_story.h"
 #include "kilix_top_down.h"
 
 #include <stdbool.h>
@@ -24,8 +25,8 @@
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x7dbd7dc3)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x64162018)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x487b8aad)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x1239e1af)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xef49e98f)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x10f96cd6)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -200,9 +201,7 @@ typedef struct game_state {
 } game_state;
 
 typedef struct game_audio {
-    pcmmix mixer;
-    pcmmix_bank bank;
-    bool running;
+    kilix_game_audio runtime;
 } game_audio;
 
 typedef struct game_graphics game_graphics;
@@ -248,6 +247,7 @@ kilixstate_result game_load_store(kilixstate_store *store,
 
 bool game_audio_init(game_audio *audio, bool live);
 void game_audio_play(game_audio *audio, game_audio_cue cue);
+void game_audio_update(game_audio *audio, float seconds);
 void game_audio_shutdown(game_audio *audio);
 bool game_audio_selftest(void);
 bool game_audio_assets_selftest(size_t *loaded_cues);

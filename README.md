@@ -60,8 +60,12 @@ The game also ships an original pixel-art pack under `assets/graphics/` with
 party animation, all eight enemy families, four area tile rows, items/PSI/
 status icons, portraits, scrapbook UI components, and four battle backdrops.
 Cleaned sheets have exact manifest-defined grids; backdrops are additionally
-available as 320x180 PNG and P6 PPM files. Runtime rendering consumes the PNG
-atlases and backdrop bitmaps with straight-alpha, nearest-neighbor sampling.
+available as 320x180 PNG and P6 PPM files. `kilix-assets` resolves source-tree
+and installed roots, validates the manifest, owns the bounded PNG cache, and
+provides atlas cells to the renderer. Runtime rendering consumes those PNG
+atlases and backdrop bitmaps with straight-alpha, nearest-neighbor sampling,
+while `kilix-ui` supplies the common frame, dialogue, and meter primitives.
+The inventory screen uses its reusable RPG inventory composite.
 
 ## Controls
 
@@ -107,7 +111,8 @@ Campaign saves use a fixed 512-byte version-3 payload that preserves maps,
 scripts, inventory, equipment, PSI progression, bonds, grouped battles,
 rolling HP, and accessibility settings. The loader explicitly migrates both
 the 160-byte version-2 party slice and the original 40-byte version-1 prototype;
-golden fixtures for both formats live in `tests/fixtures/`.
+the shared bounded migration dispatcher selects each exact layout, and golden
+fixtures for both formats live in `tests/fixtures/`.
 
 ## Shared stack
 
@@ -115,6 +120,12 @@ golden fixtures for both formats live in `tests/fixtures/`.
   transformed software-rendering primitives.
 - `kilix-game-kit`: fixed-step clock plus pinned Kitty terminal/input,
   soft-raster, PCM mixer/bank, and kilix-state libraries.
+- `kilix-assets`: installed/source asset resolution, graphics-manifest parsing,
+  bounded PNG caching, and grid atlas slicing.
+- `kilix-ui`: shared panels, dialogue/portrait layout, lists, meters, and
+  prompts plus the live inventory composite.
+- `kilix-story`: transactional one-shot object and chapter progression.
 - `kilix-content`: validates immutable installation/catalog metadata only.
+- `kilix-game-tools`: shared catalog, audio, and graphics release validation.
 - `python_sound_generator`: external, pinned authoring provider used by
   `make audio` and `make authoring-gate`.
