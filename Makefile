@@ -30,7 +30,8 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 	-fsanitize=address,undefined -fno-omit-frame-pointer
 
 BIN := pleb-bound
-SRC := src/main.c src/game.c src/content.c src/render.c src/audio.c src/profile.c
+SRC := src/main.c src/game.c src/content.c src/render.c src/audio.c \
+	src/graphics.c src/profile.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 CAMPAIGN_SOURCE := content/campaign.json
@@ -74,6 +75,7 @@ test-headless: $(BIN) | build
 	mkdir -p build/state-test
 	./$(BIN) --save-test "$(abspath build/state-test)"
 	./$(BIN) --audio-test
+	./$(BIN) --graphics-test
 
 test-long: $(BIN)
 	./$(BIN) --long-test 12000
@@ -225,6 +227,9 @@ test-package: package
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --audio-test | \
 		rg 'semantic-cues=19$$'
+	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
+		build/package-root/usr/bin/$(BIN) --graphics-test | \
+		rg 'images=10 atlas-cells=yes$$'
 
 release-smoke: $(BIN)
 	$(RM) -r build/install-smoke build/smoke-cwd
@@ -237,6 +242,9 @@ release-smoke: $(BIN)
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
 		rg 'semantic-cues=19$$'
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
+		rg 'images=10 atlas-cells=yes$$'
 	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
 	test -r build/install-smoke/usr/share/pleb-bound/graphics/manifest.json
 

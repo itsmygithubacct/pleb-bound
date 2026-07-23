@@ -42,11 +42,13 @@ schema or scripting runtime.
 
 ## Presentation and accessibility
 
-The renderer uses original code-native pixel shapes for neighborhood tiles,
-interiors, water, doors, phones, NPCs, props, party followers, grouped enemies,
-rolling meters, dialogue, inventory, encounter transitions, and the ending.
-F2 toggles reduced motion, F3 toggles high contrast, and F4 widens timing
-windows. These settings are stored in the campaign save.
+The renderer loads the bundled graphics pack at runtime and uses its area
+tiles, animated party and enemy sprites, item/PSI/status icons, portraits,
+scrapbook UI pieces, and battle backdrops throughout world, dialogue,
+inventory, encounter, and ending states. Original code-native pixel shapes
+remain as a deterministic per-asset fallback if an installed image is missing
+or invalid. F2 toggles reduced motion, F3 toggles high contrast, and F4 widens
+timing windows. These settings are stored in the campaign save.
 
 The bundled sound bank maps 19 semantic runtime roles onto the approved
 `quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
@@ -58,9 +60,8 @@ The game also ships an original pixel-art pack under `assets/graphics/` with
 party animation, all eight enemy families, four area tile rows, items/PSI/
 status icons, portraits, scrapbook UI components, and four battle backdrops.
 Cleaned sheets have exact manifest-defined grids; backdrops are additionally
-available as 320x180 PNG and load-ready P6 PPM files. The existing code-native
-renderer remains a deterministic fallback while these assets are adopted
-screen by screen.
+available as 320x180 PNG and P6 PPM files. Runtime rendering consumes the PNG
+atlases and backdrop bitmaps with straight-alpha, nearest-neighbor sampling.
 
 ## Controls
 
@@ -85,8 +86,9 @@ make release-gate
 ```
 
 `make test` covers genre mechanics, the complete authored campaign path, a
-12,000-tick deterministic simulation, six mandatory render-state goldens,
-version-3 save storage, audio, campaign-schema tests, `kilix-content`, and
+12,000-tick deterministic simulation, six mandatory asset-backed render-state
+goldens plus code-native fallback coverage, version-3 save storage, runtime
+graphics and audio loading, campaign-schema tests, `kilix-content`, and
 shared-library linkage.
 `make release-gate` adds version-1/version-2 migration fixtures, shared-library
 suites, strict Clang, ASan/UBSan, staged-install audio smoke testing, and a

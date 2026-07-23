@@ -1,6 +1,7 @@
 #include "game.h"
 
 #include "content.h"
+#include "graphics.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -160,6 +161,7 @@ static int long_test(const char *tick_argument)
 static int render_test(const char *path)
 {
     ki_td_soft_renderer renderer = {0};
+    game_graphics graphics = {0};
     game_state game;
     uint8_t suite_bytes[24];
     uint8_t *rgba;
@@ -168,9 +170,20 @@ static int render_test(const char *path)
     size_t suite_offset = 0u;
     if (!path || !ki_td_soft_renderer_init(&renderer, 960, 540))
         return EXIT_FAILURE;
+    if (!game_graphics_init(&graphics)) {
+        (void)fprintf(stderr, "FAIL: runtime graphics catalog loaded %zu/%u\n",
+                      game_graphics_loaded_images(&graphics),
+                      GAME_GRAPHICS_EXPECTED_IMAGE_COUNT);
+        game_graphics_destroy(&graphics);
+        ki_td_soft_renderer_destroy(&renderer);
+        return EXIT_FAILURE;
+    }
 
     game_init(&game);
-    if (!game_render(&renderer, &game)) goto fail;
+    if (!game_render(&renderer, &game, NULL)) goto fail;
+
+    game_init(&game);
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
     suite_bytes[suite_offset++] = (uint8_t)hash;
@@ -182,7 +195,7 @@ static int render_test(const char *path)
     game.player_x = PLEB_OBJECTS[0].x;
     game.player_y = PLEB_OBJECTS[0].y;
     (void)game_action(&game);
-    if (!game_render(&renderer, &game)) goto fail;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
     suite_bytes[suite_offset++] = (uint8_t)hash;
@@ -194,7 +207,7 @@ static int render_test(const char *path)
     game.inventory[3] = 1;
     game.selected_item = 3;
     (void)game_toggle_inventory(&game);
-    if (!game_render(&renderer, &game)) goto fail;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
     suite_bytes[suite_offset++] = (uint8_t)hash;
@@ -211,7 +224,7 @@ static int render_test(const char *path)
     (void)game_begin_group(&game, 4, -1);
     game.transition_ticks = 0;
     game.tick = UINT32_C(54);
-    if (!game_render(&renderer, &game)) {
+    if (!game_render(&renderer, &game, &graphics)) {
         goto fail;
     }
     rgba = ki_td_soft_pack_rgba(&renderer);
@@ -227,6 +240,7 @@ static int render_test(const char *path)
         (void)fprintf(stderr,
                       "FAIL render hash game=%s expected=%08x actual=%08x\n",
                       GAME_PROFILE.id, GAME_EXPECTED_RENDER_CRC, hash);
+        game_graphics_destroy(&graphics);
         ki_td_soft_renderer_destroy(&renderer);
         return EXIT_FAILURE;
     }
@@ -235,7 +249,7 @@ static int render_test(const char *path)
     game.story_stage = 5;
     game.campaign_complete = true;
     game.mode = GAME_MODE_COMPLETE;
-    if (!game_render(&renderer, &game)) goto fail;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
     suite_bytes[suite_offset++] = (uint8_t)hash;
@@ -247,7 +261,7 @@ static int render_test(const char *path)
     game.reduced_motion = true;
     game.high_contrast = true;
     game.timing_assist = true;
-    if (!game_render(&renderer, &game)) goto fail;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
     suite_bytes[suite_offset++] = (uint8_t)hash;
@@ -260,6 +274,7 @@ static int render_test(const char *path)
         (void)fprintf(stderr,
                       "FAIL render suite expected=%08x actual=%08x\n",
                       GAME_EXPECTED_RENDER_SUITE_CRC, suite_hash);
+        game_graphics_destroy(&graphics);
         ki_td_soft_renderer_destroy(&renderer);
         return EXIT_FAILURE;
     }
@@ -267,10 +282,12 @@ static int render_test(const char *path)
                  "suite=%08x states=6 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
+    game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
     return EXIT_SUCCESS;
 
 fail:
+    game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
     return EXIT_FAILURE;
 }
@@ -396,6 +413,19 @@ static int audio_test(void)
     return EXIT_SUCCESS;
 }
 
+static int graphics_test(void)
+{
+    size_t loaded_images = 0u;
+    if (!game_graphics_assets_selftest(&loaded_images)) {
+        (void)fprintf(stderr, "FAIL: runtime graphics loaded %zu/%u images\n",
+                      loaded_images, GAME_GRAPHICS_EXPECTED_IMAGE_COUNT);
+        return EXIT_FAILURE;
+    }
+    (void)printf("PASS graphics-runtime game=%s images=%zu atlas-cells=yes\n",
+                 GAME_PROFILE.id, loaded_images);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -491,6 +521,7 @@ static int run_interactive(void)
     kilixstate_store store;
     ki_td_soft_renderer renderer = {0};
     game_audio audio;
+    game_graphics graphics = {0};
     game_state game;
     bool store_ready;
     bool failed = false;
@@ -499,6 +530,7 @@ static int run_interactive(void)
     int64_t next_frame;
 
     game_init(&game);
+    (void)game_graphics_init(&graphics);
     store_ready = init_state_store(&store, NULL);
     if (store_ready) (void)game_load_store(&store, &game);
     (void)game_audio_init(&audio, true);
@@ -512,6 +544,7 @@ static int run_interactive(void)
                       &terminal_options) != 0) {
         (void)fprintf(stderr, "%s: terminal start failed: %s\n",
                       GAME_PROFILE.id, strerror(errno));
+        game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
         if (store_ready) kilixstate_store_close(&store);
         return EXIT_FAILURE;
@@ -554,7 +587,7 @@ static int run_interactive(void)
         frame = kilix_game_clock_advance(&clock, now);
         for (step = 0u; step < frame.steps; ++step) game_update(&game);
         if (now >= next_frame) {
-            if (!game_render(&renderer, &game) ||
+            if (!game_render(&renderer, &game, &graphics) ||
                 !kittyts_present(&terminal_session, renderer.rgba,
                                  renderer.width, renderer.height)) {
                 failed = true;
@@ -572,6 +605,7 @@ static int run_interactive(void)
     terminal_active = 0;
     kittyts_stop(&terminal_session);
     ki_td_soft_renderer_destroy(&renderer);
+    game_graphics_destroy(&graphics);
     game_audio_shutdown(&audio);
     if (store_ready) kilixstate_store_close(&store);
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
@@ -581,7 +615,8 @@ static void usage(const char *program)
 {
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
-        "--save-test DIR | --fixture-test DIR | --audio-test | --version]\n",
+        "--save-test DIR | --fixture-test DIR | --audio-test | "
+        "--graphics-test | --version]\n",
         program);
 }
 
@@ -600,6 +635,8 @@ int main(int argc, char **argv)
         return fixture_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--audio-test") == 0)
         return audio_test();
+    if (argc == 2 && strcmp(argv[1], "--graphics-test") == 0)
+        return graphics_test();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         (void)printf("%s 0.3.0 content=%08x save=3\n",
                      GAME_PROFILE.id, PLEB_CONTENT_CRC);

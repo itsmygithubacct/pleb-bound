@@ -24,8 +24,8 @@
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x7dbd7dc3)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x64162018)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x75dbb1e1)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x8579d504)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x487b8aad)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x1239e1af)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -205,6 +205,8 @@ typedef struct game_audio {
     bool running;
 } game_audio;
 
+typedef struct game_graphics game_graphics;
+
 extern const game_profile GAME_PROFILE;
 
 const char *game_party_name(int index);
@@ -250,6 +252,7 @@ void game_audio_shutdown(game_audio *audio);
 bool game_audio_selftest(void);
 bool game_audio_assets_selftest(size_t *loaded_cues);
 
-bool game_render(ki_td_soft_renderer *renderer, const game_state *game);
+bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
+                 const game_graphics *graphics);
 
 #endif
