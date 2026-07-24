@@ -15,7 +15,7 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 5u
+#define GAME_SAVE_VERSION 6u
 #define GAME_SAVE_BYTES 768u
 #define GAME_AUDIO_CUE_COUNT 19u
 #define PLEB_PARTY_COUNT 4
@@ -27,10 +27,10 @@
 #define PLEB_MAX_CASH 999999
 #define PLEB_MAX_XP 999999
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xfe9b19d0)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x200219f0)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x660d4979)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x82cfbd85)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1e208ff5)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xbeb959d5)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x4c76c4b3)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x6bd7761a)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -138,6 +138,13 @@ typedef enum pleb_battle_outcome {
     PLEB_BATTLE_OUTCOME_COUNT
 } pleb_battle_outcome;
 
+typedef enum pleb_encounter_advantage {
+    PLEB_ADVANTAGE_NORMAL = 0,
+    PLEB_ADVANTAGE_PARTY,
+    PLEB_ADVANTAGE_ENEMY,
+    PLEB_ADVANTAGE_COUNT
+} pleb_encounter_advantage;
+
 typedef enum pleb_guest_kind {
     PLEB_GUEST_NONE = -1,
     PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER = 0,
@@ -151,7 +158,8 @@ typedef enum pleb_condition {
     PLEB_CONDITION_HOMESICK,
     PLEB_CONDITION_DIZZY,
     PLEB_CONDITION_INSPIRED,
-    PLEB_CONDITION_NAUSEOUS
+    PLEB_CONDITION_NAUSEOUS,
+    PLEB_CONDITION_STUNNED
 } pleb_condition;
 
 typedef enum pleb_enemy_condition {
@@ -246,10 +254,12 @@ typedef struct game_state {
     int encounter_group;
     int battle_round;
     int action_order[PLEB_ACTION_SLOTS];
+    int action_scores[PLEB_ACTION_SLOTS];
     int action_order_count;
     int action_order_cursor;
     int run_attempts;
     pleb_battle_outcome last_battle_outcome;
+    pleb_encounter_advantage encounter_advantage;
     pleb_timing_pattern timing_pattern;
     int timing_grade;
     int transition_ticks;
@@ -275,9 +285,11 @@ typedef struct pleb_battle_replay_report {
     uint32_t role_mask;
     uint32_t target_mode_mask;
     uint32_t outcome_mask;
+    uint32_t advantage_mask;
     uint32_t hash;
     int actions;
     int rounds;
+    int order_samples;
 } pleb_battle_replay_report;
 
 typedef struct game_audio {
@@ -296,6 +308,7 @@ const char *game_condition_name(pleb_condition condition);
 const char *game_enemy_condition_name(pleb_enemy_condition condition);
 const char *game_target_mode_name(pleb_target_mode mode);
 const char *game_vital_state_name(pleb_vital_state state);
+const char *game_encounter_advantage_name(pleb_encounter_advantage advantage);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
 pleb_vital_state game_member_vital_state(const game_state *game,
@@ -314,6 +327,9 @@ game_event game_standard_attack(game_state *game);
 game_event game_begin_encounter(game_state *game);
 game_event game_begin_group(game_state *game, int group_index,
                             int scripted_object);
+game_event game_begin_group_with_advantage(
+    game_state *game, int group_index, int scripted_object,
+    pleb_encounter_advantage advantage);
 game_event game_back(game_state *game);
 game_event game_target_next(game_state *game, int direction);
 game_event game_cycle_psi(game_state *game, int direction);

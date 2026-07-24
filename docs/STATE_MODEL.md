@@ -29,12 +29,28 @@ covers rescue, failure, multi-hit, healing-cap, and battle-end boundaries.
 ## Battle sequence policy
 
 Each round creates one action token for every conscious joined member and every
-active enemy. Tokens sort by authored speed plus level/bond progression for
-party members and story scaling for enemies. Dizzy applies a speed penalty.
-Higher speed acts first; exact ties use the stable party/enemy token number.
+active enemy. Party speed is the member's role base plus level and half bond;
+enemy speed is authored speed plus half story stage. Dizzy subtracts six speed,
+with a minimum of one.
+
+Every token receives this seeded initiative score:
+
+`(readiness priority + 3) × 2048 + speed × 16 + variance`
+
+Variance is one deterministic RNG draw in the inclusive range `[-3, +3]`, so
+it can resolve very close speeds without overwhelming a full speed point.
+Higher scores act first; exact score ties use the stable party/enemy token
+number. On round one, a party opening grants every party token `+2` priority;
+an enemy ambush grants every enemy token `+2`. Inspired grants party actors
+`+1`, Dizzy applies `-1`, Stunned applies `-2`, and sleeping enemies apply
+`-1`. Opening priority is large enough that the advantaged side is guaranteed
+to act first. Stunned consumes exactly one token and then clears.
+
 Resolved enemies and members who become unconscious before their token are
 skipped. Enemy tokens may therefore occur between party commands. The complete
-queue and cursor are saved.
+queue, scores, cursor, and opening state are saved. The encounter transition
+and battle header spell out `EVEN OPENING`, `PARTY OPENING`, or `ENEMY AMBUSH`
+without relying on color.
 
 PSI records declare one of eight target modes: self, one ally, all allies, one
 enemy, an enemy group of the selected kind, all enemies, a seeded random
@@ -44,18 +60,20 @@ enemy selection.
 
 Run chance for ordinary encounters is:
 
-`clamp(30 + 4 × (average party speed - average enemy speed) + 15 × failed attempts, 5, 95)`
+`clamp(30 + 4 × (average party speed - average enemy speed) + 15 × failed attempts + opening modifier, 5, 100)`
 
-Boss and scripted encounters return zero. A failed attempt consumes the active
-member's token and reports both the roll and chance; success clears the battle
-without a cash penalty. The X-key auto command chooses one safe legal action:
+The opening modifier is `+20` for a party opening, `0` for an even opening, and
+`-20` for an enemy ambush. Boss and scripted encounters return zero. A failed
+attempt consumes the active member's token and reports both the roll and chance;
+at 100 percent escape is guaranteed, and success clears the battle without a
+cash penalty. The X-key auto command chooses one safe legal action:
 it prioritizes a healing consumable for MORTAL or critically low allies, then
 affordable healing/offensive PSI, then the member's role command. It never
 selects key items or run.
 
 ## Save policy
 
-Version 5 is a canonical 768-byte little-endian payload. It stores the full
+Version 6 is a canonical 768-byte little-endian payload. It stores the full
 four-member formation, rolling and target HP, PP, levels, XP, equipment, bonds,
 learned and selected abilities, temporary guest state, grouped encounter state,
 campaign flags, object flags, RNG, player presentation state, accessibility
@@ -72,15 +90,18 @@ The decoder dispatches only exact known layouts:
 - v3: 512-byte compact campaign
 - v4: 768-byte four-member campaign
 - v5: 768-byte four-member campaign with atomic battle sequencing
+- v6: 768-byte battle state with initiative scores and opening advantage
 
-Migration never reads a legacy payload using current array sizes. V1 through v4
+Migration never reads a legacy payload using current array sizes. V1 through v5
 initialize new fields from current defaults. If the legacy story has passed
 Beryl's introduction, Beryl joins at the deterministic average legacy party
 level with bounded story-stage bond; otherwise the original three-member
 formation is retained. Legacy saves begin without a temporary guest. An
-in-progress legacy encounter resumes with the previously active member first,
-then a deterministic compatibility order. Each legacy layout has a checked
-golden fixture in `tests/fixtures/`.
+in-progress v1-v4 encounter resumes with the previously active member first,
+then a deterministic compatibility order. A v5 encounter preserves its exact
+action queue and cursor, assigns stable descending compatibility scores, and
+uses an even opening. Each legacy layout has a checked golden fixture in
+`tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
 selections, unsafe cash or inventory values, inconsistent dialogue/battle/

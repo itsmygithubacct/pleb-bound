@@ -24,9 +24,9 @@ schema or scripting runtime.
 
 - Pip, Mo, Dot, and Beryl retain rolling HP, PP, level, experience, equipment,
   bonds, learned PSI, and personality conditions including Blue, Strange,
-  Homesick, Dizzy, Inspired, and Nauseous. Beryl joins through the authored
-  introduction; join, leave, rejoin, and temporary support-guest state survive
-  battle and save/load without resetting absent members.
+  Homesick, Dizzy, Inspired, Nauseous, and one-turn Stunned. Beryl joins through
+  the authored introduction; join, leave, rejoin, and temporary support-guest
+  state survive battle and save/load without resetting absent members.
 - Eight inventory items cover healing, PP, condition cures, weapon/body/charm
   equipment, and plot keys. The in-game menu supports character targeting,
   using consumables, and equipping gear.
@@ -36,10 +36,12 @@ schema or scripting runtime.
   ability declares one of eight checked target modes instead of deriving its
   target shape from its name.
 - Encounters contain up to three independently targetable opponents. Three
-  timing patterns, speed-sorted interleaved action order, defense, equipment,
+  timing patterns, interleaved seeded initiative, defense, equipment,
   sleep/confusion, condition combinations, named MORTAL rolling-HP rescue
-  windows, surrender thresholds, and boss escape rules are active. Failed run
-  attempts consume a turn and improve the next speed-based attempt.
+  windows, surrender thresholds, and boss escape rules are active. Normal,
+  party-opening, and enemy-ambush readiness states visibly control the first
+  round. Initiative combines explicit priority, speed, and bounded variance;
+  failed run attempts consume a turn and improve the next attempt.
 - HP and Mood are separate victory routes. Peaceful victories improve companion
   bonds and can unlock their strongest PSI.
 - Every core member has an original role action: Pip throws a Curveball, Mo
@@ -110,11 +112,11 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-eight mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-5 save storage, runtime
+ten mandatory asset-backed render-state goldens plus code-native fallback
+coverage, version-6 save storage, 100,000 seeded initiative orders, runtime
 graphics and audio loading, campaign/parity-schema tests, `kilix-content`, and
 shared-library linkage.
-`make release-gate` adds version-1 through version-4 migration fixtures,
+`make release-gate` adds version-1 through version-5 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -128,15 +130,15 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 768-byte version-5 payload that preserves the
+Campaign saves use a fixed 768-byte version-6 payload that preserves the
 four-member formation, temporary guests, maps, scripts, inventory, equipment,
 PSI progression, bonds, grouped battles, rolling HP, the current action queue,
-run attempts and last battle outcome, cinematic state, movement presentation,
-and accessibility settings. The loader explicitly migrates the 768-byte
-version-4 campaign, 512-byte version-3 campaign, 160-byte version-2 party slice,
-and original 40-byte version-1 prototype. The bounded dispatcher selects each
-exact layout, and a golden fixture for every legacy version lives in
-`tests/fixtures/`.
+initiative scores, encounter advantage, run attempts and last battle outcome,
+cinematic state, movement presentation, and accessibility settings. The loader
+explicitly migrates the 768-byte version-5 battle state, 768-byte version-4
+campaign, 512-byte version-3 campaign, 160-byte version-2 party slice, and
+original 40-byte version-1 prototype. The bounded dispatcher selects each exact
+layout, and a golden fixture for every legacy version lives in `tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
 

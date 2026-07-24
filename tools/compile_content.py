@@ -70,6 +70,7 @@ CONDITIONS = {
     "dizzy": "PLEB_CONDITION_DIZZY",
     "inspired": "PLEB_CONDITION_INSPIRED",
     "nauseous": "PLEB_CONDITION_NAUSEOUS",
+    "stunned": "PLEB_CONDITION_STUNNED",
 }
 OBJECT_KINDS = {
     "npc": "PLEB_OBJECT_NPC",

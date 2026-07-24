@@ -141,11 +141,12 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[32];
+    uint8_t suite_bytes[40];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
     size_t suite_offset = 0u;
+    int advantage;
     if (!path || !ki_td_soft_renderer_init(&renderer, 960, 540))
         return EXIT_FAILURE;
     if (!game_graphics_init(&graphics)) {
@@ -168,6 +169,24 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    for (advantage = PLEB_ADVANTAGE_PARTY;
+         advantage <= PLEB_ADVANTAGE_ENEMY; ++advantage) {
+        game_init(&game);
+        (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+        if (game_begin_group_with_advantage(
+                &game, 4, -1,
+                (pleb_encounter_advantage)advantage) !=
+            GAME_EVENT_ENCOUNTER ||
+            !game_render(&renderer, &game, &graphics))
+            goto fail;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        hash = kilixstate_crc32(rgba, renderer.rgba_size);
+        suite_bytes[suite_offset++] = (uint8_t)hash;
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    }
 
     game_init(&game);
     game.player_x = PLEB_OBJECTS[0].x;
@@ -282,7 +301,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=8 file=%s\n",
+                 "suite=%08x states=10 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -293,6 +312,29 @@ fail:
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
     return EXIT_FAILURE;
+}
+
+static bool configure_save_fixture(game_state *game)
+{
+    if (!game) return false;
+    game_init(game);
+    if (!game_party_join(game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
+        return false;
+    game->cash = 31;
+    game->story_stage = 4;
+    game->object_flags = UINT64_C(7);
+    game->steps = 42u;
+    game->inventory[0] = 6;
+    game->inventory[5] = 1;
+    game->party[PLEB_ROLE_PAL].hp = 61;
+    game->party[PLEB_ROLE_PAL].target_hp = 54;
+    game->party[PLEB_ROLE_PAL].pp = 11;
+    game->party[PLEB_ROLE_PAL].charm = 5;
+    game->party[PLEB_ROLE_INVENTOR].xp = 17;
+    game->guest.hp = 39;
+    game->guest.assists = 3u;
+    return true;
 }
 
 static int save_test(const char *base_directory)
@@ -307,25 +349,10 @@ static int save_test(const char *base_directory)
         (void)fprintf(stderr, "FAIL: state store initialization\n");
         return EXIT_FAILURE;
     }
-    game_init(&expected);
-    if (!game_party_join(&expected, PLEB_ROLE_INVENTOR) ||
-        !game_guest_join(&expected, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER)) {
+    if (!configure_save_fixture(&expected)) {
         kilixstate_store_close(&store);
         return EXIT_FAILURE;
     }
-    expected.cash = 31;
-    expected.story_stage = 4;
-    expected.object_flags = UINT64_C(7);
-    expected.steps = 42u;
-    expected.inventory[0] = 6;
-    expected.inventory[5] = 1;
-    expected.party[PLEB_ROLE_PAL].hp = 61;
-    expected.party[PLEB_ROLE_PAL].target_hp = 54;
-    expected.party[PLEB_ROLE_PAL].pp = 11;
-    expected.party[PLEB_ROLE_PAL].charm = 5;
-    expected.party[PLEB_ROLE_INVENTOR].xp = 17;
-    expected.guest.hp = 39;
-    expected.guest.assists = 3u;
     if (game_save_store(&store, &expected) != KILIXSTATE_OK) {
         kilixstate_store_close(&store);
         return EXIT_FAILURE;
@@ -347,6 +374,22 @@ static int save_test(const char *base_directory)
     (void)printf("PASS save game=%s version=%u bytes=%u\n",
                  GAME_PROFILE.id, (unsigned int)GAME_SAVE_VERSION,
                  (unsigned int)GAME_SAVE_BYTES);
+    return EXIT_SUCCESS;
+}
+
+static int fixture_dump(void)
+{
+    game_state game;
+    uint8_t payload[GAME_SAVE_BYTES];
+    size_t index;
+    if (!configure_save_fixture(&game) ||
+        game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return EXIT_FAILURE;
+    for (index = 0u; index < GAME_SAVE_BYTES; ++index) {
+        (void)printf("%02x", payload[index]);
+        if ((index + 1u) % 32u == 0u) (void)putchar('\n');
+    }
+    if (GAME_SAVE_BYTES % 32u != 0u) (void)putchar('\n');
     return EXIT_SUCCESS;
 }
 
@@ -385,9 +428,10 @@ static size_t read_hex_file(const char *path, uint8_t *bytes, size_t capacity)
 static int fixture_test(const char *directory)
 {
     static const char *const names[] = {
-        "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex"
+        "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
+        "save-v5.hex"
     };
-    static const size_t sizes[] = {40u, 160u, 512u, 768u};
+    static const size_t sizes[] = {40u, 160u, 512u, 768u, 768u};
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
     size_t index;
@@ -401,21 +445,21 @@ static int fixture_test(const char *directory)
         if (size != sizes[index] || !game_save_decode(&game, payload, size) ||
             game.cash != (index == 0u ? 25 : 31) ||
             game.player_x != 2 || game.player_y != 3 ||
-            game.story_stage != (index == 3u ? 4 : 2) ||
+            game.story_stage != (index >= 3u ? 4 : 2) ||
             (game.joined_mask &
              (UINT32_C(1) << (unsigned int)PLEB_ROLE_INVENTOR)) == 0u ||
             game.steps != (index == 0u ? 16u : 42u) ||
             game.rng != (index == 0u ? 11u :
-                         index == 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
+                         index >= 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
             (index > 0u &&
-             (game.active_member != (index == 3u ? 0 : 1) ||
+             (game.active_member != (index >= 3u ? 0 : 1) ||
               game.inventory[0] != 6))) {
             (void)fprintf(stderr, "FAIL migration fixture=%s size=%zu\n",
                           names[index], size);
             return EXIT_FAILURE;
         }
     }
-    (void)printf("PASS migration-fixtures versions=1,2,3,4 target=%u\n",
+    (void)printf("PASS migration-fixtures versions=1,2,3,4,5 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -455,9 +499,11 @@ static int battle_replay_test(void)
     }
     (void)printf(
         "PASS battle-replay commands=%08x roles=%08x targets=%08x "
-        "outcomes=%08x actions=%d rounds=%d hash=%08x\n",
+        "outcomes=%08x advantage=%08x actions=%d rounds=%d "
+        "orders=%d hash=%08x\n",
         report.command_mask, report.role_mask, report.target_mode_mask,
-        report.outcome_mask, report.actions, report.rounds, report.hash);
+        report.outcome_mask, report.advantage_mask, report.actions,
+        report.rounds, report.order_samples, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -669,7 +715,8 @@ static void usage(const char *program)
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --fixture-test DIR | --audio-test | "
-        "--graphics-test | --battle-replay-test | --version]\n",
+        "--graphics-test | --battle-replay-test | --fixture-dump | "
+        "--version]\n",
         program);
 }
 
@@ -691,6 +738,8 @@ int main(int argc, char **argv)
         return graphics_test();
     if (argc == 2 && strcmp(argv[1], "--battle-replay-test") == 0)
         return battle_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
+        return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         (void)printf("%s 0.3.0 content=%08x save=%u\n",
                      GAME_PROFILE.id, PLEB_CONTENT_CRC,

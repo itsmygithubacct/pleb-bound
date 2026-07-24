@@ -651,22 +651,19 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     }
     draw_timing_meter(renderer, world_view, canvas, game, palette);
     {
-        const pleb_psi_def *power =
-            game->active_member >= 0 &&
-            game->active_member < PLEB_PARTY_COUNT ?
-            pleb_psi(game->selected_psi[game->active_member]) : NULL;
-        const char *target_name =
-            power && power->target == PLEB_TARGET_SELF ?
-            game_party_name(game->active_member) :
-            power && power->target == PLEB_TARGET_ONE_ALLY ?
-            game_party_name(game->selected_party) :
-            power ? game_target_mode_name(power->target) : "NO PSI";
+        int score =
+            game->action_order_cursor > 0 &&
+            game->action_order_cursor <= game->action_order_count ?
+            game->action_scores[game->action_order_cursor - 1] : 0;
         (void)snprintf(label, sizeof label,
-                       "R%d %s I%d/%d // PSI %s // ESC %d%%",
+                       "R%d %s I%d/%d S%d // %s // RUN %d%%",
                        game->battle_round,
                        game_party_name(game->active_member),
                        game->action_order_cursor, game->action_order_count,
-                       target_name, game_escape_chance(game));
+                       score,
+                       game_encounter_advantage_name(
+                           game->encounter_advantage),
+                       game_escape_chance(game));
     }
     text_at(canvas, ui_view, 18.0f, 151.0f, label, palette->accent, 1);
     if (game->active_member >= 0 && game->active_member < PLEB_PARTY_COUNT) {
@@ -685,7 +682,9 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
         float width = 286.0f * (float)game->transition_ticks / 12.0f;
         ki_td_soft_fill_rect(renderer, ui_view, 17.0f, 35.0f, width,
                              122.0f, palette->accent, 0.34f);
-        text_at(canvas, ui_view, 111.0f, 90.0f, "ENCOUNTER!",
+        text_at(canvas, ui_view, 78.0f, 90.0f,
+                game_encounter_advantage_name(
+                    game->encounter_advantage),
                 palette->text, 2);
     }
 }

@@ -118,6 +118,12 @@ class CampaignCompilerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "speed must be between"):
             COMPILER.validate(data)
 
+    def test_accepts_stunned_condition(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][0]["inflicts"] = "stunned"
+        validated = COMPILER.validate(data)
+        self.assertEqual(validated["enemies"][0]["inflicts"], "stunned")
+
 
 if __name__ == "__main__":
     unittest.main()
