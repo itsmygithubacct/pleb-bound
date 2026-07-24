@@ -80,8 +80,9 @@ so he no longer leans sideways or shifts his torso while walking.
 
 ## Controls
 
-- World: WASD/arrows move, Enter/Space interacts, I opens inventory, and B
-  starts an available area encounter.
+- World: WASD/arrows move, Enter/Space interacts, `1` makes Pip complete a
+  visible Bent Bat practice swing anywhere, I opens inventory, and B starts
+  an available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next carried consumable; 1 Bashes, 2 uses PSI, 3 uses the selected
   consumable, 4 Talks, R uses the active member's role action, and G Guards.

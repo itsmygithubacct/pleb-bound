@@ -490,7 +490,7 @@ static void handle_key(const kittykb_event *event, game_state *game,
     else if (event->key == KITTYKB_KEY_DOWN || event_letter(event, 's'))
         result = directional_input(game, 0, 1);
     else if (!repeat && kittykb_event_matches_key(event, '1'))
-        result = game_battle_command(game, PLEB_COMMAND_BASH);
+        result = game_standard_attack(game);
     else if (!repeat && kittykb_event_matches_key(event, '2'))
         result = game_battle_command(game, PLEB_COMMAND_PSI);
     else if (!repeat && kittykb_event_matches_key(event, '3'))

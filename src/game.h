@@ -29,7 +29,7 @@
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xdb12c2b3)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xe6e1c628)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0x0535b5d3)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x73861c7b)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x2f9ec2bd)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -259,6 +259,7 @@ void game_update(game_state *game);
 game_event game_move(game_state *game, int dx, int dy);
 game_event game_action(game_state *game);
 game_event game_battle_command(game_state *game, pleb_command command);
+game_event game_standard_attack(game_state *game);
 game_event game_begin_encounter(game_state *game);
 game_event game_begin_group(game_state *game, int group_index,
                             int scripted_object);

@@ -108,6 +108,10 @@ static ki_td_rgba8 player_motion_cell(const game_state *game,
     int column;
     bool mirrored = false;
     game_hero_motion_variant variant = GAME_HERO_MOTION_DOWN_A;
+    if (game->standard_attack_ticks > 0 &&
+        game->standard_attack_actor == PLEB_ROLE_KID)
+        return game_graphics_cell(
+            graphics, GAME_GRAPHICS_CHARACTERS, PLEB_ROLE_KID, 6);
     if (game->player_facing == GAME_PLAYER_DOWN) {
         if (!moving || (phase & 1) == 0)
             column = 0;
@@ -991,7 +995,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "WASD MOVE ENTER ACT I ITEMS B BATTLE F2/F3/F4 ACCESS F5 SAVE",
+                "WASD MOVE ENTER ACT 1 SWING I ITEMS B BATTLE F2/F3/F4 ACCESS",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 211.0f,

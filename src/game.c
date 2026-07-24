@@ -448,6 +448,23 @@ int game_standard_bash_damage(const game_state *game, int party_index,
     return maximum_int(1, damage);
 }
 
+game_event game_standard_attack(game_state *game)
+{
+    if (!game) return GAME_EVENT_NONE;
+    if (game->mode == GAME_MODE_ENCOUNTER)
+        return game_battle_command(game, PLEB_COMMAND_BASH);
+    if (game->mode != GAME_MODE_WORLD || game->transition_ticks > 0 ||
+        game->standard_attack_ticks > 0 ||
+        game->party[PLEB_ROLE_KID].hp <= 0)
+        return GAME_EVENT_NONE;
+    game->standard_attack_ticks = GAME_STANDARD_ATTACK_TICKS;
+    game->standard_attack_actor = PLEB_ROLE_KID;
+    game->standard_attack_target = -1;
+    game->active_member = PLEB_ROLE_KID;
+    set_message(game, "Pip swings the Bent Bat through a full practice arc.");
+    return GAME_EVENT_HIT;
+}
+
 static bool level_member(pleb_party_member *member, int index)
 {
     bool leveled = false;
@@ -1679,14 +1696,17 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
           (game->standard_attack_actor != -1 ||
            game->standard_attack_target != -1)) ||
          (game->standard_attack_ticks > 0 &&
-          (game->mode != GAME_MODE_ENCOUNTER ||
-           game->standard_attack_actor < 0 ||
+          (game->standard_attack_actor < 0 ||
            game->standard_attack_actor >= PLEB_PARTY_COUNT ||
            (game->joined_mask &
             (UINT32_C(1) <<
              (unsigned int)game->standard_attack_actor)) == 0u ||
-           game->standard_attack_target < 0 ||
-           game->standard_attack_target >= game->enemy_count))))
+           !((game->mode == GAME_MODE_WORLD &&
+              game->standard_attack_actor == PLEB_ROLE_KID &&
+              game->standard_attack_target == -1) ||
+             (game->mode == GAME_MODE_ENCOUNTER &&
+              game->standard_attack_target >= 0 &&
+              game->standard_attack_target < game->enemy_count))))))
         message = "standard attack presentation is invalid";
     if (!message && game->mode == GAME_MODE_DIALOGUE &&
         (!pleb_object(game->dialogue_object) || game->dialogue_line < 0 ||
@@ -2472,6 +2492,20 @@ bool game_genre_selftest(char *error, size_t error_size)
     game.tick = UINT32_C(18);
     if (game_timing_grade(&game) != 2)
         return fail_test(error, error_size, "double timing pattern failed");
+
+    game_init(&game);
+    if (game_standard_attack(&game) != GAME_EVENT_HIT ||
+        game.mode != GAME_MODE_WORLD ||
+        game.standard_attack_ticks != GAME_STANDARD_ATTACK_TICKS ||
+        game.standard_attack_actor != PLEB_ROLE_KID ||
+        game.standard_attack_target != -1 ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "world Bent Bat practice swing failed");
+    game_update(&game);
+    if (game.standard_attack_ticks != GAME_STANDARD_ATTACK_TICKS - 1)
+        return fail_test(error, error_size,
+                         "world Bent Bat swing did not animate");
 
     game_init(&game);
     game.party[PLEB_ROLE_KID].weapon = 3;
