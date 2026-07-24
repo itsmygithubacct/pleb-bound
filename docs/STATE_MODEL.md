@@ -26,6 +26,64 @@ recovery runs. Victory or surrender stabilizes any still-MORTAL joined member
 to a target of one HP before returning to the world. The headless battle replay
 covers rescue, failure, multi-hit, healing-cap, and battle-end boundaries.
 
+## Field encounter policy
+
+Field enemies are authored records with stable area, home cell, encounter
+group, patrol radius, notice radius, leash radius, movement pace, flee level,
+and respawn delay. The content compiler rejects unknown or boss groups,
+unreachable homes, overlapping actors, blocked or object cells, area starts,
+door destinations, invalid radius ordering, and groups that are not available
+in their actor's area. Ordinary authored areas set their hidden step-encounter
+stride to zero, so their non-scripted encounters originate from visible actors.
+The shipped actor order is append-only because each v10 save slot addresses its
+actor by that compiled order.
+
+One successful player step advances the field simulation once. Blocked
+movement, menus, dialogue, and render updates do not advance it. Actors outside
+the current area do not move, although despawn cooldowns remain measured in
+successful world steps. Actor decisions consume only the saved game RNG, and
+pathfinding uses the fixed grid-neighbor order.
+
+Every actor is in exactly one of seven states:
+
+- `IDLE` waits for its authored pace, then exposes `PATROL`.
+- `PATROL` takes one seeded legal step within its home radius and returns to
+  `IDLE`.
+- `NOTICE` is a one-step visible and audible tell before pursuit.
+- `CHASE` follows a shortest legal path for at most two cells per player step
+  and gives up at its leash.
+- `FLEE` is selected instead of `NOTICE` when the strongest joined member meets
+  the actor's flee level. It takes one seeded legal step that strictly
+  increases player distance.
+- `RETURN` follows a shortest legal path to the authored home and becomes
+  `IDLE` there.
+- `DESPAWN` hides the actor during an encounter and its following cooldown.
+  Respawn waits at one step if either the player or another actor occupies the
+  home cell.
+
+Active actors cannot enter walls, water, authored object cells, area starts,
+door destinations, another actor, or the player's cell except to begin a
+contact encounter. These invariants are checked both after simulation and
+during save decode. The seeded field replay visits every state, rejects
+reserved-cell and overlap corruption, and performs 128 safety steps in each of
+the four areas.
+
+Contact uses the facing of the actor being approached. When the player enters
+an actor's cell while moving in the same direction the actor faces, the player
+has approached from behind and receives a `PARTY OPENING`. Front or side player
+contact is `EVEN`. A code-native pointer over every packaged enemy sprite makes
+its facing readable before contact. When a chasing actor enters the player's
+cell while moving in the same direction the player faces, it has reached the
+party from behind and creates an `ENEMY AMBUSH`; other actor-initiated contact
+is even. These three outcomes enter the existing initiative policy and emit
+distinct color-independent text and audio cues.
+
+Encounter start first marks the source actor `DESPAWN`, assigns its cooldown,
+and stores a checked actor-to-battle link. If encounter construction fails, the
+actor state rolls back. Victory, surrender, escape, and defeat all clear the
+link while preserving the cooldown. Version-10 saves store actor position,
+facing, state, wait/cooldown timers, and the encounter link atomically.
+
 ## Battle sequence policy
 
 Each round creates one action token for every conscious joined member and every
@@ -229,22 +287,23 @@ full-shield status prevention, miss preservation, and two-hit PSI splitting.
 
 ## Save policy
 
-Version 9 is a canonical 768-byte little-endian payload. It stores the full
+Version 10 is a canonical 1024-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
 presentation state, accessibility settings, transition state, an in-flight
 standard-attack pose, cinematic selection, and the four-member role-practice
-mask. In-progress battle state
-additionally stores deterministic action tokens and scores, the current cursor,
-opening advantage, repeated run attempts, persistent Auto state, physical and
-ability shield strength/lifetime, counter strength/charges, reflection charges,
-and the last terminal battle outcome. Unused envelope bytes must be zero, so
-alternate or partially written encodings are rejected.
+mask. It also stores every field actor's position, facing, behavior state,
+wait/cooldown timers, and the active field-encounter link. In-progress battle
+state additionally stores deterministic action tokens and scores, the current
+cursor, opening advantage, repeated run attempts, persistent Auto state,
+physical and ability shield strength/lifetime, counter strength/charges,
+reflection charges, and the last terminal battle outcome. Unused envelope
+bytes must be zero, so alternate or partially written encodings are rejected.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. Adding them therefore does not change the version-9 payload or any
+state. Adding them therefore does not change the version-10 payload or any
 legacy migration.
 
 The decoder dispatches only exact known layouts:
@@ -258,9 +317,13 @@ The decoder dispatches only exact known layouts:
 - v7: 768-byte battle state with formation rows and persistent Auto
 - v8: 768-byte battle state with shield, counter, and reflection state
 - v9: 768-byte campaign state with persistent role-practice progress
+- v10: 1024-byte campaign state with visible field-enemy state
 
-Migration never reads a legacy payload using current array sizes. V1 through v8
-initialize new fields from current defaults. If the legacy story has passed
+Migration never reads a legacy payload using current array sizes. V1 through v9
+initialize field actors at their authored homes with no active encounter link.
+If a legacy player already occupies a newly authored home, only that actor
+starts with a one-step deferred respawn and remains deferred until its home is
+clear. If the legacy story has passed
 Beryl's introduction, Beryl joins at the deterministic average legacy party
 level with bounded story-stage bond; otherwise the original three-member
 membership is retained. Legacy saves begin with Pip and Mo in Front, Dot and
@@ -272,8 +335,9 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen. Each legacy layout
-has a checked golden fixture in `tests/fixtures/`.
+Every v1-v8 save begins with all four role tutorials unseen; v9 preserves its
+role-practice mask. Each v1-v9 legacy layout has a checked golden fixture in
+`tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
 selections, unsafe cash or inventory values, inconsistent dialogue/battle/

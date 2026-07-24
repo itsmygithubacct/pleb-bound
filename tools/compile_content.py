@@ -17,6 +17,8 @@ COLUMNS = 20
 MAX_AREA_GROUPS = 4
 MAX_DIALOGUE = 4
 MAX_ENEMIES = 3
+MIN_FIELD_ENEMIES = 7
+MAX_FIELD_ENEMIES = 8
 EXPECTED_ITEMS = 8
 MIN_ENEMIES = 8
 MIN_GROUPS = 6
@@ -169,7 +171,16 @@ def require_string(record: dict, key: str, context: str) -> str:
 def validate(data: object) -> dict:
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         fail("campaign schema_version must be 1")
-    required = {"schema_version", "areas", "items", "psi", "enemies", "groups", "objects"}
+    required = {
+        "schema_version",
+        "areas",
+        "items",
+        "psi",
+        "enemies",
+        "groups",
+        "field_enemies",
+        "objects",
+    }
     if set(data) != required:
         fail("campaign top-level keys do not match schema")
     for key in required - {"schema_version"}:
@@ -399,6 +410,71 @@ def validate(data: object) -> dict:
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
 
+    field_enemies = data["field_enemies"]
+    if not MIN_FIELD_ENEMIES <= len(field_enemies) <= MAX_FIELD_ENEMIES:
+        fail(
+            f"campaign requires {MIN_FIELD_ENEMIES} to "
+            f"{MAX_FIELD_ENEMIES} field enemies"
+        )
+    field_positions: set[tuple[int, int, int]] = set()
+    reserved_positions = set(positions)
+    reserved_positions.update(
+        (area_index, area["start"][0], area["start"][1])
+        for area_index, area in enumerate(areas)
+    )
+    reserved_positions.update(
+        tuple(obj["target"])
+        for obj in objects
+        if obj.get("script") == "door"
+    )
+    for field_enemy in field_enemies:
+        context = (
+            f"field enemy {identifier(field_enemy, 'field enemy')}"
+        )
+        area_index = integer(field_enemy, "area", -1)
+        group_index = integer(field_enemy, "group", -1)
+        position = field_enemy.get("position")
+        if area_index < 0 or area_index >= len(areas):
+            fail(f"{context}.area is invalid")
+        if (
+            not isinstance(position, list)
+            or len(position) != 2
+            or not all(is_integer(value) for value in position)
+        ):
+            fail(f"{context}.position must contain two integers")
+        x, y = position
+        if (
+            not (0 <= x < COLUMNS and 0 <= y < ROWS)
+            or areas[area_index]["map"][y][x] != "."
+        ):
+            fail(f"{context}.position must identify open floor")
+        location = (area_index, x, y)
+        if location in field_positions:
+            fail(f"{context}.position is already occupied")
+        if location in reserved_positions:
+            fail(f"{context}.position is reserved for an object or transition")
+        field_positions.add(location)
+        if group_index < 0 or group_index >= len(groups):
+            fail(f"{context}.group references an unknown group")
+        if groups[group_index].get("boss", False):
+            fail(f"{context}.group cannot reference a boss")
+        if group_index not in areas[area_index]["encounter_groups"]:
+            fail(f"{context}.group is not authored for its area")
+        patrol_radius = bounded_integer(
+            field_enemy, "patrol_radius", 1, COLUMNS + ROWS
+        )
+        notice_radius = bounded_integer(
+            field_enemy, "notice_radius", 1, COLUMNS + ROWS
+        )
+        leash_radius = bounded_integer(
+            field_enemy, "leash_radius", 1, COLUMNS + ROWS
+        )
+        if not patrol_radius <= notice_radius <= leash_radius:
+            fail(f"{context} radii must satisfy patrol <= notice <= leash")
+        bounded_integer(field_enemy, "pace", 1, 8)
+        bounded_integer(field_enemy, "flee_level", 1, MAX_LEVEL)
+        bounded_integer(field_enemy, "respawn_steps", 1, 99)
+
     for area_index, area in enumerate(areas):
         reachable = {tuple(area["start"])}
         pending = list(reachable)
@@ -415,6 +491,15 @@ def validate(data: object) -> dict:
         for obj in objects:
             if obj["area"] == area_index and tuple(obj["position"]) not in reachable:
                 fail(f"object {obj['id']} is unreachable from {area['id']}.start")
+        for field_enemy in field_enemies:
+            if (
+                field_enemy["area"] == area_index
+                and tuple(field_enemy["position"]) not in reachable
+            ):
+                fail(
+                    f"field enemy {field_enemy['id']} is unreachable "
+                    f"from {area['id']}.start"
+                )
     return data
 
 
@@ -510,6 +595,36 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_GROUP_COUNT = {len(data['groups'])}u;", ""])
 
+    lines.append("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[] = {")
+    for field_enemy in data["field_enemies"]:
+        lines.append("    {")
+        lines.append(
+            f"        .id = {c_string(field_enemy['id'])}, "
+            f".area = {field_enemy['area']},"
+        )
+        lines.append(
+            f"        .x = {field_enemy['position'][0]}, "
+            f".y = {field_enemy['position'][1]}, "
+            f".group = {field_enemy['group']},"
+        )
+        lines.append(
+            f"        .patrol_radius = {field_enemy['patrol_radius']}, "
+            f".notice_radius = {field_enemy['notice_radius']}, "
+            f".leash_radius = {field_enemy['leash_radius']},"
+        )
+        lines.append(
+            f"        .pace = {field_enemy['pace']}, "
+            f".flee_level = {field_enemy['flee_level']}, "
+            f".respawn_steps = {field_enemy['respawn_steps']}"
+        )
+        lines.append("    },")
+    lines.extend([
+        "};",
+        f"const size_t PLEB_FIELD_ENEMY_COUNT = "
+        f"{len(data['field_enemies'])}u;",
+        "",
+    ])
+
     lines.append("const pleb_object_def PLEB_OBJECTS[] = {")
     for obj in data["objects"]:
         target = obj.get("target", [-1, 0, 0])
@@ -557,6 +672,7 @@ def main() -> int:
             f"areas={len(data['areas'])} objects={len(data['objects'])} "
             f"items={len(data['items'])} psi={len(data['psi'])} "
             f"enemies={len(data['enemies'])} groups={len(data['groups'])} "
+            f"field={len(data['field_enemies'])} "
             f"crc={zlib.crc32(source_bytes) & 0xffffffff:08x}"
         )
         return 0

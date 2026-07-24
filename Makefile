@@ -95,7 +95,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-battle test-fixtures test-long test-content \
+test: $(BIN) test-headless test-battle test-field test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -111,6 +111,9 @@ test-long: $(BIN)
 
 test-battle: $(BIN)
 	./$(BIN) --battle-replay-test
+
+test-field: $(BIN)
+	./$(BIN) --field-replay-test
 
 test-fixtures: $(BIN)
 	./$(BIN) --fixture-test tests/fixtures
@@ -295,7 +298,7 @@ test-package: package
 		build/package-root/usr/bin/$(BIN) --selftest
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --audio-test | \
-		rg 'semantic-cues=20$$'
+		rg 'semantic-cues=23$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
@@ -310,7 +313,7 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --selftest
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
-		rg 'semantic-cues=20$$'
+		rg 'semantic-cues=23$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
@@ -321,6 +324,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-long test-fixtures test-content test-audio test-graphics \
+.PHONY: all test test-headless test-battle test-field test-long test-fixtures \
+	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package release-smoke clean

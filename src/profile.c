@@ -24,7 +24,10 @@ const game_profile GAME_PROFILE = {
         "world/phone_ring.wav",
         "world/party_join.wav",
         "world/strange_event.wav",
-        "battle/attack_miss.wav"
+        "battle/attack_miss.wav",
+        "field/enemy_notice.wav",
+        "field/player_advantage.wav",
+        "field/enemy_advantage.wav"
     },
     .background = UINT32_C(0x241c38),
     .panel = UINT32_C(0x51446d),

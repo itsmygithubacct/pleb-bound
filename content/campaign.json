@@ -6,7 +6,7 @@
       "name": "Maple Loop",
       "location": "A street where every mailbox knows your name",
       "start": [2, 3],
-      "encounter_stride": 22,
+      "encounter_stride": 0,
       "encounter_groups": [0, 1],
       "map": [
         "####################",
@@ -50,7 +50,7 @@
       "name": "Civic Mall Annex",
       "location": "Proud home of one store and eleven corridors",
       "start": [2, 9],
-      "encounter_stride": 16,
+      "encounter_stride": 0,
       "encounter_groups": [2, 3, 4],
       "map": [
         "####################",
@@ -72,7 +72,7 @@
       "name": "Moon Basement",
       "location": "The part of the moon zoned for laundry",
       "start": [2, 9],
-      "encounter_stride": 12,
+      "encounter_stride": 0,
       "encounter_groups": [3, 4],
       "map": [
         "####################",
@@ -135,6 +135,15 @@
     {"id": "weather_committee", "enemies": [5, 6], "cash": 28, "xp": 30},
     {"id": "retail_nightmare", "enemies": [3, 1, 4], "cash": 30, "xp": 34},
     {"id": "lunar_discipline", "enemies": [7, 5, 5], "cash": 60, "xp": 72, "boss": true}
+  ],
+  "field_enemies": [
+    {"id": "maple_meter", "area": 0, "position": [17, 3], "group": 0, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 5, "respawn_steps": 8},
+    {"id": "maple_pigeons", "area": 0, "position": [6, 5], "group": 1, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 6, "respawn_steps": 9},
+    {"id": "mall_patrol_west", "area": 2, "position": [5, 5], "group": 2, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 9, "respawn_steps": 10},
+    {"id": "mall_weather", "area": 2, "position": [17, 5], "group": 3, "patrol_radius": 3, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 12, "respawn_steps": 12},
+    {"id": "mall_coupons", "area": 2, "position": [13, 9], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 10, "respawn_steps": 10},
+    {"id": "moon_weather", "area": 3, "position": [5, 3], "group": 3, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 12, "respawn_steps": 12},
+    {"id": "moon_coupons", "area": 3, "position": [14, 6], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 11, "respawn_steps": 11}
   ],
   "objects": [
     {"id": "beryl", "area": 0, "position": [5, 1], "kind": "npc", "script": "gift", "set_stage": 1, "flag": 0, "once": true, "reward_item": 0, "reward_cash": 4, "join_actor": 3, "dialogue": ["BERYL: The mailboxes have started voting.", "BERYL: Take this sandwich. Democracy is hungry. I am coming with you."]},

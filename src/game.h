@@ -15,12 +15,13 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 9u
-#define GAME_SAVE_BYTES 768u
-#define GAME_AUDIO_CUE_COUNT 20u
+#define GAME_SAVE_VERSION 10u
+#define GAME_SAVE_BYTES 1024u
+#define GAME_AUDIO_CUE_COUNT 23u
 #define PLEB_PARTY_COUNT 4
 #define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
 #define PLEB_ENEMY_SLOTS 3
+#define PLEB_FIELD_ENEMY_SLOTS 8
 #define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
 #define PLEB_INVENTORY_COUNT 8
 #define PLEB_MAX_MOOD 140
@@ -31,10 +32,10 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xb84ee8a0)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8719757c)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x01d141f2)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x6ff53893)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xf67b399e)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x8d772312)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x78e8bde3)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -73,7 +74,10 @@ typedef enum game_event {
     GAME_EVENT_PHONE,
     GAME_EVENT_PARTY,
     GAME_EVENT_STRANGE,
-    GAME_EVENT_MISS
+    GAME_EVENT_MISS,
+    GAME_EVENT_NOTICE,
+    GAME_EVENT_PARTY_ADVANTAGE,
+    GAME_EVENT_ENEMY_ADVANTAGE
 } game_event;
 
 typedef enum game_audio_cue {
@@ -96,7 +100,10 @@ typedef enum game_audio_cue {
     GAME_AUDIO_PHONE,
     GAME_AUDIO_PARTY,
     GAME_AUDIO_STRANGE,
-    GAME_AUDIO_MISS
+    GAME_AUDIO_MISS,
+    GAME_AUDIO_NOTICE,
+    GAME_AUDIO_PARTY_ADVANTAGE,
+    GAME_AUDIO_ENEMY_ADVANTAGE
 } game_audio_cue;
 
 typedef enum pleb_role {
@@ -151,6 +158,17 @@ typedef enum pleb_encounter_advantage {
     PLEB_ADVANTAGE_ENEMY,
     PLEB_ADVANTAGE_COUNT
 } pleb_encounter_advantage;
+
+typedef enum pleb_field_enemy_mode {
+    PLEB_FIELD_IDLE = 0,
+    PLEB_FIELD_PATROL,
+    PLEB_FIELD_NOTICE,
+    PLEB_FIELD_CHASE,
+    PLEB_FIELD_FLEE,
+    PLEB_FIELD_RETURN,
+    PLEB_FIELD_DESPAWN,
+    PLEB_FIELD_MODE_COUNT
+} pleb_field_enemy_mode;
 
 typedef enum pleb_formation_row {
     PLEB_FORMATION_FRONT = 0,
@@ -245,6 +263,15 @@ typedef struct pleb_guest_state {
     bool active;
 } pleb_guest_state;
 
+typedef struct pleb_field_enemy_state {
+    int x;
+    int y;
+    game_player_facing facing;
+    pleb_field_enemy_mode mode;
+    int wait_steps;
+    int respawn_steps;
+} pleb_field_enemy_state;
+
 typedef struct game_state {
     int area;
     int player_x;
@@ -300,6 +327,8 @@ typedef struct game_state {
     int enemy_attack_damage;
     uint32_t event_serial;
     uint32_t role_tutorial_mask;
+    pleb_field_enemy_state field_enemies[PLEB_FIELD_ENEMY_SLOTS];
+    int field_encounter_enemy;
     bool reduced_motion;
     bool high_contrast;
     bool timing_assist;
@@ -331,6 +360,15 @@ typedef struct pleb_battle_replay_report {
     int auto_interrupts;
 } pleb_battle_replay_report;
 
+typedef struct pleb_field_replay_report {
+    uint32_t behavior_mask;
+    uint32_t advantage_mask;
+    uint32_t hash;
+    int contacts;
+    int respawns;
+    int safety_samples;
+} pleb_field_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -350,6 +388,7 @@ const char *game_enemy_condition_name(pleb_enemy_condition condition);
 const char *game_target_mode_name(pleb_target_mode mode);
 const char *game_vital_state_name(pleb_vital_state state);
 const char *game_encounter_advantage_name(pleb_encounter_advantage advantage);
+const char *game_field_enemy_mode_name(pleb_field_enemy_mode mode);
 const char *game_formation_name(pleb_formation_row row);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
@@ -396,6 +435,8 @@ bool game_long_campaign_test(uint32_t ticks, uint32_t *hash,
                              char *error, size_t error_size);
 bool game_battle_replay_test(pleb_battle_replay_report *report,
                              char *error, size_t error_size);
+bool game_field_replay_test(pleb_field_replay_report *report,
+                            char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,
                         uint8_t payload[GAME_SAVE_BYTES]);

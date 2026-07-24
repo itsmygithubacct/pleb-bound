@@ -44,6 +44,12 @@ const pleb_group_def *pleb_group(int index)
            &PLEB_GROUPS[index] : NULL;
 }
 
+const pleb_field_enemy_def *pleb_field_enemy(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_FIELD_ENEMY_COUNT ?
+           &PLEB_FIELD_ENEMIES[index] : NULL;
+}
+
 const pleb_object_def *pleb_object(int index)
 {
     return index >= 0 && (size_t)index < PLEB_OBJECT_COUNT ?
@@ -111,7 +117,9 @@ bool pleb_content_validate(char *error, size_t error_size)
     int row;
     if (PLEB_AREA_COUNT < 4u || PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
         PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
-        PLEB_GROUP_COUNT < 6u || PLEB_OBJECT_COUNT < 12u)
+        PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
+        PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
+        PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
     for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
         const pleb_area_def *area = &PLEB_AREAS[index];
@@ -204,6 +212,23 @@ bool pleb_content_validate(char *error, size_t error_size)
             (PLEB_ENEMIES[index].psi_immunities &
              ~valid_immunities) != 0u)
             message = "compiled enemy attack or immunity is invalid";
+    }
+    for (index = 0u; !message && index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *field = &PLEB_FIELD_ENEMIES[index];
+        const pleb_area_def *area = pleb_area(field->area);
+        const pleb_group_def *group = pleb_group(field->group);
+        if (!area || !group || group->boss || field->x < 0 ||
+            field->x >= GAME_WORLD_COLUMNS || field->y < 0 ||
+            field->y >= GAME_WORLD_ROWS ||
+            area->tiles[field->y][field->x] != '.' ||
+            field->patrol_radius < 1 ||
+            field->notice_radius < field->patrol_radius ||
+            field->leash_radius < field->notice_radius ||
+            field->leash_radius > GAME_WORLD_COLUMNS + GAME_WORLD_ROWS ||
+            field->pace < 1 || field->pace > 8 ||
+            field->flee_level < 1 || field->flee_level > PLEB_MAX_LEVEL ||
+            field->respawn_steps < 1 || field->respawn_steps > 99)
+            message = "compiled field enemy is invalid";
     }
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];

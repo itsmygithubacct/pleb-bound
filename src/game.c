@@ -30,7 +30,15 @@
 #define GAME_V8_USED_BYTES \
     (GAME_V7_USED_BYTES + \
      PLEB_PARTY_COUNT * GAME_DEFENSE_FIELDS_PER_MEMBER * 4u)
+#define GAME_V9_VERSION UINT32_C(9)
 #define GAME_V9_USED_BYTES (GAME_V8_USED_BYTES + 4u)
+#define GAME_V9_BYTES GAME_V4_BYTES
+#define GAME_FIELD_FIELDS_PER_ENEMY 6u
+#define GAME_V10_USED_BYTES \
+    (GAME_V9_USED_BYTES + \
+     PLEB_FIELD_ENEMY_SLOTS * GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
+#define GAME_FIELD_CELL_COUNT \
+    ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
 #define GAME_LEGACY_BYTES 40u
 #define GAME_STANDARD_ATTACK_TICKS 12
@@ -97,6 +105,8 @@ static pleb_command choose_auto_command(game_state *game, int actor_index);
 static game_event battle_command(game_state *game, pleb_command command,
                                  bool automatic);
 static bool replay_prepare_four(game_state *game, int group);
+static void initialize_field_enemies(game_state *game);
+static void clear_field_encounter(game_state *game);
 
 static void set_message(game_state *game, const char *message)
 {
@@ -341,6 +351,21 @@ const char *game_encounter_advantage_name(pleb_encounter_advantage advantage)
     return "?";
 }
 
+const char *game_field_enemy_mode_name(pleb_field_enemy_mode mode)
+{
+    switch (mode) {
+    case PLEB_FIELD_IDLE: return "IDLE";
+    case PLEB_FIELD_PATROL: return "PATROL";
+    case PLEB_FIELD_NOTICE: return "NOTICE";
+    case PLEB_FIELD_CHASE: return "CHASE";
+    case PLEB_FIELD_FLEE: return "FLEE";
+    case PLEB_FIELD_RETURN: return "RETURN";
+    case PLEB_FIELD_DESPAWN: return "DESPAWN";
+    case PLEB_FIELD_MODE_COUNT: break;
+    }
+    return "?";
+}
+
 const char *game_formation_name(pleb_formation_row row)
 {
     switch (row) {
@@ -580,6 +605,482 @@ static bool tile_walkable_in_area(int area_index, int x, int y)
     return area_world_grid_init(area_index, &grid) &&
            kilix_world_cell_walkable(
                &grid, (kilix_world_cell){(int32_t)x, (int32_t)y});
+}
+
+typedef struct field_navigation_context {
+    const game_state *game;
+    int field_index;
+    int goal_x;
+    int goal_y;
+    bool allow_goal;
+} field_navigation_context;
+
+static int field_distance(int left_x, int left_y, int right_x, int right_y)
+{
+    int dx = left_x - right_x;
+    int dy = left_y - right_y;
+    if (dx < 0) dx = -dx;
+    if (dy < 0) dy = -dy;
+    return dx + dy;
+}
+
+static bool field_cell_reserved(int area_index, int x, int y)
+{
+    const pleb_area_def *area = pleb_area(area_index);
+    size_t index;
+    if (!area) return true;
+    if (area->start_x == x && area->start_y == y) return true;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        if (object->area == area_index &&
+            object->x == x && object->y == y)
+            return true;
+        if (object->script == PLEB_SCRIPT_DOOR &&
+            object->target_area == area_index &&
+            object->target_x == x && object->target_y == y)
+            return true;
+    }
+    return false;
+}
+
+static bool field_enemy_active(const pleb_field_enemy_state *field)
+{
+    return field && field->mode != PLEB_FIELD_DESPAWN;
+}
+
+static int field_enemy_at(const game_state *game, int area_index, int x, int y,
+                          int except)
+{
+    size_t index;
+    if (!game) return -1;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        if ((int)index == except || definition->area != area_index ||
+            !field_enemy_active(field))
+            continue;
+        if (field->x == x && field->y == y) return (int)index;
+    }
+    return -1;
+}
+
+static bool field_navigation_walkable(void *context, kilix_world_cell cell)
+{
+    const field_navigation_context *navigation = context;
+    const pleb_field_enemy_def *definition;
+    if (!navigation || !navigation->game) return false;
+    definition = pleb_field_enemy(navigation->field_index);
+    if (!definition ||
+        !tile_walkable_in_area(definition->area, (int)cell.x, (int)cell.y))
+        return false;
+    if (field_cell_reserved(definition->area, (int)cell.x, (int)cell.y))
+        return false;
+    if (navigation->allow_goal &&
+        (int)cell.x == navigation->goal_x &&
+        (int)cell.y == navigation->goal_y)
+        return true;
+    if (field_enemy_at(navigation->game, definition->area,
+                       (int)cell.x, (int)cell.y,
+                       navigation->field_index) >= 0)
+        return false;
+    return navigation->game->area != definition->area ||
+           navigation->game->player_x != (int)cell.x ||
+           navigation->game->player_y != (int)cell.y;
+}
+
+static bool field_path_step(const game_state *game, int field_index,
+                            int goal_x, int goal_y, bool allow_goal,
+                            int *next_x, int *next_y)
+{
+    field_navigation_context context = {
+        game, field_index, goal_x, goal_y, allow_goal
+    };
+    const pleb_field_enemy_state *field;
+    kilix_world_grid grid;
+    kilix_world_search search;
+    uint32_t heap[GAME_FIELD_CELL_COUNT];
+    size_t positions[GAME_FIELD_CELL_COUNT];
+    uint32_t distance[GAME_FIELD_CELL_COUNT];
+    size_t previous[GAME_FIELD_CELL_COUNT];
+    uint8_t closed[GAME_FIELD_CELL_COUNT];
+    kilix_world_cell path[GAME_FIELD_CELL_COUNT];
+    size_t path_count = 0u;
+    if (!game || !next_x || !next_y ||
+        field_index < 0 ||
+        (size_t)field_index >= PLEB_FIELD_ENEMY_COUNT)
+        return false;
+    field = &game->field_enemies[field_index];
+    if (kilix_world_grid_init(
+            &grid, GAME_WORLD_COLUMNS, GAME_WORLD_ROWS, &context,
+            field_navigation_walkable, NULL, NULL) != KILIX_WORLD_OK ||
+        kilix_world_search_bind(
+            &search, heap, positions, distance, previous, closed,
+            GAME_FIELD_CELL_COUNT) != KILIX_WORLD_OK ||
+        kilix_world_find_path(
+            &grid,
+            (kilix_world_cell){(int32_t)field->x, (int32_t)field->y},
+            (kilix_world_cell){(int32_t)goal_x, (int32_t)goal_y},
+            &search, path, GAME_FIELD_CELL_COUNT, &path_count, NULL) !=
+            KILIX_WORLD_OK ||
+        path_count < 2u)
+        return false;
+    *next_x = (int)path[1].x;
+    *next_y = (int)path[1].y;
+    return true;
+}
+
+static void field_facing_vector(game_player_facing facing, int *dx, int *dy)
+{
+    *dx = 0;
+    *dy = 0;
+    if (facing == GAME_PLAYER_LEFT) *dx = -1;
+    else if (facing == GAME_PLAYER_RIGHT) *dx = 1;
+    else if (facing == GAME_PLAYER_UP) *dy = -1;
+    else if (facing == GAME_PLAYER_DOWN) *dy = 1;
+}
+
+static game_player_facing field_facing_from_step(
+    game_player_facing fallback, int dx, int dy)
+{
+    if (dx < 0) return GAME_PLAYER_LEFT;
+    if (dx > 0) return GAME_PLAYER_RIGHT;
+    if (dy < 0) return GAME_PLAYER_UP;
+    if (dy > 0) return GAME_PLAYER_DOWN;
+    return fallback;
+}
+
+static int maximum_party_level(const game_state *game)
+{
+    int level = 1;
+    int index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) != 0u)
+            level = maximum_int(level, game->party[index].level);
+    return level;
+}
+
+static void reset_field_enemy(game_state *game, int field_index)
+{
+    const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
+    pleb_field_enemy_state *field;
+    if (!game || !definition || field_index < 0 ||
+        field_index >= PLEB_FIELD_ENEMY_SLOTS)
+        return;
+    field = &game->field_enemies[field_index];
+    (void)memset(field, 0, sizeof *field);
+    field->x = definition->x;
+    field->y = definition->y;
+    field->facing = (game_player_facing)(field_index % 4);
+    field->mode = PLEB_FIELD_IDLE;
+}
+
+static void initialize_field_enemies(game_state *game)
+{
+    size_t index;
+    if (!game) return;
+    (void)memset(game->field_enemies, 0, sizeof game->field_enemies);
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index)
+        reset_field_enemy(game, (int)index);
+    game->field_encounter_enemy = -1;
+}
+
+static void defer_legacy_field_spawn_conflicts(game_state *game)
+{
+    size_t index;
+    if (!game) return;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        if (definition->area != game->area ||
+            field->x != game->player_x || field->y != game->player_y)
+            continue;
+        field->mode = PLEB_FIELD_DESPAWN;
+        field->wait_steps = 0;
+        field->respawn_steps = 1;
+    }
+}
+
+static void clear_field_encounter(game_state *game)
+{
+    if (game) game->field_encounter_enemy = -1;
+}
+
+static pleb_encounter_advantage field_player_contact_advantage(
+    const pleb_field_enemy_state *field, int dx, int dy)
+{
+    int facing_x;
+    int facing_y;
+    if (!field) return PLEB_ADVANTAGE_NORMAL;
+    field_facing_vector(field->facing, &facing_x, &facing_y);
+    return dx == facing_x && dy == facing_y ?
+           PLEB_ADVANTAGE_PARTY : PLEB_ADVANTAGE_NORMAL;
+}
+
+static pleb_encounter_advantage field_enemy_contact_advantage(
+    const game_state *game, int dx, int dy)
+{
+    int facing_x;
+    int facing_y;
+    if (!game) return PLEB_ADVANTAGE_NORMAL;
+    field_facing_vector(game->player_facing, &facing_x, &facing_y);
+    return dx == facing_x && dy == facing_y ?
+           PLEB_ADVANTAGE_ENEMY : PLEB_ADVANTAGE_NORMAL;
+}
+
+static game_event begin_field_encounter(
+    game_state *game, int field_index, pleb_encounter_advantage advantage)
+{
+    const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
+    pleb_field_enemy_state previous;
+    game_event event;
+    if (!game || !definition || game->mode != GAME_MODE_WORLD)
+        return GAME_EVENT_NONE;
+    previous = game->field_enemies[field_index];
+    game->field_enemies[field_index].mode = PLEB_FIELD_DESPAWN;
+    game->field_enemies[field_index].wait_steps = 0;
+    game->field_enemies[field_index].respawn_steps =
+        definition->respawn_steps;
+    event = game_begin_group_with_advantage(
+        game, definition->group, -1, advantage);
+    if (event != GAME_EVENT_ENCOUNTER) {
+        game->field_enemies[field_index] = previous;
+        return event;
+    }
+    game->field_encounter_enemy = field_index;
+    if (advantage == PLEB_ADVANTAGE_PARTY)
+        return GAME_EVENT_PARTY_ADVANTAGE;
+    if (advantage == PLEB_ADVANTAGE_ENEMY)
+        return GAME_EVENT_ENEMY_ADVANTAGE;
+    return GAME_EVENT_ENCOUNTER;
+}
+
+static game_event move_field_enemy(game_state *game, int field_index,
+                                   int next_x, int next_y)
+{
+    pleb_field_enemy_state *field = &game->field_enemies[field_index];
+    int dx = next_x - field->x;
+    int dy = next_y - field->y;
+    field->facing = field_facing_from_step(field->facing, dx, dy);
+    if (game->area == PLEB_FIELD_ENEMIES[field_index].area &&
+        next_x == game->player_x && next_y == game->player_y)
+        return begin_field_encounter(
+            game, field_index,
+            field_enemy_contact_advantage(game, dx, dy));
+    field->x = next_x;
+    field->y = next_y;
+    return GAME_EVENT_NONE;
+}
+
+static bool field_neighbor_available(const game_state *game, int field_index,
+                                     int x, int y)
+{
+    const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
+    return definition &&
+           tile_walkable_in_area(definition->area, x, y) &&
+           !field_cell_reserved(definition->area, x, y) &&
+           field_enemy_at(game, definition->area, x, y, field_index) < 0 &&
+           (game->area != definition->area ||
+            game->player_x != x || game->player_y != y);
+}
+
+static void patrol_field_enemy(game_state *game, int field_index)
+{
+    static const int directions[4][2] = {
+        {0, -1}, {-1, 0}, {1, 0}, {0, 1}
+    };
+    const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
+    pleb_field_enemy_state *field = &game->field_enemies[field_index];
+    unsigned int start = next_random(game) % UINT32_C(4);
+    unsigned int offset;
+    for (offset = 0u; offset < 4u; ++offset) {
+        unsigned int direction = (start + offset) % 4u;
+        int next_x = field->x + directions[direction][0];
+        int next_y = field->y + directions[direction][1];
+        if (field_distance(next_x, next_y,
+                           definition->x, definition->y) >
+                definition->patrol_radius ||
+            !field_neighbor_available(game, field_index, next_x, next_y))
+            continue;
+        (void)move_field_enemy(game, field_index, next_x, next_y);
+        break;
+    }
+    field->mode = PLEB_FIELD_IDLE;
+    field->wait_steps = 0;
+}
+
+static void flee_field_enemy(game_state *game, int field_index)
+{
+    static const int directions[4][2] = {
+        {0, -1}, {-1, 0}, {1, 0}, {0, 1}
+    };
+    const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
+    pleb_field_enemy_state *field = &game->field_enemies[field_index];
+    unsigned int start = next_random(game) % UINT32_C(4);
+    int best_x = field->x;
+    int best_y = field->y;
+    int best_distance =
+        field_distance(field->x, field->y, game->player_x, game->player_y);
+    unsigned int offset;
+    for (offset = 0u; offset < 4u; ++offset) {
+        unsigned int direction = (start + offset) % 4u;
+        int next_x = field->x + directions[direction][0];
+        int next_y = field->y + directions[direction][1];
+        int distance;
+        if (field_distance(next_x, next_y,
+                           definition->x, definition->y) >
+                definition->leash_radius ||
+            !field_neighbor_available(game, field_index, next_x, next_y))
+            continue;
+        distance =
+            field_distance(next_x, next_y, game->player_x, game->player_y);
+        if (distance > best_distance) {
+            best_x = next_x;
+            best_y = next_y;
+            best_distance = distance;
+        }
+    }
+    if (best_x == field->x && best_y == field->y) {
+        field->mode = PLEB_FIELD_RETURN;
+        field->wait_steps = 0;
+    } else {
+        (void)move_field_enemy(game, field_index, best_x, best_y);
+    }
+}
+
+static void respawn_field_enemies(game_state *game)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        if (field->mode != PLEB_FIELD_DESPAWN) continue;
+        if (field->respawn_steps > 0) field->respawn_steps--;
+        if (field->respawn_steps > 0) continue;
+        if (field_enemy_at(game, definition->area,
+                           definition->x, definition->y, (int)index) >= 0 ||
+            (game->area == definition->area &&
+             game->player_x == definition->x &&
+             game->player_y == definition->y)) {
+            field->respawn_steps = 1;
+            continue;
+        }
+        reset_field_enemy(game, (int)index);
+    }
+}
+
+static game_event advance_field_enemies(game_state *game)
+{
+    game_event notice_event = GAME_EVENT_NONE;
+    size_t index;
+    if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    respawn_field_enemies(game);
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        int distance;
+        int next_x;
+        int next_y;
+        game_event event;
+        if (definition->area != game->area || !field_enemy_active(field))
+            continue;
+        distance = field_distance(
+            field->x, field->y, game->player_x, game->player_y);
+        if ((field->mode == PLEB_FIELD_IDLE ||
+             field->mode == PLEB_FIELD_PATROL ||
+             field->mode == PLEB_FIELD_RETURN) &&
+            distance <= definition->notice_radius) {
+            field->wait_steps = 0;
+            field->facing = field_facing_from_step(
+                field->facing, game->player_x - field->x,
+                game->player_y - field->y);
+            if (maximum_party_level(game) >= definition->flee_level) {
+                field->mode = PLEB_FIELD_FLEE;
+                if (notice_event == GAME_EVENT_NONE)
+                    (void)snprintf(
+                        game->message, sizeof game->message,
+                        "%s notices the party and decides elsewhere is safer.",
+                        pleb_enemy(
+                            PLEB_GROUPS[definition->group].enemies[0])->name);
+            } else {
+                field->mode = PLEB_FIELD_NOTICE;
+                if (notice_event == GAME_EVENT_NONE)
+                    (void)snprintf(
+                        game->message, sizeof game->message,
+                        "%s notices the party!",
+                        pleb_enemy(
+                            PLEB_GROUPS[definition->group].enemies[0])->name);
+            }
+            notice_event = GAME_EVENT_NOTICE;
+            continue;
+        }
+        if (field->mode == PLEB_FIELD_IDLE) {
+            field->wait_steps++;
+            if (field->wait_steps >= definition->pace) {
+                field->mode = PLEB_FIELD_PATROL;
+                field->wait_steps = 0;
+            }
+        } else if (field->mode == PLEB_FIELD_PATROL) {
+            patrol_field_enemy(game, (int)index);
+        } else if (field->mode == PLEB_FIELD_NOTICE) {
+            field->mode = PLEB_FIELD_CHASE;
+            field->wait_steps = 0;
+        } else if (field->mode == PLEB_FIELD_CHASE) {
+            if (field_distance(field->x, field->y,
+                               definition->x, definition->y) >=
+                    definition->leash_radius) {
+                field->mode = PLEB_FIELD_RETURN;
+                field->wait_steps = 0;
+                continue;
+            }
+            if (field_path_step(
+                    game, (int)index, game->player_x, game->player_y,
+                    true, &next_x, &next_y)) {
+                event = move_field_enemy(
+                    game, (int)index, next_x, next_y);
+                if (event != GAME_EVENT_NONE) return event;
+            }
+            if (game->mode == GAME_MODE_WORLD &&
+                field_distance(field->x, field->y,
+                               definition->x, definition->y) <
+                    definition->leash_radius &&
+                field_path_step(
+                    game, (int)index, game->player_x, game->player_y,
+                    true, &next_x, &next_y)) {
+                event = move_field_enemy(
+                    game, (int)index, next_x, next_y);
+                if (event != GAME_EVENT_NONE) return event;
+            }
+        } else if (field->mode == PLEB_FIELD_FLEE) {
+            if (distance > definition->notice_radius + 1 ||
+                field_distance(field->x, field->y,
+                               definition->x, definition->y) >=
+                    definition->leash_radius) {
+                field->mode = PLEB_FIELD_RETURN;
+                field->wait_steps = 0;
+            } else {
+                flee_field_enemy(game, (int)index);
+            }
+        } else if (field->mode == PLEB_FIELD_RETURN) {
+            if (field->x == definition->x &&
+                field->y == definition->y) {
+                field->mode = PLEB_FIELD_IDLE;
+                field->wait_steps = 0;
+            } else if (field_path_step(
+                           game, (int)index,
+                           definition->x, definition->y,
+                           false, &next_x, &next_y)) {
+                (void)move_field_enemy(
+                    game, (int)index, next_x, next_y);
+                if (field->x == definition->x &&
+                    field->y == definition->y) {
+                    field->mode = PLEB_FIELD_IDLE;
+                    field->wait_steps = 0;
+                }
+            }
+        }
+    }
+    return notice_event;
 }
 
 static bool party_conscious(const game_state *game)
@@ -929,6 +1430,7 @@ static void recover_party(game_state *game)
     game->enemy_count = 0;
     game->encounter_group = -1;
     game->scripted_battle_object = -1;
+    clear_field_encounter(game);
     clear_battle_order(game);
     clear_battle_defenses(game);
     clear_battle_log(game);
@@ -1032,6 +1534,7 @@ static game_event complete_battle(game_state *game)
     game->enemy_count = 0;
     game->target_enemy = 0;
     game->encounter_group = -1;
+    clear_field_encounter(game);
     game->transition_ticks = 0;
     clear_battle_order(game);
     clear_battle_defenses(game);
@@ -1754,6 +2257,7 @@ void game_init(game_state *game)
     game->dialogue_object = -1;
     game->cinematic_index = -1;
     game->scripted_battle_object = -1;
+    initialize_field_enemies(game);
     clear_battle_order(game);
     clear_standard_attack(game);
     game->inventory[0] = 3;
@@ -1837,6 +2341,7 @@ game_event game_begin_group_with_advantage(
         advantage < PLEB_ADVANTAGE_NORMAL ||
         advantage >= PLEB_ADVANTAGE_COUNT)
         return GAME_EVENT_NONE;
+    clear_field_encounter(game);
     game->enemy_count = group->enemy_count;
     for (index = 0; index < PLEB_ENEMY_SLOTS; ++index) {
         pleb_enemy_state *enemy = &game->enemies[index];
@@ -1932,7 +2437,9 @@ game_event game_move(game_state *game, int dx, int dy)
     const pleb_area_def *area;
     int next_x;
     int next_y;
+    int field_index;
     char tile;
+    game_event field_event;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
     face_movement(game, dx, dy);
     area = pleb_area(game->area);
@@ -1947,12 +2454,30 @@ game_event game_move(game_state *game, int dx, int dy)
     game->player_y = next_y;
     game->steps++;
     game->walk_ticks = game->reduced_motion ? 0u : 12u;
+    field_index = field_enemy_at(
+        game, game->area, game->player_x, game->player_y, -1);
+    if (field_index >= 0) {
+        game_event encounter_event = begin_field_encounter(
+            game, field_index,
+            field_player_contact_advantage(
+                &game->field_enemies[field_index], dx, dy));
+        if (game->mode != GAME_MODE_ENCOUNTER) {
+            game->player_x -= dx;
+            game->player_y -= dy;
+            game->steps--;
+            game->walk_ticks = 0u;
+            game->walk_phase = 0u;
+        }
+        return encounter_event;
+    }
     tile = area->tiles[next_y][next_x];
     if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O')
         set_message(game, "Something nearby seems interactable. Press Enter.");
     else
         (void)snprintf(game->message, sizeof game->message,
                        "%s // sidewalk step %u", area->location, game->steps);
+    field_event = advance_field_enemies(game);
+    if (field_event != GAME_EVENT_NONE) return field_event;
     if (area->encounter_stride > 0 && game->steps > 0u &&
         game->steps % (uint32_t)area->encounter_stride == 0u)
         return game_begin_encounter(game);
@@ -2569,6 +3094,7 @@ static game_event escape_battle(game_state *game)
     game->target_enemy = 0;
     game->encounter_group = -1;
     game->scripted_battle_object = -1;
+    clear_field_encounter(game);
     game->transition_ticks = 0;
     clear_battle_order(game);
     clear_battle_defenses(game);
@@ -3485,6 +4011,15 @@ static bool member_defenses_clear(const pleb_party_member *member)
            member->reflect_hits == 0;
 }
 
+static bool unused_field_enemy_clear(
+    const pleb_field_enemy_state *field)
+{
+    return field && field->x == 0 && field->y == 0 &&
+           field->facing == GAME_PLAYER_DOWN &&
+           field->mode == PLEB_FIELD_IDLE &&
+           field->wait_steps == 0 && field->respawn_steps == 0;
+}
+
 bool game_validate(const game_state *game, char *error, size_t error_size)
 {
     const char *message = NULL;
@@ -3505,6 +4040,75 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                       ~PLEB_ROLE_TUTORIAL_ALL) != 0u ||
                      (game->joined_mask & UINT32_C(1)) == 0u))
         message = "campaign progression is invalid";
+    for (index = 0; !message && index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        if ((size_t)index >= PLEB_FIELD_ENEMY_COUNT) {
+            if (!unused_field_enemy_clear(field))
+                message = "unused field enemy state is not canonical";
+            continue;
+        }
+        {
+            const pleb_field_enemy_def *definition =
+                &PLEB_FIELD_ENEMIES[index];
+            int other;
+            if (field->facing < GAME_PLAYER_DOWN ||
+                field->facing > GAME_PLAYER_UP ||
+                field->mode < PLEB_FIELD_IDLE ||
+                field->mode >= PLEB_FIELD_MODE_COUNT ||
+                field->wait_steps < 0 || field->wait_steps > 99 ||
+                field->respawn_steps < 0 ||
+                field->respawn_steps > definition->respawn_steps ||
+                !tile_walkable_in_area(
+                    definition->area, field->x, field->y) ||
+                field_distance(
+                    field->x, field->y, definition->x, definition->y) >
+                    definition->leash_radius ||
+                (field->mode == PLEB_FIELD_DESPAWN &&
+                 (field->wait_steps != 0 ||
+                  field->respawn_steps < 1)) ||
+                (field->mode != PLEB_FIELD_DESPAWN &&
+                 (field->respawn_steps != 0 ||
+                  field_cell_reserved(
+                      definition->area, field->x, field->y))))
+                message = "field enemy state is invalid";
+            if (!message && field_enemy_active(field) &&
+                game->area == definition->area &&
+                game->player_x == field->x &&
+                game->player_y == field->y)
+                message = "player overlaps a visible field enemy";
+            for (other = 0; !message && other < index; ++other) {
+                const pleb_field_enemy_def *other_definition =
+                    pleb_field_enemy(other);
+                const pleb_field_enemy_state *other_field =
+                    &game->field_enemies[other];
+                if (other_definition &&
+                    field_enemy_active(field) &&
+                    field_enemy_active(other_field) &&
+                    definition->area == other_definition->area &&
+                    field->x == other_field->x &&
+                    field->y == other_field->y)
+                    message = "visible field enemies overlap";
+            }
+        }
+    }
+    if (!message &&
+        (game->field_encounter_enemy < -1 ||
+         (game->field_encounter_enemy >= 0 &&
+          (size_t)game->field_encounter_enemy >=
+              PLEB_FIELD_ENEMY_COUNT)))
+        message = "field encounter link is invalid";
+    if (!message && game->field_encounter_enemy >= 0) {
+        const pleb_field_enemy_def *definition =
+            pleb_field_enemy(game->field_encounter_enemy);
+        if (game->mode != GAME_MODE_ENCOUNTER || !definition ||
+            game->field_enemies[game->field_encounter_enemy].mode !=
+                PLEB_FIELD_DESPAWN ||
+            game->encounter_group != definition->group)
+            message = "field encounter link is inconsistent";
+    }
+    if (!message && game->mode != GAME_MODE_ENCOUNTER &&
+        game->field_encounter_enemy != -1)
+        message = "inactive field encounter link was not cleared";
     if (!message && (game->active_member < 0 ||
                      game->active_member >= PLEB_PARTY_COUNT ||
                      game->selected_party < 0 ||
@@ -3894,7 +4498,17 @@ size_t game_save_encode(const game_state *game,
         write_int(payload, &offset, member->reflect_hits);
     }
     write_field(payload, &offset, game->role_tutorial_mask);
-    return offset == GAME_V9_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    for (index = 0; index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        write_int(payload, &offset, field->x);
+        write_int(payload, &offset, field->y);
+        write_int(payload, &offset, (int)field->facing);
+        write_int(payload, &offset, (int)field->mode);
+        write_int(payload, &offset, field->wait_steps);
+        write_int(payload, &offset, field->respawn_steps);
+    }
+    write_int(payload, &offset, game->field_encounter_enemy);
+    return offset == GAME_V10_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -3960,7 +4574,8 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     restored.rng = get_u32(payload + 36u);
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 9.");
+    defer_legacy_field_spawn_conflicts(&restored);
+    set_message(&restored, "Version-1 save migrated into campaign version 10.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -4047,7 +4662,8 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     restored.flash_ticks = 0;
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 9.");
+    defer_legacy_field_spawn_conflicts(&restored);
+    set_message(&restored, "Version-2 party save migrated to campaign version 10.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -4172,6 +4788,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     if ((restored.joined_mask & ~UINT32_C(7)) != 0u) return false;
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
+    defer_legacy_field_spawn_conflicts(&restored);
     if (offset > GAME_V3_BYTES) return false;
     for (padding = offset; padding < GAME_V3_BYTES; ++padding)
         if (payload[padding] != 0u) return false;
@@ -4194,11 +4811,13 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
 
 static bool decode_modern(game_state *game, const uint8_t *payload,
                           size_t payload_size, uint32_t expected_version,
+                          size_t expected_size,
                           bool has_battle_sequence,
                           bool has_initiative_metadata,
                           bool has_tactics_metadata,
                           bool has_defense_metadata,
-                          bool has_tutorial_metadata)
+                          bool has_tutorial_metadata,
+                          bool has_field_metadata)
 {
     game_state restored;
     size_t offset = 8u;
@@ -4208,7 +4827,7 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
     int index;
     size_t padding;
     if (!game || !payload ||
-        payload_size != GAME_SAVE_BYTES ||
+        payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
         get_u32(payload + 4u) != expected_version)
         return false;
@@ -4395,8 +5014,31 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         !read_u32(payload, payload_size, &offset,
                   &restored.role_tutorial_mask))
         return false;
+    if (has_field_metadata) {
+        for (index = 0; index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+            pleb_field_enemy_state *field = &restored.field_enemies[index];
+            if (!read_int(payload, payload_size, &offset, &field->x) ||
+                !read_int(payload, payload_size, &offset, &field->y) ||
+                !read_int(payload, payload_size, &offset, &value))
+                return false;
+            field->facing = (game_player_facing)value;
+            if (!read_int(payload, payload_size, &offset, &value) ||
+                !read_int(payload, payload_size, &offset,
+                          &field->wait_steps) ||
+                !read_int(payload, payload_size, &offset,
+                          &field->respawn_steps))
+                return false;
+            field->mode = (pleb_field_enemy_mode)value;
+        }
+        if (!read_int(payload, payload_size, &offset,
+                      &restored.field_encounter_enemy))
+            return false;
+    }
     restored.quit = false;
-    if (offset != (has_tutorial_metadata ? GAME_V9_USED_BYTES :
+    if (!has_field_metadata)
+        defer_legacy_field_spawn_conflicts(&restored);
+    if (offset != (has_field_metadata ? GAME_V10_USED_BYTES :
+                   has_tutorial_metadata ? GAME_V9_USED_BYTES :
                    has_defense_metadata ? GAME_V8_USED_BYTES :
                    has_tactics_metadata ? GAME_V7_USED_BYTES :
                    has_initiative_metadata ? GAME_V6_USED_BYTES :
@@ -4416,6 +5058,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else {
         set_message(&restored,
+                    has_field_metadata ?
+                    "Campaign version 10 restored with visible field enemies." :
                     has_tutorial_metadata ?
                     "Campaign version 9 restored with role practice." :
                     has_defense_metadata ?
@@ -4436,48 +5080,56 @@ static bool decode_v4(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V4_VERSION,
-                         false, false, false, false, false);
+                         GAME_V4_VERSION, GAME_V4_BYTES,
+                         false, false, false, false, false, false);
 }
 
 static bool decode_v5(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V5_VERSION,
-                         true, false, false, false, false);
+                         GAME_V5_VERSION, GAME_V9_BYTES,
+                         true, false, false, false, false, false);
 }
 
 static bool decode_v6(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V6_VERSION,
-                         true, true, false, false, false);
+                         GAME_V6_VERSION, GAME_V9_BYTES,
+                         true, true, false, false, false, false);
 }
 
 static bool decode_v7(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V7_VERSION,
-                         true, true, true, false, false);
+                         GAME_V7_VERSION, GAME_V9_BYTES,
+                         true, true, true, false, false, false);
 }
 
 static bool decode_v8(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V8_VERSION,
-                         true, true, true, true, false);
+                         GAME_V8_VERSION, GAME_V9_BYTES,
+                         true, true, true, true, false, false);
 }
 
 static bool decode_v9(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         (uint32_t)GAME_SAVE_VERSION,
-                         true, true, true, true, true);
+                         GAME_V9_VERSION, GAME_V9_BYTES,
+                         true, true, true, true, true, false);
+}
+
+static bool decode_v10(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         (uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true);
 }
 
 typedef struct save_decode_context {
@@ -4555,6 +5207,13 @@ static bool migrate_v9(kilixstate_reader *reader, void *context)
         decode_v9(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v10(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v10(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -4563,11 +5222,12 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {UINT32_C(2), GAME_V2_BYTES - 4u, false, migrate_v2},
         {GAME_V3_VERSION, GAME_V3_BYTES - 4u, false, migrate_v3},
         {GAME_V4_VERSION, GAME_V4_BYTES - 4u, false, migrate_v4},
-        {GAME_V5_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v5},
-        {GAME_V6_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v6},
-        {GAME_V7_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v7},
-        {GAME_V8_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v8},
-        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v9}
+        {GAME_V5_VERSION, GAME_V9_BYTES - 4u, false, migrate_v5},
+        {GAME_V6_VERSION, GAME_V9_BYTES - 4u, false, migrate_v6},
+        {GAME_V7_VERSION, GAME_V9_BYTES - 4u, false, migrate_v7},
+        {GAME_V8_VERSION, GAME_V9_BYTES - 4u, false, migrate_v8},
+        {GAME_V9_VERSION, GAME_V9_BYTES - 4u, false, migrate_v9},
+        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v10}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -4664,6 +5324,391 @@ static uint32_t replay_hash_step(uint32_t hash, uint32_t value)
 {
     hash ^= value;
     return hash * UINT32_C(16777619);
+}
+
+static void field_replay_record_mode(
+    pleb_field_replay_report *report, const pleb_field_enemy_state *field)
+{
+    if (!report || !field || field->mode < PLEB_FIELD_IDLE ||
+        field->mode >= PLEB_FIELD_MODE_COUNT)
+        return;
+    report->behavior_mask |=
+        UINT32_C(1) << (unsigned int)field->mode;
+    report->hash = replay_hash_step(
+        report->hash,
+        (uint32_t)field->mode |
+        (uint32_t)(unsigned int)(field->x & 0xff) << 8 |
+        (uint32_t)(unsigned int)(field->y & 0xff) << 16);
+}
+
+static void field_replay_record_contact(
+    pleb_field_replay_report *report, const game_state *game)
+{
+    if (!report || !game ||
+        game->encounter_advantage < PLEB_ADVANTAGE_NORMAL ||
+        game->encounter_advantage >= PLEB_ADVANTAGE_COUNT)
+        return;
+    report->advantage_mask |=
+        UINT32_C(1) << (unsigned int)game->encounter_advantage;
+    report->contacts++;
+    report->hash = replay_hash_step(
+        report->hash,
+        UINT32_C(0xc0000000) |
+        (uint32_t)game->encounter_advantage);
+}
+
+static void isolate_field_enemy(game_state *game, int field_index)
+{
+    size_t index;
+    if (!game) return;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        reset_field_enemy(game, (int)index);
+        if ((int)index == field_index) continue;
+        game->field_enemies[index].mode = PLEB_FIELD_DESPAWN;
+        game->field_enemies[index].wait_steps = 0;
+        game->field_enemies[index].respawn_steps =
+            PLEB_FIELD_ENEMIES[index].respawn_steps;
+    }
+    game->field_encounter_enemy = -1;
+}
+
+static void set_field_replay_level(game_state *game, int level)
+{
+    pleb_party_member *member;
+    if (!game) return;
+    member = &game->party[PLEB_ROLE_KID];
+    member->level = level;
+    member->xp = 0;
+    member->max_hp = member_max_hp(PLEB_ROLE_KID, level);
+    member->max_pp = member_max_pp(PLEB_ROLE_KID, level);
+    member->hp = member->max_hp;
+    member->target_hp = member->max_hp;
+    member->pp = member->max_pp;
+    refresh_member_psi(game, PLEB_ROLE_KID);
+}
+
+static bool field_replay_safety(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    static const int directions[4][2] = {
+        {1, 0}, {0, 1}, {-1, 0}, {0, -1}
+    };
+    uint32_t seed = UINT32_C(0x51ee7ed);
+    int area_index;
+    for (area_index = 0; (size_t)area_index < PLEB_AREA_COUNT;
+         ++area_index) {
+        const pleb_area_def *area = pleb_area(area_index);
+        game_state game;
+        int sample;
+        if (!area) return false;
+        game_init(&game);
+        game.area = area_index;
+        game.player_x = area->start_x;
+        game.player_y = area->start_y;
+        for (sample = 0; sample < 128; ++sample) {
+            unsigned int start;
+            unsigned int attempt;
+            seed = seed * UINT32_C(1664525) + UINT32_C(1013904223);
+            start = seed % UINT32_C(4);
+            for (attempt = 0u; attempt < 4u; ++attempt) {
+                unsigned int direction = (start + attempt) % 4u;
+                int old_x = game.player_x;
+                int old_y = game.player_y;
+                game_event event = game_move(
+                    &game, directions[direction][0],
+                    directions[direction][1]);
+                if (game.mode == GAME_MODE_ENCOUNTER) {
+                    field_replay_record_contact(report, &game);
+                    (void)escape_battle(&game);
+                }
+                if (event != GAME_EVENT_ERROR ||
+                    old_x != game.player_x || old_y != game.player_y)
+                    break;
+            }
+            {
+                size_t field_index;
+                for (field_index = 0u;
+                     field_index < PLEB_FIELD_ENEMY_COUNT; ++field_index) {
+                    const pleb_field_enemy_def *definition =
+                        &PLEB_FIELD_ENEMIES[field_index];
+                    const pleb_field_enemy_state *field =
+                        &game.field_enemies[field_index];
+                    field_replay_record_mode(report, field);
+                    if (field_enemy_active(field) &&
+                        field_cell_reserved(
+                            definition->area, field->x, field->y))
+                        return fail_test(
+                            error, error_size,
+                            "field enemy occupied a transition or object cell");
+                }
+            }
+            if (!game_validate(&game, error, error_size))
+                return false;
+            report->safety_samples++;
+        }
+    }
+    return true;
+}
+
+bool game_field_replay_test(pleb_field_replay_report *report,
+                            char *error, size_t error_size)
+{
+    const uint32_t expected_behaviors =
+        (UINT32_C(1) << PLEB_FIELD_MODE_COUNT) - UINT32_C(1);
+    const uint32_t expected_advantages =
+        (UINT32_C(1) << PLEB_ADVANTAGE_COUNT) - UINT32_C(1);
+    pleb_field_replay_report result = {0};
+    game_state game;
+    game_state restored;
+    uint8_t payload[GAME_SAVE_BYTES];
+    int old_x;
+    int old_y;
+    int old_distance;
+    int guard;
+    game_event event;
+    result.hash = UINT32_C(2166136261);
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    (void)advance_field_enemies(&game);
+    (void)advance_field_enemies(&game);
+    if (game.field_enemies[0].mode != PLEB_FIELD_PATROL)
+        return fail_test(error, error_size,
+                         "idle field enemy did not enter patrol");
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    old_x = game.field_enemies[0].x;
+    old_y = game.field_enemies[0].y;
+    (void)advance_field_enemies(&game);
+    if (game.field_enemies[0].mode != PLEB_FIELD_IDLE ||
+        (game.field_enemies[0].x == old_x &&
+         game.field_enemies[0].y == old_y))
+        return fail_test(error, error_size,
+                         "field patrol did not take a deterministic step");
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.player_x = 14;
+    game.player_y = 3;
+    event = advance_field_enemies(&game);
+    if (event != GAME_EVENT_NOTICE ||
+        game.field_enemies[0].mode != PLEB_FIELD_NOTICE)
+        return fail_test(error, error_size,
+                         "field notice tell did not trigger");
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    (void)advance_field_enemies(&game);
+    if (game.field_enemies[0].mode != PLEB_FIELD_CHASE)
+        return fail_test(error, error_size,
+                         "field notice did not become a chase");
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    old_distance = field_distance(
+        game.field_enemies[0].x, game.field_enemies[0].y,
+        game.player_x, game.player_y);
+    (void)advance_field_enemies(&game);
+    if (field_distance(
+            game.field_enemies[0].x, game.field_enemies[0].y,
+            game.player_x, game.player_y) >= old_distance)
+        return fail_test(error, error_size,
+                         "field chase did not close path distance");
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    set_field_replay_level(&game, PLEB_FIELD_ENEMIES[0].flee_level);
+    game.player_x = 14;
+    game.player_y = 3;
+    if (advance_field_enemies(&game) != GAME_EVENT_NOTICE ||
+        game.field_enemies[0].mode != PLEB_FIELD_FLEE)
+        return fail_test(error, error_size,
+                         "strong party did not trigger field avoidance");
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    old_distance = field_distance(
+        game.field_enemies[0].x, game.field_enemies[0].y,
+        game.player_x, game.player_y);
+    (void)advance_field_enemies(&game);
+    if (field_distance(
+            game.field_enemies[0].x, game.field_enemies[0].y,
+            game.player_x, game.player_y) <= old_distance)
+        return fail_test(error, error_size,
+                         "fleeing field enemy did not increase distance");
+    game.player_x = 2;
+    game.player_y = 3;
+    (void)advance_field_enemies(&game);
+    if (game.field_enemies[0].mode != PLEB_FIELD_RETURN)
+        return fail_test(error, error_size,
+                         "field enemy did not return after losing notice");
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    for (guard = 0; guard < 32 &&
+         (game.field_enemies[0].mode != PLEB_FIELD_IDLE ||
+          game.field_enemies[0].x != PLEB_FIELD_ENEMIES[0].x ||
+          game.field_enemies[0].y != PLEB_FIELD_ENEMIES[0].y); ++guard)
+        (void)advance_field_enemies(&game);
+    if (guard >= 32)
+        return fail_test(error, error_size,
+                         "returning field enemy did not reach its home");
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[0].facing = GAME_PLAYER_RIGHT;
+    event = game_move(&game, 1, 0);
+    if (event != GAME_EVENT_PARTY_ADVANTAGE ||
+        game.mode != GAME_MODE_ENCOUNTER ||
+        game.encounter_advantage != PLEB_ADVANTAGE_PARTY ||
+        game.field_encounter_enemy != 0 ||
+        game.field_enemies[0].mode != PLEB_FIELD_DESPAWN)
+        return fail_test(error, error_size,
+                         "rear player contact did not grant party opening");
+    field_replay_record_contact(&result, &game);
+    field_replay_record_mode(&result, &game.field_enemies[0]);
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.field_encounter_enemy != 0 ||
+        restored.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
+        restored.encounter_advantage != PLEB_ADVANTAGE_PARTY ||
+        game_save_encode(&restored, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size,
+                         "field encounter did not round-trip atomically");
+    (void)escape_battle(&restored);
+    restored.player_x = 2;
+    restored.player_y = 3;
+    restored.field_enemies[0].respawn_steps = 1;
+    (void)advance_field_enemies(&restored);
+    if (restored.field_enemies[0].mode != PLEB_FIELD_IDLE ||
+        restored.field_enemies[0].x != PLEB_FIELD_ENEMIES[0].x ||
+        restored.field_enemies[0].y != PLEB_FIELD_ENEMIES[0].y ||
+        restored.field_encounter_enemy != -1)
+        return fail_test(error, error_size,
+                         "despawned field enemy did not safely respawn");
+    result.respawns++;
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[0].facing = GAME_PLAYER_LEFT;
+    if (game_move(&game, 1, 0) != GAME_EVENT_ENCOUNTER ||
+        game.encounter_advantage != PLEB_ADVANTAGE_NORMAL)
+        return fail_test(error, error_size,
+                         "front field contact did not produce even opening");
+    field_replay_record_contact(&result, &game);
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[0].facing = GAME_PLAYER_UP;
+    if (game_move(&game, 1, 0) != GAME_EVENT_ENCOUNTER ||
+        game.encounter_advantage != PLEB_ADVANTAGE_NORMAL)
+        return fail_test(error, error_size,
+                         "side field contact did not produce even opening");
+    field_replay_record_contact(&result, &game);
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.player_x = 17;
+    game.player_y = 3;
+    game.player_facing = GAME_PLAYER_RIGHT;
+    game.field_enemies[0].x = 15;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[0].facing = GAME_PLAYER_RIGHT;
+    game.field_enemies[0].mode = PLEB_FIELD_CHASE;
+    if (advance_field_enemies(&game) != GAME_EVENT_ENEMY_ADVANTAGE ||
+        game.encounter_advantage != PLEB_ADVANTAGE_ENEMY ||
+        game.field_encounter_enemy != 0)
+        return fail_test(error, error_size,
+                         "rear enemy contact did not grant enemy opening");
+    field_replay_record_contact(&result, &game);
+
+    game_init(&game);
+    game.field_enemies[0].x = PLEB_AREAS[0].start_x;
+    game.field_enemies[0].y = PLEB_AREAS[0].start_y;
+    if (game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "reserved transition accepted a field enemy");
+    game_init(&game);
+    game.player_x = 2;
+    game.player_y = 3;
+    game.field_enemies[0].x = 10;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[1].x = 10;
+    game.field_enemies[1].y = 3;
+    if (game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "overlapping field enemies were accepted");
+    game_init(&game);
+    game.field_encounter_enemy = 0;
+    if (game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "inactive field encounter link was accepted");
+    game_init(&game);
+    game.field_enemies[0].x = 1;
+    game.field_enemies[0].y = 10;
+    if (game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "field enemy outside its leash was accepted");
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    old_x = game.player_x;
+    old_y = game.player_y;
+    for (guard = 0; guard < PLEB_PARTY_COUNT; ++guard)
+        if ((game.joined_mask &
+             (UINT32_C(1) << (unsigned int)guard)) != 0u) {
+            game.party[guard].hp = 0;
+            game.party[guard].target_hp = 0;
+        }
+    if (game_move(&game, 1, 0) != GAME_EVENT_NONE ||
+        game.player_x != old_x || game.player_y != old_y ||
+        game.field_enemies[0].mode == PLEB_FIELD_DESPAWN)
+        return fail_test(error, error_size,
+                         "failed field encounter did not roll back contact");
+
+    game_init(&game);
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size,
+                         "legacy overlap migration setup failed");
+    put_u32(payload + 4u, GAME_V9_VERSION);
+    put_u32(payload + 12u, (uint32_t)PLEB_FIELD_ENEMIES[0].x);
+    put_u32(payload + 16u, (uint32_t)PLEB_FIELD_ENEMIES[0].y);
+    (void)memset(payload + GAME_V9_USED_BYTES, 0,
+                 GAME_V9_BYTES - GAME_V9_USED_BYTES);
+    if (!game_save_decode(&restored, payload, GAME_V9_BYTES) ||
+        restored.player_x != PLEB_FIELD_ENEMIES[0].x ||
+        restored.player_y != PLEB_FIELD_ENEMIES[0].y ||
+        restored.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
+        restored.field_enemies[0].respawn_steps != 1 ||
+        restored.field_encounter_enemy != -1)
+        return fail_test(error, error_size,
+                         "legacy field-home overlap was not deferred");
+
+    if (!field_replay_safety(&result, error, error_size))
+        return false;
+    result.hash = replay_hash_step(result.hash, result.behavior_mask);
+    result.hash = replay_hash_step(result.hash, result.advantage_mask);
+    result.hash = replay_hash_step(result.hash, (uint32_t)result.contacts);
+    result.hash = replay_hash_step(result.hash, (uint32_t)result.respawns);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.safety_samples);
+    if (result.behavior_mask != expected_behaviors ||
+        result.advantage_mask != expected_advantages ||
+        result.contacts < 4 || result.respawns != 1 ||
+        result.safety_samples != (int)(PLEB_AREA_COUNT * 128u))
+        return fail_test(error, error_size,
+                         "field replay coverage is incomplete");
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
 }
 
 static void replay_record_outcome(pleb_battle_replay_report *report,
@@ -5025,11 +6070,22 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         memcmp(restored.action_scores, game.action_scores,
                sizeof game.action_scores) != 0)
         return fail_test(error, error_size,
-                         "version-9 role practice did not survive save");
+                         "version-10 role practice did not survive save");
+    put_u32(payload + 4u, GAME_V9_VERSION);
+    (void)memset(payload + GAME_V9_USED_BYTES, 0,
+                 GAME_V9_BYTES - GAME_V9_USED_BYTES);
+    if (!game_save_decode(&restored, payload, GAME_V9_BYTES) ||
+        restored.mode != GAME_MODE_ENCOUNTER ||
+        restored.role_tutorial_mask != game.role_tutorial_mask ||
+        restored.field_encounter_enemy != -1 ||
+        memcmp(restored.field_enemies, game.field_enemies,
+               sizeof game.field_enemies) != 0)
+        return fail_test(error, error_size,
+                         "version-9 field-enemy migration failed");
     put_u32(payload + 4u, GAME_V8_VERSION);
     (void)memset(payload + GAME_V8_USED_BYTES, 0,
-                 GAME_SAVE_BYTES - GAME_V8_USED_BYTES);
-    if (!game_save_decode(&restored, payload, sizeof payload) ||
+                 GAME_V9_BYTES - GAME_V8_USED_BYTES);
+    if (!game_save_decode(&restored, payload, GAME_V9_BYTES) ||
         restored.mode != GAME_MODE_ENCOUNTER ||
         restored.encounter_advantage != game.encounter_advantage ||
         restored.auto_battle != game.auto_battle ||
@@ -5051,8 +6107,8 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
                          "version-8 role-practice migration failed");
     put_u32(payload + 4u, GAME_V7_VERSION);
     (void)memset(payload + GAME_V7_USED_BYTES, 0,
-                 GAME_SAVE_BYTES - GAME_V7_USED_BYTES);
-    if (!game_save_decode(&restored, payload, sizeof payload) ||
+                 GAME_V9_BYTES - GAME_V7_USED_BYTES);
+    if (!game_save_decode(&restored, payload, GAME_V9_BYTES) ||
         restored.mode != GAME_MODE_ENCOUNTER ||
         restored.encounter_advantage != game.encounter_advantage ||
         restored.auto_battle != game.auto_battle ||
@@ -5071,8 +6127,8 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
                          "version-7 defense migration failed");
     put_u32(payload + 4u, GAME_V6_VERSION);
     (void)memset(payload + GAME_V6_USED_BYTES, 0,
-                 GAME_SAVE_BYTES - GAME_V6_USED_BYTES);
-    if (!game_save_decode(&restored, payload, sizeof payload) ||
+                 GAME_V9_BYTES - GAME_V6_USED_BYTES);
+    if (!game_save_decode(&restored, payload, GAME_V9_BYTES) ||
         restored.mode != GAME_MODE_ENCOUNTER ||
         restored.encounter_advantage != game.encounter_advantage ||
         restored.auto_battle ||
@@ -5088,8 +6144,8 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
                          "version-6 tactics migration failed");
     put_u32(payload + 4u, GAME_V5_VERSION);
     (void)memset(payload + GAME_V5_USED_BYTES, 0,
-                 GAME_SAVE_BYTES - GAME_V5_USED_BYTES);
-    if (!game_save_decode(&restored, payload, sizeof payload) ||
+                 GAME_V9_BYTES - GAME_V5_USED_BYTES);
+    if (!game_save_decode(&restored, payload, GAME_V9_BYTES) ||
         restored.mode != GAME_MODE_ENCOUNTER ||
         restored.encounter_advantage != PLEB_ADVANTAGE_NORMAL ||
         !action_order_is_stable(&restored))
@@ -5098,7 +6154,7 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
     put_u32(payload + 4u, GAME_V4_VERSION);
     (void)memset(payload + GAME_V4_USED_BYTES, 0,
                  GAME_V4_BYTES - GAME_V4_USED_BYTES);
-    if (!game_save_decode(&restored, payload, sizeof payload) ||
+    if (!game_save_decode(&restored, payload, GAME_V4_BYTES) ||
         restored.mode != GAME_MODE_ENCOUNTER ||
         restored.action_order_count < 1 ||
         restored.action_order_cursor != 1 ||
@@ -6703,7 +7759,7 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_save_decode(&restored, payload, sizeof payload) ||
         restored.object_flags != game.object_flags ||
         !restored.campaign_complete)
-        return fail_test(error, error_size, "version-9 save round-trip failed");
+        return fail_test(error, error_size, "version-10 save round-trip failed");
     payload[4] = UINT8_C(99);
     if (game_save_decode(&restored, payload, sizeof payload))
         return fail_test(error, error_size, "unknown save version accepted");
@@ -6761,8 +7817,8 @@ bool game_genre_selftest(char *error, size_t error_size)
     put_u32(payload + 4u, GAME_V6_VERSION);
     put_u32(payload + 68u, (uint32_t)GAME_MODE_FORMATION);
     (void)memset(payload + GAME_V6_USED_BYTES, 0,
-                 GAME_SAVE_BYTES - GAME_V6_USED_BYTES);
-    if (game_save_decode(&restored, payload, sizeof payload))
+                 GAME_V9_BYTES - GAME_V6_USED_BYTES);
+    if (game_save_decode(&restored, payload, GAME_V9_BYTES))
         return fail_test(error, error_size,
                          "legacy save accepted a future game mode");
 
@@ -6817,7 +7873,9 @@ bool game_genre_selftest(char *error, size_t error_size)
         restored.cash != 31 || restored.inventory[0] != 6 ||
         restored.story_stage != 2)
         return fail_test(error, error_size, "version-2 migration failed");
-    if (!game_battle_replay_test(NULL, error, error_size)) return false;
+    if (!game_battle_replay_test(NULL, error, error_size) ||
+        !game_field_replay_test(NULL, error, error_size))
+        return false;
     if (error && error_size) error[0] = '\0';
     return true;
 }

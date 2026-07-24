@@ -50,6 +50,9 @@ static game_audio_cue event_cue(game_event event)
     case GAME_EVENT_PARTY: return GAME_AUDIO_PARTY;
     case GAME_EVENT_STRANGE: return GAME_AUDIO_STRANGE;
     case GAME_EVENT_MISS: return GAME_AUDIO_MISS;
+    case GAME_EVENT_NOTICE: return GAME_AUDIO_NOTICE;
+    case GAME_EVENT_PARTY_ADVANTAGE: return GAME_AUDIO_PARTY_ADVANTAGE;
+    case GAME_EVENT_ENEMY_ADVANTAGE: return GAME_AUDIO_ENEMY_ADVANTAGE;
     case GAME_EVENT_NONE:
     case GAME_EVENT_CONFIRM:
         return GAME_AUDIO_CONFIRM;
@@ -142,12 +145,13 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[48];
+    uint8_t suite_bytes[52];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
     size_t suite_offset = 0u;
     char formation_path[PATH_MAX];
+    char field_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -170,6 +174,23 @@ static int render_test(const char *path)
     if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    game.field_enemies[0].mode = PLEB_FIELD_NOTICE;
+    game.field_enemies[1].mode = PLEB_FIELD_FLEE;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(field_path, sizeof field_path,
+                           "%s.field.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof field_path ||
+        !sr_write_ppm(ki_td_soft_canvas(&renderer), field_path))
+        goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
@@ -370,7 +391,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=12 file=%s\n",
+                 "suite=%08x states=13 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -408,6 +429,12 @@ static bool configure_save_fixture(game_state *game)
     game->role_tutorial_mask =
         (UINT32_C(1) << PLEB_ROLE_KID) |
         (UINT32_C(1) << PLEB_ROLE_ODDBALL);
+    game->field_enemies[0].x = 16;
+    game->field_enemies[0].y = 3;
+    game->field_enemies[0].facing = GAME_PLAYER_LEFT;
+    game->field_enemies[0].mode = PLEB_FIELD_RETURN;
+    game->field_enemies[1].mode = PLEB_FIELD_DESPAWN;
+    game->field_enemies[1].respawn_steps = 4;
     return true;
 }
 
@@ -503,10 +530,11 @@ static int fixture_test(const char *directory)
 {
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
-        "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex"
+        "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
+        "save-v9.hex"
     };
     static const size_t sizes[] = {
-        40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u
+        40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
@@ -536,7 +564,15 @@ static int fixture_test(const char *directory)
                 (index >= 6u ? PLEB_FORMATION_FRONT :
                                PLEB_FORMATION_BACK) ||
             game.formation[PLEB_ROLE_INVENTOR] != PLEB_FORMATION_BACK ||
-            game.role_tutorial_mask != 0u ||
+            game.role_tutorial_mask !=
+                (index >= 8u ?
+                 (UINT32_C(1) << PLEB_ROLE_KID) |
+                 (UINT32_C(1) << PLEB_ROLE_ODDBALL) :
+                 UINT32_C(0)) ||
+            game.field_encounter_enemy != -1 ||
+            game.field_enemies[0].x != PLEB_FIELD_ENEMIES[0].x ||
+            game.field_enemies[0].y != PLEB_FIELD_ENEMIES[0].y ||
+            game.field_enemies[0].mode != PLEB_FIELD_IDLE ||
             game.party[PLEB_ROLE_KID].physical_shield != 0 ||
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
@@ -550,7 +586,7 @@ static int fixture_test(const char *directory)
         }
     }
     (void)printf(
-        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8 target=%u\n",
+        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8,9 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -601,6 +637,22 @@ static int battle_replay_test(void)
         report.interaction_mask,
         report.actions, report.rounds, report.order_samples,
         report.auto_actions, report.auto_interrupts, report.hash);
+    return EXIT_SUCCESS;
+}
+
+static int field_replay_test(void)
+{
+    pleb_field_replay_report report;
+    char error[160];
+    if (!game_field_replay_test(&report, error, sizeof error)) {
+        (void)fprintf(stderr, "FAIL field-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS field-replay behavior=%08x advantage=%08x contacts=%d "
+        "respawns=%d safety=%d hash=%08x\n",
+        report.behavior_mask, report.advantage_mask, report.contacts,
+        report.respawns, report.safety_samples, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -816,7 +868,8 @@ static void usage(const char *program)
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --fixture-test DIR | --audio-test | "
-        "--graphics-test | --battle-replay-test | --fixture-dump | "
+        "--graphics-test | --battle-replay-test | --field-replay-test | "
+        "--fixture-dump | "
         "--version]\n",
         program);
 }
@@ -839,6 +892,8 @@ int main(int argc, char **argv)
         return graphics_test();
     if (argc == 2 && strcmp(argv[1], "--battle-replay-test") == 0)
         return battle_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--field-replay-test") == 0)
+        return field_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

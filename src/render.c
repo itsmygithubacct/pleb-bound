@@ -375,6 +375,85 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
     }
 }
 
+static void draw_field_enemies(ki_td_soft_renderer *renderer,
+                               const ki_td_view *view,
+                               const game_state *game,
+                               const game_graphics *graphics,
+                               const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    size_t index;
+    if (game->mode == GAME_MODE_ENCOUNTER) return;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        const pleb_group_def *group;
+        float px;
+        float py;
+        int enemy_kind;
+        int pose;
+        int facing_x = 0;
+        int facing_y = 0;
+        bool drawn;
+        const char *marker = NULL;
+        uint32_t marker_color = palette->accent;
+        if (definition->area != game->area ||
+            field->mode == PLEB_FIELD_DESPAWN)
+            continue;
+        group = pleb_group(definition->group);
+        if (!group || group->enemy_count < 1) continue;
+        enemy_kind = group->enemies[0];
+        px = MAP_X + (float)field->x * TILE_W;
+        py = MAP_Y + (float)field->y * TILE_H;
+        pose = field->mode == PLEB_FIELD_IDLE || game->reduced_motion ?
+               0 : (int)((game->tick / UINT32_C(10) +
+                           (uint32_t)index) % UINT32_C(2));
+        ki_td_soft_fill_ellipse(renderer, view, px + 6.5f, py + 8.0f,
+                                5.0f, 1.6f, UINT32_C(0x160c10), 0.46f);
+        drawn = draw_atlas_cell(
+            renderer, view, graphics, GAME_GRAPHICS_ENEMIES,
+            enemy_kind, pose, px + 1.0f, py - 5.0f, 12, 15,
+            game->high_contrast ? 0.82f : 1.0f);
+        if (!drawn) {
+            ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 3.0f,
+                                   4.5f, palette->enemy, 1.0f);
+            ki_td_soft_fill_circle(renderer, view, px + 5.0f, py + 2.0f,
+                                   0.8f, palette->text, 1.0f);
+            ki_td_soft_fill_circle(renderer, view, px + 8.0f, py + 2.0f,
+                                   0.8f, palette->text, 1.0f);
+        }
+        if (field->facing == GAME_PLAYER_LEFT) facing_x = -1;
+        else if (field->facing == GAME_PLAYER_RIGHT) facing_x = 1;
+        else if (field->facing == GAME_PLAYER_UP) facing_y = -1;
+        else if (field->facing == GAME_PLAYER_DOWN) facing_y = 1;
+        ki_td_soft_line(
+            renderer, view, px + 6.5f, py + 3.0f,
+            px + 6.5f + (float)facing_x * 5.0f,
+            py + 3.0f + (float)facing_y * 5.0f,
+            1.2f, palette->accent, 0.92f);
+        ki_td_soft_fill_circle(
+            renderer, view,
+            px + 6.5f + (float)facing_x * 5.0f,
+            py + 3.0f + (float)facing_y * 5.0f,
+            1.0f, palette->accent, 1.0f);
+        if (field->mode == PLEB_FIELD_NOTICE) marker = "!";
+        else if (field->mode == PLEB_FIELD_CHASE) marker = "!!";
+        else if (field->mode == PLEB_FIELD_FLEE) {
+            marker = "?";
+            marker_color = palette->hazard;
+        } else if (field->mode == PLEB_FIELD_RETURN) {
+            marker = "R";
+            marker_color = palette->text;
+        } else if (field->mode == PLEB_FIELD_PATROL) {
+            marker = ".";
+            marker_color = palette->ground;
+        }
+        if (marker)
+            text_at(canvas, view, px + 4.0f, py - 9.0f,
+                    marker, marker_color, 1);
+    }
+}
+
 static void draw_world(ki_td_soft_renderer *renderer,
                        const ki_td_view *view, const game_state *game,
                        const game_graphics *graphics,
@@ -413,6 +492,7 @@ static void draw_world(ki_td_soft_renderer *renderer,
              x < visible.first_column + visible.column_count; ++x)
             draw_tile(renderer, view, game, graphics, palette,
                       area->tiles[y][x], x, y);
+    draw_field_enemies(renderer, view, game, graphics, palette);
     {
         float px = have_player_rect ?
             player_rect.x + player_rect.width * 0.5f :

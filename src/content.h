@@ -145,6 +145,20 @@ typedef struct pleb_group_def {
     bool boss;
 } pleb_group_def;
 
+typedef struct pleb_field_enemy_def {
+    const char *id;
+    int area;
+    int x;
+    int y;
+    int group;
+    int patrol_radius;
+    int notice_radius;
+    int leash_radius;
+    int pace;
+    int flee_level;
+    int respawn_steps;
+} pleb_field_enemy_def;
+
 typedef struct pleb_object_def {
     const char *id;
     int area;
@@ -179,6 +193,8 @@ extern const pleb_enemy_def PLEB_ENEMIES[];
 extern const size_t PLEB_ENEMY_COUNT;
 extern const pleb_group_def PLEB_GROUPS[];
 extern const size_t PLEB_GROUP_COUNT;
+extern const pleb_field_enemy_def PLEB_FIELD_ENEMIES[];
+extern const size_t PLEB_FIELD_ENEMY_COUNT;
 extern const pleb_object_def PLEB_OBJECTS[];
 extern const size_t PLEB_OBJECT_COUNT;
 extern const uint32_t PLEB_CONTENT_CRC;
@@ -188,6 +204,7 @@ const pleb_item_def *pleb_item(int index);
 const pleb_psi_def *pleb_psi(int index);
 const pleb_enemy_def *pleb_enemy(int index);
 const pleb_group_def *pleb_group(int index);
+const pleb_field_enemy_def *pleb_field_enemy(int index);
 const pleb_object_def *pleb_object(int index);
 int pleb_object_near(int area, int x, int y);
 int pleb_psi_for_member(int member, int ordinal);

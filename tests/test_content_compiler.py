@@ -28,7 +28,7 @@ class CampaignCompilerTests(unittest.TestCase):
         second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
-        self.assertIn("UINT32_C(0x1722b326)", first)
+        self.assertIn("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[]", first)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
@@ -202,6 +202,37 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["enemies"][0]["attack_kind"] = "paperwork"
         with self.assertRaisesRegex(ValueError, "attack kind"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_field_enemy_group(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["group"] = 999
+        with self.assertRaisesRegex(ValueError, "unknown group"):
+            COMPILER.validate(data)
+
+    def test_rejects_too_few_field_enemies(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"].pop()
+        with self.assertRaisesRegex(ValueError, "requires 7 to 8"):
+            COMPILER.validate(data)
+
+    def test_rejects_field_enemy_on_transition(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["position"] = [2, 3]
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            COMPILER.validate(data)
+
+    def test_rejects_field_enemy_on_authored_object(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["position"] = [5, 1]
+        with self.assertRaisesRegex(ValueError, "open floor"):
+            COMPILER.validate(data)
+
+    def test_rejects_inverted_field_enemy_radii(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["patrol_radius"] = 5
+        data["field_enemies"][0]["notice_radius"] = 2
+        with self.assertRaisesRegex(ValueError, "patrol <= notice <= leash"):
             COMPILER.validate(data)
 
 
