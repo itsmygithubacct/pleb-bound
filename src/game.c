@@ -26,9 +26,11 @@
 #define GAME_V7_USED_BYTES \
     (GAME_V6_USED_BYTES + (PLEB_PARTY_COUNT + 1u) * 4u)
 #define GAME_DEFENSE_FIELDS_PER_MEMBER 7u
+#define GAME_V8_VERSION UINT32_C(8)
 #define GAME_V8_USED_BYTES \
     (GAME_V7_USED_BYTES + \
      PLEB_PARTY_COUNT * GAME_DEFENSE_FIELDS_PER_MEMBER * 4u)
+#define GAME_V9_USED_BYTES (GAME_V8_USED_BYTES + 4u)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
 #define GAME_LEGACY_BYTES 40u
 #define GAME_STANDARD_ATTACK_TICKS 12
@@ -63,6 +65,13 @@ static const char *const ROLE_NAMES[PLEB_PARTY_COUNT] = {
 
 static const char *const ROLE_COMMAND_NAMES[PLEB_PARTY_COUNT] = {
     "CURVEBALL", "COVER", "FORECAST", "DIAGNOSE"
+};
+
+static const char *const ROLE_TUTORIAL_PROMPTS[PLEB_PARTY_COUNT] = {
+    "R CURVEBALL: pierce half DEF; timing boosts HP damage.",
+    "R COVER: heal weakest rolling HP; MO GUARDS.",
+    "R FORECAST: lower Mood; inflict CONFUSED.",
+    "R DIAGNOSE: reveal HP/immunity; lower Mood."
 };
 
 static void maybe_surrender(game_state *game, int target);
@@ -224,6 +233,19 @@ const char *game_role_command_name(int index)
 {
     return index >= 0 && index < PLEB_PARTY_COUNT ?
            ROLE_COMMAND_NAMES[index] : "?";
+}
+
+const char *game_role_tutorial_prompt(int index)
+{
+    return index >= 0 && index < PLEB_PARTY_COUNT ?
+           ROLE_TUTORIAL_PROMPTS[index] : "?";
+}
+
+bool game_role_tutorial_seen(const game_state *game, int index)
+{
+    return game && index >= 0 && index < PLEB_PARTY_COUNT &&
+           (game->role_tutorial_mask &
+            (UINT32_C(1) << (unsigned int)index)) != 0u;
 }
 
 const char *game_guest_name(pleb_guest_kind kind)
@@ -1824,6 +1846,29 @@ static int apply_psi(game_state *game, const pleb_psi_def *power,
     return affected;
 }
 
+static const char *enemy_immunity_summary(
+    const pleb_enemy_def *definition)
+{
+    bool damage;
+    bool mood;
+    bool sleep;
+    if (!definition) return "?";
+    damage = (definition->psi_immunities &
+              (UINT32_C(1) << PLEB_PSI_DAMAGE)) != 0u;
+    mood = (definition->psi_immunities &
+            (UINT32_C(1) << PLEB_PSI_MOOD)) != 0u;
+    sleep = (definition->psi_immunities &
+             (UINT32_C(1) << PLEB_PSI_SLEEP)) != 0u;
+    if (damage && mood && sleep) return "DAMAGE+MOOD+SLEEP";
+    if (damage && mood) return "DAMAGE+MOOD";
+    if (damage && sleep) return "DAMAGE+SLEEP";
+    if (mood && sleep) return "MOOD+SLEEP";
+    if (damage) return "DAMAGE";
+    if (mood) return "MOOD";
+    if (sleep) return "SLEEP";
+    return "NONE";
+}
+
 static game_event apply_role_command(game_state *game, int actor_index,
                                      int grade)
 {
@@ -1837,37 +1882,51 @@ static game_event apply_role_command(game_state *game, int actor_index,
             1, 8 + actor->level + grade * 5 - definition->defense / 2);
         target->hp = maximum_int(0, target->hp - amount);
         (void)snprintf(game->message, sizeof game->message,
-                       "PIP throws a CURVEBALL for %d%s.", amount,
-                       grade == 2 ? " -- perfect arc!" : "");
+                       "CURVEBALL: %d HP through half DEF; timing +%d%s.",
+                       amount, grade * 5,
+                       grade == 2 ? " PERFECT" : "");
         return grade == 2 ? GAME_EVENT_CRITICAL : GAME_EVENT_HIT;
     }
     if (actor_index == PLEB_ROLE_PAL) {
         int ally = lowest_target_hp(game);
         amount = 14 + actor->level * 2;
         actor->guarding = true;
-        if (ally >= 0)
+        if (ally >= 0) {
+            int previous_target = game->party[ally].target_hp;
             game->party[ally].target_hp = minimum_int(
                 game->party[ally].max_hp,
                 game->party[ally].target_hp + amount);
+            amount = game->party[ally].target_hp - previous_target;
+        } else {
+            amount = 0;
+        }
         (void)snprintf(game->message, sizeof game->message,
-                       "MO takes COVER; %s steadies by %d rolling HP.",
+                       "COVER: %s +%d rolling HP; MO GUARDS.",
                        ally >= 0 ? game_party_name(ally) : "nobody", amount);
         return GAME_EVENT_HEAL;
     }
     if (actor_index == PLEB_ROLE_ODDBALL) {
+        amount = 6 + grade * 2;
         target->condition = PLEB_ENEMY_CONFUSED;
-        target->mood = maximum_int(0, target->mood - 6 - grade * 2);
+        target->mood = maximum_int(0, target->mood - amount);
         maybe_surrender(game, game->target_enemy);
-        set_message(game, "DOT forecasts indoor weather. The target is confused.");
+        (void)snprintf(game->message, sizeof game->message,
+                       "FORECAST: Mood -%d; target CONFUSED.", amount);
         return GAME_EVENT_STATUS;
     }
-    amount = 8 + actor->level + grade * 2;
-    target->mood = maximum_int(0, target->mood - amount);
-    maybe_surrender(game, game->target_enemy);
-    (void)snprintf(
-        game->message, sizeof game->message,
-        "BERYL DIAGNOSES %s: HP %d/%d, Mood %d. Mood -%d.",
-        definition->name, target->hp, target->max_hp, target->mood, amount);
+    {
+        int old_mood = target->mood;
+        amount = 8 + actor->level + grade * 2;
+        target->mood = maximum_int(0, target->mood - amount);
+        maybe_surrender(game, game->target_enemy);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "DIAGNOSE %.8s [%.4s]: HP %d/%d Mood %d>%d IMM %s.",
+            definition->name,
+            pleb_attack_kind_name(definition->attack_kind),
+            target->hp, target->max_hp, old_mood, target->mood,
+            enemy_immunity_summary(definition));
+    }
     return GAME_EVENT_STATUS;
 }
 
@@ -2145,11 +2204,13 @@ static game_event battle_command(game_state *game, pleb_command command,
     int actor_index;
     int grade;
     int damage;
+    bool manual_role;
     game_event event = GAME_EVENT_CONFIRM;
     if (!game || command < PLEB_COMMAND_BASH ||
         command >= PLEB_COMMAND_COUNT ||
         game->mode != GAME_MODE_ENCOUNTER)
         return GAME_EVENT_NONE;
+    manual_role = !automatic && command == PLEB_COMMAND_ROLE;
     if (command == PLEB_COMMAND_AUTO && game->auto_battle) {
         game->auto_battle = false;
         set_message(game, "AUTO interrupted. Manual commands restored.");
@@ -2237,6 +2298,9 @@ static game_event battle_command(game_state *game, pleb_command command,
                        game_party_name(actor_index));
     } else if (command == PLEB_COMMAND_ROLE) {
         event = apply_role_command(game, actor_index, grade);
+        if (manual_role && event != GAME_EVENT_ERROR)
+            game->role_tutorial_mask |=
+                UINT32_C(1) << (unsigned int)actor_index;
     } else if (command == PLEB_COMMAND_RUN) {
         int chance = game_escape_chance(game);
         uint32_t roll;
@@ -2834,6 +2898,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                      game->story_stage < 0 ||
                      game->story_stage > 20 || game->joined_mask == 0u ||
                      (game->joined_mask & ~PLEB_PARTY_MASK) != 0u ||
+                     (game->role_tutorial_mask &
+                      ~PLEB_ROLE_TUTORIAL_ALL) != 0u ||
                      (game->joined_mask & UINT32_C(1)) == 0u))
         message = "campaign progression is invalid";
     if (!message && (game->active_member < 0 ||
@@ -3224,7 +3290,8 @@ size_t game_save_encode(const game_state *game,
         write_int(payload, &offset, member->counter_hits);
         write_int(payload, &offset, member->reflect_hits);
     }
-    return offset == GAME_V8_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    write_field(payload, &offset, game->role_tutorial_mask);
+    return offset == GAME_V9_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -3290,7 +3357,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     restored.rng = get_u32(payload + 36u);
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 8.");
+    set_message(&restored, "Version-1 save migrated into campaign version 9.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -3377,7 +3444,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     restored.flash_ticks = 0;
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 8.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 9.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -3527,7 +3594,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                           bool has_battle_sequence,
                           bool has_initiative_metadata,
                           bool has_tactics_metadata,
-                          bool has_defense_metadata)
+                          bool has_defense_metadata,
+                          bool has_tutorial_metadata)
 {
     game_state restored;
     size_t offset = 8u;
@@ -3720,8 +3788,13 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                 return false;
         }
     }
+    if (has_tutorial_metadata &&
+        !read_u32(payload, payload_size, &offset,
+                  &restored.role_tutorial_mask))
+        return false;
     restored.quit = false;
-    if (offset != (has_defense_metadata ? GAME_V8_USED_BYTES :
+    if (offset != (has_tutorial_metadata ? GAME_V9_USED_BYTES :
+                   has_defense_metadata ? GAME_V8_USED_BYTES :
                    has_tactics_metadata ? GAME_V7_USED_BYTES :
                    has_initiative_metadata ? GAME_V6_USED_BYTES :
                    has_battle_sequence ? GAME_V5_USED_BYTES :
@@ -3740,6 +3813,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else {
         set_message(&restored,
+                    has_tutorial_metadata ?
+                    "Campaign version 9 restored with role practice." :
                     has_defense_metadata ?
                     "Campaign version 8 restored with battle defenses." :
                     has_tactics_metadata ?
@@ -3758,36 +3833,48 @@ static bool decode_v4(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V4_VERSION, false, false, false, false);
+                         GAME_V4_VERSION,
+                         false, false, false, false, false);
 }
 
 static bool decode_v5(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V5_VERSION, true, false, false, false);
+                         GAME_V5_VERSION,
+                         true, false, false, false, false);
 }
 
 static bool decode_v6(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V6_VERSION, true, true, false, false);
+                         GAME_V6_VERSION,
+                         true, true, false, false, false);
 }
 
 static bool decode_v7(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V7_VERSION, true, true, true, false);
+                         GAME_V7_VERSION,
+                         true, true, true, false, false);
 }
 
 static bool decode_v8(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
+                         GAME_V8_VERSION,
+                         true, true, true, true, false);
+}
+
+static bool decode_v9(game_state *game, const uint8_t *payload,
+                      size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
                          (uint32_t)GAME_SAVE_VERSION,
-                         true, true, true, true);
+                         true, true, true, true, true);
 }
 
 typedef struct save_decode_context {
@@ -3858,6 +3945,13 @@ static bool migrate_v8(kilixstate_reader *reader, void *context)
         decode_v8(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v9(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v9(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -3869,7 +3963,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V5_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v5},
         {GAME_V6_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v6},
         {GAME_V7_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v7},
-        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v8}
+        {GAME_V8_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v8},
+        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v9}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -4302,6 +4397,9 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
     game.party[PLEB_ROLE_ODDBALL].counter_power = 5;
     game.party[PLEB_ROLE_ODDBALL].counter_hits = 1;
     game.party[PLEB_ROLE_INVENTOR].reflect_hits = 1;
+    game.role_tutorial_mask =
+        (UINT32_C(1) << PLEB_ROLE_KID) |
+        (UINT32_C(1) << PLEB_ROLE_ODDBALL);
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
         !game_save_decode(&restored, payload, sizeof payload) ||
         restored.action_order_count != game.action_order_count ||
@@ -4316,6 +4414,7 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         restored.party[PLEB_ROLE_ODDBALL].counter_power != 5 ||
         restored.party[PLEB_ROLE_ODDBALL].counter_hits != 1 ||
         restored.party[PLEB_ROLE_INVENTOR].reflect_hits != 1 ||
+        restored.role_tutorial_mask != game.role_tutorial_mask ||
         memcmp(restored.formation, game.formation,
                sizeof game.formation) != 0 ||
         memcmp(restored.action_order, game.action_order,
@@ -4323,7 +4422,30 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         memcmp(restored.action_scores, game.action_scores,
                sizeof game.action_scores) != 0)
         return fail_test(error, error_size,
-                         "version-8 defenses did not survive save");
+                         "version-9 role practice did not survive save");
+    put_u32(payload + 4u, GAME_V8_VERSION);
+    (void)memset(payload + GAME_V8_USED_BYTES, 0,
+                 GAME_SAVE_BYTES - GAME_V8_USED_BYTES);
+    if (!game_save_decode(&restored, payload, sizeof payload) ||
+        restored.mode != GAME_MODE_ENCOUNTER ||
+        restored.encounter_advantage != game.encounter_advantage ||
+        restored.auto_battle != game.auto_battle ||
+        restored.role_tutorial_mask != 0u ||
+        restored.party[PLEB_ROLE_KID].physical_shield != 7 ||
+        restored.party[PLEB_ROLE_KID].physical_shield_hits != 2 ||
+        restored.party[PLEB_ROLE_PAL].ability_shield != 6 ||
+        restored.party[PLEB_ROLE_PAL].ability_shield_rounds != 2 ||
+        restored.party[PLEB_ROLE_ODDBALL].counter_power != 5 ||
+        restored.party[PLEB_ROLE_ODDBALL].counter_hits != 1 ||
+        restored.party[PLEB_ROLE_INVENTOR].reflect_hits != 1 ||
+        memcmp(restored.formation, game.formation,
+               sizeof game.formation) != 0 ||
+        memcmp(restored.action_order, game.action_order,
+               sizeof game.action_order) != 0 ||
+        memcmp(restored.action_scores, game.action_scores,
+               sizeof game.action_scores) != 0)
+        return fail_test(error, error_size,
+                         "version-8 role-practice migration failed");
     put_u32(payload + 4u, GAME_V7_VERSION);
     (void)memset(payload + GAME_V7_USED_BYTES, 0,
                  GAME_SAVE_BYTES - GAME_V7_USED_BYTES);
@@ -4331,6 +4453,7 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         restored.mode != GAME_MODE_ENCOUNTER ||
         restored.encounter_advantage != game.encounter_advantage ||
         restored.auto_battle != game.auto_battle ||
+        restored.role_tutorial_mask != 0u ||
         memcmp(restored.formation, game.formation,
                sizeof game.formation) != 0 ||
         !member_defenses_clear(&restored.party[PLEB_ROLE_KID]) ||
@@ -4406,6 +4529,132 @@ static bool battle_log_contains(const game_state *game,
         if (strstr(game->battle_log[index], needle))
             return true;
     return false;
+}
+
+static bool role_tutorial_replay_test(
+    pleb_battle_replay_report *report,
+    char *error, size_t error_size)
+{
+    game_state game;
+    game_state automatic;
+    const pleb_enemy_def *definition;
+    int before;
+    int expected;
+    int grade;
+    int index;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "role tutorial setup failed");
+    game.target_enemy = 0;
+    definition = pleb_enemy(game.enemies[game.target_enemy].kind);
+    if (!definition)
+        return fail_test(error, error_size,
+                         "role tutorial enemy is unavailable");
+    for (index = 0; index < game.enemy_count; ++index) {
+        game.enemies[index].max_hp = 500;
+        game.enemies[index].hp = 500;
+        game.enemies[index].mood = PLEB_MAX_MOOD;
+        game.enemies[index].condition = PLEB_ENEMY_NORMAL;
+    }
+    game.party[PLEB_ROLE_KID].target_hp =
+        game.party[PLEB_ROLE_KID].max_hp - 30;
+    reset_action_order(&game);
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        game.action_order[index] = index;
+        game.action_scores[index] = 10000 - index;
+    }
+    game.action_order_count = PLEB_PARTY_COUNT;
+    game.action_order_cursor = 1;
+    game.active_member = PLEB_ROLE_KID;
+    game.selected_party = PLEB_ROLE_KID;
+
+    grade = game_timing_grade(&game);
+    before = game.enemies[0].hp;
+    expected = maximum_int(
+        1, 8 + game.party[PLEB_ROLE_KID].level + grade * 5 -
+           definition->defense / 2);
+    if (game_battle_command(&game, PLEB_COMMAND_ROLE) ==
+            GAME_EVENT_ERROR ||
+        game.enemies[0].hp != before - expected ||
+        game.enemies[0].mood != PLEB_MAX_MOOD ||
+        game.active_member != PLEB_ROLE_PAL ||
+        !game_role_tutorial_seen(&game, PLEB_ROLE_KID) ||
+        strstr(game.message, "half DEF") == NULL)
+        return fail_test(error, error_size,
+                         "CURVEBALL tutorial vector drifted");
+
+    before = game.party[PLEB_ROLE_KID].target_hp;
+    expected = minimum_int(
+        game.party[PLEB_ROLE_KID].max_hp,
+        before + 14 + game.party[PLEB_ROLE_PAL].level * 2);
+    if (game_battle_command(&game, PLEB_COMMAND_ROLE) !=
+            GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].target_hp != expected ||
+        !game.party[PLEB_ROLE_PAL].guarding ||
+        game.active_member != PLEB_ROLE_ODDBALL ||
+        !game_role_tutorial_seen(&game, PLEB_ROLE_PAL) ||
+        strstr(game.message, "MO GUARDS") == NULL)
+        return fail_test(error, error_size,
+                         "COVER tutorial vector drifted");
+
+    grade = game_timing_grade(&game);
+    before = game.enemies[0].mood;
+    expected = 6 + grade * 2;
+    if (game_battle_command(&game, PLEB_COMMAND_ROLE) !=
+            GAME_EVENT_STATUS ||
+        game.enemies[0].mood != before - expected ||
+        game.enemies[0].condition != PLEB_ENEMY_CONFUSED ||
+        game.active_member != PLEB_ROLE_INVENTOR ||
+        !game_role_tutorial_seen(&game, PLEB_ROLE_ODDBALL) ||
+        strstr(game.message, "CONFUSED") == NULL)
+        return fail_test(error, error_size,
+                         "FORECAST tutorial vector drifted");
+
+    grade = game_timing_grade(&game);
+    before = game.enemies[0].mood;
+    expected = 8 + game.party[PLEB_ROLE_INVENTOR].level + grade * 2;
+    if (game_battle_command(&game, PLEB_COMMAND_ROLE) !=
+            GAME_EVENT_STATUS ||
+        game.enemies[0].mood != before - expected ||
+        game.role_tutorial_mask != PLEB_ROLE_TUTORIAL_ALL ||
+        !battle_log_contains(&game, "DIAGNOSE") ||
+        !battle_log_contains(&game, "IMM NONE"))
+        return fail_test(error, error_size,
+                         "DIAGNOSE tutorial vector drifted");
+
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (!strstr(game_role_tutorial_prompt(index),
+                    game_role_command_name(index)))
+            return fail_test(error, error_size,
+                             "role tutorial prompt lost its command");
+
+    if (!replay_prepare_four(&automatic, 3))
+        return fail_test(error, error_size,
+                         "automatic tutorial setup failed");
+    for (index = 0; index < automatic.enemy_count; ++index) {
+        automatic.enemies[index].max_hp = 500;
+        automatic.enemies[index].hp = 500;
+        automatic.enemies[index].mood = PLEB_MAX_MOOD;
+    }
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        automatic.party[index].pp = 0;
+    {
+        game_event event =
+            game_battle_command(&automatic, PLEB_COMMAND_AUTO);
+        if (event == GAME_EVENT_NONE || event == GAME_EVENT_ERROR ||
+            !automatic.auto_battle ||
+            automatic.role_tutorial_mask != 0u)
+            return fail_test(error, error_size,
+                             "AUTO incorrectly granted role practice");
+    }
+
+    if (report) {
+        report->tutorial_mask = game.role_tutorial_mask;
+        report->hash = replay_hash_step(
+            report->hash, report->tutorial_mask);
+    }
+    return true;
 }
 
 static bool defense_log_replay_test(pleb_battle_replay_report *report,
@@ -4916,6 +5165,7 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     if (!mortal_boundary_test(error, error_size) ||
         !target_mode_replay_test(&result, error, error_size) ||
         !action_order_replay_test(&result, error, error_size) ||
+        !role_tutorial_replay_test(&result, error, error_size) ||
         !defense_log_replay_test(&result, error, error_size) ||
         !formation_auto_replay_test(&result, error, error_size))
         return false;
@@ -5093,6 +5343,7 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.formation_mask);
     result.hash = replay_hash_step(result.hash, result.defense_mask);
     result.hash = replay_hash_step(result.hash, result.battle_log_mask);
+    result.hash = replay_hash_step(result.hash, result.tutorial_mask);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.order_samples);
     result.hash = replay_hash_step(
@@ -5107,6 +5358,7 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         result.formation_mask != expected_formations ||
         result.defense_mask != expected_defenses ||
         result.battle_log_mask != expected_battle_log ||
+        result.tutorial_mask != PLEB_ROLE_TUTORIAL_ALL ||
         result.order_samples != 100000 ||
         result.auto_actions != 3 ||
         result.auto_interrupts != 2)
@@ -5375,7 +5627,7 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_save_decode(&restored, payload, sizeof payload) ||
         restored.object_flags != game.object_flags ||
         !restored.campaign_complete)
-        return fail_test(error, error_size, "version-8 save round-trip failed");
+        return fail_test(error, error_size, "version-9 save round-trip failed");
     payload[4] = UINT8_C(99);
     if (game_save_decode(&restored, payload, sizeof payload))
         return fail_test(error, error_size, "unknown save version accepted");
@@ -5421,6 +5673,13 @@ bool game_genre_selftest(char *error, size_t error_size)
     if (game_save_decode(&restored, payload, sizeof payload))
         return fail_test(error, error_size,
                          "world save retained battle defense");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    put_u32(payload + GAME_V8_USED_BYTES,
+            PLEB_ROLE_TUTORIAL_ALL | UINT32_C(0x10));
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "invalid role-practice mask was accepted");
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
         return fail_test(error, error_size, "valid save could not be re-encoded");
     put_u32(payload + 4u, GAME_V6_VERSION);

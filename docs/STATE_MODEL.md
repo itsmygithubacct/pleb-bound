@@ -137,14 +137,40 @@ status, all four defensive choices, fully protected recipients, attack-class
 mismatch, surrender, persistence, save/load, paced continuation, and both
 explicit and selection-driven interruption.
 
+## Role practice policy
+
+Each core member owns one zero-PP role action with an explicit tactical
+identity:
+
+- Pip's Curveball damages HP through half of the target's Defense and gains
+  damage from timing.
+- Mo's Cover raises the weakest conscious ally's rolling target HP and makes Mo
+  Guard for the remainder of the round.
+- Dot's Forecast lowers Mood and makes the target Confused.
+- Beryl's Diagnose lowers Mood and reports current HP, attack class, and
+  authored damage, Mood, and sleep immunities.
+
+Before an active member has practiced their action, the manual battle footer
+shows its exact `R` prompt. A successful manual Role command sets that member's
+bit in the persistent practice mask; an Auto-selected Role command deliberately
+does not grant credit. The formation screen labels every joined member's
+command as `NEW` or `PRACTICED`, so progress remains visible outside the
+immediate turn. Repeating a practiced command is legal and idempotent.
+
+The deterministic mixed-party replay places all four members in one encounter,
+locks their turn sequence, and checks the distinct HP, rolling-recovery, Guard,
+Mood, Confused, scan, and immunity-report vectors. A separate Auto vector proves
+that unattended commands cannot dismiss the tutorials.
+
 ## Save policy
 
-Version 8 is a canonical 768-byte little-endian payload. It stores the full
+Version 9 is a canonical 768-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
 presentation state, accessibility settings, transition state, an in-flight
-standard-attack pose, and cinematic selection. In-progress battle state
+standard-attack pose, cinematic selection, and the four-member role-practice
+mask. In-progress battle state
 additionally stores deterministic action tokens and scores, the current cursor,
 opening advantage, repeated run attempts, persistent Auto state, physical and
 ability shield strength/lifetime, counter strength/charges, reflection charges,
@@ -161,8 +187,9 @@ The decoder dispatches only exact known layouts:
 - v6: 768-byte battle state with initiative scores and opening advantage
 - v7: 768-byte battle state with formation rows and persistent Auto
 - v8: 768-byte battle state with shield, counter, and reflection state
+- v9: 768-byte campaign state with persistent role-practice progress
 
-Migration never reads a legacy payload using current array sizes. V1 through v7
+Migration never reads a legacy payload using current array sizes. V1 through v8
 initialize new fields from current defaults. If the legacy story has passed
 Beryl's introduction, Beryl joins at the deterministic average legacy party
 level with bounded story-stage bond; otherwise the original three-member
@@ -174,8 +201,9 @@ then a deterministic compatibility order. A v5 encounter preserves its exact
 action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
-receiving clear defense defaults. Each legacy layout has a checked golden
-fixture in `tests/fixtures/`.
+receiving clear defense defaults. V8 additionally preserves battle defenses.
+Every v1-v8 save begins with all four role tutorials unseen. Each legacy layout
+has a checked golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
 selections, unsafe cash or inventory values, inconsistent dialogue/battle/

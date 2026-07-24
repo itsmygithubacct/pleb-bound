@@ -898,8 +898,11 @@ static void draw_formation(ki_td_soft_renderer *renderer,
         (void)draw_atlas_cell(renderer, view, graphics,
                               GAME_GRAPHICS_CHARACTERS, index, 0,
                               sprite_x, y - 1.0f, 10, 14, 1.0f);
-        (void)snprintf(label, sizeof label, "%s // %s",
-                       game_party_name(index), game_role_name(index));
+        (void)snprintf(label, sizeof label, "%s // %s // %s",
+                       game_party_name(index),
+                       game_role_command_name(index),
+                       game_role_tutorial_seen(game, index) ?
+                       "PRACTICED" : "NEW");
         text_at(canvas, view, 55.0f, y + 2.0f,
                 label, palette->text, 1);
         text_at(canvas, view, 246.0f, y + 2.0f,
@@ -1215,10 +1218,22 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "WASD MOVE ENTER ACT 1 SWING I ITEMS F FORM B BATTLE F2-F4 ACCESS",
                 palette.text, 1);
-    else if (game->mode == GAME_MODE_ENCOUNTER)
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
+    else if (game->mode == GAME_MODE_ENCOUNTER) {
+        if (!game->auto_battle &&
+            game->active_member >= 0 &&
+            game->active_member < PLEB_PARTY_COUNT &&
+            !game_role_tutorial_seen(game, game->active_member)) {
+            (void)snprintf(message, sizeof message, "ROLE TIP // %s",
+                           game_role_tutorial_prompt(game->active_member));
+            text_at(canvas, &ui_view, 22.0f, 211.0f,
+                    message, palette.accent, 1);
+        } else {
+            text_at(
+                canvas, &ui_view, 22.0f, 211.0f,
                 "LR TARGET UD PSI 1-4 COMMON R ROLE G GUARD X AUTO/STOP ESC RUN",
                 palette.text, 1);
+        }
+    }
     else if (game->mode == GAME_MODE_INVENTORY)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "ARROWS SELECT ENTER USE/EQUIP I OR ESC CLOSE F5 SAVE",

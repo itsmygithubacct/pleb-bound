@@ -15,10 +15,11 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 8u
+#define GAME_SAVE_VERSION 9u
 #define GAME_SAVE_BYTES 768u
 #define GAME_AUDIO_CUE_COUNT 19u
 #define PLEB_PARTY_COUNT 4
+#define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
 #define PLEB_ENEMY_SLOTS 3
 #define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
 #define PLEB_INVENTORY_COUNT 8
@@ -30,10 +31,10 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x17f158d9)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x2ed8225c)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe3534c98)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x4eb9db6b)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1d3381dd)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8149e3e5)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xb539a856)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xfe01f7b8)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -295,6 +296,7 @@ typedef struct game_state {
     int enemy_attack_target;
     int enemy_attack_damage;
     uint32_t event_serial;
+    uint32_t role_tutorial_mask;
     bool reduced_motion;
     bool high_contrast;
     bool timing_assist;
@@ -314,6 +316,7 @@ typedef struct pleb_battle_replay_report {
     uint32_t formation_mask;
     uint32_t defense_mask;
     uint32_t battle_log_mask;
+    uint32_t tutorial_mask;
     uint32_t hash;
     int actions;
     int rounds;
@@ -333,6 +336,8 @@ extern const game_profile GAME_PROFILE;
 const char *game_party_name(int index);
 const char *game_role_name(int index);
 const char *game_role_command_name(int index);
+const char *game_role_tutorial_prompt(int index);
+bool game_role_tutorial_seen(const game_state *game, int index);
 const char *game_guest_name(pleb_guest_kind kind);
 const char *game_condition_name(pleb_condition condition);
 const char *game_enemy_condition_name(pleb_enemy_condition condition);

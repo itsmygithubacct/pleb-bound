@@ -63,8 +63,10 @@ schema or scripting runtime.
   bonds and can unlock their strongest PSI.
 - Every core member has an original role action: Pip throws a Curveball, Mo
   takes Cover, Dot forecasts strange weather, and Beryl Diagnoses a target.
-  Temporary guests assist automatically and remain outside core XP, equipment,
-  and command ownership.
+  Contextual battle prompts teach each distinct mechanic until its first
+  successful manual use; Auto cannot clear a tutorial, and the formation screen
+  shows each command as New or Practiced. Temporary guests assist automatically
+  and remain outside core XP, equipment, and command ownership.
 - Scripted dialogue drives gifts, purchases, companion scenes, doors, phone
   saves, strange events, bosses, chapter gates, jokes, and the campaign ending.
 
@@ -133,11 +135,11 @@ make release-gate
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
 12 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-8 save storage, 100,000 seeded initiative orders, formation
-target distribution, persistent-Auto policy and interruption, runtime
-graphics and audio loading, campaign/parity-schema tests, `kilix-content`, and
-shared-library linkage.
-`make release-gate` adds version-1 through version-7 migration fixtures,
+coverage, version-9 save storage, 100,000 seeded initiative orders, formation
+target distribution, the four-role tutorial scenario, persistent-Auto policy
+and interruption, runtime graphics and audio loading, campaign/parity-schema
+tests, `kilix-content`, and shared-library linkage.
+`make release-gate` adds version-1 through version-8 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -151,13 +153,14 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 768-byte version-8 payload that preserves the
+Campaign saves use a fixed 768-byte version-9 payload that preserves the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
-counter, and reflection charges, temporary guests, maps, scripts, inventory,
-equipment, PSI progression, bonds, grouped battles, rolling HP, the current
-action queue, initiative scores, encounter advantage, run attempts and last
-battle outcome, cinematic state, movement presentation, and accessibility
-settings. The loader explicitly migrates the 768-byte version-7 tactics state,
+counter, and reflection charges, persistent role-practice progress, temporary
+guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
+battles, rolling HP, the current action queue, initiative scores, encounter
+advantage, run attempts and last battle outcome, cinematic state, movement
+presentation, and accessibility settings. The loader explicitly migrates the
+768-byte version-8 defense state, 768-byte version-7 tactics state,
 768-byte version-6 initiative state, 768-byte version-5 battle state, 768-byte
 version-4 campaign, 512-byte version-3 campaign, 160-byte version-2 party
 slice, and original 40-byte version-1 prototype. The bounded dispatcher selects

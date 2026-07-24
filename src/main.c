@@ -176,6 +176,9 @@ static int render_test(const char *path)
 
     game_init(&game);
     (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+    game.role_tutorial_mask =
+        (UINT32_C(1) << PLEB_ROLE_KID) |
+        (UINT32_C(1) << PLEB_ROLE_ODDBALL);
     if (game_toggle_formation(&game) != GAME_EVENT_CONFIRM ||
         !game_render(&renderer, &game, &graphics))
         goto fail;
@@ -400,6 +403,9 @@ static bool configure_save_fixture(game_state *game)
     game->guest.assists = 3u;
     game->formation[PLEB_ROLE_PAL] = PLEB_FORMATION_BACK;
     game->formation[PLEB_ROLE_ODDBALL] = PLEB_FORMATION_FRONT;
+    game->role_tutorial_mask =
+        (UINT32_C(1) << PLEB_ROLE_KID) |
+        (UINT32_C(1) << PLEB_ROLE_ODDBALL);
     return true;
 }
 
@@ -495,10 +501,10 @@ static int fixture_test(const char *directory)
 {
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
-        "save-v5.hex", "save-v6.hex", "save-v7.hex"
+        "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex"
     };
     static const size_t sizes[] = {
-        40u, 160u, 512u, 768u, 768u, 768u, 768u
+        40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
@@ -522,12 +528,13 @@ static int fixture_test(const char *directory)
             game.auto_battle ||
             game.formation[PLEB_ROLE_KID] != PLEB_FORMATION_FRONT ||
             game.formation[PLEB_ROLE_PAL] !=
-                (index == 6u ? PLEB_FORMATION_BACK :
+                (index >= 6u ? PLEB_FORMATION_BACK :
                                PLEB_FORMATION_FRONT) ||
             game.formation[PLEB_ROLE_ODDBALL] !=
-                (index == 6u ? PLEB_FORMATION_FRONT :
+                (index >= 6u ? PLEB_FORMATION_FRONT :
                                PLEB_FORMATION_BACK) ||
             game.formation[PLEB_ROLE_INVENTOR] != PLEB_FORMATION_BACK ||
+            game.role_tutorial_mask != 0u ||
             game.party[PLEB_ROLE_KID].physical_shield != 0 ||
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
@@ -541,7 +548,7 @@ static int fixture_test(const char *directory)
         }
     }
     (void)printf(
-        "PASS migration-fixtures versions=1,2,3,4,5,6,7 target=%u\n",
+        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -582,11 +589,12 @@ static int battle_replay_test(void)
     (void)printf(
         "PASS battle-replay commands=%08x roles=%08x targets=%08x "
         "outcomes=%08x advantage=%08x formation=%08x defense=%08x "
-        "log=%08x actions=%d rounds=%d orders=%d auto=%d/%d hash=%08x\n",
+        "log=%08x tutorial=%08x actions=%d rounds=%d orders=%d "
+        "auto=%d/%d hash=%08x\n",
         report.command_mask, report.role_mask, report.target_mode_mask,
         report.outcome_mask, report.advantage_mask, report.formation_mask,
-        report.defense_mask, report.battle_log_mask, report.actions,
-        report.rounds, report.order_samples,
+        report.defense_mask, report.battle_log_mask, report.tutorial_mask,
+        report.actions, report.rounds, report.order_samples,
         report.auto_actions, report.auto_interrupts, report.hash);
     return EXIT_SUCCESS;
 }
