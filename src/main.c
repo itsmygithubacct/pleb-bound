@@ -220,7 +220,24 @@ static int render_test(const char *path)
     if (game_battle_command(&game, PLEB_COMMAND_AUTO) ==
             GAME_EVENT_ERROR ||
         !game.auto_battle ||
-        !game_render(&renderer, &game, &graphics))
+        game.mode != GAME_MODE_ENCOUNTER)
+        goto fail;
+    game.party[PLEB_ROLE_KID].physical_shield = 7;
+    game.party[PLEB_ROLE_KID].physical_shield_hits = 2;
+    game.party[PLEB_ROLE_PAL].ability_shield = 6;
+    game.party[PLEB_ROLE_PAL].ability_shield_rounds = 2;
+    game.party[PLEB_ROLE_ODDBALL].counter_power = 5;
+    game.party[PLEB_ROLE_ODDBALL].counter_hits = 1;
+    game.party[PLEB_ROLE_INVENTOR].reflect_hits = 1;
+    game.battle_log_count = 3;
+    (void)snprintf(game.battle_log[0], sizeof game.battle_log[0],
+                   "Unlicensed Clou ABILITY > MO: 9-SHIELD 6=3.");
+    (void)snprintf(game.battle_log[1], sizeof game.battle_log[1],
+                   "Neighborhood Wa PHYS > DOT: 8 rolling HP; COUNTER 9.");
+    (void)snprintf(game.battle_log[2], sizeof game.battle_log[2],
+                   "Moon Principal ABILITY > BERYL: REFLECT 11; "
+                   "no damage or status.");
+    if (!game_render(&renderer, &game, &graphics))
         goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
@@ -478,10 +495,10 @@ static int fixture_test(const char *directory)
 {
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
-        "save-v5.hex", "save-v6.hex"
+        "save-v5.hex", "save-v6.hex", "save-v7.hex"
     };
     static const size_t sizes[] = {
-        40u, 160u, 512u, 768u, 768u, 768u
+        40u, 160u, 512u, 768u, 768u, 768u, 768u
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
@@ -504,9 +521,17 @@ static int fixture_test(const char *directory)
                          index >= 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
             game.auto_battle ||
             game.formation[PLEB_ROLE_KID] != PLEB_FORMATION_FRONT ||
-            game.formation[PLEB_ROLE_PAL] != PLEB_FORMATION_FRONT ||
-            game.formation[PLEB_ROLE_ODDBALL] != PLEB_FORMATION_BACK ||
+            game.formation[PLEB_ROLE_PAL] !=
+                (index == 6u ? PLEB_FORMATION_BACK :
+                               PLEB_FORMATION_FRONT) ||
+            game.formation[PLEB_ROLE_ODDBALL] !=
+                (index == 6u ? PLEB_FORMATION_FRONT :
+                               PLEB_FORMATION_BACK) ||
             game.formation[PLEB_ROLE_INVENTOR] != PLEB_FORMATION_BACK ||
+            game.party[PLEB_ROLE_KID].physical_shield != 0 ||
+            game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
+            game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
+            game.party[PLEB_ROLE_INVENTOR].reflect_hits != 0 ||
             (index > 0u &&
              (game.active_member != (index >= 3u ? 0 : 1) ||
               game.inventory[0] != 6))) {
@@ -516,7 +541,7 @@ static int fixture_test(const char *directory)
         }
     }
     (void)printf(
-        "PASS migration-fixtures versions=1,2,3,4,5,6 target=%u\n",
+        "PASS migration-fixtures versions=1,2,3,4,5,6,7 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -556,11 +581,12 @@ static int battle_replay_test(void)
     }
     (void)printf(
         "PASS battle-replay commands=%08x roles=%08x targets=%08x "
-        "outcomes=%08x advantage=%08x formation=%08x actions=%d rounds=%d "
-        "orders=%d auto=%d/%d hash=%08x\n",
+        "outcomes=%08x advantage=%08x formation=%08x defense=%08x "
+        "log=%08x actions=%d rounds=%d orders=%d auto=%d/%d hash=%08x\n",
         report.command_mask, report.role_mask, report.target_mode_mask,
         report.outcome_mask, report.advantage_mask, report.formation_mask,
-        report.actions, report.rounds, report.order_samples,
+        report.defense_mask, report.battle_log_mask, report.actions,
+        report.rounds, report.order_samples,
         report.auto_actions, report.auto_interrupts, report.hash);
     return EXIT_SUCCESS;
 }

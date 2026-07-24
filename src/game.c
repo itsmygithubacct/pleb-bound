@@ -22,8 +22,13 @@
 #define GAME_V6_VERSION UINT32_C(6)
 #define GAME_V6_USED_BYTES \
     (GAME_V5_USED_BYTES + (PLEB_ACTION_SLOTS + 1u) * 4u)
+#define GAME_V7_VERSION UINT32_C(7)
 #define GAME_V7_USED_BYTES \
     (GAME_V6_USED_BYTES + (PLEB_PARTY_COUNT + 1u) * 4u)
+#define GAME_DEFENSE_FIELDS_PER_MEMBER 7u
+#define GAME_V8_USED_BYTES \
+    (GAME_V7_USED_BYTES + \
+     PLEB_PARTY_COUNT * GAME_DEFENSE_FIELDS_PER_MEMBER * 4u)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
 #define GAME_LEGACY_BYTES 40u
 #define GAME_STANDARD_ATTACK_TICKS 12
@@ -37,6 +42,15 @@
 #define GAME_BACK_TARGET_WEIGHT 1
 #define GAME_BACK_ROW_NUMERATOR 3
 #define GAME_BACK_ROW_DENOMINATOR 4
+#define GAME_MAX_DEFENSE_POWER 100000
+#define GAME_REPLAY_PHYSICAL_SHIELD UINT32_C(1)
+#define GAME_REPLAY_ABILITY_SHIELD UINT32_C(2)
+#define GAME_REPLAY_COUNTER UINT32_C(4)
+#define GAME_REPLAY_REFLECT UINT32_C(8)
+#define GAME_REPLAY_LOG_DAMAGE UINT32_C(1)
+#define GAME_REPLAY_LOG_SHIELD UINT32_C(2)
+#define GAME_REPLAY_LOG_REFLECT UINT32_C(4)
+#define GAME_REPLAY_LOG_IMMUNITY UINT32_C(8)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
@@ -64,12 +78,73 @@ static void set_message(game_state *game, const char *message)
     (void)snprintf(game->message, sizeof game->message, "%s", message);
 }
 
+static void clear_battle_log(game_state *game)
+{
+    if (!game) return;
+    (void)memset(game->battle_log, 0, sizeof game->battle_log);
+    game->battle_log_count = 0;
+}
+
+static void push_battle_log(game_state *game)
+{
+    int index;
+    if (!game || game->message[0] == '\0') return;
+    if (game->battle_log_count < PLEB_BATTLE_LOG_LINES)
+        game->battle_log_count++;
+    for (index = game->battle_log_count - 1; index > 0; --index)
+        (void)snprintf(game->battle_log[index],
+                       sizeof game->battle_log[index], "%s",
+                       game->battle_log[index - 1]);
+    (void)snprintf(
+        game->battle_log[0], sizeof game->battle_log[0],
+        "%.*s", (int)sizeof game->battle_log[0] - 1, game->message);
+}
+
+static void clear_member_defenses(pleb_party_member *member)
+{
+    if (!member) return;
+    member->physical_shield = 0;
+    member->physical_shield_hits = 0;
+    member->ability_shield = 0;
+    member->ability_shield_rounds = 0;
+    member->counter_power = 0;
+    member->counter_hits = 0;
+    member->reflect_hits = 0;
+}
+
+static void clear_battle_defenses(game_state *game)
+{
+    int index;
+    if (!game) return;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        clear_member_defenses(&game->party[index]);
+}
+
 static void clear_standard_attack(game_state *game)
 {
     if (!game) return;
     game->standard_attack_ticks = 0;
     game->standard_attack_actor = -1;
     game->standard_attack_target = -1;
+}
+
+static void clear_enemy_attack(game_state *game)
+{
+    if (!game) return;
+    game->enemy_attack_ticks = 0;
+    game->enemy_attack_actor = -1;
+    game->enemy_attack_target = -1;
+    game->enemy_attack_damage = 0;
+}
+
+static void start_enemy_attack(game_state *game, int actor, int target,
+                               int damage)
+{
+    if (!game) return;
+    game->enemy_attack_ticks = PLEB_ENEMY_ATTACK_TICKS;
+    game->enemy_attack_actor = actor;
+    game->enemy_attack_target = target;
+    game->enemy_attack_damage = damage > 0 ? damage : 0;
 }
 
 static void reset_action_order(game_state *game)
@@ -91,6 +166,7 @@ static void clear_battle_order(game_state *game)
     game->run_attempts = 0;
     game->encounter_advantage = PLEB_ADVANTAGE_NORMAL;
     game->auto_battle = false;
+    clear_enemy_attack(game);
 }
 
 static bool fail_test(char *error, size_t error_size, const char *message)
@@ -647,6 +723,8 @@ static void recover_party(game_state *game)
     game->encounter_group = -1;
     game->scripted_battle_object = -1;
     clear_battle_order(game);
+    clear_battle_defenses(game);
+    clear_battle_log(game);
     clear_standard_attack(game);
     if (defeated) game->last_battle_outcome = PLEB_BATTLE_OUTCOME_DEFEAT;
     game->cash = game->cash > 5 ? game->cash - 5 : 0;
@@ -749,6 +827,8 @@ static game_event complete_battle(game_state *game)
     game->encounter_group = -1;
     game->transition_ticks = 0;
     clear_battle_order(game);
+    clear_battle_defenses(game);
+    clear_battle_log(game);
     clear_standard_attack(game);
     game->last_battle_outcome = peaceful ?
         PLEB_BATTLE_OUTCOME_SURRENDER : PLEB_BATTLE_OUTCOME_VICTORY;
@@ -957,13 +1037,17 @@ static int enemy_damage_against(const game_state *game,
                                 int party_index)
 {
     const pleb_party_member *member;
+    int defense;
     int damage;
     if (!game || !definition || party_index < 0 ||
         party_index >= PLEB_PARTY_COUNT)
         return 0;
     member = &game->party[party_index];
+    defense = member_defense_bonus(member);
+    if (definition->attack_kind == PLEB_ATTACK_ABILITY)
+        defense = (defense + 1) / 2;
     damage = definition->attack + game->story_stage / 3 -
-             member_defense_bonus(member);
+             defense;
     if (member->condition == PLEB_CONDITION_INSPIRED) damage -= 2;
     damage = maximum_int(1, damage);
     if (member->guarding)
@@ -976,11 +1060,79 @@ static int enemy_damage_against(const game_state *game,
     return damage;
 }
 
+typedef struct enemy_attack_result {
+    int incoming;
+    int absorbed;
+    int damage;
+    int reflected;
+    int countered;
+    bool status_applied;
+} enemy_attack_result;
+
+static enemy_attack_result resolve_enemy_attack(
+    game_state *game, int enemy_index, int party_index, uint32_t roll)
+{
+    enemy_attack_result result = {0};
+    pleb_enemy_state *enemy;
+    pleb_party_member *member;
+    const pleb_enemy_def *definition;
+    int shield;
+    if (!game || enemy_index < 0 || enemy_index >= game->enemy_count ||
+        party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return result;
+    enemy = &game->enemies[enemy_index];
+    member = &game->party[party_index];
+    definition = pleb_enemy(enemy->kind);
+    if (!definition || !enemy_active(enemy) || member->hp <= 0)
+        return result;
+    result.incoming = enemy_damage_against(game, definition, party_index);
+    if (definition->attack_kind == PLEB_ATTACK_ABILITY &&
+        member->reflect_hits > 0) {
+        member->reflect_hits--;
+        result.reflected = result.incoming;
+        enemy->hp = maximum_int(0, enemy->hp - result.reflected);
+        return result;
+    }
+    shield = 0;
+    if (definition->attack_kind == PLEB_ATTACK_PHYSICAL &&
+        member->physical_shield_hits > 0) {
+        shield = member->physical_shield;
+        member->physical_shield_hits--;
+        if (member->physical_shield_hits == 0)
+            member->physical_shield = 0;
+    } else if (definition->attack_kind == PLEB_ATTACK_ABILITY &&
+               member->ability_shield_rounds > 0) {
+        shield = member->ability_shield;
+    }
+    result.absorbed = minimum_int(result.incoming, shield);
+    result.damage = result.incoming - result.absorbed;
+    member->target_hp =
+        maximum_int(0, member->target_hp - result.damage);
+    if (result.damage > 0 && definition->status_chance > 0 &&
+        roll % (uint32_t)definition->status_chance == 0u) {
+        member->condition = definition->inflicts;
+        result.status_applied = true;
+    }
+    if (result.damage > 0 &&
+        definition->attack_kind == PLEB_ATTACK_PHYSICAL &&
+        member->counter_hits > 0) {
+        member->counter_hits--;
+        result.countered =
+            member->counter_power + result.damage / 2;
+        enemy->hp = maximum_int(0, enemy->hp - result.countered);
+        if (member->counter_hits == 0)
+            member->counter_power = 0;
+    }
+    return result;
+}
+
 static void enemy_action(game_state *game, int enemy_index)
 {
     pleb_enemy_state *enemy;
     const pleb_enemy_def *definition;
+    enemy_attack_result result;
     uint32_t roll;
+    const char *attack_label;
     int party_index;
     int damage;
     if (!game || enemy_index < 0 || enemy_index >= game->enemy_count)
@@ -989,15 +1141,27 @@ static void enemy_action(game_state *game, int enemy_index)
     if (!enemy_active(enemy)) return;
     definition = pleb_enemy(enemy->kind);
     if (!definition) return;
+    attack_label = definition->attack_kind == PLEB_ATTACK_PHYSICAL ?
+                   "PHYS" : "ABILITY";
     roll = next_random(game);
     if (enemy->condition == PLEB_ENEMY_ASLEEP) {
         if (roll % UINT32_C(3) == 0u)
             enemy->condition = PLEB_ENEMY_NORMAL;
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s sleeps through its token%s.",
+                       definition->name,
+                       enemy->condition == PLEB_ENEMY_NORMAL ?
+                       ", then wakes" : "");
+        push_battle_log(game);
         return;
     }
     if (enemy->condition == PLEB_ENEMY_CONFUSED &&
         roll % UINT32_C(2) == 0u) {
         enemy->hp = maximum_int(0, enemy->hp - definition->attack);
+        (void)snprintf(game->message, sizeof game->message,
+                       "%s is CONFUSED and takes %d self-damage.",
+                       definition->name, definition->attack);
+        push_battle_log(game);
         if (resolved_enemy_count(game) == game->enemy_count)
             (void)complete_battle(game);
         return;
@@ -1006,10 +1170,12 @@ static void enemy_action(game_state *game, int enemy_index)
         roll % UINT32_C(5) == 0u) {
         damage = maximum_int(1, definition->attack / 2);
         game->guest.hp = maximum_int(0, game->guest.hp - damage);
+        start_enemy_attack(game, enemy_index, -2, damage);
         (void)snprintf(
             game->message, sizeof game->message,
-            "%s inconveniences the %s for %d HP.",
-            definition->name, game_guest_name(game->guest.kind), damage);
+            "%.15s > GUEST: %d rolling HP.",
+            definition->name, damage);
+        push_battle_log(game);
         return;
     }
     party_index = conscious_target_by_roll(game, roll);
@@ -1017,28 +1183,78 @@ static void enemy_action(game_state *game, int enemy_index)
         recover_party(game);
         return;
     }
-    damage = enemy_damage_against(game, definition, party_index);
-    game->party[party_index].target_hp =
-        maximum_int(0, game->party[party_index].target_hp - damage);
-    if (definition->status_chance > 0 &&
-        roll % (uint32_t)definition->status_chance == 0u)
-        game->party[party_index].condition = definition->inflicts;
-    (void)snprintf(game->message, sizeof game->message,
-                   "%s hits %s in %s for %d rolling HP.",
-                   definition->name, game_party_name(party_index),
-                   game_formation_name(game->formation[party_index]), damage);
+    result = resolve_enemy_attack(game, enemy_index, party_index, roll);
+    start_enemy_attack(game, enemy_index, party_index, result.damage);
+    if (result.reflected > 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%.15s %s > %.8s: REFLECT %d; no damage or status.",
+            definition->name, attack_label,
+            game_party_name(party_index),
+            result.reflected);
+    } else if (result.absorbed > 0 && result.countered > 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%.15s %s > %.8s: %d-SHIELD %d=%d; COUNTER %d%s%s.",
+            definition->name, attack_label,
+            game_party_name(party_index),
+            result.incoming, result.absorbed, result.damage,
+            result.countered, result.status_applied ? " + " : "",
+            result.status_applied ?
+            game_condition_name(definition->inflicts) : "");
+    } else if (result.absorbed > 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%.15s %s > %.8s: %d-SHIELD %d=%d%s%s.",
+            definition->name, attack_label,
+            game_party_name(party_index),
+            result.incoming, result.absorbed, result.damage,
+            result.status_applied ? " + " : "",
+            result.status_applied ?
+            game_condition_name(definition->inflicts) : "");
+    } else if (result.countered > 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%.15s %s > %.8s: %d rolling HP; COUNTER %d%s%s.",
+            definition->name, attack_label,
+            game_party_name(party_index), result.damage,
+            result.countered, result.status_applied ? " + " : "",
+            result.status_applied ?
+            game_condition_name(definition->inflicts) : "");
+    } else {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%.15s %s > %.8s: %d rolling HP%s%s.",
+            definition->name, attack_label,
+            game_party_name(party_index),
+            result.damage, result.status_applied ? " + " : "",
+            result.status_applied ?
+            game_condition_name(definition->inflicts) : "");
+    }
+    push_battle_log(game);
+    if (resolved_enemy_count(game) == game->enemy_count)
+        (void)complete_battle(game);
 }
 
 static void finish_battle_round(game_state *game)
 {
+    bool shield_expired = false;
     int party_index;
     if (!game || game->mode != GAME_MODE_ENCOUNTER) return;
     guest_phase(game);
     for (party_index = 0; party_index < PLEB_PARTY_COUNT; ++party_index) {
-        game->party[party_index].guarding = false;
-        if (game->party[party_index].condition == PLEB_CONDITION_NAUSEOUS)
-            game->party[party_index].target_hp =
-                maximum_int(0, game->party[party_index].target_hp - 3);
+        pleb_party_member *member = &game->party[party_index];
+        member->guarding = false;
+        if (member->ability_shield_rounds > 0) {
+            member->ability_shield_rounds--;
+            if (member->ability_shield_rounds == 0) {
+                member->ability_shield = 0;
+                shield_expired = true;
+            }
+        }
+        if (member->condition == PLEB_CONDITION_NAUSEOUS)
+            member->target_hp =
+                maximum_int(0, member->target_hp - 3);
     }
     if (!party_conscious(game)) {
         recover_party(game);
@@ -1046,6 +1262,10 @@ static void finish_battle_round(game_state *game)
     }
     game->battle_round++;
     game->flash_ticks = game->reduced_motion ? 0 : 5;
+    if (shield_expired) {
+        set_message(game, "ROUND END: an ABILITY SHIELD expires by duration.");
+        push_battle_log(game);
+    }
     build_action_order(game);
 }
 
@@ -1076,6 +1296,7 @@ static void advance_action_order(game_state *game)
                         game->message, sizeof game->message,
                         "%s is STUNNED, misses one turn, then recovers.",
                         game_party_name(token));
+                    push_battle_log(game);
                     continue;
                 }
                 game->active_member = token;
@@ -1158,6 +1379,11 @@ void game_update(game_state *game)
         if (game->standard_attack_ticks == 0)
             clear_standard_attack(game);
     }
+    if (game->enemy_attack_ticks > 0) {
+        game->enemy_attack_ticks--;
+        if (game->enemy_attack_ticks == 0)
+            clear_enemy_attack(game);
+    }
     if (game->transition_ticks > 0) game->transition_ticks--;
     if (game->walk_ticks > 0u) {
         game->walk_ticks--;
@@ -1226,6 +1452,8 @@ game_event game_begin_group_with_advantage(
     game->active_member = first_conscious(game);
     game->mode = GAME_MODE_ENCOUNTER;
     clear_battle_order(game);
+    clear_battle_defenses(game);
+    clear_battle_log(game);
     game->encounter_advantage = advantage;
     game->last_battle_outcome = PLEB_BATTLE_OUTCOME_NONE;
     clear_standard_attack(game);
@@ -1249,6 +1477,7 @@ game_event game_begin_group_with_advantage(
                        pleb_enemy(game->enemies[0].kind)->name,
                        game->enemy_count,
                        game->enemy_count == 1 ? "" : "s");
+    push_battle_log(game);
     build_action_order(game);
     advance_action_order(game);
     return GAME_EVENT_ENCOUNTER;
@@ -1334,6 +1563,7 @@ static bool begin_actor_turn(game_state *game, int actor_index)
         (void)snprintf(game->message, sizeof game->message,
                        "%s thinks about home and loses the turn.",
                        game_party_name(actor_index));
+        push_battle_log(game);
         advance_action_order(game);
         return false;
     }
@@ -1344,6 +1574,7 @@ static bool begin_actor_turn(game_state *game, int actor_index)
         (void)snprintf(game->message, sizeof game->message,
                        "%s argues with an imaginary mailbox.",
                        game_party_name(actor_index));
+        push_battle_log(game);
         advance_action_order(game);
         return false;
     }
@@ -1385,7 +1616,10 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
         game->inventory[game->selected_item]--;
         (void)snprintf(game->message, sizeof game->message,
                        "%s uses %s.", game_party_name(target), item->name);
-        if (consumes_turn) advance_action_order(game);
+        if (consumes_turn) {
+            push_battle_log(game);
+            advance_action_order(game);
+        }
         return GAME_EVENT_HEAL;
     }
     if (item->kind == PLEB_ITEM_WEAPON) member->weapon = game->selected_item;
@@ -1418,7 +1652,11 @@ typedef struct psi_target_masks {
 static bool psi_effect_targets_allies(pleb_psi_effect effect)
 {
     return effect == PLEB_PSI_HEAL || effect == PLEB_PSI_CURE ||
-           effect == PLEB_PSI_INSPIRE;
+           effect == PLEB_PSI_INSPIRE ||
+           effect == PLEB_PSI_PHYSICAL_SHIELD ||
+           effect == PLEB_PSI_ABILITY_SHIELD ||
+           effect == PLEB_PSI_COUNTER ||
+           effect == PLEB_PSI_REFLECT;
 }
 
 static bool enemy_immune_to_psi(const game_state *game, int enemy_index,
@@ -1566,6 +1804,20 @@ static int apply_psi(game_state *game, const pleb_psi_def *power,
             member->condition = PLEB_CONDITION_NONE;
         } else if (power->effect == PLEB_PSI_INSPIRE) {
             member->condition = PLEB_CONDITION_INSPIRED;
+        } else if (power->effect == PLEB_PSI_PHYSICAL_SHIELD) {
+            member->physical_shield =
+                power->power + actor->level / 2 + grade;
+            member->physical_shield_hits = power->charges;
+        } else if (power->effect == PLEB_PSI_ABILITY_SHIELD) {
+            member->ability_shield =
+                power->power + actor->level / 2 + grade;
+            member->ability_shield_rounds = power->duration;
+        } else if (power->effect == PLEB_PSI_COUNTER) {
+            member->counter_power =
+                power->power + actor->level / 2 + grade;
+            member->counter_hits = power->charges;
+        } else if (power->effect == PLEB_PSI_REFLECT) {
+            member->reflect_hits = power->charges;
         }
         affected++;
     }
@@ -1670,10 +1922,61 @@ static game_event escape_battle(game_state *game)
     game->scripted_battle_object = -1;
     game->transition_ticks = 0;
     clear_battle_order(game);
+    clear_battle_defenses(game);
+    clear_battle_log(game);
     clear_standard_attack(game);
     game->last_battle_outcome = PLEB_BATTLE_OUTCOME_ESCAPE;
     set_message(game, "The party escapes with its dignity and dollars intact.");
     return GAME_EVENT_CANCEL;
+}
+
+static bool member_needs_defense(const pleb_party_member *member,
+                                 pleb_psi_effect effect)
+{
+    if (!member || member->hp <= 0) return false;
+    if (effect == PLEB_PSI_PHYSICAL_SHIELD)
+        return member->physical_shield_hits == 0;
+    if (effect == PLEB_PSI_ABILITY_SHIELD)
+        return member->ability_shield_rounds == 0;
+    if (effect == PLEB_PSI_COUNTER)
+        return member->counter_hits == 0;
+    if (effect == PLEB_PSI_REFLECT)
+        return member->reflect_hits == 0;
+    return false;
+}
+
+static bool active_enemy_uses(const game_state *game,
+                              pleb_attack_kind kind)
+{
+    int index;
+    if (!game) return false;
+    for (index = 0; index < game->enemy_count; ++index) {
+        const pleb_enemy_def *definition =
+            pleb_enemy(game->enemies[index].kind);
+        if (definition && enemy_active(&game->enemies[index]) &&
+            definition->attack_kind == kind)
+            return true;
+    }
+    return false;
+}
+
+static int auto_defense_target(const game_state *game,
+                               pleb_psi_effect effect)
+{
+    int index;
+    if (!game) return -1;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) != 0u &&
+            game->formation[index] == PLEB_FORMATION_FRONT &&
+            member_needs_defense(&game->party[index], effect))
+            return index;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) != 0u &&
+            member_needs_defense(&game->party[index], effect))
+            return index;
+    return -1;
 }
 
 static bool auto_psi_is_useful(const game_state *game,
@@ -1699,6 +2002,28 @@ static bool auto_psi_is_useful(const game_state *game,
                  (UINT32_C(1) << (unsigned int)index)) != 0u &&
                 game->party[index].hp > 0 &&
                 game->party[index].condition != PLEB_CONDITION_INSPIRED)
+                return true;
+        return false;
+    }
+    if (power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
+        power->effect == PLEB_PSI_ABILITY_SHIELD ||
+        power->effect == PLEB_PSI_COUNTER ||
+        power->effect == PLEB_PSI_REFLECT) {
+        pleb_attack_kind needed_kind =
+            power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
+            power->effect == PLEB_PSI_COUNTER ?
+            PLEB_ATTACK_PHYSICAL : PLEB_ATTACK_ABILITY;
+        if (!active_enemy_uses(game, needed_kind)) return false;
+        if (power->target == PLEB_TARGET_SELF ||
+            power->target == PLEB_TARGET_ONE_ALLY)
+            return ally >= 0 &&
+                   member_needs_defense(&game->party[ally],
+                                        power->effect);
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            if ((game->joined_mask &
+                 (UINT32_C(1) << (unsigned int)index)) != 0u &&
+                member_needs_defense(&game->party[index],
+                                     power->effect))
                 return true;
         return false;
     }
@@ -1787,15 +2112,24 @@ static pleb_command choose_auto_command(game_state *game, int actor_index)
     }
     for (index = 0; (size_t)index < PLEB_PSI_COUNT; ++index) {
         const pleb_psi_def *power = pleb_psi(index);
+        int power_ally;
         if (!power || power->owner != actor_index ||
             (actor->learned_psi &
              (UINT32_C(1) << (unsigned int)index)) == 0u ||
             actor->pp < power->cost ||
-            actor->pp - power->cost < GAME_AUTO_PP_RESERVE ||
-            !auto_psi_is_useful(game, power, ally))
+            actor->pp - power->cost < GAME_AUTO_PP_RESERVE)
             continue;
-        if (power->effect == PLEB_PSI_CURE && ally >= 0)
-            game->selected_party = ally;
+        power_ally =
+            power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
+            power->effect == PLEB_PSI_ABILITY_SHIELD ||
+            power->effect == PLEB_PSI_COUNTER ||
+            power->effect == PLEB_PSI_REFLECT ?
+            auto_defense_target(game, power->effect) : ally;
+        if (!auto_psi_is_useful(game, power, power_ally))
+            continue;
+        if (psi_effect_targets_allies(power->effect) &&
+            power_ally >= 0)
+            game->selected_party = power_ally;
         game->selected_psi[actor_index] = index;
         return PLEB_COMMAND_PSI;
     }
@@ -1929,6 +2263,7 @@ static game_event battle_command(game_state *game, pleb_command command,
         set_message(game, "That battle command is not part of the plan.");
         return GAME_EVENT_ERROR;
     }
+    push_battle_log(game);
     if (resolved_enemy_count(game) == game->enemy_count)
         return complete_battle(game);
     if (!enemy_active(&game->enemies[game->target_enemy]))
@@ -2446,6 +2781,43 @@ static bool equipment_valid(const pleb_party_member *member)
            (!charm || charm->kind == PLEB_ITEM_CHARM);
 }
 
+static bool member_defenses_valid(const pleb_party_member *member)
+{
+    if (!member ||
+        member->physical_shield < 0 ||
+        member->physical_shield > GAME_MAX_DEFENSE_POWER ||
+        member->physical_shield_hits < 0 ||
+        member->physical_shield_hits > 8 ||
+        member->ability_shield < 0 ||
+        member->ability_shield > GAME_MAX_DEFENSE_POWER ||
+        member->ability_shield_rounds < 0 ||
+        member->ability_shield_rounds > 8 ||
+        member->counter_power < 0 ||
+        member->counter_power > GAME_MAX_DEFENSE_POWER ||
+        member->counter_hits < 0 ||
+        member->counter_hits > 8 ||
+        member->reflect_hits < 0 ||
+        member->reflect_hits > 8)
+        return false;
+    return (member->physical_shield == 0) ==
+               (member->physical_shield_hits == 0) &&
+           (member->ability_shield == 0) ==
+               (member->ability_shield_rounds == 0) &&
+           (member->counter_power == 0) ==
+               (member->counter_hits == 0);
+}
+
+static bool member_defenses_clear(const pleb_party_member *member)
+{
+    return member && member->physical_shield == 0 &&
+           member->physical_shield_hits == 0 &&
+           member->ability_shield == 0 &&
+           member->ability_shield_rounds == 0 &&
+           member->counter_power == 0 &&
+           member->counter_hits == 0 &&
+           member->reflect_hits == 0;
+}
+
 bool game_validate(const game_state *game, char *error, size_t error_size)
 {
     const char *message = NULL;
@@ -2496,8 +2868,10 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                  member->condition > PLEB_CONDITION_STUNNED ||
                  game->formation[index] < PLEB_FORMATION_FRONT ||
                  game->formation[index] >= PLEB_FORMATION_COUNT ||
-                 !equipment_valid(member))
-            message = "party condition, formation, or equipment is invalid";
+                 !equipment_valid(member) ||
+                 !member_defenses_valid(member))
+            message =
+                "party condition, formation, defense, or equipment is invalid";
         else if (game->selected_psi[index] < 0 ||
                  (size_t)game->selected_psi[index] >= PLEB_PSI_COUNT ||
                  PLEB_PSI[game->selected_psi[index]].owner != index ||
@@ -2508,6 +2882,19 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     }
     if (!message && joined_front_count(game) < 1)
         message = "formation has no joined front member";
+    if (!message &&
+        (game->battle_log_count < 0 ||
+         game->battle_log_count > PLEB_BATTLE_LOG_LINES))
+        message = "battle log count is invalid";
+    for (index = 0; !message && index < PLEB_BATTLE_LOG_LINES; ++index) {
+        bool active = index < game->battle_log_count;
+        if ((active &&
+             (game->battle_log[index][0] == '\0' ||
+              !memchr(game->battle_log[index], '\0',
+                      sizeof game->battle_log[index]))) ||
+            (!active && game->battle_log[index][0] != '\0'))
+            message = "battle log entry is invalid";
+    }
     if (!message &&
         ((game->guest.kind == PLEB_GUEST_NONE &&
           (game->guest.active || game->guest.hp != 0 ||
@@ -2567,6 +2954,13 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
          game->encounter_advantage != PLEB_ADVANTAGE_NORMAL ||
          game->auto_battle))
         message = "inactive battle sequence was not cleared";
+    for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index)
+        if (game->mode != GAME_MODE_ENCOUNTER &&
+            !member_defenses_clear(&game->party[index]))
+            message = "inactive battle defense was not cleared";
+    if (!message && game->mode != GAME_MODE_ENCOUNTER &&
+        game->battle_log_count != 0)
+        message = "inactive battle log was not cleared";
     if (!message &&
         (game->player_facing < GAME_PLAYER_DOWN ||
          game->player_facing > GAME_PLAYER_UP ||
@@ -2608,6 +3002,26 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
               game->standard_attack_target >= 0 &&
               game->standard_attack_target < game->enemy_count))))))
         message = "standard attack presentation is invalid";
+    if (!message &&
+        (game->enemy_attack_ticks < 0 ||
+         game->enemy_attack_ticks > PLEB_ENEMY_ATTACK_TICKS ||
+         (game->enemy_attack_ticks == 0 &&
+          (game->enemy_attack_actor != -1 ||
+           game->enemy_attack_target != -1 ||
+           game->enemy_attack_damage != 0)) ||
+         (game->enemy_attack_ticks > 0 &&
+          (game->mode != GAME_MODE_ENCOUNTER ||
+           game->enemy_attack_actor < 0 ||
+           game->enemy_attack_actor >= game->enemy_count ||
+           !((game->enemy_attack_target >= 0 &&
+              game->enemy_attack_target < PLEB_PARTY_COUNT &&
+              (game->joined_mask &
+               (UINT32_C(1) <<
+                (unsigned int)game->enemy_attack_target)) != 0u) ||
+             (game->enemy_attack_target == -2 &&
+              game->guest.active)) ||
+           game->enemy_attack_damage < 0))))
+        message = "enemy attack presentation is invalid";
     if (!message && game->mode == GAME_MODE_DIALOGUE &&
         (!pleb_object(game->dialogue_object) || game->dialogue_line < 0 ||
          game->dialogue_line >=
@@ -2800,7 +3214,17 @@ size_t game_save_encode(const game_state *game,
     for (index = 0; index < PLEB_PARTY_COUNT; ++index)
         write_int(payload, &offset, (int)game->formation[index]);
     write_int(payload, &offset, game->auto_battle ? 1 : 0);
-    return offset == GAME_V7_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_party_member *member = &game->party[index];
+        write_int(payload, &offset, member->physical_shield);
+        write_int(payload, &offset, member->physical_shield_hits);
+        write_int(payload, &offset, member->ability_shield);
+        write_int(payload, &offset, member->ability_shield_rounds);
+        write_int(payload, &offset, member->counter_power);
+        write_int(payload, &offset, member->counter_hits);
+        write_int(payload, &offset, member->reflect_hits);
+    }
+    return offset == GAME_V8_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -2866,7 +3290,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     restored.rng = get_u32(payload + 36u);
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 7.");
+    set_message(&restored, "Version-1 save migrated into campaign version 8.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -2953,7 +3377,9 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     restored.flash_ticks = 0;
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 7.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 8.");
+    if (restored.mode == GAME_MODE_ENCOUNTER)
+        push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
         return false;
     *game = restored;
@@ -3085,6 +3511,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
         set_message(&restored, object->dialogue[restored.dialogue_line]);
     } else if (restored.mode == GAME_MODE_ENCOUNTER) {
         set_message(&restored, "The unresolved encounter resumes.");
+        push_battle_log(&restored);
     } else if (restored.mode == GAME_MODE_COMPLETE) {
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else {
@@ -3099,7 +3526,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                           size_t payload_size, uint32_t expected_version,
                           bool has_battle_sequence,
                           bool has_initiative_metadata,
-                          bool has_tactics_metadata)
+                          bool has_tactics_metadata,
+                          bool has_defense_metadata)
 {
     game_state restored;
     size_t offset = 8u;
@@ -3272,8 +3700,29 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                        &restored.auto_battle))
             return false;
     }
+    if (has_defense_metadata) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+            pleb_party_member *member = &restored.party[index];
+            if (!read_int(payload, payload_size, &offset,
+                          &member->physical_shield) ||
+                !read_int(payload, payload_size, &offset,
+                          &member->physical_shield_hits) ||
+                !read_int(payload, payload_size, &offset,
+                          &member->ability_shield) ||
+                !read_int(payload, payload_size, &offset,
+                          &member->ability_shield_rounds) ||
+                !read_int(payload, payload_size, &offset,
+                          &member->counter_power) ||
+                !read_int(payload, payload_size, &offset,
+                          &member->counter_hits) ||
+                !read_int(payload, payload_size, &offset,
+                          &member->reflect_hits))
+                return false;
+        }
+    }
     restored.quit = false;
-    if (offset != (has_tactics_metadata ? GAME_V7_USED_BYTES :
+    if (offset != (has_defense_metadata ? GAME_V8_USED_BYTES :
+                   has_tactics_metadata ? GAME_V7_USED_BYTES :
                    has_initiative_metadata ? GAME_V6_USED_BYTES :
                    has_battle_sequence ? GAME_V5_USED_BYTES :
                                          GAME_V4_USED_BYTES))
@@ -3286,10 +3735,13 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         set_message(&restored, object->dialogue[restored.dialogue_line]);
     } else if (restored.mode == GAME_MODE_ENCOUNTER) {
         set_message(&restored, "The unresolved encounter resumes.");
+        push_battle_log(&restored);
     } else if (restored.mode == GAME_MODE_COMPLETE) {
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else {
         set_message(&restored,
+                    has_defense_metadata ?
+                    "Campaign version 8 restored with battle defenses." :
                     has_tactics_metadata ?
                     "Campaign version 7 restored with formation and AUTO." :
                     has_initiative_metadata ?
@@ -3306,28 +3758,36 @@ static bool decode_v4(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V4_VERSION, false, false, false);
+                         GAME_V4_VERSION, false, false, false, false);
 }
 
 static bool decode_v5(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V5_VERSION, true, false, false);
+                         GAME_V5_VERSION, true, false, false, false);
 }
 
 static bool decode_v6(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V6_VERSION, true, true, false);
+                         GAME_V6_VERSION, true, true, false, false);
 }
 
 static bool decode_v7(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         (uint32_t)GAME_SAVE_VERSION, true, true, true);
+                         GAME_V7_VERSION, true, true, true, false);
+}
+
+static bool decode_v8(game_state *game, const uint8_t *payload,
+                      size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         (uint32_t)GAME_SAVE_VERSION,
+                         true, true, true, true);
 }
 
 typedef struct save_decode_context {
@@ -3391,6 +3851,13 @@ static bool migrate_v7(kilixstate_reader *reader, void *context)
         decode_v7(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v8(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v8(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -3401,7 +3868,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V4_VERSION, GAME_V4_BYTES - 4u, false, migrate_v4},
         {GAME_V5_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v5},
         {GAME_V6_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v6},
-        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v7}
+        {GAME_V7_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v7},
+        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v8}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -3572,9 +4040,14 @@ static bool target_mode_replay_test(pleb_battle_replay_report *report,
 {
     game_state game;
     pleb_psi_def power = {
-        "replay", "Replay PSI", "Exercises target masks.",
-        PLEB_ROLE_KID, 1, 0, 0, 1, PLEB_PSI_DAMAGE,
-        PLEB_TARGET_NONE
+        .id = "replay",
+        .name = "Replay PSI",
+        .description = "Exercises target masks.",
+        .owner = PLEB_ROLE_KID,
+        .unlock_level = 1,
+        .power = 1,
+        .effect = PLEB_PSI_DAMAGE,
+        .target = PLEB_TARGET_NONE
     };
     int mode;
     game_init(&game);
@@ -3822,6 +4295,13 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
     game.formation[PLEB_ROLE_PAL] = PLEB_FORMATION_BACK;
     game.formation[PLEB_ROLE_ODDBALL] = PLEB_FORMATION_FRONT;
     game.auto_battle = true;
+    game.party[PLEB_ROLE_KID].physical_shield = 7;
+    game.party[PLEB_ROLE_KID].physical_shield_hits = 2;
+    game.party[PLEB_ROLE_PAL].ability_shield = 6;
+    game.party[PLEB_ROLE_PAL].ability_shield_rounds = 2;
+    game.party[PLEB_ROLE_ODDBALL].counter_power = 5;
+    game.party[PLEB_ROLE_ODDBALL].counter_hits = 1;
+    game.party[PLEB_ROLE_INVENTOR].reflect_hits = 1;
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
         !game_save_decode(&restored, payload, sizeof payload) ||
         restored.action_order_count != game.action_order_count ||
@@ -3829,6 +4309,13 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         restored.run_attempts != game.run_attempts ||
         restored.encounter_advantage != game.encounter_advantage ||
         restored.auto_battle != game.auto_battle ||
+        restored.party[PLEB_ROLE_KID].physical_shield != 7 ||
+        restored.party[PLEB_ROLE_KID].physical_shield_hits != 2 ||
+        restored.party[PLEB_ROLE_PAL].ability_shield != 6 ||
+        restored.party[PLEB_ROLE_PAL].ability_shield_rounds != 2 ||
+        restored.party[PLEB_ROLE_ODDBALL].counter_power != 5 ||
+        restored.party[PLEB_ROLE_ODDBALL].counter_hits != 1 ||
+        restored.party[PLEB_ROLE_INVENTOR].reflect_hits != 1 ||
         memcmp(restored.formation, game.formation,
                sizeof game.formation) != 0 ||
         memcmp(restored.action_order, game.action_order,
@@ -3836,7 +4323,26 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         memcmp(restored.action_scores, game.action_scores,
                sizeof game.action_scores) != 0)
         return fail_test(error, error_size,
-                         "version-7 tactics did not survive save");
+                         "version-8 defenses did not survive save");
+    put_u32(payload + 4u, GAME_V7_VERSION);
+    (void)memset(payload + GAME_V7_USED_BYTES, 0,
+                 GAME_SAVE_BYTES - GAME_V7_USED_BYTES);
+    if (!game_save_decode(&restored, payload, sizeof payload) ||
+        restored.mode != GAME_MODE_ENCOUNTER ||
+        restored.encounter_advantage != game.encounter_advantage ||
+        restored.auto_battle != game.auto_battle ||
+        memcmp(restored.formation, game.formation,
+               sizeof game.formation) != 0 ||
+        !member_defenses_clear(&restored.party[PLEB_ROLE_KID]) ||
+        !member_defenses_clear(&restored.party[PLEB_ROLE_PAL]) ||
+        !member_defenses_clear(&restored.party[PLEB_ROLE_ODDBALL]) ||
+        !member_defenses_clear(&restored.party[PLEB_ROLE_INVENTOR]) ||
+        memcmp(restored.action_order, game.action_order,
+               sizeof game.action_order) != 0 ||
+        memcmp(restored.action_scores, game.action_scores,
+               sizeof game.action_scores) != 0)
+        return fail_test(error, error_size,
+                         "version-7 defense migration failed");
     put_u32(payload + 4u, GAME_V6_VERSION);
     (void)memset(payload + GAME_V6_USED_BYTES, 0,
                  GAME_SAVE_BYTES - GAME_V6_USED_BYTES);
@@ -3877,6 +4383,263 @@ static bool action_order_replay_test(pleb_battle_replay_report *report,
         report->order_samples = 100000;
         report->hash = replay_hash_step(report->hash, variance_mask);
         report->hash = replay_hash_step(report->hash, game.rng);
+    }
+    return true;
+}
+
+static int replay_psi_with_effect(int member, pleb_psi_effect effect)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_PSI_COUNT; ++index)
+        if (PLEB_PSI[index].owner == member &&
+            PLEB_PSI[index].effect == effect)
+            return (int)index;
+    return -1;
+}
+
+static bool battle_log_contains(const game_state *game,
+                                const char *needle)
+{
+    int index;
+    if (!game || !needle) return false;
+    for (index = 0; index < game->battle_log_count; ++index)
+        if (strstr(game->battle_log[index], needle))
+            return true;
+    return false;
+}
+
+static bool defense_log_replay_test(pleb_battle_replay_report *report,
+                                    char *error, size_t error_size)
+{
+    game_state game;
+    enemy_attack_result result;
+    pleb_party_member *pip;
+    int physical_psi;
+    int ability_psi;
+    int counter_psi;
+    int reflect_psi;
+    int defense_psis[PLEB_PARTY_COUNT];
+    int sleep_psi;
+    int before_target;
+    int before_enemy;
+    int expected;
+    int index;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "defense interaction setup failed");
+    physical_psi = replay_psi_with_effect(
+        PLEB_ROLE_KID, PLEB_PSI_PHYSICAL_SHIELD);
+    counter_psi = replay_psi_with_effect(
+        PLEB_ROLE_PAL, PLEB_PSI_COUNTER);
+    ability_psi = replay_psi_with_effect(
+        PLEB_ROLE_ODDBALL, PLEB_PSI_ABILITY_SHIELD);
+    reflect_psi = replay_psi_with_effect(
+        PLEB_ROLE_INVENTOR, PLEB_PSI_REFLECT);
+    if (physical_psi < 0 || counter_psi < 0 ||
+        ability_psi < 0 || reflect_psi < 0)
+        return fail_test(error, error_size,
+                         "defense PSI fixture is unavailable");
+    defense_psis[PLEB_ROLE_KID] = physical_psi;
+    defense_psis[PLEB_ROLE_PAL] = counter_psi;
+    defense_psis[PLEB_ROLE_ODDBALL] = ability_psi;
+    defense_psis[PLEB_ROLE_INVENTOR] = reflect_psi;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        game.party[index].learned_psi =
+            UINT32_C(1) << (unsigned int)defense_psis[index];
+        game.party[index].pp = game.party[index].max_pp;
+        game.active_member = index;
+        game.selected_party = PLEB_ROLE_INVENTOR;
+        if (choose_auto_command(&game, index) != PLEB_COMMAND_PSI ||
+            game.selected_psi[index] != defense_psis[index] ||
+            game.selected_party != PLEB_ROLE_KID)
+            return fail_test(error, error_size,
+                             "AUTO missed a matching defensive PSI");
+    }
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        game.party[index].physical_shield = 1;
+        game.party[index].physical_shield_hits = 1;
+    }
+    game.active_member = PLEB_ROLE_KID;
+    if (choose_auto_command(&game, PLEB_ROLE_KID) !=
+        PLEB_COMMAND_ROLE)
+        return fail_test(error, error_size,
+                         "AUTO refreshed a fully protected party");
+    clear_battle_defenses(&game);
+    game.enemies[0].hp = 0;
+    game.active_member = PLEB_ROLE_INVENTOR;
+    game.selected_party = PLEB_ROLE_INVENTOR;
+    if (choose_auto_command(&game, PLEB_ROLE_INVENTOR) !=
+            PLEB_COMMAND_ROLE ||
+        game.selected_party != PLEB_ROLE_INVENTOR)
+        return fail_test(error, error_size,
+                         "AUTO chose reflection without an ability attack");
+
+    game.active_member = PLEB_ROLE_KID;
+    if (apply_psi(&game, pleb_psi(physical_psi),
+                  PLEB_ROLE_KID, game.target_enemy, 0) !=
+        PLEB_PARTY_COUNT)
+        return fail_test(error, error_size,
+                         "physical shield target application failed");
+    game.active_member = PLEB_ROLE_PAL;
+    if (apply_psi(&game, pleb_psi(counter_psi),
+                  PLEB_ROLE_KID, game.target_enemy, 0) != 1)
+        return fail_test(error, error_size,
+                         "counter target application failed");
+    game.active_member = PLEB_ROLE_ODDBALL;
+    if (apply_psi(&game, pleb_psi(ability_psi),
+                  PLEB_ROLE_KID, game.target_enemy, 0) !=
+        PLEB_PARTY_COUNT)
+        return fail_test(error, error_size,
+                         "ability shield target application failed");
+    game.active_member = PLEB_ROLE_INVENTOR;
+    if (apply_psi(&game, pleb_psi(reflect_psi),
+                  PLEB_ROLE_KID, game.target_enemy, 0) != 1)
+        return fail_test(error, error_size,
+                         "reflection target application failed");
+    pip = &game.party[PLEB_ROLE_KID];
+    if (pip->physical_shield != 7 ||
+        pip->physical_shield_hits != 2 ||
+        pip->ability_shield != 6 ||
+        pip->ability_shield_rounds != 2 ||
+        pip->counter_power != 5 || pip->counter_hits != 1 ||
+        pip->reflect_hits != 1)
+        return fail_test(error, error_size,
+                         "defense PSI metadata drifted");
+
+    for (index = 0; index < game.enemy_count; ++index) {
+        game.enemies[index].max_hp = 500;
+        game.enemies[index].hp = 500;
+    }
+    before_target = pip->target_hp;
+    before_enemy = game.enemies[1].hp;
+    result = resolve_enemy_attack(
+        &game, 1, PLEB_ROLE_KID, UINT32_C(1));
+    expected = minimum_int(result.incoming, 7);
+    if (result.incoming <= 7 || result.absorbed != expected ||
+        result.damage != result.incoming - expected ||
+        result.countered != 5 + result.damage / 2 ||
+        pip->target_hp != before_target - result.damage ||
+        pip->physical_shield_hits != 1 ||
+        pip->counter_hits != 0 || pip->counter_power != 0 ||
+        game.enemies[1].hp != before_enemy - result.countered)
+        return fail_test(error, error_size,
+                         "physical shield or counter ordering drifted");
+    result = resolve_enemy_attack(
+        &game, 1, PLEB_ROLE_KID, UINT32_C(1));
+    if (result.absorbed != minimum_int(result.incoming, 7) ||
+        pip->physical_shield != 0 ||
+        pip->physical_shield_hits != 0 || result.countered != 0)
+        return fail_test(error, error_size,
+                         "hit-count shield did not expire exactly");
+
+    before_target = pip->target_hp;
+    before_enemy = game.enemies[0].hp;
+    result = resolve_enemy_attack(
+        &game, 0, PLEB_ROLE_KID, UINT32_C(1));
+    if (result.reflected != result.incoming ||
+        result.damage != 0 || result.absorbed != 0 ||
+        pip->target_hp != before_target ||
+        pip->reflect_hits != 0 ||
+        pip->ability_shield_rounds != 2 ||
+        game.enemies[0].hp != before_enemy - result.reflected)
+        return fail_test(error, error_size,
+                         "ability reflection ordering drifted");
+    result = resolve_enemy_attack(
+        &game, 0, PLEB_ROLE_KID, UINT32_C(1));
+    if (result.absorbed != minimum_int(result.incoming, 6) ||
+        result.damage != result.incoming - result.absorbed ||
+        pip->ability_shield_rounds != 2)
+        return fail_test(error, error_size,
+                         "duration shield absorption drifted");
+    pip->ability_shield = GAME_MAX_DEFENSE_POWER;
+    pip->ability_shield_rounds = 2;
+    pip->condition = PLEB_CONDITION_NONE;
+    result = resolve_enemy_attack(
+        &game, 0, PLEB_ROLE_KID, UINT32_C(0));
+    if (result.damage != 0 || result.status_applied ||
+        pip->condition != PLEB_CONDITION_NONE)
+        return fail_test(error, error_size,
+                         "full shield did not block attached status");
+    finish_battle_round(&game);
+    if (pip->ability_shield_rounds != 1)
+        return fail_test(error, error_size,
+                         "duration shield expired too early");
+    finish_battle_round(&game);
+    if (pip->ability_shield != 0 ||
+        pip->ability_shield_rounds != 0)
+        return fail_test(error, error_size,
+                         "duration shield did not expire on schedule");
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "battle log setup failed");
+    for (index = 1; index < PLEB_PARTY_COUNT; ++index) {
+        game.party[index].hp = 0;
+        game.party[index].target_hp = 0;
+    }
+    pip = &game.party[PLEB_ROLE_KID];
+    pip->physical_shield = 7;
+    pip->physical_shield_hits = 1;
+    pip->counter_power = 5;
+    pip->counter_hits = 1;
+    game.enemies[1].max_hp = 500;
+    game.enemies[1].hp = 500;
+    enemy_action(&game, 1);
+    if (!battle_log_contains(&game, "SHIELD") ||
+        !battle_log_contains(&game, "COUNTER"))
+        return fail_test(error, error_size,
+                         "battle log omitted shield or counter cause");
+    pip->reflect_hits = 1;
+    game.enemies[0].max_hp = 500;
+    game.enemies[0].hp = 500;
+    enemy_action(&game, 0);
+    if (!battle_log_contains(&game, "REFLECT") ||
+        !battle_log_contains(&game, "no damage or status"))
+        return fail_test(error, error_size,
+                         "battle log omitted reflection result");
+    clear_member_defenses(pip);
+    pip->condition = PLEB_CONDITION_NONE;
+    game.rng = UINT32_C(2);
+    enemy_action(&game, 1);
+    if (!battle_log_contains(&game, "rolling HP") ||
+        !battle_log_contains(&game, "HOMESICK") ||
+        pip->condition != PLEB_CONDITION_HOMESICK)
+        return fail_test(error, error_size,
+                         "battle log omitted rolling damage or status cause");
+
+    if (!replay_prepare_four(&game, 0))
+        return fail_test(error, error_size,
+                         "immunity log setup failed");
+    sleep_psi = replay_psi_with_effect(
+        PLEB_ROLE_ODDBALL, PLEB_PSI_SLEEP);
+    if (sleep_psi < 0)
+        return fail_test(error, error_size,
+                         "immunity log PSI is unavailable");
+    game.active_member = PLEB_ROLE_ODDBALL;
+    game.target_enemy = 0;
+    game.selected_psi[PLEB_ROLE_ODDBALL] = sleep_psi;
+    game.party[PLEB_ROLE_ODDBALL].learned_psi |=
+        UINT32_C(1) << (unsigned int)sleep_psi;
+    game.party[PLEB_ROLE_ODDBALL].pp =
+        game.party[PLEB_ROLE_ODDBALL].max_pp;
+    if (battle_command(&game, PLEB_COMMAND_PSI, false) !=
+            GAME_EVENT_PSI ||
+        !battle_log_contains(&game, "IMMUNE"))
+        return fail_test(error, error_size,
+                         "battle log omitted authored immunity");
+
+    if (report) {
+        report->defense_mask =
+            GAME_REPLAY_PHYSICAL_SHIELD |
+            GAME_REPLAY_ABILITY_SHIELD |
+            GAME_REPLAY_COUNTER |
+            GAME_REPLAY_REFLECT;
+        report->battle_log_mask =
+            GAME_REPLAY_LOG_DAMAGE |
+            GAME_REPLAY_LOG_SHIELD |
+            GAME_REPLAY_LOG_REFLECT |
+            GAME_REPLAY_LOG_IMMUNITY;
     }
     return true;
 }
@@ -4135,6 +4898,16 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         (UINT32_C(1) << PLEB_ADVANTAGE_COUNT) - UINT32_C(1);
     const uint32_t expected_formations =
         (UINT32_C(1) << PLEB_FORMATION_COUNT) - UINT32_C(1);
+    const uint32_t expected_defenses =
+        GAME_REPLAY_PHYSICAL_SHIELD |
+        GAME_REPLAY_ABILITY_SHIELD |
+        GAME_REPLAY_COUNTER |
+        GAME_REPLAY_REFLECT;
+    const uint32_t expected_battle_log =
+        GAME_REPLAY_LOG_DAMAGE |
+        GAME_REPLAY_LOG_SHIELD |
+        GAME_REPLAY_LOG_REFLECT |
+        GAME_REPLAY_LOG_IMMUNITY;
     pleb_battle_replay_report result = {0};
     game_state game;
     int guard;
@@ -4143,6 +4916,7 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     if (!mortal_boundary_test(error, error_size) ||
         !target_mode_replay_test(&result, error, error_size) ||
         !action_order_replay_test(&result, error, error_size) ||
+        !defense_log_replay_test(&result, error, error_size) ||
         !formation_auto_replay_test(&result, error, error_size))
         return false;
 
@@ -4317,6 +5091,8 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.outcome_mask);
     result.hash = replay_hash_step(result.hash, result.advantage_mask);
     result.hash = replay_hash_step(result.hash, result.formation_mask);
+    result.hash = replay_hash_step(result.hash, result.defense_mask);
+    result.hash = replay_hash_step(result.hash, result.battle_log_mask);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.order_samples);
     result.hash = replay_hash_step(
@@ -4329,6 +5105,8 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         result.outcome_mask != expected_outcomes ||
         result.advantage_mask != expected_advantages ||
         result.formation_mask != expected_formations ||
+        result.defense_mask != expected_defenses ||
+        result.battle_log_mask != expected_battle_log ||
         result.order_samples != 100000 ||
         result.auto_actions != 3 ||
         result.auto_interrupts != 2)
@@ -4396,6 +5174,30 @@ bool game_genre_selftest(char *error, size_t error_size)
             return fail_test(error, error_size,
                              "Bent Bat standard-attack damage drifted");
     }
+    old_value = 0;
+    for (grade = 0; grade < PLEB_PARTY_COUNT; ++grade)
+        old_value += game.party[grade].target_hp;
+    enemy_action(&game, 0);
+    grade = 0;
+    {
+        int party_index;
+        for (party_index = 0; party_index < PLEB_PARTY_COUNT; ++party_index)
+            grade += game.party[party_index].target_hp;
+    }
+    if (game.enemy_attack_ticks != PLEB_ENEMY_ATTACK_TICKS ||
+        game.enemy_attack_actor != 0 ||
+        game.enemy_attack_target < 0 ||
+        game.enemy_attack_target >= PLEB_PARTY_COUNT ||
+        game.enemy_attack_damage < 1 ||
+        grade >= old_value ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "enemy damage did not expose its attack and hit poses");
+    old_value = game.enemy_attack_ticks;
+    game_update(&game);
+    if (game.enemy_attack_ticks != old_value - 1)
+        return fail_test(error, error_size,
+                         "enemy-attack pose did not advance");
 
     game_init(&game);
     if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
@@ -4573,7 +5375,7 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_save_decode(&restored, payload, sizeof payload) ||
         restored.object_flags != game.object_flags ||
         !restored.campaign_complete)
-        return fail_test(error, error_size, "version-7 save round-trip failed");
+        return fail_test(error, error_size, "version-8 save round-trip failed");
     payload[4] = UINT8_C(99);
     if (game_save_decode(&restored, payload, sizeof payload))
         return fail_test(error, error_size, "unknown save version accepted");
@@ -4612,6 +5414,13 @@ bool game_genre_selftest(char *error, size_t error_size)
     if (game_save_decode(&restored, payload, sizeof payload))
         return fail_test(error, error_size,
                          "world save retained battle AUTO");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    put_u32(payload + GAME_V7_USED_BYTES, UINT32_C(5));
+    put_u32(payload + GAME_V7_USED_BYTES + 4u, UINT32_C(1));
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "world save retained battle defense");
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
         return fail_test(error, error_size, "valid save could not be re-encoded");
     put_u32(payload + 4u, GAME_V6_VERSION);

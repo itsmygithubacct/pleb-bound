@@ -43,6 +43,10 @@ PSI_EFFECTS = {
     "sleep": "PLEB_PSI_SLEEP",
     "cure": "PLEB_PSI_CURE",
     "inspire": "PLEB_PSI_INSPIRE",
+    "physical_shield": "PLEB_PSI_PHYSICAL_SHIELD",
+    "ability_shield": "PLEB_PSI_ABILITY_SHIELD",
+    "counter": "PLEB_PSI_COUNTER",
+    "reflect": "PLEB_PSI_REFLECT",
 }
 TARGET_MODES = {
     "self": "PLEB_TARGET_SELF",
@@ -54,7 +58,15 @@ TARGET_MODES = {
     "random": "PLEB_TARGET_RANDOM",
     "none": "PLEB_TARGET_NONE",
 }
-ALLY_EFFECTS = {"heal", "cure", "inspire"}
+ALLY_EFFECTS = {
+    "heal",
+    "cure",
+    "inspire",
+    "physical_shield",
+    "ability_shield",
+    "counter",
+    "reflect",
+}
 ENEMY_EFFECTS = set(PSI_EFFECTS) - ALLY_EFFECTS
 ALLY_TARGETS = {"self", "one_ally", "all_allies", "random", "none"}
 ENEMY_TARGETS = {"one_enemy", "enemy_group", "all_enemies", "random", "none"}
@@ -62,6 +74,10 @@ TIMING = {
     "center": "PLEB_TIMING_CENTER",
     "bounce": "PLEB_TIMING_BOUNCE",
     "double": "PLEB_TIMING_DOUBLE",
+}
+ATTACK_KINDS = {
+    "physical": "PLEB_ATTACK_PHYSICAL",
+    "ability": "PLEB_ATTACK_ABILITY",
 }
 CONDITIONS = {
     "none": "PLEB_CONDITION_NONE",
@@ -219,17 +235,34 @@ def validate(data: object) -> dict:
         bounded_integer(power, "unlock_level", 1, MAX_LEVEL)
         bounded_integer(power, "unlock_bond", 0, MAX_BOND)
         bounded_integer(power, "cost", 0, MAX_STAT)
-        bounded_integer(power, "power", 0, MAX_STAT)
-    if set(owners.values()) != {3}:
-        fail("each companion must define exactly three PSI powers")
+        power_value = bounded_integer(power, "power", 0, MAX_STAT)
+        charges = bounded_integer(power, "charges", 0, 8)
+        duration = bounded_integer(power, "duration", 0, 8)
+        if effect in {"physical_shield", "counter"}:
+            if power_value < 1 or charges < 1 or duration != 0:
+                fail(f"{context} charged defense metadata is invalid")
+        elif effect == "ability_shield":
+            if power_value < 1 or charges != 0 or duration < 1:
+                fail(f"{context} duration defense metadata is invalid")
+        elif effect == "reflect":
+            if power_value != 0 or charges < 1 or duration != 0:
+                fail(f"{context} reflection metadata is invalid")
+        elif charges != 0 or duration != 0:
+            fail(f"{context} non-defense metadata is invalid")
+    if set(owners.values()) != {4}:
+        fail("each companion must define exactly four PSI powers")
 
     enemies = data["enemies"]
     for enemy in enemies:
         context = f"enemy {identifier(enemy, 'enemy')}"
         require_string(enemy, "name", context)
         immunities = enemy.get("psi_immunities", [])
-        if enemy.get("timing") not in TIMING or enemy.get("inflicts", "none") not in CONDITIONS:
-            fail(f"{context} timing or condition is invalid")
+        if (
+            enemy.get("timing") not in TIMING
+            or enemy.get("inflicts", "none") not in CONDITIONS
+            or enemy.get("attack_kind", "physical") not in ATTACK_KINDS
+        ):
+            fail(f"{context} timing, attack kind, or condition is invalid")
         if (
             not isinstance(immunities, list)
             or any(
@@ -394,7 +427,8 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .description = {c_string(power['description'])},")
         lines.append(f"        .owner = {power['owner']}, .unlock_level = {power['unlock_level']},")
         lines.append(f"        .unlock_bond = {power['unlock_bond']}, .cost = {power['cost']},")
-        lines.append(f"        .power = {integer(power, 'power')}, .effect = {PSI_EFFECTS[power['effect']]},")
+        lines.append(f"        .power = {integer(power, 'power')}, .charges = {integer(power, 'charges')},")
+        lines.append(f"        .duration = {integer(power, 'duration')}, .effect = {PSI_EFFECTS[power['effect']]},")
         lines.append(f"        .target = {TARGET_MODES[power['target']]}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_PSI_COUNT = {len(data['psi'])}u;", ""])
@@ -411,6 +445,7 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .max_hp = {enemy['max_hp']}, .mood = {enemy['mood']},")
         lines.append(f"        .attack = {enemy['attack']}, .defense = {enemy['defense']}, .speed = {enemy['speed']},")
         lines.append(f"        .psi_immunities = {immunity_mask},")
+        lines.append(f"        .attack_kind = {ATTACK_KINDS[enemy.get('attack_kind', 'physical')]},")
         lines.append(f"        .timing = {TIMING[enemy['timing']]}, .inflicts = {CONDITIONS[enemy.get('inflicts', 'none')]},")
         lines.append(f"        .status_chance = {enemy['status_chance']}, .surrender_threshold = {enemy['surrender_threshold']}")
         lines.append("    },")

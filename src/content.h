@@ -25,8 +25,18 @@ typedef enum pleb_psi_effect {
     PLEB_PSI_SLEEP,
     PLEB_PSI_CURE,
     PLEB_PSI_INSPIRE,
+    PLEB_PSI_PHYSICAL_SHIELD,
+    PLEB_PSI_ABILITY_SHIELD,
+    PLEB_PSI_COUNTER,
+    PLEB_PSI_REFLECT,
     PLEB_PSI_EFFECT_COUNT
 } pleb_psi_effect;
+
+typedef enum pleb_attack_kind {
+    PLEB_ATTACK_PHYSICAL = 0,
+    PLEB_ATTACK_ABILITY,
+    PLEB_ATTACK_KIND_COUNT
+} pleb_attack_kind;
 
 typedef enum pleb_object_kind {
     PLEB_OBJECT_NPC = 0,
@@ -84,6 +94,8 @@ typedef struct pleb_psi_def {
     int unlock_bond;
     int cost;
     int power;
+    int charges;
+    int duration;
     pleb_psi_effect effect;
     pleb_target_mode target;
 } pleb_psi_def;
@@ -97,6 +109,7 @@ typedef struct pleb_enemy_def {
     int defense;
     int speed;
     uint32_t psi_immunities;
+    pleb_attack_kind attack_kind;
     pleb_timing_pattern timing;
     pleb_condition inflicts;
     int status_chance;
@@ -159,6 +172,7 @@ const pleb_object_def *pleb_object(int index);
 int pleb_object_near(int area, int x, int y);
 int pleb_psi_for_member(int member, int ordinal);
 int pleb_psi_count_for_member(int member);
+const char *pleb_attack_kind_name(pleb_attack_kind kind);
 bool pleb_content_validate(char *error, size_t error_size);
 
 #endif

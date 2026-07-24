@@ -82,13 +82,23 @@ int pleb_psi_count_for_member(int member)
     return count;
 }
 
+const char *pleb_attack_kind_name(pleb_attack_kind kind)
+{
+    switch (kind) {
+    case PLEB_ATTACK_PHYSICAL: return "PHYSICAL";
+    case PLEB_ATTACK_ABILITY: return "ABILITY";
+    case PLEB_ATTACK_KIND_COUNT: break;
+    }
+    return "?";
+}
+
 bool pleb_content_validate(char *error, size_t error_size)
 {
     const char *message = NULL;
     size_t index;
     int row;
     if (PLEB_AREA_COUNT < 4u || PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
-        PLEB_PSI_COUNT < 12u || PLEB_ENEMY_COUNT < 8u ||
+        PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
     for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
@@ -105,7 +115,11 @@ bool pleb_content_validate(char *error, size_t error_size)
         const pleb_psi_def *power = &PLEB_PSI[index];
         bool ally_effect = power->effect == PLEB_PSI_HEAL ||
                            power->effect == PLEB_PSI_CURE ||
-                           power->effect == PLEB_PSI_INSPIRE;
+                           power->effect == PLEB_PSI_INSPIRE ||
+                           power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
+                           power->effect == PLEB_PSI_ABILITY_SHIELD ||
+                           power->effect == PLEB_PSI_COUNTER ||
+                           power->effect == PLEB_PSI_REFLECT;
         bool ally_target = power->target == PLEB_TARGET_SELF ||
                            power->target == PLEB_TARGET_ONE_ALLY ||
                            power->target == PLEB_TARGET_ALL_ALLIES;
@@ -117,14 +131,35 @@ bool pleb_content_validate(char *error, size_t error_size)
             (ally_effect && enemy_target) ||
             (!ally_effect && ally_target))
             message = "compiled PSI target mode is invalid";
+        else if (((power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
+                   power->effect == PLEB_PSI_COUNTER) &&
+                  (power->power < 1 || power->charges < 1 ||
+                   power->duration != 0)) ||
+                 (power->effect == PLEB_PSI_ABILITY_SHIELD &&
+                  (power->power < 1 || power->charges != 0 ||
+                   power->duration < 1)) ||
+                 (power->effect == PLEB_PSI_REFLECT &&
+                  (power->power != 0 || power->charges < 1 ||
+                   power->duration != 0)))
+            message = "compiled PSI defense metadata is invalid";
+        else if (power->effect != PLEB_PSI_PHYSICAL_SHIELD &&
+                 power->effect != PLEB_PSI_ABILITY_SHIELD &&
+                 power->effect != PLEB_PSI_COUNTER &&
+                 power->effect != PLEB_PSI_REFLECT &&
+                 (power->charges != 0 || power->duration != 0))
+            message = "compiled non-defense PSI has defense metadata";
     }
     for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index) {
         uint32_t valid_immunities =
-            (UINT32_C(1) << PLEB_PSI_EFFECT_COUNT) - UINT32_C(1);
+            (UINT32_C(1) << PLEB_PSI_DAMAGE) |
+            (UINT32_C(1) << PLEB_PSI_MOOD) |
+            (UINT32_C(1) << PLEB_PSI_SLEEP);
         if (PLEB_ENEMIES[index].speed < 1 ||
+            PLEB_ENEMIES[index].attack_kind < PLEB_ATTACK_PHYSICAL ||
+            PLEB_ENEMIES[index].attack_kind >= PLEB_ATTACK_KIND_COUNT ||
             (PLEB_ENEMIES[index].psi_immunities &
              ~valid_immunities) != 0u)
-            message = "compiled enemy speed or immunity is invalid";
+            message = "compiled enemy attack or immunity is invalid";
     }
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];

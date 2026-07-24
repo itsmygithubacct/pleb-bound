@@ -19,7 +19,11 @@
     "weird_weather",
     "diagnostic_ping",
     "field_repair",
-    "signal_jammer"
+    "signal_jammer",
+    "curbside_aegis",
+    "kindness_rebound",
+    "weatherproof_thought",
+    "return_address"
   ],
   "goods": [
     "hero_sandwich",

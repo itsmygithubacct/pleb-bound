@@ -465,6 +465,17 @@ static void draw_world(ki_td_soft_renderer *renderer,
     }
 }
 
+static void append_defense_badge(char *buffer, size_t size,
+                                 char label, int value)
+{
+    size_t used;
+    if (!buffer || size == 0u || value <= 0) return;
+    used = strlen(buffer);
+    if (used >= size) return;
+    (void)snprintf(buffer + used, size - used,
+                   " [%c%d]", label, value);
+}
+
 static void draw_party_card(ki_td_soft_renderer *renderer,
                             const ki_td_view *view, sr_canvas *canvas,
                             const game_state *game,
@@ -480,30 +491,47 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
     bool attacking = member->hp > 0 &&
                      game->standard_attack_ticks > 0 &&
                      game->standard_attack_actor == index;
+    bool hit = game->enemy_attack_ticks > 0 &&
+               game->enemy_attack_target == index;
     char label[96];
     const char *status =
         game_member_vital_state(game, index) == PLEB_VITAL_READY ?
         game_condition_name(member->condition) :
         game_vital_state_name(game_member_vital_state(game, index));
+    char defenses[32] = "";
+    append_defense_badge(defenses, sizeof defenses, 'P',
+                         member->physical_shield_hits);
+    append_defense_badge(defenses, sizeof defenses, 'A',
+                         member->ability_shield_rounds);
+    append_defense_badge(defenses, sizeof defenses, 'C',
+                         member->counter_hits);
+    append_defense_badge(defenses, sizeof defenses, 'R',
+                         member->reflect_hits);
     ki_td_soft_fill_rect(renderer, view, x, y, 147.0f, 25.0f,
                          border, 1.0f);
     ki_td_soft_fill_rect(renderer, view, x + 2.0f, y + 2.0f,
                          143.0f, 21.0f,
                          palette->background, 1.0f);
-    if (attacking)
+    if (attacking || hit)
         (void)draw_atlas_cell(
             renderer, view, graphics, GAME_GRAPHICS_CHARACTERS,
-            index, 6, x + 1.0f, y, 24, 25, 1.0f);
-    (void)snprintf(label, sizeof label, "%s %s L%d B%d %s%s",
+            index, hit ? 7 : 6,
+            x + 1.0f +
+            (hit ? (float)((game->enemy_attack_ticks & 1) * 2 - 1) :
+             0.0f),
+            y, 24, 25, 1.0f);
+    (void)snprintf(label, sizeof label, "%s %s L%d B%d %s%s%s",
                    game_party_name(index),
                    game_formation_name(game->formation[index]),
                    member->level, member->bond,
                    status,
-                   member->guarding ? " GUARD" : "");
-    text_at(canvas, view, attacking ? x + 26.0f : x + 6.0f, y + 4.0f,
+                   member->guarding ? " GUARD" : "", defenses);
+    text_at(canvas, view, attacking || hit ? x + 26.0f : x + 6.0f,
+            y + 4.0f,
             label, palette->text, 1);
-    draw_rolling_bar(renderer, view, attacking ? x + 27.0f : x + 6.0f,
-                     y + 14.0f, attacking ? 47.0f : 68.0f, member,
+    draw_rolling_bar(renderer, view,
+                     attacking || hit ? x + 27.0f : x + 6.0f,
+                     y + 14.0f, attacking || hit ? 47.0f : 68.0f, member,
                      palette);
     draw_bar(renderer, view, x + 78.0f, y + 14.0f, 31.0f,
              member->pp, member->max_pp, palette->accent,
@@ -529,6 +557,9 @@ static void draw_enemy(ki_td_soft_renderer *renderer, const ki_td_view *view,
     bool sprite_drawn;
     if (enemy->hp <= 0 || enemy->condition == PLEB_ENEMY_SURRENDERED)
         pose = 3;
+    else if (game->enemy_attack_ticks > 0 &&
+             game->enemy_attack_actor == index)
+        pose = 1;
     else if (game->flash_ticks > 0 && index == game->target_enemy) pose = 2;
     else if (!game->reduced_motion &&
              (game->tick / UINT32_C(18)) % UINT32_C(2) != 0u)
@@ -563,6 +594,90 @@ static void draw_enemy(ki_td_soft_renderer *renderer, const ki_td_view *view,
         ki_td_soft_line(renderer, view, x - 8.0f, y + 4.0f,
                         x + 8.0f, y + 7.0f, 2.0f,
                         palette->background, 1.0f);
+}
+
+static bool party_card_target(const game_state *game, int party_index,
+                              float *x, float *y)
+{
+    int index;
+    int slot = 0;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT ||
+        (game->joined_mask &
+         (UINT32_C(1) << (unsigned int)party_index)) == 0u)
+        return false;
+    for (index = 0; index < party_index; ++index)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) != 0u)
+            slot++;
+    *x = (game->formation[party_index] == PLEB_FORMATION_BACK ?
+          28.0f : 20.0f) + 13.0f;
+    *y = 47.0f + (float)slot * 28.0f;
+    return true;
+}
+
+static void draw_enemy_attack(ki_td_soft_renderer *renderer,
+                              const ki_td_view *view, sr_canvas *canvas,
+                              const game_state *game,
+                              const render_palette *palette)
+{
+    const pleb_enemy_def *definition;
+    float source_x;
+    float source_y;
+    float target_x;
+    float target_y;
+    float progress;
+    float bolt_x;
+    float bolt_y;
+    uint32_t color;
+    char damage[24];
+
+    if (game->enemy_attack_ticks <= 0 ||
+        game->enemy_attack_actor < 0 ||
+        game->enemy_attack_actor >= game->enemy_count)
+        return;
+    definition = pleb_enemy(
+        game->enemies[game->enemy_attack_actor].kind);
+    source_x = 195.0f + (float)game->enemy_attack_actor * 40.0f;
+    source_y = 64.0f +
+               (float)(game->enemy_attack_actor % 2) * 7.0f;
+    if (game->enemy_attack_target == -2) {
+        target_x = 151.0f;
+        target_y = 143.0f;
+    } else if (!party_card_target(
+                   game, game->enemy_attack_target,
+                   &target_x, &target_y)) {
+        return;
+    }
+    color = definition &&
+            definition->attack_kind == PLEB_ATTACK_ABILITY ?
+            palette->accent : UINT32_C(0xff756f);
+    progress =
+        (float)(PLEB_ENEMY_ATTACK_TICKS -
+                game->enemy_attack_ticks + 3) / 9.0f;
+    if (progress > 1.0f) progress = 1.0f;
+    bolt_x = source_x + (target_x - source_x) * progress;
+    bolt_y = source_y + (target_y - source_y) * progress;
+    ki_td_soft_line(renderer, view, source_x, source_y,
+                    target_x, target_y, 3.0f,
+                    UINT32_C(0x140b12), 0.78f);
+    ki_td_soft_line(renderer, view, source_x, source_y,
+                    target_x, target_y, 1.4f, color, 0.96f);
+    ki_td_soft_fill_circle(renderer, view, bolt_x, bolt_y,
+                           3.2f, palette->text, 1.0f);
+    ki_td_soft_fill_circle(
+        renderer, view, target_x, target_y,
+        7.0f + (float)(game->enemy_attack_ticks % 3),
+        color, 0.24f);
+    if (game->enemy_attack_target == -2)
+        (void)snprintf(damage, sizeof damage, "-%d GUEST",
+                       game->enemy_attack_damage);
+    else if (game->enemy_attack_damage > 0)
+        (void)snprintf(damage, sizeof damage, "-%d",
+                       game->enemy_attack_damage);
+    else
+        (void)snprintf(damage, sizeof damage, "BLOCK");
+    text_at(canvas, view, target_x + 9.0f, target_y - 11.0f,
+            damage, palette->text, 1);
 }
 
 static float timing_marker(const game_state *game)
@@ -641,10 +756,13 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     }
     for (index = 0; index < game->enemy_count; ++index)
         draw_enemy(renderer, world_view, game, index, graphics, palette);
+    draw_enemy_attack(renderer, world_view, canvas, game, palette);
     if (definition) {
-        (void)snprintf(label, sizeof label, "TARGET %d: %.26s // %s",
+        (void)snprintf(label, sizeof label,
+                       "TARGET %d: %.20s // %s // %s",
                        game->target_enemy + 1, definition->name,
-                       game_enemy_condition_name(target->condition));
+                       game_enemy_condition_name(target->condition),
+                       pleb_attack_kind_name(definition->attack_kind));
         text_at(canvas, ui_view, 178.0f, 104.0f, label,
                 palette->text, 1);
         draw_bar(renderer, world_view, 180.0f, 116.0f, 111.0f,
@@ -1046,6 +1164,21 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
             ki_td_rgba8_is_valid(&portrait) ? &portrait : NULL,
             "CONVERSATION", lines, second[0] != '\0' ? 2u : 1u,
             "ENTER CONTINUE  ESC PAUSE");
+    } else if (game->mode == GAME_MODE_ENCOUNTER) {
+        int log_index;
+        int line_count = game->battle_log_count > 0 ?
+                         game->battle_log_count : 1;
+        for (log_index = 0; log_index < line_count; ++log_index) {
+            const char *entry = game->battle_log_count > 0 ?
+                                game->battle_log[log_index] :
+                                game->message;
+            (void)snprintf(message, sizeof message, "%s %.66s",
+                           log_index == 0 ? "NOW>" : " -  ", entry);
+            text_at(canvas, &ui_view, 22.0f,
+                    169.0f + (float)log_index * 12.0f,
+                    message, log_index == 0 ?
+                    palette.accent : palette.text, 1);
+        }
     } else {
         (void)snprintf(message, sizeof message, "%.78s", game->message);
         text_at(canvas, &ui_view, 22.0f, 169.0f, message, palette.text, 1);
@@ -1063,7 +1196,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     }
     (void)snprintf(status, sizeof status, "HP%s%s%s%s",
                    hp_status[0], hp_status[1], hp_status[2], hp_status[3]);
-    if (game->mode != GAME_MODE_DIALOGUE)
+    if (game->mode != GAME_MODE_DIALOGUE &&
+        game->mode != GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 184.0f, status, palette.accent, 1);
     if (game->guest.active)
         (void)snprintf(guest_status, sizeof guest_status, "  GUEST %d/%d",
@@ -1074,7 +1208,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                    game->reduced_motion ? "RM " : "",
                    game->high_contrast ? "HC " : "",
                    game->timing_assist ? "TA" : "");
-    if (game->mode != GAME_MODE_DIALOGUE)
+    if (game->mode != GAME_MODE_DIALOGUE &&
+        game->mode != GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,

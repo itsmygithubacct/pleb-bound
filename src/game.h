@@ -15,7 +15,7 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 7u
+#define GAME_SAVE_VERSION 8u
 #define GAME_SAVE_BYTES 768u
 #define GAME_AUDIO_CUE_COUNT 19u
 #define PLEB_PARTY_COUNT 4
@@ -26,11 +26,14 @@
 #define PLEB_MAX_LEVEL 20
 #define PLEB_MAX_CASH 999999
 #define PLEB_MAX_XP 999999
+#define PLEB_BATTLE_LOG_LINES 3
+#define PLEB_BATTLE_LOG_BYTES 72
+#define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x15c4a20c)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xbd990ee0)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xb7442bec)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x4a594bb2)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x17f158d9)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x2ed8225c)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe3534c98)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x4eb9db6b)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -213,6 +216,13 @@ typedef struct pleb_party_member {
     int body;
     int charm;
     int bond;
+    int physical_shield;
+    int physical_shield_hits;
+    int ability_shield;
+    int ability_shield_rounds;
+    int counter_power;
+    int counter_hits;
+    int reflect_hits;
 } pleb_party_member;
 
 typedef struct pleb_enemy_state {
@@ -280,6 +290,10 @@ typedef struct game_state {
     int standard_attack_ticks;
     int standard_attack_actor;
     int standard_attack_target;
+    int enemy_attack_ticks;
+    int enemy_attack_actor;
+    int enemy_attack_target;
+    int enemy_attack_damage;
     uint32_t event_serial;
     bool reduced_motion;
     bool high_contrast;
@@ -287,6 +301,8 @@ typedef struct game_state {
     bool campaign_complete;
     bool quit;
     char message[128];
+    char battle_log[PLEB_BATTLE_LOG_LINES][PLEB_BATTLE_LOG_BYTES];
+    int battle_log_count;
 } game_state;
 
 typedef struct pleb_battle_replay_report {
@@ -296,6 +312,8 @@ typedef struct pleb_battle_replay_report {
     uint32_t outcome_mask;
     uint32_t advantage_mask;
     uint32_t formation_mask;
+    uint32_t defense_mask;
+    uint32_t battle_log_mask;
     uint32_t hash;
     int actions;
     int rounds;

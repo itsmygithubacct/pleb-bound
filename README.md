@@ -30,11 +30,13 @@ schema or scripting runtime.
 - Eight inventory items cover healing, PP, condition cures, weapon/body/charm
   equipment, and plot keys. The in-game menu supports character targeting,
   using consumables, and equipping gear.
-- Twelve PSI abilities unlock by level and companion bond. They provide targeted
-  and group damage, rolling-HP recovery, mood pressure, sleep, condition cures,
-  party inspiration, and Beryl's diagnostic, repair, and signal tools. Every
-  ability declares one of eight checked target modes instead of deriving its
-  target shape from its name.
+- Sixteen PSI abilities unlock by level and companion bond. They provide
+  targeted and group damage, rolling-HP recovery, mood pressure, sleep,
+  condition cures, party inspiration, and one original defensive specialty per
+  member: hit-count physical shielding, a physical counter, duration-based
+  ability shielding, or one-use ability reflection. Every ability declares one
+  of eight checked target modes instead of deriving its target shape from its
+  name.
 - Encounters contain up to three independently targetable opponents. Three
   timing patterns, interleaved seeded initiative, defense, equipment,
   sleep/confusion, condition combinations, named MORTAL rolling-HP rescue
@@ -43,14 +45,20 @@ schema or scripting runtime.
   round. Initiative combines explicit priority, speed, and bounded variance;
   failed run attempts consume a turn and improve the next attempt. Enemies may
   declare PSI-effect immunities in campaign data; immune effects are reported
-  without consuming an invalid Auto choice.
+  without consuming an invalid Auto choice. Each enemy also declares a
+  physical or ability attack class, and a three-line battle log explains
+  rolling damage, attached status, immunity, shielding, counters, and
+  reflection. Hostile turns visibly use each enemy's authored attack pose and
+  trace the hit to the targeted party or guest card, which holds its authored
+  hurt frame while rolling HP changes.
 - A dedicated formation screen places each joined member in the Front or Back
   row. Front members keep full Bash damage but draw three shares of enemy
   attention; Back members draw one share, deal 75 percent Bash damage, and take
   75 percent incoming damage. At least one joined member must hold the Front.
   Battle Auto persists across party turns, visibly announces itself, preserves
-  a PP reserve, recognizes emergency healing and surrender opportunities, and
-  stops without consuming a turn when X or a manual selection is pressed.
+  a PP reserve, recognizes emergency healing, surrender opportunities, and
+  useful attack-class defenses, and stops without consuming a turn when X or a
+  manual selection is pressed.
 - HP and Mood are separate victory routes. Peaceful victories improve companion
   bonds and can unlock their strongest PSI.
 - Every core member has an original role action: Pip throws a Curveball, Mo
@@ -125,11 +133,11 @@ make release-gate
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
 12 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-7 save storage, 100,000 seeded initiative orders, formation
+coverage, version-8 save storage, 100,000 seeded initiative orders, formation
 target distribution, persistent-Auto policy and interruption, runtime
 graphics and audio loading, campaign/parity-schema tests, `kilix-content`, and
 shared-library linkage.
-`make release-gate` adds version-1 through version-6 migration fixtures,
+`make release-gate` adds version-1 through version-7 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -143,16 +151,18 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 768-byte version-7 payload that preserves the
-four-member Front/Back formation, persistent Auto state, temporary guests,
-maps, scripts, inventory, equipment, PSI progression, bonds, grouped battles,
-rolling HP, the current action queue, initiative scores, encounter advantage,
-run attempts and last battle outcome, cinematic state, movement presentation,
-and accessibility settings. The loader explicitly migrates the 768-byte
-version-6 initiative state, 768-byte version-5 battle state, 768-byte version-4
-campaign, 512-byte version-3 campaign, 160-byte version-2 party slice, and
-original 40-byte version-1 prototype. The bounded dispatcher selects each exact
-layout, and a golden fixture for every legacy version lives in `tests/fixtures/`.
+Campaign saves use a fixed 768-byte version-8 payload that preserves the
+four-member Front/Back formation, persistent Auto state, battle-scoped shield,
+counter, and reflection charges, temporary guests, maps, scripts, inventory,
+equipment, PSI progression, bonds, grouped battles, rolling HP, the current
+action queue, initiative scores, encounter advantage, run attempts and last
+battle outcome, cinematic state, movement presentation, and accessibility
+settings. The loader explicitly migrates the 768-byte version-7 tactics state,
+768-byte version-6 initiative state, 768-byte version-5 battle state, 768-byte
+version-4 campaign, 512-byte version-3 campaign, 160-byte version-2 party
+slice, and original 40-byte version-1 prototype. The bounded dispatcher selects
+each exact layout, and a golden fixture for every legacy version lives in
+`tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
 
