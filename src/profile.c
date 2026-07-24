@@ -23,7 +23,8 @@ const game_profile GAME_PROFILE = {
         "world/door_transition.wav",
         "world/phone_ring.wav",
         "world/party_join.wav",
-        "world/strange_event.wav"
+        "world/strange_event.wav",
+        "battle/attack_miss.wav"
     },
     .background = UINT32_C(0x241c38),
     .panel = UINT32_C(0x51446d),

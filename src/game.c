@@ -53,6 +53,23 @@
 #define GAME_REPLAY_LOG_SHIELD UINT32_C(2)
 #define GAME_REPLAY_LOG_REFLECT UINT32_C(4)
 #define GAME_REPLAY_LOG_IMMUNITY UINT32_C(8)
+#define GAME_REPLAY_LOG_RESIST UINT32_C(16)
+#define GAME_REPLAY_LOG_MISS UINT32_C(32)
+#define GAME_REPLAY_LOG_DISPEL UINT32_C(64)
+#define GAME_REPLAY_LOG_MULTI_HIT UINT32_C(128)
+#define GAME_REPLAY_FORMULA_ACCURACY UINT32_C(1)
+#define GAME_REPLAY_FORMULA_EVASION UINT32_C(2)
+#define GAME_REPLAY_FORMULA_VARIANCE UINT32_C(4)
+#define GAME_REPLAY_FORMULA_CRITICAL UINT32_C(8)
+#define GAME_REPLAY_RESISTANCE_STAT UINT32_C(1)
+#define GAME_REPLAY_RESISTANCE_EQUIPMENT UINT32_C(2)
+#define GAME_REPLAY_RESISTANCE_EFFECT UINT32_C(4)
+#define GAME_REPLAY_RESISTANCE_IMMUNITY UINT32_C(8)
+#define GAME_REPLAY_RESISTANCE_ENEMY UINT32_C(16)
+#define GAME_REPLAY_INTERACTION_MULTI_HIT UINT32_C(1)
+#define GAME_REPLAY_INTERACTION_DISPEL UINT32_C(2)
+#define GAME_REPLAY_INTERACTION_COUNTER UINT32_C(4)
+#define GAME_REPLAY_INTERACTION_STATUS UINT32_C(8)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
@@ -70,8 +87,8 @@ static const char *const ROLE_COMMAND_NAMES[PLEB_PARTY_COUNT] = {
 static const char *const ROLE_TUTORIAL_PROMPTS[PLEB_PARTY_COUNT] = {
     "R CURVEBALL: pierce half DEF; timing boosts HP damage.",
     "R COVER: heal weakest rolling HP; MO GUARDS.",
-    "R FORECAST: lower Mood; inflict CONFUSED.",
-    "R DIAGNOSE: reveal HP/immunity; lower Mood."
+    "R FORECAST: lower Mood; test CONFUSED against RES.",
+    "R DIAGNOSE: reveal HP, EVA, RES, immunity; lower Mood."
 };
 
 static void maybe_surrender(game_state *game, int target);
@@ -219,6 +236,12 @@ static uint32_t next_random(game_state *game)
     return game->rng;
 }
 
+static bool percent_roll_succeeds(int chance, uint32_t random)
+{
+    return chance > 0 &&
+           (int)(random % UINT32_C(100)) < chance;
+}
+
 const char *game_party_name(int index)
 {
     return index >= 0 && index < PLEB_PARTY_COUNT ? PARTY_NAMES[index] : "?";
@@ -265,6 +288,7 @@ const char *game_condition_name(pleb_condition condition)
     case PLEB_CONDITION_INSPIRED: return "INSPIRED";
     case PLEB_CONDITION_NAUSEOUS: return "NAUSEOUS";
     case PLEB_CONDITION_STUNNED: return "STUNNED";
+    case PLEB_CONDITION_COUNT: break;
     }
     return "?";
 }
@@ -371,6 +395,30 @@ static int item_defense(int item)
     return definition ? definition->defense : 0;
 }
 
+static int item_accuracy(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->accuracy : 0;
+}
+
+static int item_evasion(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->evasion : 0;
+}
+
+static int item_resistance(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->resistance : 0;
+}
+
+static uint32_t item_condition_immunities(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->condition_immunities : UINT32_C(0);
+}
+
 static int member_attack_bonus(const pleb_party_member *member)
 {
     return item_attack(member->weapon) + item_attack(member->charm);
@@ -379,6 +427,91 @@ static int member_attack_bonus(const pleb_party_member *member)
 static int member_defense_bonus(const pleb_party_member *member)
 {
     return item_defense(member->body) + item_defense(member->charm);
+}
+
+static int member_accuracy_bonus(const pleb_party_member *member)
+{
+    return item_accuracy(member->weapon) +
+           item_accuracy(member->body) +
+           item_accuracy(member->charm);
+}
+
+static int member_evasion_bonus(const pleb_party_member *member)
+{
+    return item_evasion(member->weapon) +
+           item_evasion(member->body) +
+           item_evasion(member->charm);
+}
+
+static int member_resistance_bonus(const pleb_party_member *member)
+{
+    return item_resistance(member->weapon) +
+           item_resistance(member->body) +
+           item_resistance(member->charm);
+}
+
+static uint32_t member_condition_immunities(
+    const pleb_party_member *member)
+{
+    if (!member) return UINT32_C(0);
+    return item_condition_immunities(member->weapon) |
+           item_condition_immunities(member->body) |
+           item_condition_immunities(member->charm);
+}
+
+int game_member_accuracy(const game_state *game, int party_index)
+{
+    static const int base[PLEB_PARTY_COUNT] = {82, 78, 86, 84};
+    const pleb_party_member *member;
+    int result;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    member = &game->party[party_index];
+    result = base[party_index] + member->level + member->bond / 2 +
+             member_accuracy_bonus(member);
+    if (member->condition == PLEB_CONDITION_INSPIRED) result += 5;
+    return clamp_int(result, 25, 100);
+}
+
+int game_member_evasion(const game_state *game, int party_index)
+{
+    static const int base[PLEB_PARTY_COUNT] = {6, 2, 10, 7};
+    const pleb_party_member *member;
+    int result;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    member = &game->party[party_index];
+    result = base[party_index] + member->level / 2 + member->bond / 2 +
+             member_evasion_bonus(member);
+    if (member->condition == PLEB_CONDITION_INSPIRED) result += 5;
+    return clamp_int(result, 0, 75);
+}
+
+int game_member_resistance(const game_state *game, int party_index)
+{
+    static const int base[PLEB_PARTY_COUNT] = {8, 12, 10, 14};
+    const pleb_party_member *member;
+    int result;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    member = &game->party[party_index];
+    result = base[party_index] + member->level + member->bond +
+             member_resistance_bonus(member);
+    if (member->condition == PLEB_CONDITION_INSPIRED) result += 10;
+    return clamp_int(result, 0, 90);
+}
+
+bool game_member_condition_immune(const game_state *game, int party_index,
+                                  pleb_condition condition)
+{
+    uint32_t bit;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT ||
+        condition <= PLEB_CONDITION_NONE ||
+        condition >= PLEB_CONDITION_COUNT ||
+        condition == PLEB_CONDITION_INSPIRED)
+        return false;
+    bit = UINT32_C(1) << (unsigned int)condition;
+    return (member_condition_immunities(&game->party[party_index]) & bit) != 0u;
 }
 
 static int member_speed(const pleb_party_member *member, int index)
@@ -677,6 +810,58 @@ int game_standard_bash_damage(const game_state *game, int party_index,
             1, damage * GAME_BACK_ROW_NUMERATOR /
                    GAME_BACK_ROW_DENOMINATOR);
     return damage;
+}
+
+typedef struct bash_result {
+    int base_damage;
+    int variance;
+    int damage;
+    int hit_chance;
+    int critical_chance;
+    int hit_roll;
+    int critical_roll;
+    bool hit;
+    bool critical;
+} bash_result;
+
+static bash_result resolve_bash(const game_state *game, int party_index,
+                                int enemy_index, int timing_grade,
+                                uint32_t hit_random,
+                                uint32_t variance_random,
+                                uint32_t critical_random)
+{
+    bash_result result = {0};
+    const pleb_enemy_def *enemy;
+    int varied;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT ||
+        enemy_index < 0 || enemy_index >= game->enemy_count ||
+        timing_grade < 0 || timing_grade > 2)
+        return result;
+    enemy = pleb_enemy(game->enemies[enemy_index].kind);
+    if (!enemy) return result;
+    result.base_damage = game_standard_bash_damage(
+        game, party_index, enemy_index, timing_grade);
+    result.hit_chance = timing_grade == 2 ? 100 :
+        clamp_int(game_member_accuracy(game, party_index) +
+                  timing_grade * 6 - enemy->evasion, 35, 100);
+    result.hit_roll = (int)(hit_random % UINT32_C(100));
+    result.hit = result.hit_roll < result.hit_chance;
+    if (!result.hit) return result;
+    result.variance =
+        (int)(variance_random % UINT32_C(5)) - 2;
+    varied = maximum_int(1, result.base_damage + result.variance);
+    result.critical_chance = timing_grade == 2 ? 100 :
+        clamp_int(5 + game->party[party_index].level +
+                  game->party[party_index].bond +
+                  member_accuracy_bonus(&game->party[party_index]) / 2 +
+                  timing_grade * 8, 5, 35);
+    result.critical_roll =
+        (int)(critical_random % UINT32_C(100));
+    result.critical =
+        result.critical_roll < result.critical_chance;
+    result.damage = result.critical ?
+        maximum_int(1, varied * 3 / 2) : varied;
+    return result;
 }
 
 game_event game_standard_attack(game_state *game)
@@ -1083,16 +1268,83 @@ static int enemy_damage_against(const game_state *game,
 }
 
 typedef struct enemy_attack_result {
+    int hit_chance;
+    int target_evasion;
+    int status_chance;
+    int target_resistance;
+    int hit_roll;
+    int status_roll;
+    int hits_planned;
+    int hits_attempted;
+    int hits_landed;
+    int misses;
     int incoming;
     int absorbed;
     int damage;
     int reflected;
     int countered;
+    uint32_t dispelled_mask;
+    bool status_attempted;
     bool status_applied;
+    bool status_resisted;
+    bool status_immune;
 } enemy_attack_result;
 
-static enemy_attack_result resolve_enemy_attack(
-    game_state *game, int enemy_index, int party_index, uint32_t roll)
+static int enemy_hit_chance_against(const game_state *game,
+                                    const pleb_enemy_def *definition,
+                                    int party_index)
+{
+    if (!game || !definition) return 0;
+    return clamp_int(definition->accuracy -
+                     game_member_evasion(game, party_index), 25, 100);
+}
+
+static int enemy_status_chance_against(const game_state *game,
+                                       const pleb_enemy_def *definition,
+                                       int party_index)
+{
+    if (!game || !definition || definition->status_chance <= 0 ||
+        definition->inflicts == PLEB_CONDITION_NONE)
+        return 0;
+    return clamp_int(definition->status_chance -
+                     game_member_resistance(game, party_index), 0, 95);
+}
+
+static uint32_t dispel_member_defenses(pleb_party_member *member,
+                                       pleb_dispel_kind dispel)
+{
+    uint32_t mask = UINT32_C(0);
+    bool physical = dispel == PLEB_DISPEL_PHYSICAL ||
+                    dispel == PLEB_DISPEL_ALL;
+    bool ability = dispel == PLEB_DISPEL_ABILITY ||
+                   dispel == PLEB_DISPEL_ALL;
+    if (!member) return mask;
+    if (physical && member->physical_shield_hits > 0) {
+        mask |= GAME_REPLAY_PHYSICAL_SHIELD;
+        member->physical_shield = 0;
+        member->physical_shield_hits = 0;
+    }
+    if (physical && member->counter_hits > 0) {
+        mask |= GAME_REPLAY_COUNTER;
+        member->counter_power = 0;
+        member->counter_hits = 0;
+    }
+    if (ability && member->ability_shield_rounds > 0) {
+        mask |= GAME_REPLAY_ABILITY_SHIELD;
+        member->ability_shield = 0;
+        member->ability_shield_rounds = 0;
+    }
+    if (ability && member->reflect_hits > 0) {
+        mask |= GAME_REPLAY_REFLECT;
+        member->reflect_hits = 0;
+    }
+    return mask;
+}
+
+static enemy_attack_result resolve_enemy_hit(
+    game_state *game, int enemy_index, int party_index,
+    uint32_t hit_random, uint32_t variance_random,
+    uint32_t status_random)
 {
     enemy_attack_result result = {0};
     pleb_enemy_state *enemy;
@@ -1107,7 +1359,25 @@ static enemy_attack_result resolve_enemy_attack(
     definition = pleb_enemy(enemy->kind);
     if (!definition || !enemy_active(enemy) || member->hp <= 0)
         return result;
+    result.hits_planned = 1;
+    result.hits_attempted = 1;
+    result.hit_chance =
+        enemy_hit_chance_against(game, definition, party_index);
+    result.target_evasion = game_member_evasion(game, party_index);
+    result.hit_roll = (int)(hit_random % UINT32_C(100));
+    if (!percent_roll_succeeds(result.hit_chance, hit_random)) {
+        result.misses = 1;
+        return result;
+    }
+    result.hits_landed = 1;
     result.incoming = enemy_damage_against(game, definition, party_index);
+    if (definition->damage_variance > 0) {
+        uint32_t width =
+            (uint32_t)(definition->damage_variance * 2 + 1);
+        int variance =
+            (int)(variance_random % width) - definition->damage_variance;
+        result.incoming = maximum_int(1, result.incoming + variance);
+    }
     if (definition->attack_kind == PLEB_ATTACK_ABILITY &&
         member->reflect_hits > 0) {
         member->reflect_hits--;
@@ -1131,9 +1401,24 @@ static enemy_attack_result resolve_enemy_attack(
     member->target_hp =
         maximum_int(0, member->target_hp - result.damage);
     if (result.damage > 0 && definition->status_chance > 0 &&
-        roll % (uint32_t)definition->status_chance == 0u) {
-        member->condition = definition->inflicts;
-        result.status_applied = true;
+        definition->inflicts != PLEB_CONDITION_NONE) {
+        result.status_attempted = true;
+        result.target_resistance =
+            game_member_resistance(game, party_index);
+        result.status_chance =
+            enemy_status_chance_against(game, definition, party_index);
+        result.status_roll =
+            (int)(status_random % UINT32_C(100));
+        if (game_member_condition_immune(
+                game, party_index, definition->inflicts)) {
+            result.status_immune = true;
+        } else if (percent_roll_succeeds(
+                       result.status_chance, status_random)) {
+            member->condition = definition->inflicts;
+            result.status_applied = true;
+        } else {
+            result.status_resisted = true;
+        }
     }
     if (result.damage > 0 &&
         definition->attack_kind == PLEB_ATTACK_PHYSICAL &&
@@ -1145,7 +1430,139 @@ static enemy_attack_result resolve_enemy_attack(
         if (member->counter_hits == 0)
             member->counter_power = 0;
     }
+    if (result.damage > 0 && definition->dispel != PLEB_DISPEL_NONE)
+        result.dispelled_mask =
+            dispel_member_defenses(member, definition->dispel);
     return result;
+}
+
+static void merge_enemy_attack_result(enemy_attack_result *total,
+                                      const enemy_attack_result *hit)
+{
+    bool adopt_status;
+    if (!total || !hit) return;
+    adopt_status =
+        hit->status_attempted &&
+        (!total->status_attempted ||
+         (hit->status_immune && !total->status_immune) ||
+         (hit->status_applied && !total->status_immune &&
+          !total->status_applied));
+    total->hit_chance = hit->hit_chance;
+    total->target_evasion = hit->target_evasion;
+    total->hit_roll = hit->hit_roll;
+    if (adopt_status) {
+        total->status_chance = hit->status_chance;
+        total->target_resistance = hit->target_resistance;
+        total->status_roll = hit->status_roll;
+    }
+    total->hits_attempted += hit->hits_attempted;
+    total->hits_landed += hit->hits_landed;
+    total->misses += hit->misses;
+    total->incoming += hit->incoming;
+    total->absorbed += hit->absorbed;
+    total->damage += hit->damage;
+    total->reflected += hit->reflected;
+    total->countered += hit->countered;
+    total->dispelled_mask |= hit->dispelled_mask;
+    total->status_attempted =
+        total->status_attempted || hit->status_attempted;
+    total->status_applied =
+        total->status_applied || hit->status_applied;
+    total->status_resisted =
+        total->status_resisted || hit->status_resisted;
+    total->status_immune =
+        total->status_immune || hit->status_immune;
+}
+
+static enemy_attack_result resolve_enemy_attack(
+    game_state *game, int enemy_index, int party_index)
+{
+    enemy_attack_result total = {0};
+    const pleb_enemy_def *definition;
+    int hit;
+    if (!game || enemy_index < 0 || enemy_index >= game->enemy_count)
+        return total;
+    definition = pleb_enemy(game->enemies[enemy_index].kind);
+    if (!definition) return total;
+    total.hits_planned = definition->hits;
+    for (hit = 0; hit < definition->hits; ++hit) {
+        enemy_attack_result one;
+        uint32_t hit_random;
+        uint32_t variance_random;
+        uint32_t status_random;
+        if (!enemy_active(&game->enemies[enemy_index])) break;
+        hit_random = next_random(game);
+        variance_random = next_random(game);
+        status_random = next_random(game);
+        one = resolve_enemy_hit(
+            game, enemy_index, party_index,
+            hit_random, variance_random, status_random);
+        merge_enemy_attack_result(&total, &one);
+    }
+    return total;
+}
+
+static void push_enemy_attack_log(game_state *game,
+                                  const pleb_enemy_def *definition,
+                                  int party_index,
+                                  const enemy_attack_result *result)
+{
+    const char *attack_label;
+    if (!game || !definition || !result) return;
+    attack_label = definition->attack_kind == PLEB_ATTACK_PHYSICAL ?
+                   "PHYS" : "ABIL";
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "%.10s %s x%d>%.8s: %d/%d HIT; A%d-E%d=%d%%; "
+        "%d rolling HP; V%d.",
+        definition->name, attack_label, result->hits_planned,
+        game_party_name(party_index), result->hits_landed,
+        result->hits_attempted, definition->accuracy,
+        result->target_evasion, result->hit_chance, result->damage,
+        definition->damage_variance);
+    if (result->hits_landed == 0)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%.12s %s x%d>%.8s: MISS %d/%d; ACC %d-EVA %d=%d%%.",
+            definition->name, attack_label, result->hits_planned,
+            game_party_name(party_index), result->misses,
+            result->hits_attempted, definition->accuracy,
+            result->target_evasion, result->hit_chance);
+    push_battle_log(game);
+    if (result->absorbed > 0 || result->reflected > 0 ||
+        result->countered > 0 || result->dispelled_mask != 0u) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "DEFENSE: SHIELD %d; REFLECT %d; COUNTER %d; DISPEL %s.",
+            result->absorbed, result->reflected, result->countered,
+            result->dispelled_mask != 0u ?
+            pleb_dispel_kind_name(definition->dispel) : "NONE");
+        push_battle_log(game);
+    }
+    if (result->status_attempted) {
+        if (result->status_immune)
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s: IMMUNE (equipment); %d base-%d RES=%d%%.",
+                game_condition_name(definition->inflicts),
+                definition->status_chance, result->target_resistance,
+                result->status_chance);
+        else if (result->status_applied)
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s: APPLIED; roll %d < %d base-%d RES=%d%%.",
+                game_condition_name(definition->inflicts),
+                result->status_roll, definition->status_chance,
+                result->target_resistance, result->status_chance);
+        else
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s: RESIST; roll %d >= %d base-%d RES=%d%%.",
+                game_condition_name(definition->inflicts),
+                result->status_roll, definition->status_chance,
+                result->target_resistance, result->status_chance);
+        push_battle_log(game);
+    }
 }
 
 static void enemy_action(game_state *game, int enemy_index)
@@ -1154,7 +1571,6 @@ static void enemy_action(game_state *game, int enemy_index)
     const pleb_enemy_def *definition;
     enemy_attack_result result;
     uint32_t roll;
-    const char *attack_label;
     int party_index;
     int damage;
     if (!game || enemy_index < 0 || enemy_index >= game->enemy_count)
@@ -1163,8 +1579,6 @@ static void enemy_action(game_state *game, int enemy_index)
     if (!enemy_active(enemy)) return;
     definition = pleb_enemy(enemy->kind);
     if (!definition) return;
-    attack_label = definition->attack_kind == PLEB_ATTACK_PHYSICAL ?
-                   "PHYS" : "ABILITY";
     roll = next_random(game);
     if (enemy->condition == PLEB_ENEMY_ASLEEP) {
         if (roll % UINT32_C(3) == 0u)
@@ -1190,13 +1604,32 @@ static void enemy_action(game_state *game, int enemy_index)
     }
     if (game->guest.active && game->guest.hp > 0 &&
         roll % UINT32_C(5) == 0u) {
-        damage = maximum_int(1, definition->attack / 2);
+        int hit;
+        damage = 0;
+        for (hit = 0; hit < definition->hits; ++hit) {
+            int variance = 0;
+            uint32_t hit_random = next_random(game);
+            uint32_t variance_random = next_random(game);
+            if (!percent_roll_succeeds(
+                    clamp_int(definition->accuracy - 5, 25, 100),
+                    hit_random))
+                continue;
+            if (definition->damage_variance > 0) {
+                uint32_t width =
+                    (uint32_t)(definition->damage_variance * 2 + 1);
+                variance =
+                    (int)(variance_random % width) -
+                    definition->damage_variance;
+            }
+            damage += maximum_int(
+                1, definition->attack / 2 + variance);
+        }
         game->guest.hp = maximum_int(0, game->guest.hp - damage);
         start_enemy_attack(game, enemy_index, -2, damage);
         (void)snprintf(
             game->message, sizeof game->message,
-            "%.15s > GUEST: %d rolling HP.",
-            definition->name, damage);
+            "%.15s x%d > GUEST: %d HP.",
+            definition->name, definition->hits, damage);
         push_battle_log(game);
         return;
     }
@@ -1205,55 +1638,9 @@ static void enemy_action(game_state *game, int enemy_index)
         recover_party(game);
         return;
     }
-    result = resolve_enemy_attack(game, enemy_index, party_index, roll);
+    result = resolve_enemy_attack(game, enemy_index, party_index);
     start_enemy_attack(game, enemy_index, party_index, result.damage);
-    if (result.reflected > 0) {
-        (void)snprintf(
-            game->message, sizeof game->message,
-            "%.15s %s > %.8s: REFLECT %d; no damage or status.",
-            definition->name, attack_label,
-            game_party_name(party_index),
-            result.reflected);
-    } else if (result.absorbed > 0 && result.countered > 0) {
-        (void)snprintf(
-            game->message, sizeof game->message,
-            "%.15s %s > %.8s: %d-SHIELD %d=%d; COUNTER %d%s%s.",
-            definition->name, attack_label,
-            game_party_name(party_index),
-            result.incoming, result.absorbed, result.damage,
-            result.countered, result.status_applied ? " + " : "",
-            result.status_applied ?
-            game_condition_name(definition->inflicts) : "");
-    } else if (result.absorbed > 0) {
-        (void)snprintf(
-            game->message, sizeof game->message,
-            "%.15s %s > %.8s: %d-SHIELD %d=%d%s%s.",
-            definition->name, attack_label,
-            game_party_name(party_index),
-            result.incoming, result.absorbed, result.damage,
-            result.status_applied ? " + " : "",
-            result.status_applied ?
-            game_condition_name(definition->inflicts) : "");
-    } else if (result.countered > 0) {
-        (void)snprintf(
-            game->message, sizeof game->message,
-            "%.15s %s > %.8s: %d rolling HP; COUNTER %d%s%s.",
-            definition->name, attack_label,
-            game_party_name(party_index), result.damage,
-            result.countered, result.status_applied ? " + " : "",
-            result.status_applied ?
-            game_condition_name(definition->inflicts) : "");
-    } else {
-        (void)snprintf(
-            game->message, sizeof game->message,
-            "%.15s %s > %.8s: %d rolling HP%s%s.",
-            definition->name, attack_label,
-            game_party_name(party_index),
-            result.damage, result.status_applied ? " + " : "",
-            result.status_applied ?
-            game_condition_name(definition->inflicts) : "");
-    }
-    push_battle_log(game);
+    push_enemy_attack_log(game, definition, party_index, &result);
     if (resolved_enemy_count(game) == game->enemy_count)
         (void)complete_battle(game);
 }
@@ -1786,42 +2173,157 @@ static psi_target_masks resolve_psi_targets(game_state *game,
     return result;
 }
 
-static int apply_psi(game_state *game, const pleb_psi_def *power,
-                     int party_target, int enemy_target, int grade)
+typedef struct psi_application_result {
+    int targets;
+    int affected;
+    int immune;
+    int resisted;
+    int attempted_hits;
+    int landed_hits;
+    int missed_hits;
+    int amount;
+    int chance;
+    int roll;
+} psi_application_result;
+
+static int psi_technique_bonus(const game_state *game, int party_index,
+                               int grade)
+{
+    const pleb_party_member *member;
+    int bonus;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    member = &game->party[party_index];
+    bonus = member->level + member->bond / 2 +
+            member_accuracy_bonus(member) + grade * 4;
+    if (member->condition == PLEB_CONDITION_INSPIRED) bonus += 5;
+    return bonus;
+}
+
+static int psi_accuracy_against(const game_state *game,
+                                const pleb_psi_def *power,
+                                int enemy_index, int grade)
+{
+    const pleb_enemy_def *enemy;
+    int defense;
+    if (!game || !power || enemy_index < 0 ||
+        enemy_index >= game->enemy_count)
+        return 0;
+    enemy = pleb_enemy(game->enemies[enemy_index].kind);
+    if (!enemy) return 0;
+    defense = power->effect == PLEB_PSI_DAMAGE ?
+              enemy->evasion : enemy->status_resistance;
+    return clamp_int(
+        power->accuracy +
+        psi_technique_bonus(game, game->active_member, grade) -
+        defense,
+        power->effect == PLEB_PSI_DAMAGE ? 5 : 0,
+        power->effect == PLEB_PSI_DAMAGE ? 100 : 95);
+}
+
+static int psi_hit_amount(int amount, int hits, int hit)
+{
+    int quotient;
+    int remainder;
+    if (amount <= 0 || hits <= 0 || hit < 0 || hit >= hits) return 0;
+    quotient = amount / hits;
+    remainder = amount % hits;
+    return quotient + (hit < remainder ? 1 : 0);
+}
+
+static psi_application_result apply_psi_detailed(
+    game_state *game, const pleb_psi_def *power,
+    int party_target, int enemy_target, int grade)
 {
     pleb_party_member *actor = &game->party[game->active_member];
     psi_target_masks targets =
         resolve_psi_targets(game, power, party_target, enemy_target);
+    psi_application_result result = {0};
     int amount = power->power + actor->level * 2 + grade * 3;
-    int affected = 0;
     int index;
     for (index = 0; index < game->enemy_count; ++index) {
         pleb_enemy_state *enemy = &game->enemies[index];
+        const pleb_enemy_def *definition;
         if ((targets.enemies &
              (UINT32_C(1) << (unsigned int)index)) == 0u)
             continue;
-        if (enemy_immune_to_psi(game, index, power))
+        result.targets++;
+        definition = pleb_enemy(enemy->kind);
+        if (!definition) continue;
+        if (enemy_immune_to_psi(game, index, power)) {
+            result.immune++;
             continue;
+        }
         if (power->effect == PLEB_PSI_DAMAGE) {
-            enemy->hp = maximum_int(0, enemy->hp - amount);
+            bool target_hit = false;
+            int hit;
+            for (hit = 0; hit < power->hits; ++hit) {
+                int hit_amount;
+                uint32_t random = next_random(game);
+                result.chance =
+                    psi_accuracy_against(game, power, index, grade);
+                result.roll =
+                    (int)(random % UINT32_C(100));
+                result.attempted_hits++;
+                if (!percent_roll_succeeds(result.chance, random)) {
+                    result.missed_hits++;
+                    continue;
+                }
+                result.landed_hits++;
+                target_hit = true;
+                hit_amount = psi_hit_amount(amount, power->hits, hit);
+                hit_amount = minimum_int(hit_amount, enemy->hp);
+                enemy->hp = maximum_int(0, enemy->hp - hit_amount);
+                result.amount += hit_amount;
+                if (!enemy_active(enemy)) break;
+            }
+            if (target_hit) result.affected++;
         } else if (power->effect == PLEB_PSI_MOOD) {
+            uint32_t random = next_random(game);
+            int old_mood = enemy->mood;
+            result.chance =
+                psi_accuracy_against(game, power, index, grade);
+            result.roll =
+                (int)(random % UINT32_C(100));
+            result.attempted_hits++;
+            if (!percent_roll_succeeds(result.chance, random)) {
+                result.resisted++;
+                continue;
+            }
+            result.landed_hits++;
             enemy->mood = maximum_int(0, enemy->mood - amount);
+            result.amount += old_mood - enemy->mood;
             if (power->target == PLEB_TARGET_ALL_ENEMIES)
                 enemy->condition = PLEB_ENEMY_CONFUSED;
             maybe_surrender(game, index);
+            result.affected++;
         } else if (power->effect == PLEB_PSI_SLEEP) {
+            uint32_t random = next_random(game);
+            result.chance =
+                psi_accuracy_against(game, power, index, grade);
+            result.roll =
+                (int)(random % UINT32_C(100));
+            result.attempted_hits++;
+            if (!percent_roll_succeeds(result.chance, random)) {
+                result.resisted++;
+                continue;
+            }
+            result.landed_hits++;
             enemy->condition = PLEB_ENEMY_ASLEEP;
+            result.affected++;
         }
-        affected++;
     }
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         pleb_party_member *member = &game->party[index];
         if ((targets.party &
              (UINT32_C(1) << (unsigned int)index)) == 0u)
             continue;
+        result.targets++;
         if (power->effect == PLEB_PSI_HEAL) {
+            int old_target = member->target_hp;
             member->target_hp =
                 minimum_int(member->max_hp, member->target_hp + amount);
+            result.amount += member->target_hp - old_target;
         } else if (power->effect == PLEB_PSI_CURE) {
             member->condition = PLEB_CONDITION_NONE;
         } else if (power->effect == PLEB_PSI_INSPIRE) {
@@ -1841,9 +2343,80 @@ static int apply_psi(game_state *game, const pleb_psi_def *power,
         } else if (power->effect == PLEB_PSI_REFLECT) {
             member->reflect_hits = power->charges;
         }
-        affected++;
+        result.affected++;
     }
-    return affected;
+    return result;
+}
+
+static int apply_psi(game_state *game, const pleb_psi_def *power,
+                     int party_target, int enemy_target, int grade)
+{
+    return apply_psi_detailed(
+        game, power, party_target, enemy_target, grade).affected;
+}
+
+static void set_psi_result_message(game_state *game,
+                                   const pleb_psi_def *power,
+                                   int actor_index,
+                                   const psi_application_result *result)
+{
+    if (!game || !power || !result) return;
+    if (!psi_effect_targets_allies(power->effect) &&
+        result->affected == 0 && result->immune > 0 &&
+        result->resisted == 0 && result->missed_hits == 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: IMMUNE on %d target%s (authored immunity).",
+            game_party_name(actor_index), power->name,
+            result->immune, result->immune == 1 ? "" : "s");
+    } else if (power->effect == PLEB_PSI_DAMAGE) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: %d/%d HIT; %d HP; ACC %d%%; %d IMMUNE.",
+            game_party_name(actor_index), power->name,
+            result->landed_hits, result->attempted_hits,
+            result->amount, result->chance, result->immune);
+    } else if (power->effect == PLEB_PSI_MOOD) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: Mood -%d on %d; %d RESIST; %d IMMUNE (%d%%).",
+            game_party_name(actor_index), power->name,
+            result->amount, result->affected,
+            result->resisted, result->immune, result->chance);
+    } else if (power->effect == PLEB_PSI_SLEEP) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: SLEEP %d; %d RESIST; %d IMMUNE (%d%%).",
+            game_party_name(actor_index), power->name,
+            result->affected, result->resisted,
+            result->immune, result->chance);
+    } else if (power->effect == PLEB_PSI_HEAL) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: %d target%s gain %d rolling HP.",
+            game_party_name(actor_index), power->name,
+            result->affected, result->affected == 1 ? "" : "s",
+            result->amount);
+    } else if (power->effect == PLEB_PSI_CURE) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: cured %d target%s.",
+            game_party_name(actor_index), power->name,
+            result->affected, result->affected == 1 ? "" : "s");
+    } else if (power->effect == PLEB_PSI_INSPIRE) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: %d target%s INSPIRED (+ACC/EVA/RES).",
+            game_party_name(actor_index), power->name,
+            result->affected, result->affected == 1 ? "" : "s");
+    } else {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: %d target%s protected; power %d.",
+            game_party_name(actor_index), power->name,
+            result->affected, result->affected == 1 ? "" : "s",
+            power->power);
+    }
 }
 
 static const char *enemy_immunity_summary(
@@ -1906,12 +2479,26 @@ static game_event apply_role_command(game_state *game, int actor_index,
         return GAME_EVENT_HEAL;
     }
     if (actor_index == PLEB_ROLE_ODDBALL) {
+        uint32_t random = next_random(game);
+        bool confused;
+        int chance = clamp_int(
+            80 + actor->level + actor->bond + grade * 5 -
+            definition->status_resistance, 0, 95);
+        int roll = (int)(random % UINT32_C(100));
         amount = 6 + grade * 2;
-        target->condition = PLEB_ENEMY_CONFUSED;
         target->mood = maximum_int(0, target->mood - amount);
+        confused = percent_roll_succeeds(chance, random);
+        if (confused)
+            target->condition = PLEB_ENEMY_CONFUSED;
         maybe_surrender(game, game->target_enemy);
-        (void)snprintf(game->message, sizeof game->message,
-                       "FORECAST: Mood -%d; target CONFUSED.", amount);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "FORECAST: Mood -%d; CONFUSED %s (roll %d %s %d%% RES check).",
+            amount,
+            confused ? "APPLIED" : "RESISTED",
+            roll,
+            confused ? "<" : ">=",
+            chance);
         return GAME_EVENT_STATUS;
     }
     {
@@ -1921,11 +2508,14 @@ static game_event apply_role_command(game_state *game, int actor_index,
         maybe_surrender(game, game->target_enemy);
         (void)snprintf(
             game->message, sizeof game->message,
-            "DIAGNOSE %.8s [%.4s]: HP %d/%d Mood %d>%d IMM %s.",
+            "DIAGNOSE %.8s: HP %d/%d Mood %d>%d; IMM %s; "
+            "%.4s x%d EVA%d RES%d.",
             definition->name,
-            pleb_attack_kind_name(definition->attack_kind),
             target->hp, target->max_hp, old_mood, target->mood,
-            enemy_immunity_summary(definition));
+            enemy_immunity_summary(definition),
+            pleb_attack_kind_name(definition->attack_kind),
+            definition->hits, definition->evasion,
+            definition->status_resistance);
     }
     return GAME_EVENT_STATUS;
 }
@@ -2100,6 +2690,9 @@ static bool auto_psi_is_useful(const game_state *game,
                 (power->target == PLEB_TARGET_ENEMY_GROUP &&
                  game->enemies[index].kind != selected_kind) ||
                 enemy_immune_to_psi(game, index, power) ||
+                ((power->effect == PLEB_PSI_MOOD ||
+                  power->effect == PLEB_PSI_SLEEP) &&
+                 psi_accuracy_against(game, power, index, 0) == 0) ||
                 (power->effect == PLEB_PSI_SLEEP &&
                  game->enemies[index].condition == PLEB_ENEMY_ASLEEP))
                 continue;
@@ -2203,7 +2796,6 @@ static game_event battle_command(game_state *game, pleb_command command,
     const pleb_enemy_def *enemy_definition;
     int actor_index;
     int grade;
-    int damage;
     bool manual_role;
     game_event event = GAME_EVENT_CONFIRM;
     if (!game || command < PLEB_COMMAND_BASH ||
@@ -2248,7 +2840,7 @@ static game_event battle_command(game_state *game, pleb_command command,
     game->timing_grade = grade;
     if (command == PLEB_COMMAND_PSI) {
         const pleb_psi_def *power = pleb_psi(game->selected_psi[actor_index]);
-        int affected;
+        psi_application_result result;
         if (!power || power->owner != actor_index ||
             (actor->learned_psi &
              (UINT32_C(1) << (unsigned int)game->selected_psi[actor_index])) == 0u ||
@@ -2257,17 +2849,11 @@ static game_event battle_command(game_state *game, pleb_command command,
             return GAME_EVENT_ERROR;
         }
         actor->pp -= power->cost;
-        affected = apply_psi(game, power, game->selected_party,
-                             game->target_enemy, grade);
-        if (affected == 0 && !psi_effect_targets_allies(power->effect))
-            (void)snprintf(
-                game->message, sizeof game->message,
-                "%s uses %s, but the target is IMMUNE.",
-                game_party_name(actor_index), power->name);
-        else
-            (void)snprintf(
-                game->message, sizeof game->message,
-                "%s uses %s!", game_party_name(actor_index), power->name);
+        result = apply_psi_detailed(
+            game, power, game->selected_party,
+            game->target_enemy, grade);
+        set_psi_result_message(
+            game, power, actor_index, &result);
         event = GAME_EVENT_PSI;
     } else if (command == PLEB_COMMAND_ITEM) {
         int start = game->selected_item;
@@ -2312,17 +2898,34 @@ static game_event battle_command(game_state *game, pleb_command command,
                        (unsigned int)roll, chance);
         event = GAME_EVENT_STATUS;
     } else if (command == PLEB_COMMAND_BASH) {
-        damage = game_standard_bash_damage(
-            game, actor_index, game->target_enemy, grade);
+        uint32_t hit_random = next_random(game);
+        uint32_t variance_random = next_random(game);
+        uint32_t critical_random = next_random(game);
+        bash_result result = resolve_bash(
+            game, actor_index, game->target_enemy, grade,
+            hit_random, variance_random, critical_random);
         game->standard_attack_ticks = GAME_STANDARD_ATTACK_TICKS;
         game->standard_attack_actor = actor_index;
         game->standard_attack_target = game->target_enemy;
-        target->hp = maximum_int(0, target->hp - damage);
-        (void)snprintf(game->message, sizeof game->message,
-                       "%s bashes %s for %d%s.",
-                       game_party_name(actor_index), enemy_definition->name,
-                       damage, grade == 2 ? " -- SMAAAASH!" : "");
-        event = grade == 2 ? GAME_EVENT_CRITICAL : GAME_EVENT_HIT;
+        if (!result.hit) {
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s BASH > %.18s: MISS; roll %d >= ACC %d%%.",
+                game_party_name(actor_index), enemy_definition->name,
+                result.hit_roll, result.hit_chance);
+            event = GAME_EVENT_MISS;
+        } else {
+            target->hp = maximum_int(0, target->hp - result.damage);
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s BASH > %.18s: (%d%+d VAR)%s=%d HP; ACC %d%%.",
+                game_party_name(actor_index), enemy_definition->name,
+                result.base_damage, result.variance,
+                result.critical ? "x1.5 CRIT" : "",
+                result.damage, result.hit_chance);
+            event = result.critical ?
+                    GAME_EVENT_CRITICAL : GAME_EVENT_HIT;
+        }
     } else {
         set_message(game, "That battle command is not part of the plan.");
         return GAME_EVENT_ERROR;
@@ -2931,7 +3534,7 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                  member->pp < 0 || member->pp > member->max_pp)
             message = "rolling HP or PP is invalid";
         else if (member->condition < PLEB_CONDITION_NONE ||
-                 member->condition > PLEB_CONDITION_STUNNED ||
+                 member->condition >= PLEB_CONDITION_COUNT ||
                  game->formation[index] < PLEB_FORMATION_FRONT ||
                  game->formation[index] >= PLEB_FORMATION_COUNT ||
                  !equipment_valid(member) ||
@@ -4598,6 +5201,7 @@ static bool role_tutorial_replay_test(
         return fail_test(error, error_size,
                          "COVER tutorial vector drifted");
 
+    game.rng = UINT32_C(3);
     grade = game_timing_grade(&game);
     before = game.enemies[0].mood;
     expected = 6 + grade * 2;
@@ -4657,12 +5261,425 @@ static bool role_tutorial_replay_test(
     return true;
 }
 
+static bool combat_formula_replay_test(
+    pleb_battle_replay_report *report,
+    char *error, size_t error_size)
+{
+    game_state game;
+    bash_result miss;
+    bash_result low;
+    bash_result high;
+    bash_result critical;
+    bash_result perfect;
+    const pleb_enemy_def *definition;
+    int accuracy;
+    int base;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "combat formula setup failed");
+    game.target_enemy = 0;
+    game.party[PLEB_ROLE_KID].weapon = -1;
+    game.party[PLEB_ROLE_KID].body = -1;
+    game.party[PLEB_ROLE_KID].charm = -1;
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_NONE;
+    definition = pleb_enemy(game.enemies[0].kind);
+    if (!definition)
+        return fail_test(error, error_size,
+                         "combat formula enemy is unavailable");
+    base = game_standard_bash_damage(
+        &game, PLEB_ROLE_KID, 0, 0);
+    accuracy = game_member_accuracy(&game, PLEB_ROLE_KID);
+    miss = resolve_bash(
+        &game, PLEB_ROLE_KID, 0, 0,
+        UINT32_C(99), UINT32_C(2), UINT32_C(99));
+    low = resolve_bash(
+        &game, PLEB_ROLE_KID, 0, 0,
+        UINT32_C(0), UINT32_C(0), UINT32_C(99));
+    high = resolve_bash(
+        &game, PLEB_ROLE_KID, 0, 0,
+        UINT32_C(0), UINT32_C(4), UINT32_C(99));
+    critical = resolve_bash(
+        &game, PLEB_ROLE_KID, 0, 0,
+        UINT32_C(0), UINT32_C(2), UINT32_C(0));
+    perfect = resolve_bash(
+        &game, PLEB_ROLE_KID, 0, 2,
+        UINT32_C(99), UINT32_C(2), UINT32_C(99));
+    if (miss.hit ||
+        miss.hit_chance !=
+            clamp_int(accuracy - definition->evasion, 35, 100) ||
+        low.variance != -2 || low.damage != maximum_int(1, base - 2) ||
+        high.variance != 2 || high.damage != base + 2 ||
+        !critical.critical ||
+        critical.damage != maximum_int(1, base * 3 / 2) ||
+        !perfect.hit || !perfect.critical ||
+        perfect.hit_chance != 100 || perfect.critical_chance != 100)
+        return fail_test(error, error_size,
+                         "Bash golden formula vectors drifted");
+    game.party[PLEB_ROLE_KID].weapon = 3;
+    if (game_member_accuracy(&game, PLEB_ROLE_KID) != accuracy + 7)
+        return fail_test(error, error_size,
+                         "equipment accuracy vector drifted");
+    if (report) {
+        report->formula_mask =
+            GAME_REPLAY_FORMULA_ACCURACY |
+            GAME_REPLAY_FORMULA_EVASION |
+            GAME_REPLAY_FORMULA_VARIANCE |
+            GAME_REPLAY_FORMULA_CRITICAL;
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)low.damage);
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)high.damage);
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)critical.damage);
+    }
+    return true;
+}
+
+static bool resistance_replay_test(
+    pleb_battle_replay_report *report,
+    char *error, size_t error_size)
+{
+    game_state game;
+    enemy_attack_result attack;
+    psi_application_result psi_result;
+    const pleb_enemy_def *definition;
+    const pleb_psi_def *sleep;
+    pleb_party_member *pip;
+    int base_accuracy;
+    int base_evasion;
+    int base_resistance;
+    int chance;
+    int applied = 0;
+    int successes = 0;
+    int roll;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "resistance replay setup failed");
+    pip = &game.party[PLEB_ROLE_KID];
+    pip->weapon = -1;
+    pip->body = -1;
+    pip->charm = -1;
+    pip->condition = PLEB_CONDITION_NONE;
+    base_accuracy = game_member_accuracy(&game, PLEB_ROLE_KID);
+    base_evasion = game_member_evasion(&game, PLEB_ROLE_KID);
+    base_resistance = game_member_resistance(&game, PLEB_ROLE_KID);
+    pip->level++;
+    if (game_member_resistance(&game, PLEB_ROLE_KID) !=
+        base_resistance + 1)
+        return fail_test(error, error_size,
+                         "level resistance vector drifted");
+    pip->level--;
+    pip->bond++;
+    if (game_member_resistance(&game, PLEB_ROLE_KID) !=
+        base_resistance + 1)
+        return fail_test(error, error_size,
+                         "bond resistance vector drifted");
+    pip->bond--;
+    pip->body = 4;
+    if (game_member_evasion(&game, PLEB_ROLE_KID) !=
+            base_evasion + 2 ||
+        game_member_resistance(&game, PLEB_ROLE_KID) !=
+            base_resistance + 10 ||
+        !game_member_condition_immune(
+            &game, PLEB_ROLE_KID, PLEB_CONDITION_BLUE))
+        return fail_test(error, error_size,
+                         "Raincoat resistance vector drifted");
+    pip->charm = 5;
+    if (game_member_accuracy(&game, PLEB_ROLE_KID) !=
+            base_accuracy + 2 ||
+        game_member_evasion(&game, PLEB_ROLE_KID) !=
+            base_evasion + 5 ||
+        game_member_resistance(&game, PLEB_ROLE_KID) !=
+            base_resistance + 18 ||
+        !game_member_condition_immune(
+            &game, PLEB_ROLE_KID, PLEB_CONDITION_HOMESICK))
+        return fail_test(error, error_size,
+                         "Friendship Pin resistance vector drifted");
+    pip->condition = PLEB_CONDITION_INSPIRED;
+    if (game_member_accuracy(&game, PLEB_ROLE_KID) !=
+            base_accuracy + 7 ||
+        game_member_evasion(&game, PLEB_ROLE_KID) !=
+            base_evasion + 10 ||
+        game_member_resistance(&game, PLEB_ROLE_KID) !=
+            base_resistance + 28)
+        return fail_test(error, error_size,
+                         "Inspired combat-stat vector drifted");
+
+    for (chance = 0; chance <= 100; ++chance) {
+        successes = 0;
+        for (roll = 0; roll < 100; ++roll)
+            if (percent_roll_succeeds(chance, (uint32_t)roll))
+                successes++;
+        if (successes != chance)
+            return fail_test(error, error_size,
+                             "percent probability boundary drifted");
+    }
+
+    pip->body = -1;
+    pip->charm = -1;
+    pip->condition = PLEB_CONDITION_NONE;
+    definition = pleb_enemy(game.enemies[1].kind);
+    if (!definition)
+        return fail_test(error, error_size,
+                         "resistance enemy is unavailable");
+    chance = enemy_status_chance_against(
+        &game, definition, PLEB_ROLE_KID);
+    game.enemies[1].max_hp = 500;
+    game.enemies[1].hp = 500;
+    for (roll = 0; roll < 100; ++roll) {
+        pip->target_hp = pip->max_hp;
+        pip->condition = PLEB_CONDITION_NONE;
+        attack = resolve_enemy_hit(
+            &game, 1, PLEB_ROLE_KID,
+            UINT32_C(0), UINT32_C(1), (uint32_t)roll);
+        if (!attack.status_attempted)
+            return fail_test(error, error_size,
+                             "party resistance attempt disappeared");
+        if (attack.status_applied) applied++;
+    }
+    if (applied != chance)
+        return fail_test(error, error_size,
+                         "party resistance probability drifted");
+    pip->target_hp = pip->max_hp;
+    pip->condition = PLEB_CONDITION_NONE;
+    pip->charm = 5;
+    attack = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(0));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &attack);
+    if (!attack.status_immune || attack.status_applied ||
+        pip->condition != PLEB_CONDITION_NONE ||
+        !battle_log_contains(&game, "IMMUNE (equipment)"))
+        return fail_test(error, error_size,
+                         "equipment immunity did not bypass probability");
+
+    sleep = pleb_psi(7);
+    if (!sleep || sleep->effect != PLEB_PSI_SLEEP)
+        return fail_test(error, error_size,
+                         "enemy resistance PSI is unavailable");
+    pip->charm = -1;
+    game.active_member = PLEB_ROLE_ODDBALL;
+    game.target_enemy = 1;
+    game.enemies[1].condition = PLEB_ENEMY_NORMAL;
+    chance = psi_accuracy_against(&game, sleep, 1, 0);
+    successes = 0;
+    for (roll = 0; roll < 100; ++roll)
+        if (percent_roll_succeeds(chance, (uint32_t)roll))
+            successes++;
+    if (successes != chance)
+        return fail_test(error, error_size,
+                         "enemy resistance probability drifted");
+    game.rng = UINT32_C(1);
+    psi_result = apply_psi_detailed(
+        &game, sleep, game.selected_party, 1, 0);
+    set_psi_result_message(
+        &game, sleep, PLEB_ROLE_ODDBALL, &psi_result);
+    push_battle_log(&game);
+    if (psi_result.resisted != 1 ||
+        !battle_log_contains(&game, "RESIST"))
+        return fail_test(error, error_size,
+                         "enemy resistance log drifted");
+    game.enemies[1].condition = PLEB_ENEMY_NORMAL;
+    game.rng = UINT32_C(3);
+    psi_result = apply_psi_detailed(
+        &game, sleep, game.selected_party, 1, 0);
+    if (psi_result.affected != 1 ||
+        game.enemies[1].condition != PLEB_ENEMY_ASLEEP)
+        return fail_test(error, error_size,
+                         "enemy resistance success boundary drifted");
+
+    if (report) {
+        report->resistance_mask =
+            GAME_REPLAY_RESISTANCE_STAT |
+            GAME_REPLAY_RESISTANCE_EQUIPMENT |
+            GAME_REPLAY_RESISTANCE_EFFECT |
+            GAME_REPLAY_RESISTANCE_IMMUNITY |
+            GAME_REPLAY_RESISTANCE_ENEMY;
+        report->battle_log_mask |= GAME_REPLAY_LOG_RESIST;
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)chance);
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)applied);
+    }
+    return true;
+}
+
+static bool combat_interaction_replay_test(
+    pleb_battle_replay_report *report,
+    char *error, size_t error_size)
+{
+    game_state game;
+    enemy_attack_result first;
+    enemy_attack_result second;
+    enemy_attack_result total = {0};
+    enemy_attack_result status_total = {0};
+    psi_application_result psi_result;
+    pleb_party_member *pip;
+    const pleb_enemy_def *definition;
+    const pleb_psi_def *ping;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "multi-hit interaction setup failed");
+    pip = &game.party[PLEB_ROLE_KID];
+    pip->ability_shield = 6;
+    pip->ability_shield_rounds = 2;
+    pip->reflect_hits = 1;
+    game.enemies[0].max_hp = 500;
+    game.enemies[0].hp = 500;
+    definition = pleb_enemy(game.enemies[0].kind);
+    if (!definition || definition->hits != 2 ||
+        definition->dispel != PLEB_DISPEL_ABILITY)
+        return fail_test(error, error_size,
+                         "multi-hit authored vector drifted");
+    first = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+    second = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+    total.hits_planned = 2;
+    merge_enemy_attack_result(&total, &first);
+    merge_enemy_attack_result(&total, &second);
+    if (first.reflected <= 0 || first.damage != 0 ||
+        second.absorbed != 6 || second.damage <= 0 ||
+        (second.dispelled_mask &
+         GAME_REPLAY_ABILITY_SHIELD) == 0u ||
+        pip->ability_shield_rounds != 0 ||
+        total.hits_attempted != 2 || total.hits_landed != 2)
+        return fail_test(error, error_size,
+                         "reflect/shield/dispel multi-hit order drifted");
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &total);
+    if (!battle_log_contains(&game, "x2") ||
+        !battle_log_contains(&game, "REFLECT") ||
+        !battle_log_contains(&game, "SHIELD") ||
+        !battle_log_contains(&game, "DISPEL ABILITY"))
+        return fail_test(error, error_size,
+                         "multi-hit defense explanation drifted");
+
+    clear_member_defenses(pip);
+    pip->condition = PLEB_CONDITION_NONE;
+    pip->target_hp = pip->max_hp;
+    game.enemies[0].hp = 500;
+    first = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(0));
+    second = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+    status_total.hits_planned = 2;
+    merge_enemy_attack_result(&status_total, &first);
+    merge_enemy_attack_result(&status_total, &second);
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &status_total);
+    if (!status_total.status_applied || !status_total.status_resisted ||
+        !battle_log_contains(&game, "APPLIED; roll 0 <"))
+        return fail_test(error, error_size,
+                         "multi-hit status explanation lost its causal roll");
+
+    pip->ability_shield = 6;
+    pip->ability_shield_rounds = 2;
+    pip->reflect_hits = 1;
+    first = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(99), UINT32_C(2), UINT32_C(0));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &first);
+    if (first.misses != 1 || pip->reflect_hits != 1 ||
+        pip->ability_shield_rounds != 2 ||
+        !battle_log_contains(&game, "MISS"))
+        return fail_test(error, error_size,
+                         "miss incorrectly consumed a defense");
+
+    if (!replay_prepare_four(&game, 2))
+        return fail_test(error, error_size,
+                         "physical dispel setup failed");
+    pip = &game.party[PLEB_ROLE_KID];
+    pip->physical_shield = 7;
+    pip->physical_shield_hits = 2;
+    pip->counter_power = 5;
+    pip->counter_hits = 2;
+    game.enemies[0].max_hp = 500;
+    game.enemies[0].hp = 500;
+    definition = pleb_enemy(game.enemies[0].kind);
+    first = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+    if (!definition ||
+        definition->dispel != PLEB_DISPEL_PHYSICAL ||
+        first.countered != 5 + first.damage / 2 ||
+        (first.dispelled_mask & GAME_REPLAY_PHYSICAL_SHIELD) == 0u ||
+        (first.dispelled_mask & GAME_REPLAY_COUNTER) == 0u ||
+        pip->physical_shield_hits != 0 || pip->counter_hits != 0)
+        return fail_test(error, error_size,
+                         "counter-before-dispel ordering drifted");
+    pip->physical_shield = GAME_MAX_DEFENSE_POWER;
+    pip->physical_shield_hits = 2;
+    pip->counter_power = 5;
+    pip->counter_hits = 2;
+    pip->condition = PLEB_CONDITION_NONE;
+    first = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(0));
+    if (first.damage != 0 || first.status_attempted ||
+        first.countered != 0 || first.dispelled_mask != 0u ||
+        pip->physical_shield_hits != 1 || pip->counter_hits != 2)
+        return fail_test(error, error_size,
+                         "full shield interaction ordering drifted");
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(error, error_size,
+                         "multi-hit PSI setup failed");
+    ping = pleb_psi(9);
+    if (!ping || ping->effect != PLEB_PSI_DAMAGE || ping->hits != 2)
+        return fail_test(error, error_size,
+                         "multi-hit PSI authored vector drifted");
+    game.active_member = PLEB_ROLE_INVENTOR;
+    game.party[PLEB_ROLE_INVENTOR].level = PLEB_MAX_LEVEL;
+    game.party[PLEB_ROLE_INVENTOR].bond = 10;
+    game.party[PLEB_ROLE_INVENTOR].weapon = 3;
+    game.target_enemy = 0;
+    game.enemies[0].max_hp = 500;
+    game.enemies[0].hp = 500;
+    psi_result = apply_psi_detailed(
+        &game, ping, game.selected_party, 0, 2);
+    if (psi_result.attempted_hits != 2 ||
+        psi_result.landed_hits != 2 ||
+        psi_result.amount !=
+            ping->power + PLEB_MAX_LEVEL * 2 + 2 * 3 ||
+        game.enemies[0].hp != 500 - psi_result.amount)
+        return fail_test(error, error_size,
+                         "multi-hit PSI split vector drifted");
+
+    if (report) {
+        report->interaction_mask =
+            GAME_REPLAY_INTERACTION_MULTI_HIT |
+            GAME_REPLAY_INTERACTION_DISPEL |
+            GAME_REPLAY_INTERACTION_COUNTER |
+            GAME_REPLAY_INTERACTION_STATUS;
+        report->battle_log_mask |=
+            GAME_REPLAY_LOG_MISS |
+            GAME_REPLAY_LOG_DISPEL |
+            GAME_REPLAY_LOG_MULTI_HIT;
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)total.damage);
+        report->hash = replay_hash_step(
+            report->hash, (uint32_t)psi_result.amount);
+    }
+    return true;
+}
+
 static bool defense_log_replay_test(pleb_battle_replay_report *report,
                                     char *error, size_t error_size)
 {
     game_state game;
     enemy_attack_result result;
     pleb_party_member *pip;
+    const pleb_enemy_def *definition;
     int physical_psi;
     int ability_psi;
     int counter_psi;
@@ -4762,8 +5779,9 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     }
     before_target = pip->target_hp;
     before_enemy = game.enemies[1].hp;
-    result = resolve_enemy_attack(
-        &game, 1, PLEB_ROLE_KID, UINT32_C(1));
+    result = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(99));
     expected = minimum_int(result.incoming, 7);
     if (result.incoming <= 7 || result.absorbed != expected ||
         result.damage != result.incoming - expected ||
@@ -4774,8 +5792,9 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
         game.enemies[1].hp != before_enemy - result.countered)
         return fail_test(error, error_size,
                          "physical shield or counter ordering drifted");
-    result = resolve_enemy_attack(
-        &game, 1, PLEB_ROLE_KID, UINT32_C(1));
+    result = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(99));
     if (result.absorbed != minimum_int(result.incoming, 7) ||
         pip->physical_shield != 0 ||
         pip->physical_shield_hits != 0 || result.countered != 0)
@@ -4784,8 +5803,9 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
 
     before_target = pip->target_hp;
     before_enemy = game.enemies[0].hp;
-    result = resolve_enemy_attack(
-        &game, 0, PLEB_ROLE_KID, UINT32_C(1));
+    result = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
     if (result.reflected != result.incoming ||
         result.damage != 0 || result.absorbed != 0 ||
         pip->target_hp != before_target ||
@@ -4794,18 +5814,21 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
         game.enemies[0].hp != before_enemy - result.reflected)
         return fail_test(error, error_size,
                          "ability reflection ordering drifted");
-    result = resolve_enemy_attack(
-        &game, 0, PLEB_ROLE_KID, UINT32_C(1));
+    result = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
     if (result.absorbed != minimum_int(result.incoming, 6) ||
         result.damage != result.incoming - result.absorbed ||
-        pip->ability_shield_rounds != 2)
+        (result.dispelled_mask & GAME_REPLAY_ABILITY_SHIELD) == 0u ||
+        pip->ability_shield_rounds != 0)
         return fail_test(error, error_size,
-                         "duration shield absorption drifted");
+                         "ability shield dispel ordering drifted");
     pip->ability_shield = GAME_MAX_DEFENSE_POWER;
     pip->ability_shield_rounds = 2;
     pip->condition = PLEB_CONDITION_NONE;
-    result = resolve_enemy_attack(
-        &game, 0, PLEB_ROLE_KID, UINT32_C(0));
+    result = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(0));
     if (result.damage != 0 || result.status_applied ||
         pip->condition != PLEB_CONDITION_NONE)
         return fail_test(error, error_size,
@@ -4834,7 +5857,15 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     pip->counter_hits = 1;
     game.enemies[1].max_hp = 500;
     game.enemies[1].hp = 500;
-    enemy_action(&game, 1);
+    definition = pleb_enemy(game.enemies[1].kind);
+    if (!definition)
+        return fail_test(error, error_size,
+                         "physical log enemy is unavailable");
+    result = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(99));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "SHIELD") ||
         !battle_log_contains(&game, "COUNTER"))
         return fail_test(error, error_size,
@@ -4842,17 +5873,29 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     pip->reflect_hits = 1;
     game.enemies[0].max_hp = 500;
     game.enemies[0].hp = 500;
-    enemy_action(&game, 0);
+    definition = pleb_enemy(game.enemies[0].kind);
+    if (!definition)
+        return fail_test(error, error_size,
+                         "ability log enemy is unavailable");
+    result = resolve_enemy_hit(
+        &game, 0, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "REFLECT") ||
-        !battle_log_contains(&game, "no damage or status"))
+        !battle_log_contains(&game, "0 rolling HP"))
         return fail_test(error, error_size,
                          "battle log omitted reflection result");
     clear_member_defenses(pip);
     pip->condition = PLEB_CONDITION_NONE;
-    game.rng = UINT32_C(2);
-    enemy_action(&game, 1);
+    definition = pleb_enemy(game.enemies[1].kind);
+    result = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(0));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "rolling HP") ||
-        !battle_log_contains(&game, "HOMESICK") ||
+        !battle_log_contains(&game, "APPLIED") ||
         pip->condition != PLEB_CONDITION_HOMESICK)
         return fail_test(error, error_size,
                          "battle log omitted rolling damage or status cause");
@@ -4879,12 +5922,12 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
                          "battle log omitted authored immunity");
 
     if (report) {
-        report->defense_mask =
+        report->defense_mask |=
             GAME_REPLAY_PHYSICAL_SHIELD |
             GAME_REPLAY_ABILITY_SHIELD |
             GAME_REPLAY_COUNTER |
             GAME_REPLAY_REFLECT;
-        report->battle_log_mask =
+        report->battle_log_mask |=
             GAME_REPLAY_LOG_DAMAGE |
             GAME_REPLAY_LOG_SHIELD |
             GAME_REPLAY_LOG_REFLECT |
@@ -5156,7 +6199,27 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         GAME_REPLAY_LOG_DAMAGE |
         GAME_REPLAY_LOG_SHIELD |
         GAME_REPLAY_LOG_REFLECT |
-        GAME_REPLAY_LOG_IMMUNITY;
+        GAME_REPLAY_LOG_IMMUNITY |
+        GAME_REPLAY_LOG_RESIST |
+        GAME_REPLAY_LOG_MISS |
+        GAME_REPLAY_LOG_DISPEL |
+        GAME_REPLAY_LOG_MULTI_HIT;
+    const uint32_t expected_formulas =
+        GAME_REPLAY_FORMULA_ACCURACY |
+        GAME_REPLAY_FORMULA_EVASION |
+        GAME_REPLAY_FORMULA_VARIANCE |
+        GAME_REPLAY_FORMULA_CRITICAL;
+    const uint32_t expected_resistance =
+        GAME_REPLAY_RESISTANCE_STAT |
+        GAME_REPLAY_RESISTANCE_EQUIPMENT |
+        GAME_REPLAY_RESISTANCE_EFFECT |
+        GAME_REPLAY_RESISTANCE_IMMUNITY |
+        GAME_REPLAY_RESISTANCE_ENEMY;
+    const uint32_t expected_interactions =
+        GAME_REPLAY_INTERACTION_MULTI_HIT |
+        GAME_REPLAY_INTERACTION_DISPEL |
+        GAME_REPLAY_INTERACTION_COUNTER |
+        GAME_REPLAY_INTERACTION_STATUS;
     pleb_battle_replay_report result = {0};
     game_state game;
     int guard;
@@ -5166,6 +6229,9 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         !target_mode_replay_test(&result, error, error_size) ||
         !action_order_replay_test(&result, error, error_size) ||
         !role_tutorial_replay_test(&result, error, error_size) ||
+        !combat_formula_replay_test(&result, error, error_size) ||
+        !resistance_replay_test(&result, error, error_size) ||
+        !combat_interaction_replay_test(&result, error, error_size) ||
         !defense_log_replay_test(&result, error, error_size) ||
         !formation_auto_replay_test(&result, error, error_size))
         return false;
@@ -5344,6 +6410,9 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.defense_mask);
     result.hash = replay_hash_step(result.hash, result.battle_log_mask);
     result.hash = replay_hash_step(result.hash, result.tutorial_mask);
+    result.hash = replay_hash_step(result.hash, result.formula_mask);
+    result.hash = replay_hash_step(result.hash, result.resistance_mask);
+    result.hash = replay_hash_step(result.hash, result.interaction_mask);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.order_samples);
     result.hash = replay_hash_step(
@@ -5359,6 +6428,9 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         result.defense_mask != expected_defenses ||
         result.battle_log_mask != expected_battle_log ||
         result.tutorial_mask != PLEB_ROLE_TUTORIAL_ALL ||
+        result.formula_mask != expected_formulas ||
+        result.resistance_mask != expected_resistance ||
+        result.interaction_mask != expected_interactions ||
         result.order_samples != 100000 ||
         result.auto_actions != 3 ||
         result.auto_interrupts != 2)
@@ -5579,7 +6651,11 @@ bool game_genre_selftest(char *error, size_t error_size)
     if (game_target_next(&game, 1) == GAME_EVENT_NONE ||
         game.target_enemy == old_value)
         return fail_test(error, error_size, "battle targeting failed");
-    game.tick = UINT32_C(30);
+    game.party[game.active_member].condition = PLEB_CONDITION_NONE;
+    for (game.tick = UINT32_C(0);
+         game.tick < UINT32_C(72) && game_timing_grade(&game) != 2;
+         ++game.tick)
+        ;
     grade = game.active_member;
     old_value = game.enemies[game.target_enemy].hp;
     if (game_battle_command(&game, PLEB_COMMAND_BASH) == GAME_EVENT_NONE ||

@@ -49,6 +49,7 @@ static game_audio_cue event_cue(game_event event)
     case GAME_EVENT_PHONE: return GAME_AUDIO_PHONE;
     case GAME_EVENT_PARTY: return GAME_AUDIO_PARTY;
     case GAME_EVENT_STRANGE: return GAME_AUDIO_STRANGE;
+    case GAME_EVENT_MISS: return GAME_AUDIO_MISS;
     case GAME_EVENT_NONE:
     case GAME_EVENT_CONFIRM:
         return GAME_AUDIO_CONFIRM;
@@ -234,12 +235,13 @@ static int render_test(const char *path)
     game.party[PLEB_ROLE_INVENTOR].reflect_hits = 1;
     game.battle_log_count = 3;
     (void)snprintf(game.battle_log[0], sizeof game.battle_log[0],
-                   "Unlicensed Clou ABILITY > MO: 9-SHIELD 6=3.");
+                   "BLUE: RESIST; roll 44 >= 35 base-18 RES=17%%.");
     (void)snprintf(game.battle_log[1], sizeof game.battle_log[1],
-                   "Neighborhood Wa PHYS > DOT: 8 rolling HP; COUNTER 9.");
+                   "DEFENSE: SHIELD 6; REFLECT 0; COUNTER 9; "
+                   "DISPEL PHYSICAL.");
     (void)snprintf(game.battle_log[2], sizeof game.battle_log[2],
-                   "Moon Principal ABILITY > BERYL: REFLECT 11; "
-                   "no damage or status.");
+                   "Unlicensed ABIL x2>MO: 2/2 HIT; "
+                   "A84-E2=82%%; 8 rolling HP; V2.");
     if (!game_render(&renderer, &game, &graphics))
         goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
@@ -589,11 +591,14 @@ static int battle_replay_test(void)
     (void)printf(
         "PASS battle-replay commands=%08x roles=%08x targets=%08x "
         "outcomes=%08x advantage=%08x formation=%08x defense=%08x "
-        "log=%08x tutorial=%08x actions=%d rounds=%d orders=%d "
-        "auto=%d/%d hash=%08x\n",
+        "log=%08x tutorial=%08x formula=%08x resistance=%08x "
+        "interaction=%08x actions=%d rounds=%d orders=%d auto=%d/%d "
+        "hash=%08x\n",
         report.command_mask, report.role_mask, report.target_mode_mask,
         report.outcome_mask, report.advantage_mask, report.formation_mask,
         report.defense_mask, report.battle_log_mask, report.tutorial_mask,
+        report.formula_mask, report.resistance_mask,
+        report.interaction_mask,
         report.actions, report.rounds, report.order_samples,
         report.auto_actions, report.auto_interrupts, report.hash);
     return EXIT_SUCCESS;

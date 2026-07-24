@@ -17,7 +17,7 @@
 #define GAME_WORLD_ROWS 12
 #define GAME_SAVE_VERSION 9u
 #define GAME_SAVE_BYTES 768u
-#define GAME_AUDIO_CUE_COUNT 19u
+#define GAME_AUDIO_CUE_COUNT 20u
 #define PLEB_PARTY_COUNT 4
 #define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
 #define PLEB_ENEMY_SLOTS 3
@@ -31,10 +31,10 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1d3381dd)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8149e3e5)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xb539a856)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xfe01f7b8)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xb84ee8a0)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8719757c)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xf67b399e)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x8d772312)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -72,7 +72,8 @@ typedef enum game_event {
     GAME_EVENT_DOOR,
     GAME_EVENT_PHONE,
     GAME_EVENT_PARTY,
-    GAME_EVENT_STRANGE
+    GAME_EVENT_STRANGE,
+    GAME_EVENT_MISS
 } game_event;
 
 typedef enum game_audio_cue {
@@ -94,7 +95,8 @@ typedef enum game_audio_cue {
     GAME_AUDIO_DOOR,
     GAME_AUDIO_PHONE,
     GAME_AUDIO_PARTY,
-    GAME_AUDIO_STRANGE
+    GAME_AUDIO_STRANGE,
+    GAME_AUDIO_MISS
 } game_audio_cue;
 
 typedef enum pleb_role {
@@ -170,7 +172,8 @@ typedef enum pleb_condition {
     PLEB_CONDITION_DIZZY,
     PLEB_CONDITION_INSPIRED,
     PLEB_CONDITION_NAUSEOUS,
-    PLEB_CONDITION_STUNNED
+    PLEB_CONDITION_STUNNED,
+    PLEB_CONDITION_COUNT
 } pleb_condition;
 
 typedef enum pleb_enemy_condition {
@@ -317,6 +320,9 @@ typedef struct pleb_battle_replay_report {
     uint32_t defense_mask;
     uint32_t battle_log_mask;
     uint32_t tutorial_mask;
+    uint32_t formula_mask;
+    uint32_t resistance_mask;
+    uint32_t interaction_mask;
     uint32_t hash;
     int actions;
     int rounds;
@@ -353,6 +359,11 @@ int game_escape_chance(const game_state *game);
 int game_timing_grade(const game_state *game);
 int game_standard_bash_damage(const game_state *game, int party_index,
                               int enemy_index, int timing_grade);
+int game_member_accuracy(const game_state *game, int party_index);
+int game_member_evasion(const game_state *game, int party_index);
+int game_member_resistance(const game_state *game, int party_index);
+bool game_member_condition_immune(const game_state *game, int party_index,
+                                  pleb_condition condition);
 
 void game_init(game_state *game);
 void game_update(game_state *game);

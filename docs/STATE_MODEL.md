@@ -66,19 +66,56 @@ one, deals `max(1, floor(Bash × 3 / 4))`, and receives
 `max(1, ceil(incoming × 3 / 4))`. Enemy targeting selects deterministically
 from the resulting weighted pool.
 
+Accuracy, Evasion, and condition Resistance are derived rather than saved.
+Their role bases are respectively `{82, 78, 86, 84}`, `{6, 2, 10, 7}`, and
+`{8, 12, 10, 14}` for Pip, Mo, Dot, and Beryl:
+
+- Accuracy is the role base plus level, half bond rounded down, and all equipped
+  Accuracy. Inspired adds five. The result is clamped to `[25, 100]`.
+- Evasion is the role base plus half level and half bond rounded down and all
+  equipped Evasion. Inspired adds five. The result is clamped to `[0, 75]`.
+- Resistance is the role base plus level, bond, and all equipped Resistance.
+  Inspired adds ten. The result is clamped to `[0, 90]`.
+
+Equipment may also declare exact condition-immunity bits. An immunity bypasses
+the probability roll and is logged as equipment immunity; a failed ordinary
+roll is logged as resistance. The Raincoat demonstrates Blue immunity and the
+Friendship Pin demonstrates Homesick immunity. Their numeric bonuses remain
+visible in item descriptions, and the formation screen shows the selected
+member's final Accuracy, Evasion, and Resistance.
+
+A basic Bash first calculates its base damage as role power
+`{10, 12, 7, 9}` plus twice level, equipment attack, and four per timing grade,
+minus enemy Defense. Inspired adds four. It clamps at one and then applies the
+Back-row three-quarter multiplier rounded down. A perfect timing grade
+guarantees both contact and a critical. Otherwise contact chance is
+`clamp(Accuracy + 6 × grade - enemy Evasion, 35, 100)`. A seeded uniform
+variance in `[-2, +2]` is applied to the base and clamps at one. Non-perfect
+critical chance is
+`clamp(5 + level + bond + floor(equipment Accuracy / 2) + 8 × grade, 5, 35)`.
+A critical multiplies the varied result by three halves rounded down. The
+battle log reports miss rolls, variance, final Accuracy chance, and critical
+arithmetic.
+
 Incoming physical damage first applies attack, story scaling, equipment
 defense, and Inspired reduction, then clamps to at least one. Guard halves that
 amount rounded up; Back-row protection then multiplies it by three quarters
-rounded up. PSI and role commands retain full effect from either row, making
-Back useful for support at the cost of basic offense while Front actors protect
-them by drawing three times as much enemy attention. Battle cards name and
-visually indent each row.
+rounded up. Each landed hit then applies its authored uniform damage variance
+and clamps at one. PSI and role commands retain full effect from either row,
+making Back useful for support at the cost of basic offense while Front actors
+protect them by drawing three times as much enemy attention. Battle cards name
+and visually indent each row.
 
 Every enemy declares a compiler-checked `PHYSICAL` or `ABILITY` attack class.
 Physical attacks receive the member's full equipment defense; ability attacks
 receive half that defense rounded up. Inspired, the minimum-one clamp, Guard,
-and Back-row reduction then apply in that order. The resulting value is the
-incoming amount used by the defensive layer:
+and Back-row reduction then apply in that order. Every enemy also declares
+Accuracy, Evasion, damage variance, one to three hits, condition chance and
+Resistance, and a `NONE`, `PHYSICAL`, `ABILITY`, or `ALL` dispel class. Each hit
+uses `clamp(enemy Accuracy - member Evasion, 25, 100)` and resolves
+independently against the same selected target. A miss consumes no shield,
+counter, or reflection and cannot attach a condition or dispel anything.
+Landed hits use this exact defensive order:
 
 1. A one-use reflection consumes one charge before an ability hit, returns the
    full incoming amount to its source, and prevents damage, shield use, and the
@@ -90,9 +127,16 @@ incoming amount used by the defensive layer:
    and clears at zero.
 3. Unabsorbed damage reduces rolling target HP. An attached status is attempted
    only when at least one point remains, so a fully absorbed hit blocks it.
+   Equipment immunity wins before probability. Otherwise its chance is
+   `clamp(authored condition chance - member Resistance, 0, 95)`.
 4. A physical counter triggers only after damaging physical contact, consumes
    one charge, and returns its stored power plus half the unabsorbed damage
    rounded down. Reflection and counters can resolve their source immediately.
+5. After counter resolution, a damaging hit applies its authored dispel class.
+   Physical dispel clears physical shields and counters; ability dispel clears
+   ability shields and reflection; all dispel clears both families. This
+   ordering lets the current hit use and trigger a defense while exposing later
+   hits in the same action.
 
 Recasting a defense refreshes rather than stacks its strength and charge or
 duration. All four effects are battle-scoped and clear on a new encounter,
@@ -100,9 +144,23 @@ victory, surrender, escape, or defeat. Party cards expose active charge counts
 as `P`, `A`, `C`, and `R` badges. The newest three battle explanations remain
 visible in newest-first order; they distinguish attack class, rolling damage,
 the actual attached condition, immunity, absorption, counter damage, and
-reflection. The log itself is presentation history rather than canonical game
-state, so loading an in-progress battle reconstructs a single deterministic
-resume entry.
+reflection. Multi-hit summaries state attempted and landed hits; formula lines
+show Accuracy minus Evasion and authored variance; condition lines distinguish
+applied, resisted, and equipment-immune outcomes; defense lines name
+absorption, reflection, counters, and dispel. The log itself is presentation
+history rather than canonical game state, so loading an in-progress battle
+reconstructs a single deterministic resume entry.
+
+Offensive PSI also uses authored reliability. Its technique bonus is level,
+half bond rounded down, equipped Accuracy, four per timing grade, and five
+while Inspired. Damage chance is
+`clamp(power Accuracy + technique - enemy Evasion, 5, 100)`. A multi-hit
+damage power splits its total amount across its authored hits, with any
+remainder assigned to earlier hits, and rolls each hit independently. Mood and
+sleep chance substitute enemy condition Resistance for Evasion and clamp to
+`[0, 95]`; a failed roll is a visible resist, while authored PSI immunity
+bypasses the roll. Dot's Forecast uses the same visible principle with
+`clamp(80 + level + bond + 5 × grade - enemy Resistance, 0, 95)`.
 
 Run chance for ordinary encounters is:
 
@@ -162,6 +220,13 @@ locks their turn sequence, and checks the distinct HP, rolling-recovery, Guard,
 Mood, Confused, scan, and immunity-report vectors. A separate Auto vector proves
 that unattended commands cannot dismiss the tutorials.
 
+The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
+and perfect critical vectors, equipment Accuracy, enemy Evasion, and derived
+party stats. Probability fixtures exhaust every roll from zero through 99 for
+party and enemy condition resistance. The interaction replay fixes a reflected
+first hit, shielded second hit, post-hit dispel, physical counter-before-dispel,
+full-shield status prevention, miss preservation, and two-hit PSI splitting.
+
 ## Save policy
 
 Version 9 is a canonical 768-byte little-endian payload. It stores the full
@@ -176,6 +241,11 @@ opening advantage, repeated run attempts, persistent Auto state, physical and
 ability shield strength/lifetime, counter strength/charges, reflection charges,
 and the last terminal battle outcome. Unused envelope bytes must be zero, so
 alternate or partially written encodings are rejected.
+
+Accuracy, Evasion, Resistance, condition immunities, attack hit count,
+variance, and dispel are authored or derived values, not mutable campaign
+state. Adding them therefore does not change the version-9 payload or any
+legacy migration.
 
 The decoder dispatches only exact known layouts:
 

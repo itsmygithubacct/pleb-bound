@@ -92,6 +92,18 @@ const char *pleb_attack_kind_name(pleb_attack_kind kind)
     return "?";
 }
 
+const char *pleb_dispel_kind_name(pleb_dispel_kind kind)
+{
+    switch (kind) {
+    case PLEB_DISPEL_NONE: return "NONE";
+    case PLEB_DISPEL_PHYSICAL: return "PHYSICAL";
+    case PLEB_DISPEL_ABILITY: return "ABILITY";
+    case PLEB_DISPEL_ALL: return "ALL";
+    case PLEB_DISPEL_KIND_COUNT: break;
+    }
+    return "?";
+}
+
 bool pleb_content_validate(char *error, size_t error_size)
 {
     const char *message = NULL;
@@ -111,6 +123,19 @@ bool pleb_content_validate(char *error, size_t error_size)
                          area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
             message = "compiled encounter table is invalid";
     }
+    for (index = 0u; !message && index < PLEB_ITEM_COUNT; ++index) {
+        const pleb_item_def *item = &PLEB_ITEMS[index];
+        uint32_t valid_condition_immunities =
+            ((UINT32_C(1) << PLEB_CONDITION_COUNT) - UINT32_C(1)) &
+            ~(UINT32_C(1) << PLEB_CONDITION_NONE) &
+            ~(UINT32_C(1) << PLEB_CONDITION_INSPIRED);
+        if (item->accuracy < 0 || item->accuracy > 100 ||
+            item->evasion < 0 || item->evasion > 95 ||
+            item->resistance < 0 || item->resistance > 95 ||
+            (item->condition_immunities &
+             ~valid_condition_immunities) != 0u)
+            message = "compiled equipment combat metadata is invalid";
+    }
     for (index = 0u; !message && index < PLEB_PSI_COUNT; ++index) {
         const pleb_psi_def *power = &PLEB_PSI[index];
         bool ally_effect = power->effect == PLEB_PSI_HEAL ||
@@ -128,8 +153,13 @@ bool pleb_content_validate(char *error, size_t error_size)
                             power->target == PLEB_TARGET_ALL_ENEMIES;
         if (power->target < PLEB_TARGET_SELF ||
             power->target >= PLEB_TARGET_MODE_COUNT ||
+            power->accuracy < 0 || power->accuracy > 100 ||
+            power->hits < 1 || power->hits > 3 ||
             (ally_effect && enemy_target) ||
-            (!ally_effect && ally_target))
+            (!ally_effect && ally_target) ||
+            (ally_effect && power->accuracy != 0) ||
+            (!ally_effect && power->accuracy < 1) ||
+            (power->hits > 1 && power->effect != PLEB_PSI_DAMAGE))
             message = "compiled PSI target mode is invalid";
         else if (((power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
                    power->effect == PLEB_PSI_COUNTER) &&
@@ -155,8 +185,22 @@ bool pleb_content_validate(char *error, size_t error_size)
             (UINT32_C(1) << PLEB_PSI_MOOD) |
             (UINT32_C(1) << PLEB_PSI_SLEEP);
         if (PLEB_ENEMIES[index].speed < 1 ||
+            PLEB_ENEMIES[index].accuracy < 1 ||
+            PLEB_ENEMIES[index].accuracy > 100 ||
+            PLEB_ENEMIES[index].evasion < 0 ||
+            PLEB_ENEMIES[index].evasion > 95 ||
+            PLEB_ENEMIES[index].damage_variance < 0 ||
+            PLEB_ENEMIES[index].damage_variance > 6 ||
+            PLEB_ENEMIES[index].hits < 1 ||
+            PLEB_ENEMIES[index].hits > 3 ||
+            PLEB_ENEMIES[index].status_chance < 0 ||
+            PLEB_ENEMIES[index].status_chance > 95 ||
+            PLEB_ENEMIES[index].status_resistance < 0 ||
+            PLEB_ENEMIES[index].status_resistance > 95 ||
             PLEB_ENEMIES[index].attack_kind < PLEB_ATTACK_PHYSICAL ||
             PLEB_ENEMIES[index].attack_kind >= PLEB_ATTACK_KIND_COUNT ||
+            PLEB_ENEMIES[index].dispel < PLEB_DISPEL_NONE ||
+            PLEB_ENEMIES[index].dispel >= PLEB_DISPEL_KIND_COUNT ||
             (PLEB_ENEMIES[index].psi_immunities &
              ~valid_immunities) != 0u)
             message = "compiled enemy attack or immunity is invalid";

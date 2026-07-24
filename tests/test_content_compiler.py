@@ -28,7 +28,7 @@ class CampaignCompilerTests(unittest.TestCase):
         second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
-        self.assertIn("UINT32_C(0xc90b0d0c)", first)
+        self.assertIn("UINT32_C(0x1722b326)", first)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
@@ -145,6 +145,52 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertEqual(validated["psi"][12]["charges"], 2)
         self.assertEqual(validated["psi"][14]["duration"], 2)
         self.assertEqual(validated["enemies"][5]["attack_kind"], "ability")
+
+    def test_accepts_authored_combat_metadata(self) -> None:
+        data = deepcopy(self.data)
+        validated = COMPILER.validate(data)
+        self.assertEqual(
+            validated["items"][4]["condition_immunities"], ["blue"]
+        )
+        self.assertEqual(validated["psi"][9]["hits"], 2)
+        self.assertEqual(validated["enemies"][5]["dispel"], "ability")
+        self.assertEqual(validated["enemies"][7]["hits"], 3)
+
+    def test_rejects_invalid_equipment_immunity(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][4]["condition_immunities"] = ["inspired"]
+        with self.assertRaisesRegex(ValueError, "condition_immunities"):
+            COMPILER.validate(data)
+
+    def test_rejects_out_of_range_equipment_resistance(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][4]["resistance"] = 96
+        with self.assertRaisesRegex(ValueError, "resistance must be between"):
+            COMPILER.validate(data)
+
+    def test_rejects_multi_hit_status_power(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][7]["hits"] = 2
+        with self.assertRaisesRegex(ValueError, "multi-hit"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_offensive_accuracy(self) -> None:
+        data = deepcopy(self.data)
+        del data["psi"][0]["accuracy"]
+        with self.assertRaisesRegex(ValueError, "accuracy must be positive"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_enemy_dispel(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][5]["dispel"] = "inventory"
+        with self.assertRaisesRegex(ValueError, "dispel"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_enemy_hit_count(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][5]["hits"] = 4
+        with self.assertRaisesRegex(ValueError, "hits must be between"):
+            COMPILER.validate(data)
 
     def test_rejects_invalid_defense_metadata(self) -> None:
         data = deepcopy(self.data)

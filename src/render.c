@@ -493,11 +493,15 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
                      game->standard_attack_actor == index;
     bool hit = game->enemy_attack_ticks > 0 &&
                game->enemy_attack_target == index;
+    pleb_vital_state vital_state =
+        game_member_vital_state(game, index);
+    bool downed = vital_state != PLEB_VITAL_READY;
+    bool show_pose = attacking || hit || downed;
     char label[96];
     const char *status =
-        game_member_vital_state(game, index) == PLEB_VITAL_READY ?
+        vital_state == PLEB_VITAL_READY ?
         game_condition_name(member->condition) :
-        game_vital_state_name(game_member_vital_state(game, index));
+        game_vital_state_name(vital_state);
     char defenses[32] = "";
     append_defense_badge(defenses, sizeof defenses, 'P',
                          member->physical_shield_hits);
@@ -512,26 +516,27 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
     ki_td_soft_fill_rect(renderer, view, x + 2.0f, y + 2.0f,
                          143.0f, 21.0f,
                          palette->background, 1.0f);
-    if (attacking || hit)
+    if (show_pose)
         (void)draw_atlas_cell(
             renderer, view, graphics, GAME_GRAPHICS_CHARACTERS,
-            index, hit ? 7 : 6,
+            index, hit || downed ? 7 : 6,
             x + 1.0f +
             (hit ? (float)((game->enemy_attack_ticks & 1) * 2 - 1) :
              0.0f),
-            y, 24, 25, 1.0f);
+            y + (downed && !hit ? 2.0f : 0.0f), 24, 25,
+            vital_state == PLEB_VITAL_UNCONSCIOUS ? 0.55f : 1.0f);
     (void)snprintf(label, sizeof label, "%s %s L%d B%d %s%s%s",
                    game_party_name(index),
                    game_formation_name(game->formation[index]),
                    member->level, member->bond,
                    status,
                    member->guarding ? " GUARD" : "", defenses);
-    text_at(canvas, view, attacking || hit ? x + 26.0f : x + 6.0f,
+    text_at(canvas, view, show_pose ? x + 26.0f : x + 6.0f,
             y + 4.0f,
             label, palette->text, 1);
     draw_rolling_bar(renderer, view,
-                     attacking || hit ? x + 27.0f : x + 6.0f,
-                     y + 14.0f, attacking || hit ? 47.0f : 68.0f, member,
+                     show_pose ? x + 27.0f : x + 6.0f,
+                     y + 14.0f, show_pose ? 47.0f : 68.0f, member,
                      palette);
     draw_bar(renderer, view, x + 78.0f, y + 14.0f, 31.0f,
              member->pp, member->max_pp, palette->accent,
@@ -758,17 +763,28 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
         draw_enemy(renderer, world_view, game, index, graphics, palette);
     draw_enemy_attack(renderer, world_view, canvas, game, palette);
     if (definition) {
+        const char *dispel =
+            definition->dispel == PLEB_DISPEL_PHYSICAL ? "P" :
+            definition->dispel == PLEB_DISPEL_ABILITY ? "A" :
+            definition->dispel == PLEB_DISPEL_ALL ? "*" : "-";
         (void)snprintf(label, sizeof label,
-                       "TARGET %d: %.20s // %s // %s",
+                       "T%d %.13s // %s",
                        game->target_enemy + 1, definition->name,
-                       game_enemy_condition_name(target->condition),
-                       pleb_attack_kind_name(definition->attack_kind));
+                       game_enemy_condition_name(target->condition));
         text_at(canvas, ui_view, 178.0f, 104.0f, label,
                 palette->text, 1);
-        draw_bar(renderer, world_view, 180.0f, 116.0f, 111.0f,
+        (void)snprintf(label, sizeof label,
+                       "%.4s x%d A%d E%d R%d D:%s",
+                       pleb_attack_kind_name(definition->attack_kind),
+                       definition->hits, definition->accuracy,
+                       definition->evasion, definition->status_resistance,
+                       dispel);
+        text_at(canvas, ui_view, 178.0f, 111.0f, label,
+                palette->accent, 1);
+        draw_bar(renderer, world_view, 180.0f, 121.0f, 111.0f,
                  target->hp, target->max_hp, palette->enemy,
                  palette->background);
-        draw_bar(renderer, world_view, 180.0f, 123.0f, 111.0f,
+        draw_bar(renderer, world_view, 180.0f, 128.0f, 111.0f,
                  target->mood, PLEB_MAX_MOOD, palette->accent,
                  palette->background);
     }
@@ -862,6 +878,7 @@ static void draw_formation(ki_td_soft_renderer *renderer,
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     kilix_ui_style style =
         game_ui_style(palette, palette->panel, palette->accent);
+    char label[96];
     int slot = 0;
     int index;
     style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
@@ -874,15 +891,12 @@ static void draw_formation(ki_td_soft_renderer *renderer,
     text_at(canvas, view, 84.0f, 39.0f,
             "TACTICAL FORMATION", palette->accent, 2);
     text_at(canvas, view, 31.0f, 55.0f,
-            "FRONT = FULL BASH / 3X ATTENTION", palette->text, 1);
-    text_at(canvas, view, 31.0f, 145.0f,
-            "BACK = 75% BASH / 75% DAMAGE / 1X ATTENTION",
+            "FRONT FULL/3X // BACK 75% BASH+DAMAGE/1X",
             palette->text, 1);
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         float y;
         float sprite_x;
         uint32_t border;
-        char label[64];
         if ((game->joined_mask &
              (UINT32_C(1) << (unsigned int)index)) == 0u)
             continue;
@@ -911,6 +925,15 @@ static void draw_formation(ki_td_soft_renderer *renderer,
                 palette->accent : palette->text, 1);
         slot++;
     }
+    (void)snprintf(
+        label, sizeof label,
+        "%s: ACC %d EVA %d RES %d // LEFT/RIGHT ROW",
+        game_party_name(game->selected_party),
+        game_member_accuracy(game, game->selected_party),
+        game_member_evasion(game, game->selected_party),
+        game_member_resistance(game, game->selected_party));
+    text_at(canvas, view, 31.0f, 145.0f,
+            label, palette->text, 1);
 }
 
 static int dialogue_portrait_column(const game_state *game)

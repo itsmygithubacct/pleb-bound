@@ -28,8 +28,10 @@ schema or scripting runtime.
   the authored introduction; join, leave, rejoin, and temporary support-guest
   state survive battle and save/load without resetting absent members.
 - Eight inventory items cover healing, PP, condition cures, weapon/body/charm
-  equipment, and plot keys. The in-game menu supports character targeting,
-  using consumables, and equipping gear.
+  equipment, and plot keys. Equipment can contribute offense, defense,
+  Accuracy, Evasion, condition Resistance, and explicit condition immunity.
+  The in-game menu supports character targeting, using consumables, and
+  equipping gear.
 - Sixteen PSI abilities unlock by level and companion bond. They provide
   targeted and group damage, rolling-HP recovery, mood pressure, sleep,
   condition cures, party inspiration, and one original defensive specialty per
@@ -43,12 +45,15 @@ schema or scripting runtime.
   windows, surrender thresholds, and boss escape rules are active. Normal,
   party-opening, and enemy-ambush readiness states visibly control the first
   round. Initiative combines explicit priority, speed, and bounded variance;
-  failed run attempts consume a turn and improve the next attempt. Enemies may
-  declare PSI-effect immunities in campaign data; immune effects are reported
-  without consuming an invalid Auto choice. Each enemy also declares a
-  physical or ability attack class, and a three-line battle log explains
-  rolling damage, attached status, immunity, shielding, counters, and
-  reflection. Hostile turns visibly use each enemy's authored attack pose and
+  failed run attempts consume a turn and improve the next attempt. Bash and
+  offensive PSI use checked Accuracy/Evasion, variance, critical, Resistance,
+  and multi-hit formulas. Enemies may declare PSI-effect immunities in campaign
+  data; immune effects are reported without consuming an invalid Auto choice.
+  Each enemy also declares a physical or ability attack class, one to three
+  hits, damage variance, condition reliability/Resistance, and a defense-dispel
+  class. A three-line battle log explains misses, formula inputs, rolling
+  damage, applied/resisted/immune status, shielding, counters, reflection, and
+  dispel. Hostile turns visibly use each enemy's authored attack pose and
   trace the hit to the targeted party or guest card, which holds its authored
   hurt frame while rolling HP changes.
 - A dedicated formation screen places each joined member in the Front or Back
@@ -81,7 +86,7 @@ panel remain deterministic per-asset fallbacks if an installed image is
 missing or invalid. F2 toggles reduced motion, F3 toggles high contrast, and
 F4 widens timing windows. These settings are stored in the campaign save.
 
-The bundled sound bank maps 19 semantic runtime roles onto the approved
+The bundled sound bank maps 20 semantic runtime roles onto the approved
 `quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
 and the five cues that incorporate aggressively processed CC0 Foley. The full
 64-WAV source bank, manifest, and provenance ledger are included in release
@@ -136,9 +141,10 @@ make release-gate
 12,000-tick deterministic simulation, a checked four-member battle replay,
 12 mandatory asset-backed render-state goldens plus code-native fallback
 coverage, version-9 save storage, 100,000 seeded initiative orders, formation
-target distribution, the four-role tutorial scenario, persistent-Auto policy
-and interruption, runtime graphics and audio loading, campaign/parity-schema
-tests, `kilix-content`, and shared-library linkage.
+target distribution, Bash formula goldens, exhaustive 0–99 condition
+Resistance, multi-hit/defense/dispel ordering, the four-role tutorial scenario,
+persistent-Auto policy and interruption, runtime graphics and audio loading,
+campaign/parity-schema tests, `kilix-content`, and shared-library linkage.
 `make release-gate` adds version-1 through version-8 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`

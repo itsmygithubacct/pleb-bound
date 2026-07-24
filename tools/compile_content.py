@@ -79,6 +79,12 @@ ATTACK_KINDS = {
     "physical": "PLEB_ATTACK_PHYSICAL",
     "ability": "PLEB_ATTACK_ABILITY",
 }
+DISPEL_KINDS = {
+    "none": "PLEB_DISPEL_NONE",
+    "physical": "PLEB_DISPEL_PHYSICAL",
+    "ability": "PLEB_DISPEL_ABILITY",
+    "all": "PLEB_DISPEL_ALL",
+}
 CONDITIONS = {
     "none": "PLEB_CONDITION_NONE",
     "blue": "PLEB_CONDITION_BLUE",
@@ -89,6 +95,7 @@ CONDITIONS = {
     "nauseous": "PLEB_CONDITION_NAUSEOUS",
     "stunned": "PLEB_CONDITION_STUNNED",
 }
+EQUIPMENT_IMMUNITIES = set(CONDITIONS) - {"none", "inspired"}
 OBJECT_KINDS = {
     "npc": "PLEB_OBJECT_NPC",
     "door": "PLEB_OBJECT_DOOR",
@@ -212,6 +219,20 @@ def validate(data: object) -> dict:
         bounded_integer(item, "price", 0, MAX_CASH)
         for field in ("power", "defense", "heal_hp", "heal_pp"):
             bounded_integer(item, field, 0, MAX_STAT)
+        bounded_integer(item, "accuracy", 0, 100)
+        bounded_integer(item, "evasion", 0, 95)
+        bounded_integer(item, "resistance", 0, 95)
+        immunities = item.get("condition_immunities", [])
+        if (
+            not isinstance(immunities, list)
+            or any(
+                not isinstance(condition, str)
+                or condition not in EQUIPMENT_IMMUNITIES
+                for condition in immunities
+            )
+            or len(immunities) != len(set(immunities))
+        ):
+            fail(f"{context}.condition_immunities is invalid")
         if not isinstance(item.get("cures_condition", False), bool):
             fail(f"{context}.cures_condition must be boolean")
 
@@ -236,8 +257,16 @@ def validate(data: object) -> dict:
         bounded_integer(power, "unlock_bond", 0, MAX_BOND)
         bounded_integer(power, "cost", 0, MAX_STAT)
         power_value = bounded_integer(power, "power", 0, MAX_STAT)
+        accuracy = bounded_integer(power, "accuracy", 0, 100)
+        hits = bounded_integer(power, "hits", 1, 3, 1)
         charges = bounded_integer(power, "charges", 0, 8)
         duration = bounded_integer(power, "duration", 0, 8)
+        if effect in ENEMY_EFFECTS and accuracy < 1:
+            fail(f"{context} offensive accuracy must be positive")
+        if effect in ALLY_EFFECTS and accuracy != 0:
+            fail(f"{context} ally accuracy must be zero")
+        if hits > 1 and effect != "damage":
+            fail(f"{context} multi-hit is only valid for damage")
         if effect in {"physical_shield", "counter"}:
             if power_value < 1 or charges < 1 or duration != 0:
                 fail(f"{context} charged defense metadata is invalid")
@@ -261,8 +290,11 @@ def validate(data: object) -> dict:
             enemy.get("timing") not in TIMING
             or enemy.get("inflicts", "none") not in CONDITIONS
             or enemy.get("attack_kind", "physical") not in ATTACK_KINDS
+            or enemy.get("dispel", "none") not in DISPEL_KINDS
         ):
-            fail(f"{context} timing, attack kind, or condition is invalid")
+            fail(
+                f"{context} timing, attack kind, dispel, or condition is invalid"
+            )
         if (
             not isinstance(immunities, list)
             or any(
@@ -277,7 +309,12 @@ def validate(data: object) -> dict:
         bounded_integer(enemy, "attack", 0, MAX_STAT)
         bounded_integer(enemy, "defense", 0, MAX_STAT)
         bounded_integer(enemy, "speed", 1, MAX_STAT)
-        bounded_integer(enemy, "status_chance", 0, MAX_STAT)
+        bounded_integer(enemy, "accuracy", 1, 100)
+        bounded_integer(enemy, "evasion", 0, 95)
+        bounded_integer(enemy, "damage_variance", 0, 6)
+        bounded_integer(enemy, "hits", 1, 3)
+        bounded_integer(enemy, "status_chance", 0, 95)
+        bounded_integer(enemy, "status_resistance", 0, 95)
         bounded_integer(enemy, "surrender_threshold", 0, mood)
 
     groups = data["groups"]
@@ -410,11 +447,18 @@ def emit(data: dict, source_bytes: bytes) -> str:
 
     lines.append("const pleb_item_def PLEB_ITEMS[] = {")
     for item in data["items"]:
+        immunity_terms = [
+            f"(UINT32_C(1) << {CONDITIONS[condition]})"
+            for condition in item.get("condition_immunities", [])
+        ]
+        immunity_mask = " | ".join(immunity_terms) or "UINT32_C(0)"
         lines.append("    {")
         lines.append(f"        .id = {c_string(item['id'])}, .name = {c_string(item['name'])},")
         lines.append(f"        .description = {c_string(item['description'])},")
         lines.append(f"        .kind = {ITEM_KINDS[item['kind']]}, .price = {integer(item, 'price')},")
         lines.append(f"        .power = {integer(item, 'power')}, .defense = {integer(item, 'defense')},")
+        lines.append(f"        .accuracy = {integer(item, 'accuracy')}, .evasion = {integer(item, 'evasion')},")
+        lines.append(f"        .resistance = {integer(item, 'resistance')}, .condition_immunities = {immunity_mask},")
         lines.append(f"        .heal_hp = {integer(item, 'heal_hp')}, .heal_pp = {integer(item, 'heal_pp')},")
         lines.append(f"        .cures_condition = {'true' if item.get('cures_condition', False) else 'false'}")
         lines.append("    },")
@@ -427,7 +471,8 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .description = {c_string(power['description'])},")
         lines.append(f"        .owner = {power['owner']}, .unlock_level = {power['unlock_level']},")
         lines.append(f"        .unlock_bond = {power['unlock_bond']}, .cost = {power['cost']},")
-        lines.append(f"        .power = {integer(power, 'power')}, .charges = {integer(power, 'charges')},")
+        lines.append(f"        .power = {integer(power, 'power')}, .accuracy = {integer(power, 'accuracy')},")
+        lines.append(f"        .hits = {integer(power, 'hits', 1)}, .charges = {integer(power, 'charges')},")
         lines.append(f"        .duration = {integer(power, 'duration')}, .effect = {PSI_EFFECTS[power['effect']]},")
         lines.append(f"        .target = {TARGET_MODES[power['target']]}")
         lines.append("    },")
@@ -444,10 +489,14 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .id = {c_string(enemy['id'])}, .name = {c_string(enemy['name'])},")
         lines.append(f"        .max_hp = {enemy['max_hp']}, .mood = {enemy['mood']},")
         lines.append(f"        .attack = {enemy['attack']}, .defense = {enemy['defense']}, .speed = {enemy['speed']},")
+        lines.append(f"        .accuracy = {enemy['accuracy']}, .evasion = {enemy['evasion']},")
+        lines.append(f"        .damage_variance = {enemy['damage_variance']}, .hits = {enemy['hits']},")
         lines.append(f"        .psi_immunities = {immunity_mask},")
         lines.append(f"        .attack_kind = {ATTACK_KINDS[enemy.get('attack_kind', 'physical')]},")
+        lines.append(f"        .dispel = {DISPEL_KINDS[enemy.get('dispel', 'none')]},")
         lines.append(f"        .timing = {TIMING[enemy['timing']]}, .inflicts = {CONDITIONS[enemy.get('inflicts', 'none')]},")
-        lines.append(f"        .status_chance = {enemy['status_chance']}, .surrender_threshold = {enemy['surrender_threshold']}")
+        lines.append(f"        .status_chance = {enemy['status_chance']}, .status_resistance = {enemy['status_resistance']},")
+        lines.append(f"        .surrender_threshold = {enemy['surrender_threshold']}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_ENEMY_COUNT = {len(data['enemies'])}u;", ""])
 

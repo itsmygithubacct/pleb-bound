@@ -9,18 +9,18 @@ Keep each generated `manifest.json` with the selected WAV files. It records
 the deterministic seed, output checksum, logical source names, and Foley
 provenance. `source-provenance.json` is the provider's exported ledger of
 source URLs or owning-ledger references, creators, licenses, and the approved
-logical-source inventory. The runtime maps 19 semantic roles from this bank,
+logical-source inventory. The runtime maps 20 semantic roles from this bank,
 covering:
 
 - interface confirmation, cancel, and error;
 - dialogue, items, equipment, healing, status, and level-up;
-- PSI, ordinary/critical hits, encounter start, and victory; and
+- PSI, ordinary/critical/missed hits, encounter start, and victory; and
 - doors, phones, saves, companion moments, and surreal events.
 
 Local development resolves `assets/audio/core/suburban`; installed builds use
 `$PLEB_BOUND_DATA_DIR/audio/core/suburban` or the compiled installation path.
 Missing files remain silent at runtime, while the release and staged-install
-tests require all 19 selected cues. Release archives include the complete
+tests require all 20 selected cues. Release archives include the complete
 64-WAV authored bank, its manifest, and this repository's provenance ledger.
 The remaining cues cover field initiative, escape and defeat states, rolling
 HP warnings, character-role actions, town services, conditions, gadget flows,

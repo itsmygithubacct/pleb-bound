@@ -38,6 +38,14 @@ typedef enum pleb_attack_kind {
     PLEB_ATTACK_KIND_COUNT
 } pleb_attack_kind;
 
+typedef enum pleb_dispel_kind {
+    PLEB_DISPEL_NONE = 0,
+    PLEB_DISPEL_PHYSICAL,
+    PLEB_DISPEL_ABILITY,
+    PLEB_DISPEL_ALL,
+    PLEB_DISPEL_KIND_COUNT
+} pleb_dispel_kind;
+
 typedef enum pleb_object_kind {
     PLEB_OBJECT_NPC = 0,
     PLEB_OBJECT_DOOR,
@@ -80,8 +88,12 @@ typedef struct pleb_item_def {
     int price;
     int power;
     int defense;
+    int accuracy;
+    int evasion;
+    int resistance;
     int heal_hp;
     int heal_pp;
+    uint32_t condition_immunities;
     bool cures_condition;
 } pleb_item_def;
 
@@ -94,6 +106,8 @@ typedef struct pleb_psi_def {
     int unlock_bond;
     int cost;
     int power;
+    int accuracy;
+    int hits;
     int charges;
     int duration;
     pleb_psi_effect effect;
@@ -108,11 +122,17 @@ typedef struct pleb_enemy_def {
     int attack;
     int defense;
     int speed;
+    int accuracy;
+    int evasion;
+    int damage_variance;
+    int hits;
     uint32_t psi_immunities;
     pleb_attack_kind attack_kind;
+    pleb_dispel_kind dispel;
     pleb_timing_pattern timing;
     pleb_condition inflicts;
     int status_chance;
+    int status_resistance;
     int surrender_threshold;
 } pleb_enemy_def;
 
@@ -173,6 +193,7 @@ int pleb_object_near(int area, int x, int y);
 int pleb_psi_for_member(int member, int ordinal);
 int pleb_psi_count_for_member(int member);
 const char *pleb_attack_kind_name(pleb_attack_kind kind);
+const char *pleb_dispel_kind_name(pleb_dispel_kind kind);
 bool pleb_content_validate(char *error, size_t error_size);
 
 #endif
