@@ -479,6 +479,10 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
                      game->standard_attack_ticks > 0 &&
                      game->standard_attack_actor == index;
     char label[96];
+    const char *status =
+        game_member_vital_state(game, index) == PLEB_VITAL_READY ?
+        game_condition_name(member->condition) :
+        game_vital_state_name(game_member_vital_state(game, index));
     ki_td_soft_fill_rect(renderer, view, 20.0f, y, 147.0f, 25.0f,
                          border, 1.0f);
     ki_td_soft_fill_rect(renderer, view, 22.0f, y + 2.0f, 143.0f, 21.0f,
@@ -489,7 +493,7 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
             index, 6, 21.0f, y, 24, 25, 1.0f);
     (void)snprintf(label, sizeof label, "%s L%d B%d %s%s",
                    game_party_name(index), member->level, member->bond,
-                   game_condition_name(member->condition),
+                   status,
                    member->guarding ? " GUARD" : "");
     text_at(canvas, view, attacking ? 46.0f : 26.0f, y + 4.0f,
             label, palette->text, 1);
@@ -646,10 +650,24 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
                  palette->background);
     }
     draw_timing_meter(renderer, world_view, canvas, game, palette);
-    (void)snprintf(label, sizeof label,
-                   "R%d %s // R %s // 1-4 COMMON G GUARD",
-                   game->battle_round, game_party_name(game->active_member),
-                   game_role_command_name(game->active_member));
+    {
+        const pleb_psi_def *power =
+            game->active_member >= 0 &&
+            game->active_member < PLEB_PARTY_COUNT ?
+            pleb_psi(game->selected_psi[game->active_member]) : NULL;
+        const char *target_name =
+            power && power->target == PLEB_TARGET_SELF ?
+            game_party_name(game->active_member) :
+            power && power->target == PLEB_TARGET_ONE_ALLY ?
+            game_party_name(game->selected_party) :
+            power ? game_target_mode_name(power->target) : "NO PSI";
+        (void)snprintf(label, sizeof label,
+                       "R%d %s I%d/%d // PSI %s // ESC %d%%",
+                       game->battle_round,
+                       game_party_name(game->active_member),
+                       game->action_order_cursor, game->action_order_count,
+                       target_name, game_escape_chance(game));
+    }
     text_at(canvas, ui_view, 18.0f, 151.0f, label, palette->accent, 1);
     if (game->active_member >= 0 && game->active_member < PLEB_PARTY_COUNT) {
         int selected_power = game->selected_psi[game->active_member];
@@ -999,7 +1017,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "ARROWS TARGET/PSI 1-4 COMMON R ROLE G GUARD ESC",
+                "LR TARGET UD PSI 1-4 COMMON R ROLE G GUARD X AUTO ESC RUN",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_INVENTORY)
         text_at(canvas, &ui_view, 22.0f, 211.0f,

@@ -101,28 +101,28 @@
     {"id": "moon_token", "name": "Moon Laundry Token", "description": "Legal tender in exactly one impossible basement.", "kind": "key", "price": 0}
   ],
   "psi": [
-    {"id": "pulse_a", "name": "PK Pulse Alpha", "description": "A focused suburban psychic thump.", "owner": 0, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 17, "effect": "damage"},
-    {"id": "pulse_b", "name": "PK Pulse Beta", "description": "Hits every active complaint at once.", "owner": 0, "unlock_level": 4, "unlock_bond": 1, "cost": 9, "power": 24, "effect": "damage"},
-    {"id": "courage_field", "name": "Courage Field", "description": "Makes the party inspired instead of merely loud.", "owner": 0, "unlock_level": 2, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "inspire"},
-    {"id": "lifeup_a", "name": "Lifeup Alpha", "description": "Raises the lowest rolling HP target.", "owner": 1, "unlock_level": 1, "unlock_bond": 0, "cost": 4, "power": 34, "effect": "heal"},
-    {"id": "lifeup_b", "name": "Lifeup Beta", "description": "A bigger promise to the rolling counter.", "owner": 1, "unlock_level": 3, "unlock_bond": 1, "cost": 8, "power": 58, "effect": "heal"},
-    {"id": "homeward_hug", "name": "Homeward Hug", "description": "Cures the whole party's worst current feeling.", "owner": 1, "unlock_level": 2, "unlock_bond": 3, "cost": 7, "power": 0, "effect": "cure"},
-    {"id": "brainshock_a", "name": "Brainshock Alpha", "description": "Damages mood and a small amount of dignity.", "owner": 2, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 28, "effect": "mood"},
-    {"id": "hypnosis", "name": "Hypnosis", "description": "Suggests that an enemy has already gone to bed.", "owner": 2, "unlock_level": 3, "unlock_bond": 1, "cost": 7, "power": 0, "effect": "sleep"},
-    {"id": "weird_weather", "name": "Weird Weather", "description": "Confuses the entire forecast and enemy group.", "owner": 2, "unlock_level": 2, "unlock_bond": 3, "cost": 9, "power": 0, "effect": "mood"},
-    {"id": "diagnostic_ping", "name": "Diagnostic Ping", "description": "Beryl finds the loose screw in an opponent's argument.", "owner": 3, "unlock_level": 1, "unlock_bond": 0, "cost": 4, "power": 15, "effect": "damage"},
-    {"id": "field_repair", "name": "Field Repair", "description": "A careful adjustment restores one friend's rolling HP.", "owner": 3, "unlock_level": 2, "unlock_bond": 1, "cost": 6, "power": 42, "effect": "heal"},
-    {"id": "signal_jammer", "name": "Signal Jammer", "description": "A pocket transmitter puts one hostile complaint to sleep.", "owner": 3, "unlock_level": 3, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "sleep"}
+    {"id": "pulse_a", "name": "PK Pulse Alpha", "description": "A focused suburban psychic thump.", "owner": 0, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 17, "effect": "damage", "target": "one_enemy"},
+    {"id": "pulse_b", "name": "PK Pulse Beta", "description": "Hits every active complaint at once.", "owner": 0, "unlock_level": 4, "unlock_bond": 1, "cost": 9, "power": 24, "effect": "damage", "target": "all_enemies"},
+    {"id": "courage_field", "name": "Courage Field", "description": "Makes the party inspired instead of merely loud.", "owner": 0, "unlock_level": 2, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "inspire", "target": "all_allies"},
+    {"id": "lifeup_a", "name": "Lifeup Alpha", "description": "Raises one selected friend's rolling HP.", "owner": 1, "unlock_level": 1, "unlock_bond": 0, "cost": 4, "power": 34, "effect": "heal", "target": "one_ally"},
+    {"id": "lifeup_b", "name": "Lifeup Beta", "description": "A bigger promise to one selected rolling counter.", "owner": 1, "unlock_level": 3, "unlock_bond": 1, "cost": 8, "power": 58, "effect": "heal", "target": "one_ally"},
+    {"id": "homeward_hug", "name": "Homeward Hug", "description": "Cures the whole party's worst current feeling.", "owner": 1, "unlock_level": 2, "unlock_bond": 3, "cost": 7, "power": 0, "effect": "cure", "target": "all_allies"},
+    {"id": "brainshock_a", "name": "Brainshock Alpha", "description": "Damages mood and a small amount of dignity.", "owner": 2, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 28, "effect": "mood", "target": "one_enemy"},
+    {"id": "hypnosis", "name": "Hypnosis", "description": "Suggests that an enemy has already gone to bed.", "owner": 2, "unlock_level": 3, "unlock_bond": 1, "cost": 7, "power": 0, "effect": "sleep", "target": "one_enemy"},
+    {"id": "weird_weather", "name": "Weird Weather", "description": "Confuses the entire forecast and enemy group.", "owner": 2, "unlock_level": 2, "unlock_bond": 3, "cost": 9, "power": 0, "effect": "mood", "target": "all_enemies"},
+    {"id": "diagnostic_ping", "name": "Diagnostic Ping", "description": "Beryl finds the loose screw in an opponent's argument.", "owner": 3, "unlock_level": 1, "unlock_bond": 0, "cost": 4, "power": 15, "effect": "damage", "target": "one_enemy"},
+    {"id": "field_repair", "name": "Field Repair", "description": "A careful adjustment restores one friend's rolling HP.", "owner": 3, "unlock_level": 2, "unlock_bond": 1, "cost": 6, "power": 42, "effect": "heal", "target": "one_ally"},
+    {"id": "signal_jammer", "name": "Signal Jammer", "description": "A pocket transmitter puts one hostile complaint to sleep.", "owner": 3, "unlock_level": 3, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "sleep", "target": "one_enemy"}
   ],
   "enemies": [
-    {"id": "parking_meter", "name": "Unpaid Parking Meter", "max_hp": 42, "mood": 70, "attack": 9, "defense": 1, "timing": "center", "inflicts": "blue", "status_chance": 9, "surrender_threshold": 22},
-    {"id": "corporate_pigeon", "name": "Corporate Pigeon", "max_hp": 34, "mood": 58, "attack": 8, "defense": 0, "timing": "bounce", "inflicts": "homesick", "status_chance": 10, "surrender_threshold": 18},
-    {"id": "mall_cop", "name": "Cosmic Mall Cop", "max_hp": 76, "mood": 90, "attack": 14, "defense": 4, "timing": "double", "inflicts": "dizzy", "status_chance": 7, "surrender_threshold": 25},
-    {"id": "hostile_coupon", "name": "Hostile Coupon", "max_hp": 28, "mood": 46, "attack": 7, "defense": 0, "timing": "center", "inflicts": "nauseous", "status_chance": 8, "surrender_threshold": 16},
-    {"id": "roomba", "name": "Exhausted Roomba", "max_hp": 48, "mood": 62, "attack": 10, "defense": 3, "timing": "bounce", "inflicts": "strange", "status_chance": 11, "surrender_threshold": 24},
-    {"id": "cloud", "name": "Unlicensed Cloud", "max_hp": 54, "mood": 72, "attack": 12, "defense": 2, "timing": "double", "inflicts": "blue", "status_chance": 8, "surrender_threshold": 20},
-    {"id": "watch_lawn", "name": "Neighborhood Watch Lawn", "max_hp": 66, "mood": 80, "attack": 13, "defense": 5, "timing": "center", "inflicts": "homesick", "status_chance": 6, "surrender_threshold": 26},
-    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 18, "defense": 6, "timing": "double", "inflicts": "dizzy", "status_chance": 5, "surrender_threshold": 30}
+    {"id": "parking_meter", "name": "Unpaid Parking Meter", "max_hp": 42, "mood": 70, "attack": 9, "defense": 1, "speed": 6, "timing": "center", "inflicts": "blue", "status_chance": 9, "surrender_threshold": 22},
+    {"id": "corporate_pigeon", "name": "Corporate Pigeon", "max_hp": 34, "mood": 58, "attack": 8, "defense": 0, "speed": 14, "timing": "bounce", "inflicts": "homesick", "status_chance": 10, "surrender_threshold": 18},
+    {"id": "mall_cop", "name": "Cosmic Mall Cop", "max_hp": 76, "mood": 90, "attack": 14, "defense": 4, "speed": 8, "timing": "double", "inflicts": "dizzy", "status_chance": 7, "surrender_threshold": 25},
+    {"id": "hostile_coupon", "name": "Hostile Coupon", "max_hp": 28, "mood": 46, "attack": 7, "defense": 0, "speed": 16, "timing": "center", "inflicts": "nauseous", "status_chance": 8, "surrender_threshold": 16},
+    {"id": "roomba", "name": "Exhausted Roomba", "max_hp": 48, "mood": 62, "attack": 10, "defense": 3, "speed": 7, "timing": "bounce", "inflicts": "strange", "status_chance": 11, "surrender_threshold": 24},
+    {"id": "cloud", "name": "Unlicensed Cloud", "max_hp": 54, "mood": 72, "attack": 12, "defense": 2, "speed": 10, "timing": "double", "inflicts": "blue", "status_chance": 8, "surrender_threshold": 20},
+    {"id": "watch_lawn", "name": "Neighborhood Watch Lawn", "max_hp": 66, "mood": 80, "attack": 13, "defense": 5, "speed": 5, "timing": "center", "inflicts": "homesick", "status_chance": 6, "surrender_threshold": 26},
+    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 18, "defense": 6, "speed": 12, "timing": "double", "inflicts": "dizzy", "status_chance": 5, "surrender_threshold": 30}
   ],
   "groups": [
     {"id": "curbside_fees", "enemies": [0, 3], "cash": 16, "xp": 16},

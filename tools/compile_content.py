@@ -44,6 +44,19 @@ PSI_EFFECTS = {
     "cure": "PLEB_PSI_CURE",
     "inspire": "PLEB_PSI_INSPIRE",
 }
+TARGET_MODES = {
+    "self": "PLEB_TARGET_SELF",
+    "one_ally": "PLEB_TARGET_ONE_ALLY",
+    "all_allies": "PLEB_TARGET_ALL_ALLIES",
+    "one_enemy": "PLEB_TARGET_ONE_ENEMY",
+    "enemy_group": "PLEB_TARGET_ENEMY_GROUP",
+    "all_enemies": "PLEB_TARGET_ALL_ENEMIES",
+    "random": "PLEB_TARGET_RANDOM",
+    "none": "PLEB_TARGET_NONE",
+}
+ALLY_EFFECTS = {"heal", "cure", "inspire"}
+ALLY_TARGETS = {"self", "one_ally", "all_allies", "random", "none"}
+ENEMY_TARGETS = {"one_enemy", "enemy_group", "all_enemies", "random", "none"}
 TIMING = {
     "center": "PLEB_TIMING_CENTER",
     "bounce": "PLEB_TIMING_BOUNCE",
@@ -191,8 +204,15 @@ def validate(data: object) -> dict:
         require_string(power, "name", context)
         require_string(power, "description", context)
         owner = integer(power, "owner", -1)
-        if owner not in owners or power.get("effect") not in PSI_EFFECTS:
+        effect = power.get("effect")
+        target = power.get("target")
+        if owner not in owners or effect not in PSI_EFFECTS:
             fail(f"{context} owner or effect is invalid")
+        if target not in TARGET_MODES:
+            fail(f"{context}.target is invalid")
+        compatible_targets = ALLY_TARGETS if effect in ALLY_EFFECTS else ENEMY_TARGETS
+        if target not in compatible_targets:
+            fail(f"{context}.target is incompatible with {effect}")
         owners[owner] += 1
         bounded_integer(power, "unlock_level", 1, MAX_LEVEL)
         bounded_integer(power, "unlock_bond", 0, MAX_BOND)
@@ -211,6 +231,7 @@ def validate(data: object) -> dict:
         mood = bounded_integer(enemy, "mood", 1, MAX_MOOD)
         bounded_integer(enemy, "attack", 0, MAX_STAT)
         bounded_integer(enemy, "defense", 0, MAX_STAT)
+        bounded_integer(enemy, "speed", 1, MAX_STAT)
         bounded_integer(enemy, "status_chance", 0, MAX_STAT)
         bounded_integer(enemy, "surrender_threshold", 0, mood)
 
@@ -361,7 +382,8 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .description = {c_string(power['description'])},")
         lines.append(f"        .owner = {power['owner']}, .unlock_level = {power['unlock_level']},")
         lines.append(f"        .unlock_bond = {power['unlock_bond']}, .cost = {power['cost']},")
-        lines.append(f"        .power = {integer(power, 'power')}, .effect = {PSI_EFFECTS[power['effect']]}")
+        lines.append(f"        .power = {integer(power, 'power')}, .effect = {PSI_EFFECTS[power['effect']]},")
+        lines.append(f"        .target = {TARGET_MODES[power['target']]}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_PSI_COUNT = {len(data['psi'])}u;", ""])
 
@@ -370,7 +392,7 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    {")
         lines.append(f"        .id = {c_string(enemy['id'])}, .name = {c_string(enemy['name'])},")
         lines.append(f"        .max_hp = {enemy['max_hp']}, .mood = {enemy['mood']},")
-        lines.append(f"        .attack = {enemy['attack']}, .defense = {enemy['defense']},")
+        lines.append(f"        .attack = {enemy['attack']}, .defense = {enemy['defense']}, .speed = {enemy['speed']},")
         lines.append(f"        .timing = {TIMING[enemy['timing']]}, .inflicts = {CONDITIONS[enemy.get('inflicts', 'none')]},")
         lines.append(f"        .status_chance = {enemy['status_chance']}, .surrender_threshold = {enemy['surrender_threshold']}")
         lines.append("    },")

@@ -84,6 +84,7 @@ typedef struct pleb_psi_def {
     int cost;
     int power;
     pleb_psi_effect effect;
+    pleb_target_mode target;
 } pleb_psi_def;
 
 typedef struct pleb_enemy_def {
@@ -93,6 +94,7 @@ typedef struct pleb_enemy_def {
     int mood;
     int attack;
     int defense;
+    int speed;
     pleb_timing_pattern timing;
     pleb_condition inflicts;
     int status_chance;

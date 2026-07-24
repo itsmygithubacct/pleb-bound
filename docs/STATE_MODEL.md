@@ -15,21 +15,55 @@ render frame rate does not control it.
 
 A member remains conscious and selectable while displayed HP is above zero,
 even when target HP has reached zero. Recovery can raise the target during this
-danger window. Once displayed HP reaches zero, that member is unconscious and
-is skipped by turn and target selection. If no joined core member remains
-conscious, defeat recovery runs. A distinct named mortal condition and its
-additional UI/formula cases are still future parity work; the profile keeps
-`PB-BATTLE-004` marked `MISSING` until those cases exist.
+danger window. This state is named `MORTAL` in the runtime and battle UI. Damage
+from additional hits clamps the target at zero without skipping or accelerating
+the rolling clock. Healing is capped at maximum HP and can rescue a MORTAL
+member before the counter reaches zero.
+
+Once displayed HP reaches zero, that member is `UNCONSCIOUS` and is skipped by
+turn and target selection. If no joined core member remains conscious, defeat
+recovery runs. Victory or surrender stabilizes any still-MORTAL joined member
+to a target of one HP before returning to the world. The headless battle replay
+covers rescue, failure, multi-hit, healing-cap, and battle-end boundaries.
+
+## Battle sequence policy
+
+Each round creates one action token for every conscious joined member and every
+active enemy. Tokens sort by authored speed plus level/bond progression for
+party members and story scaling for enemies. Dizzy applies a speed penalty.
+Higher speed acts first; exact ties use the stable party/enemy token number.
+Resolved enemies and members who become unconscious before their token are
+skipped. Enemy tokens may therefore occur between party commands. The complete
+queue and cursor are saved.
+
+PSI records declare one of eight target modes: self, one ally, all allies, one
+enemy, an enemy group of the selected kind, all enemies, a seeded random
+target, or no target. The compiler rejects ally/enemy effect mismatches.
+Left/Right selects the relevant ally for one-ally PSI and otherwise preserves
+enemy selection.
+
+Run chance for ordinary encounters is:
+
+`clamp(30 + 4 × (average party speed - average enemy speed) + 15 × failed attempts, 5, 95)`
+
+Boss and scripted encounters return zero. A failed attempt consumes the active
+member's token and reports both the roll and chance; success clears the battle
+without a cash penalty. The X-key auto command chooses one safe legal action:
+it prioritizes a healing consumable for MORTAL or critically low allies, then
+affordable healing/offensive PSI, then the member's role command. It never
+selects key items or run.
 
 ## Save policy
 
-Version 4 is a canonical 768-byte little-endian payload. It stores the full
+Version 5 is a canonical 768-byte little-endian payload. It stores the full
 four-member formation, rolling and target HP, PP, levels, XP, equipment, bonds,
 learned and selected abilities, temporary guest state, grouped encounter state,
 campaign flags, object flags, RNG, player presentation state, accessibility
 settings, transition state, an in-flight standard-attack pose, and cinematic
-selection. Unused envelope bytes must be zero, so alternate or partially
-written encodings are rejected.
+selection. In-progress battle state additionally stores deterministic action
+tokens, the current cursor, repeated run attempts, and the last terminal battle
+outcome. Unused envelope bytes must be zero, so alternate or partially written
+encodings are rejected.
 
 The decoder dispatches only exact known layouts:
 
@@ -37,13 +71,16 @@ The decoder dispatches only exact known layouts:
 - v2: 160-byte three-member party slice
 - v3: 512-byte compact campaign
 - v4: 768-byte four-member campaign
+- v5: 768-byte four-member campaign with atomic battle sequencing
 
-Migration never reads a legacy payload using current array sizes. V1 through v3
+Migration never reads a legacy payload using current array sizes. V1 through v4
 initialize new fields from current defaults. If the legacy story has passed
 Beryl's introduction, Beryl joins at the deterministic average legacy party
 level with bounded story-stage bond; otherwise the original three-member
-formation is retained. Legacy saves begin without a temporary guest. Each
-legacy layout has a checked golden fixture in `tests/fixtures/`.
+formation is retained. Legacy saves begin without a temporary guest. An
+in-progress legacy encounter resumes with the previously active member first,
+then a deterministic compatibility order. Each legacy layout has a checked
+golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
 selections, unsafe cash or inventory values, inconsistent dialogue/battle/

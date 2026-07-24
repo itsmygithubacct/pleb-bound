@@ -15,21 +15,22 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 4u
+#define GAME_SAVE_VERSION 5u
 #define GAME_SAVE_BYTES 768u
 #define GAME_AUDIO_CUE_COUNT 19u
 #define PLEB_PARTY_COUNT 4
 #define PLEB_ENEMY_SLOTS 3
+#define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
 #define PLEB_INVENTORY_COUNT 8
 #define PLEB_MAX_MOOD 140
 #define PLEB_MAX_LEVEL 20
 #define PLEB_MAX_CASH 999999
 #define PLEB_MAX_XP 999999
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xdb12c2b3)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xe6e1c628)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x0535b5d3)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x2f9ec2bd)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xfe9b19d0)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x200219f0)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x660d4979)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x82cfbd85)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -104,8 +105,38 @@ typedef enum pleb_command {
     PLEB_COMMAND_ITEM = 2,
     PLEB_COMMAND_TALK = 3,
     PLEB_COMMAND_GUARD = 4,
-    PLEB_COMMAND_ROLE = 5
+    PLEB_COMMAND_ROLE = 5,
+    PLEB_COMMAND_RUN = 6,
+    PLEB_COMMAND_AUTO = 7,
+    PLEB_COMMAND_COUNT
 } pleb_command;
+
+typedef enum pleb_target_mode {
+    PLEB_TARGET_SELF = 0,
+    PLEB_TARGET_ONE_ALLY,
+    PLEB_TARGET_ALL_ALLIES,
+    PLEB_TARGET_ONE_ENEMY,
+    PLEB_TARGET_ENEMY_GROUP,
+    PLEB_TARGET_ALL_ENEMIES,
+    PLEB_TARGET_RANDOM,
+    PLEB_TARGET_NONE,
+    PLEB_TARGET_MODE_COUNT
+} pleb_target_mode;
+
+typedef enum pleb_vital_state {
+    PLEB_VITAL_READY = 0,
+    PLEB_VITAL_MORTAL,
+    PLEB_VITAL_UNCONSCIOUS
+} pleb_vital_state;
+
+typedef enum pleb_battle_outcome {
+    PLEB_BATTLE_OUTCOME_NONE = 0,
+    PLEB_BATTLE_OUTCOME_VICTORY,
+    PLEB_BATTLE_OUTCOME_SURRENDER,
+    PLEB_BATTLE_OUTCOME_ESCAPE,
+    PLEB_BATTLE_OUTCOME_DEFEAT,
+    PLEB_BATTLE_OUTCOME_COUNT
+} pleb_battle_outcome;
 
 typedef enum pleb_guest_kind {
     PLEB_GUEST_NONE = -1,
@@ -214,6 +245,11 @@ typedef struct game_state {
     int target_enemy;
     int encounter_group;
     int battle_round;
+    int action_order[PLEB_ACTION_SLOTS];
+    int action_order_count;
+    int action_order_cursor;
+    int run_attempts;
+    pleb_battle_outcome last_battle_outcome;
     pleb_timing_pattern timing_pattern;
     int timing_grade;
     int transition_ticks;
@@ -234,6 +270,16 @@ typedef struct game_state {
     char message[128];
 } game_state;
 
+typedef struct pleb_battle_replay_report {
+    uint32_t command_mask;
+    uint32_t role_mask;
+    uint32_t target_mode_mask;
+    uint32_t outcome_mask;
+    uint32_t hash;
+    int actions;
+    int rounds;
+} pleb_battle_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -248,8 +294,13 @@ const char *game_role_command_name(int index);
 const char *game_guest_name(pleb_guest_kind kind);
 const char *game_condition_name(pleb_condition condition);
 const char *game_enemy_condition_name(pleb_enemy_condition condition);
+const char *game_target_mode_name(pleb_target_mode mode);
+const char *game_vital_state_name(pleb_vital_state state);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
+pleb_vital_state game_member_vital_state(const game_state *game,
+                                         int party_index);
+int game_escape_chance(const game_state *game);
 int game_timing_grade(const game_state *game);
 int game_standard_bash_damage(const game_state *game, int party_index,
                               int enemy_index, int timing_grade);
@@ -277,6 +328,8 @@ void game_autopilot(game_state *game);
 bool game_validate(const game_state *game, char *error, size_t error_size);
 bool game_genre_selftest(char *error, size_t error_size);
 bool game_long_campaign_test(uint32_t ticks, uint32_t *hash,
+                             char *error, size_t error_size);
+bool game_battle_replay_test(pleb_battle_replay_report *report,
                              char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

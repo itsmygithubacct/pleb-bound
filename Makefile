@@ -95,7 +95,8 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-long test-content test-audio test-graphics test-link
+test: $(BIN) test-headless test-battle test-fixtures test-long test-content \
+	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
 	./$(BIN) --selftest
@@ -107,6 +108,9 @@ test-headless: $(BIN) | build
 
 test-long: $(BIN)
 	./$(BIN) --long-test 12000
+
+test-battle: $(BIN)
+	./$(BIN) --battle-replay-test
 
 test-fixtures: $(BIN)
 	./$(BIN) --fixture-test tests/fixtures

@@ -141,7 +141,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[28];
+    uint8_t suite_bytes[32];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -227,6 +227,16 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
 
+    game.party[PLEB_ROLE_KID].hp = 12;
+    game.party[PLEB_ROLE_KID].target_hp = 0;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
     game_init(&game);
     game.story_stage = 5;
     game.campaign_complete = true;
@@ -272,7 +282,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=7 file=%s\n",
+                 "suite=%08x states=8 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -375,9 +385,9 @@ static size_t read_hex_file(const char *path, uint8_t *bytes, size_t capacity)
 static int fixture_test(const char *directory)
 {
     static const char *const names[] = {
-        "save-v1.hex", "save-v2.hex", "save-v3.hex"
+        "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex"
     };
-    static const size_t sizes[] = {40u, 160u, 512u};
+    static const size_t sizes[] = {40u, 160u, 512u, 768u};
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
     size_t index;
@@ -391,19 +401,21 @@ static int fixture_test(const char *directory)
         if (size != sizes[index] || !game_save_decode(&game, payload, size) ||
             game.cash != (index == 0u ? 25 : 31) ||
             game.player_x != 2 || game.player_y != 3 ||
-            game.story_stage != 2 ||
+            game.story_stage != (index == 3u ? 4 : 2) ||
             (game.joined_mask &
              (UINT32_C(1) << (unsigned int)PLEB_ROLE_INVENTOR)) == 0u ||
             game.steps != (index == 0u ? 16u : 42u) ||
-            game.rng != (index == 0u ? 11u : 12345u) ||
+            game.rng != (index == 0u ? 11u :
+                         index == 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
             (index > 0u &&
-             (game.active_member != 1 || game.inventory[0] != 6))) {
+             (game.active_member != (index == 3u ? 0 : 1) ||
+              game.inventory[0] != 6))) {
             (void)fprintf(stderr, "FAIL migration fixture=%s size=%zu\n",
                           names[index], size);
             return EXIT_FAILURE;
         }
     }
-    (void)printf("PASS migration-fixtures versions=1,2,3 target=%u\n",
+    (void)printf("PASS migration-fixtures versions=1,2,3,4 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -430,6 +442,22 @@ static int graphics_test(void)
     }
     (void)printf("PASS graphics-runtime game=%s images=%zu atlas-cells=yes\n",
                  GAME_PROFILE.id, loaded_images);
+    return EXIT_SUCCESS;
+}
+
+static int battle_replay_test(void)
+{
+    pleb_battle_replay_report report;
+    char error[160];
+    if (!game_battle_replay_test(&report, error, sizeof error)) {
+        (void)fprintf(stderr, "FAIL battle-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS battle-replay commands=%08x roles=%08x targets=%08x "
+        "outcomes=%08x actions=%d rounds=%d hash=%08x\n",
+        report.command_mask, report.role_mask, report.target_mode_mask,
+        report.outcome_mask, report.actions, report.rounds, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -501,6 +529,8 @@ static void handle_key(const kittykb_event *event, game_state *game,
         result = game_battle_command(game, PLEB_COMMAND_ROLE);
     else if (!repeat && event_letter(event, 'g'))
         result = game_battle_command(game, PLEB_COMMAND_GUARD);
+    else if (!repeat && event_letter(event, 'x'))
+        result = game_battle_command(game, PLEB_COMMAND_AUTO);
     else if (!repeat && event_letter(event, 'p'))
         result = game_cycle_psi(game, 1);
     else if (!repeat && event_letter(event, 'i'))
@@ -639,7 +669,7 @@ static void usage(const char *program)
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --fixture-test DIR | --audio-test | "
-        "--graphics-test | --version]\n",
+        "--graphics-test | --battle-replay-test | --version]\n",
         program);
 }
 
@@ -659,6 +689,8 @@ int main(int argc, char **argv)
         return audio_test();
     if (argc == 2 && strcmp(argv[1], "--graphics-test") == 0)
         return graphics_test();
+    if (argc == 2 && strcmp(argv[1], "--battle-replay-test") == 0)
+        return battle_replay_test();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
         (void)printf("%s 0.3.0 content=%08x save=%u\n",
                      GAME_PROFILE.id, PLEB_CONTENT_CRC,

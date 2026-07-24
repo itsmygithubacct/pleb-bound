@@ -28,7 +28,7 @@ class CampaignCompilerTests(unittest.TestCase):
         second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
-        self.assertIn("UINT32_C(0xb3553f5f)", first)
+        self.assertIn("UINT32_C(0xe407e9eb)", first)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
@@ -91,6 +91,31 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["objects"][0]["leave_actor"] = 3
         with self.assertRaisesRegex(ValueError, "cannot join and leave"):
+            COMPILER.validate(data)
+
+    def test_accepts_every_explicit_target_mode(self) -> None:
+        data = deepcopy(self.data)
+        ally_modes = ["self", "one_ally", "all_allies", "random", "none"]
+        enemy_modes = ["one_enemy", "enemy_group", "all_enemies", "random", "none"]
+        for mode in ally_modes:
+            data["psi"][3]["target"] = mode
+            validated = COMPILER.validate(deepcopy(data))
+            self.assertEqual(validated["psi"][3]["target"], mode)
+        for mode in enemy_modes:
+            data["psi"][0]["target"] = mode
+            validated = COMPILER.validate(deepcopy(data))
+            self.assertEqual(validated["psi"][0]["target"], mode)
+
+    def test_rejects_incompatible_target_mode(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][0]["target"] = "all_allies"
+        with self.assertRaisesRegex(ValueError, "target is incompatible"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_enemy_speed(self) -> None:
+        data = deepcopy(self.data)
+        del data["enemies"][0]["speed"]
+        with self.assertRaisesRegex(ValueError, "speed must be between"):
             COMPILER.validate(data)
 
 

@@ -32,11 +32,14 @@ schema or scripting runtime.
   using consumables, and equipping gear.
 - Twelve PSI abilities unlock by level and companion bond. They provide targeted
   and group damage, rolling-HP recovery, mood pressure, sleep, condition cures,
-  party inspiration, and Beryl's diagnostic, repair, and signal tools.
+  party inspiration, and Beryl's diagnostic, repair, and signal tools. Every
+  ability declares one of eight checked target modes instead of deriving its
+  target shape from its name.
 - Encounters contain up to three independently targetable opponents. Three
-  timing patterns, defense, equipment, group enemy phases, sleep/confusion,
-  condition combinations, rolling knockout windows, surrender thresholds, and
-  boss escape rules are active.
+  timing patterns, speed-sorted interleaved action order, defense, equipment,
+  sleep/confusion, condition combinations, named MORTAL rolling-HP rescue
+  windows, surrender thresholds, and boss escape rules are active. Failed run
+  attempts consume a turn and improve the next speed-based attempt.
 - HP and Mood are separate victory routes. Peaceful victories improve companion
   bonds and can unlock their strongest PSI.
 - Every core member has an original role action: Pip throws a Curveball, Mo
@@ -85,7 +88,9 @@ so he no longer leans sideways or shifts his torso while walking.
   an available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next carried consumable; 1 Bashes, 2 uses PSI, 3 uses the selected
-  consumable, 4 Talks, R uses the active member's role action, and G Guards.
+  consumable, 4 Talks, R uses the active member's role action, G Guards, X asks
+  the safe one-turn auto chooser to act, and Escape attempts to run. For
+  one-ally PSI, Left/Right selects a conscious party target instead.
 - Menus: arrows select an item and party member; Enter uses or equips it; Escape
   backs out. Enter advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
@@ -104,15 +109,16 @@ make release-gate
 ```
 
 `make test` covers genre mechanics, the complete authored campaign path, a
-12,000-tick deterministic simulation, seven mandatory asset-backed render-state
-goldens plus code-native fallback coverage, version-4 save storage, runtime
+12,000-tick deterministic simulation, a checked four-member battle replay,
+eight mandatory asset-backed render-state goldens plus code-native fallback
+coverage, version-5 save storage, runtime
 graphics and audio loading, campaign/parity-schema tests, `kilix-content`, and
 shared-library linkage.
-`make release-gate` adds version-1/version-2/version-3 migration fixtures, shared-library
-suites, strict Clang, ASan/UBSan, staged-install audio smoke testing, and a
-reproducible checked release archive. `make authoring-gate` separately verifies
-the external pinned sound generator; portable source and CI builds do not
-require that sibling checkout.
+`make release-gate` adds version-1 through version-4 migration fixtures,
+shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
+testing, and a reproducible checked release archive. `make authoring-gate`
+separately verifies the external pinned sound generator; portable source and CI
+builds do not require that sibling checkout.
 
 `make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
 file. The archive installs the binary, authoritative campaign and stable-ID
@@ -122,13 +128,15 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 768-byte version-4 payload that preserves the
+Campaign saves use a fixed 768-byte version-5 payload that preserves the
 four-member formation, temporary guests, maps, scripts, inventory, equipment,
-PSI progression, bonds, grouped battles, rolling HP, cinematic state, movement
-presentation, and accessibility settings. The loader explicitly migrates the
-512-byte version-3 campaign, 160-byte version-2 party slice, and original
-40-byte version-1 prototype. The bounded dispatcher selects each exact layout,
-and a golden fixture for every legacy version lives in `tests/fixtures/`.
+PSI progression, bonds, grouped battles, rolling HP, the current action queue,
+run attempts and last battle outcome, cinematic state, movement presentation,
+and accessibility settings. The loader explicitly migrates the 768-byte
+version-4 campaign, 512-byte version-3 campaign, 160-byte version-2 party slice,
+and original 40-byte version-1 prototype. The bounded dispatcher selects each
+exact layout, and a golden fixture for every legacy version lives in
+`tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
 

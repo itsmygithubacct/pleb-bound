@@ -101,6 +101,26 @@ bool pleb_content_validate(char *error, size_t error_size)
                          area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
             message = "compiled encounter table is invalid";
     }
+    for (index = 0u; !message && index < PLEB_PSI_COUNT; ++index) {
+        const pleb_psi_def *power = &PLEB_PSI[index];
+        bool ally_effect = power->effect == PLEB_PSI_HEAL ||
+                           power->effect == PLEB_PSI_CURE ||
+                           power->effect == PLEB_PSI_INSPIRE;
+        bool ally_target = power->target == PLEB_TARGET_SELF ||
+                           power->target == PLEB_TARGET_ONE_ALLY ||
+                           power->target == PLEB_TARGET_ALL_ALLIES;
+        bool enemy_target = power->target == PLEB_TARGET_ONE_ENEMY ||
+                            power->target == PLEB_TARGET_ENEMY_GROUP ||
+                            power->target == PLEB_TARGET_ALL_ENEMIES;
+        if (power->target < PLEB_TARGET_SELF ||
+            power->target >= PLEB_TARGET_MODE_COUNT ||
+            (ally_effect && enemy_target) ||
+            (!ally_effect && ally_target))
+            message = "compiled PSI target mode is invalid";
+    }
+    for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index)
+        if (PLEB_ENEMIES[index].speed < 1)
+            message = "compiled enemy speed is invalid";
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
         if (!pleb_area(object->area) || object->x < 0 ||
