@@ -58,6 +58,22 @@ target, or no target. The compiler rejects ally/enemy effect mismatches.
 Left/Right selects the relevant ally for one-ally PSI and otherwise preserves
 enemy selection.
 
+Each joined member has a saved `FRONT` or `BACK` row. Pip and Mo default to
+Front; Dot and Beryl default to Back. The formation menu permits any mix but
+rejects moving the last joined Front member to Back. A Front member has target
+weight three and keeps full basic Bash damage. A Back member has target weight
+one, deals `max(1, floor(Bash × 3 / 4))`, and receives
+`max(1, ceil(incoming × 3 / 4))`. Enemy targeting selects deterministically
+from the resulting weighted pool.
+
+Incoming physical damage first applies attack, story scaling, equipment
+defense, and Inspired reduction, then clamps to at least one. Guard halves that
+amount rounded up; Back-row protection then multiplies it by three quarters
+rounded up. PSI and role commands retain full effect from either row, making
+Back useful for support at the cost of basic offense while Front actors protect
+them by drawing three times as much enemy attention. Battle cards name and
+visually indent each row.
+
 Run chance for ordinary encounters is:
 
 `clamp(30 + 4 × (average party speed - average enemy speed) + 15 × failed attempts + opening modifier, 5, 100)`
@@ -66,22 +82,38 @@ The opening modifier is `+20` for a party opening, `0` for an even opening, and
 `-20` for an enemy ambush. Boss and scripted encounters return zero. A failed
 attempt consumes the active member's token and reports both the roll and chance;
 at 100 percent escape is guaranteed, and success clears the battle without a
-cash penalty. The X-key auto command chooses one safe legal action:
-it prioritizes a healing consumable for MORTAL or critically low allies, then
-affordable healing/offensive PSI, then the member's role command. It never
-selects key items or run.
+cash penalty.
+
+X starts persistent Auto and immediately resolves the current party token.
+While active, Auto resolves another token every 12 fixed updates after
+transition, flash, and standard-attack presentation have cleared. X stops it
+without consuming a token; a manual command or target, PSI, or item selection
+also stops it before applying the player's choice. The active state is visible
+and saved.
+
+The chooser spends a healing consumable only for a MORTAL ally or one below one
+quarter target HP. It next considers useful healing PSI, a Talk that can reach
+an authored surrender threshold, and useful PSI that leaves a four-PP reserve;
+an emergency heal may cross that reserve. It does not select an effect against
+an enemy with an authored immunity or repeat sleep on an already sleeping
+target. If none applies, it uses the member's role command. It never selects
+run or a key item. Adversarial replay vectors cover emergency items, healing
+PSI, protected keys, low PP, authored immunity, redundant status, surrender,
+persistence, save/load, paced continuation, and both explicit and
+selection-driven interruption.
 
 ## Save policy
 
-Version 6 is a canonical 768-byte little-endian payload. It stores the full
-four-member formation, rolling and target HP, PP, levels, XP, equipment, bonds,
-learned and selected abilities, temporary guest state, grouped encounter state,
-campaign flags, object flags, RNG, player presentation state, accessibility
-settings, transition state, an in-flight standard-attack pose, and cinematic
-selection. In-progress battle state additionally stores deterministic action
-tokens, the current cursor, repeated run attempts, and the last terminal battle
-outcome. Unused envelope bytes must be zero, so alternate or partially written
-encodings are rejected.
+Version 7 is a canonical 768-byte little-endian payload. It stores the full
+four-member membership and Front/Back formation, rolling and target HP, PP,
+levels, XP, equipment, bonds, learned and selected abilities, temporary guest
+state, grouped encounter state, campaign flags, object flags, RNG, player
+presentation state, accessibility settings, transition state, an in-flight
+standard-attack pose, and cinematic selection. In-progress battle state
+additionally stores deterministic action tokens and scores, the current cursor,
+opening advantage, repeated run attempts, persistent Auto state, and the last
+terminal battle outcome. Unused envelope bytes must be zero, so alternate or
+partially written encodings are rejected.
 
 The decoder dispatches only exact known layouts:
 
@@ -91,16 +123,19 @@ The decoder dispatches only exact known layouts:
 - v4: 768-byte four-member campaign
 - v5: 768-byte four-member campaign with atomic battle sequencing
 - v6: 768-byte battle state with initiative scores and opening advantage
+- v7: 768-byte battle state with formation rows and persistent Auto
 
-Migration never reads a legacy payload using current array sizes. V1 through v5
+Migration never reads a legacy payload using current array sizes. V1 through v6
 initialize new fields from current defaults. If the legacy story has passed
 Beryl's introduction, Beryl joins at the deterministic average legacy party
 level with bounded story-stage bond; otherwise the original three-member
-formation is retained. Legacy saves begin without a temporary guest. An
+membership is retained. Legacy saves begin with Pip and Mo in Front, Dot and
+Beryl in Back, Auto disabled, and no temporary guest. An
 in-progress v1-v4 encounter resumes with the previously active member first,
 then a deterministic compatibility order. A v5 encounter preserves its exact
 action queue and cursor, assigns stable descending compatibility scores, and
-uses an even opening. Each legacy layout has a checked golden fixture in
+uses an even opening. A v6 encounter additionally preserves its exact scores
+and opening state. Each legacy layout has a checked golden fixture in
 `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation

@@ -141,12 +141,16 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[40];
+    uint8_t suite_bytes[48];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
     size_t suite_offset = 0u;
+    char formation_path[PATH_MAX];
+    char auto_path[PATH_MAX];
+    int path_length;
     int advantage;
+    int member;
     if (!path || !ki_td_soft_renderer_init(&renderer, 960, 540))
         return EXIT_FAILURE;
     if (!game_graphics_init(&graphics)) {
@@ -170,6 +174,24 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
+    game_init(&game);
+    (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+    if (game_toggle_formation(&game) != GAME_EVENT_CONFIRM ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(formation_path, sizeof formation_path,
+                           "%s.formation.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof formation_path ||
+        !sr_write_ppm(ki_td_soft_canvas(&renderer), formation_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
     for (advantage = PLEB_ADVANTAGE_PARTY;
          advantage <= PLEB_ADVANTAGE_ENEMY; ++advantage) {
         game_init(&game);
@@ -187,6 +209,31 @@ static int render_test(const char *path)
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
     }
+
+    game_init(&game);
+    (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+    if (game_begin_group(&game, 4, -1) != GAME_EVENT_ENCOUNTER)
+        goto fail;
+    game.transition_ticks = 0;
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+        game.party[member].pp = 0;
+    if (game_battle_command(&game, PLEB_COMMAND_AUTO) ==
+            GAME_EVENT_ERROR ||
+        !game.auto_battle ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(auto_path, sizeof auto_path,
+                           "%s.auto.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof auto_path ||
+        !sr_write_ppm(ki_td_soft_canvas(&renderer), auto_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
     game.player_x = PLEB_OBJECTS[0].x;
@@ -301,7 +348,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=10 file=%s\n",
+                 "suite=%08x states=12 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -334,6 +381,8 @@ static bool configure_save_fixture(game_state *game)
     game->party[PLEB_ROLE_INVENTOR].xp = 17;
     game->guest.hp = 39;
     game->guest.assists = 3u;
+    game->formation[PLEB_ROLE_PAL] = PLEB_FORMATION_BACK;
+    game->formation[PLEB_ROLE_ODDBALL] = PLEB_FORMATION_FRONT;
     return true;
 }
 
@@ -429,9 +478,11 @@ static int fixture_test(const char *directory)
 {
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
-        "save-v5.hex"
+        "save-v5.hex", "save-v6.hex"
     };
-    static const size_t sizes[] = {40u, 160u, 512u, 768u, 768u};
+    static const size_t sizes[] = {
+        40u, 160u, 512u, 768u, 768u, 768u
+    };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
     size_t index;
@@ -451,6 +502,11 @@ static int fixture_test(const char *directory)
             game.steps != (index == 0u ? 16u : 42u) ||
             game.rng != (index == 0u ? 11u :
                          index >= 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
+            game.auto_battle ||
+            game.formation[PLEB_ROLE_KID] != PLEB_FORMATION_FRONT ||
+            game.formation[PLEB_ROLE_PAL] != PLEB_FORMATION_FRONT ||
+            game.formation[PLEB_ROLE_ODDBALL] != PLEB_FORMATION_BACK ||
+            game.formation[PLEB_ROLE_INVENTOR] != PLEB_FORMATION_BACK ||
             (index > 0u &&
              (game.active_member != (index >= 3u ? 0 : 1) ||
               game.inventory[0] != 6))) {
@@ -459,7 +515,8 @@ static int fixture_test(const char *directory)
             return EXIT_FAILURE;
         }
     }
-    (void)printf("PASS migration-fixtures versions=1,2,3,4,5 target=%u\n",
+    (void)printf(
+        "PASS migration-fixtures versions=1,2,3,4,5,6 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -499,11 +556,12 @@ static int battle_replay_test(void)
     }
     (void)printf(
         "PASS battle-replay commands=%08x roles=%08x targets=%08x "
-        "outcomes=%08x advantage=%08x actions=%d rounds=%d "
-        "orders=%d hash=%08x\n",
+        "outcomes=%08x advantage=%08x formation=%08x actions=%d rounds=%d "
+        "orders=%d auto=%d/%d hash=%08x\n",
         report.command_mask, report.role_mask, report.target_mode_mask,
-        report.outcome_mask, report.advantage_mask, report.actions,
-        report.rounds, report.order_samples, report.hash);
+        report.outcome_mask, report.advantage_mask, report.formation_mask,
+        report.actions, report.rounds, report.order_samples,
+        report.auto_actions, report.auto_interrupts, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -518,6 +576,8 @@ static game_event directional_input(game_state *game, int dx, int dy)
 {
     if (game->mode == GAME_MODE_INVENTORY)
         return game_menu_move(game, dx, dy);
+    if (game->mode == GAME_MODE_FORMATION)
+        return game_formation_move(game, dx, dy);
     if (game->mode == GAME_MODE_ENCOUNTER) {
         if (dx != 0) return game_target_next(game, dx);
         if (dy != 0) return game_cycle_psi(game, dy);
@@ -581,6 +641,8 @@ static void handle_key(const kittykb_event *event, game_state *game,
         result = game_cycle_psi(game, 1);
     else if (!repeat && event_letter(event, 'i'))
         result = game_toggle_inventory(game);
+    else if (!repeat && event_letter(event, 'f'))
+        result = game_toggle_formation(game);
     else if (!repeat && (event->key == KITTYKB_KEY_ENTER ||
                          kittykb_event_matches_key(event, ' ')))
         result = game_action(game);

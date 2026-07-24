@@ -24,7 +24,8 @@ typedef enum pleb_psi_effect {
     PLEB_PSI_MOOD,
     PLEB_PSI_SLEEP,
     PLEB_PSI_CURE,
-    PLEB_PSI_INSPIRE
+    PLEB_PSI_INSPIRE,
+    PLEB_PSI_EFFECT_COUNT
 } pleb_psi_effect;
 
 typedef enum pleb_object_kind {
@@ -95,6 +96,7 @@ typedef struct pleb_enemy_def {
     int attack;
     int defense;
     int speed;
+    uint32_t psi_immunities;
     pleb_timing_pattern timing;
     pleb_condition inflicts;
     int status_chance;

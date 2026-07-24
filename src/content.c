@@ -118,9 +118,14 @@ bool pleb_content_validate(char *error, size_t error_size)
             (!ally_effect && ally_target))
             message = "compiled PSI target mode is invalid";
     }
-    for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index)
-        if (PLEB_ENEMIES[index].speed < 1)
-            message = "compiled enemy speed is invalid";
+    for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index) {
+        uint32_t valid_immunities =
+            (UINT32_C(1) << PLEB_PSI_EFFECT_COUNT) - UINT32_C(1);
+        if (PLEB_ENEMIES[index].speed < 1 ||
+            (PLEB_ENEMIES[index].psi_immunities &
+             ~valid_immunities) != 0u)
+            message = "compiled enemy speed or immunity is invalid";
+    }
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
         if (!pleb_area(object->area) || object->x < 0 ||

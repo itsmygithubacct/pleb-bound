@@ -55,6 +55,7 @@ TARGET_MODES = {
     "none": "PLEB_TARGET_NONE",
 }
 ALLY_EFFECTS = {"heal", "cure", "inspire"}
+ENEMY_EFFECTS = set(PSI_EFFECTS) - ALLY_EFFECTS
 ALLY_TARGETS = {"self", "one_ally", "all_allies", "random", "none"}
 ENEMY_TARGETS = {"one_enemy", "enemy_group", "all_enemies", "random", "none"}
 TIMING = {
@@ -226,8 +227,18 @@ def validate(data: object) -> dict:
     for enemy in enemies:
         context = f"enemy {identifier(enemy, 'enemy')}"
         require_string(enemy, "name", context)
+        immunities = enemy.get("psi_immunities", [])
         if enemy.get("timing") not in TIMING or enemy.get("inflicts", "none") not in CONDITIONS:
             fail(f"{context} timing or condition is invalid")
+        if (
+            not isinstance(immunities, list)
+            or any(
+                not isinstance(effect, str) or effect not in ENEMY_EFFECTS
+                for effect in immunities
+            )
+            or len(immunities) != len(set(immunities))
+        ):
+            fail(f"{context}.psi_immunities is invalid")
         bounded_integer(enemy, "max_hp", 1, MAX_STAT)
         mood = bounded_integer(enemy, "mood", 1, MAX_MOOD)
         bounded_integer(enemy, "attack", 0, MAX_STAT)
@@ -390,10 +401,16 @@ def emit(data: dict, source_bytes: bytes) -> str:
 
     lines.append("const pleb_enemy_def PLEB_ENEMIES[] = {")
     for enemy in data["enemies"]:
+        immunity_terms = [
+            f"(UINT32_C(1) << {PSI_EFFECTS[effect]})"
+            for effect in enemy.get("psi_immunities", [])
+        ]
+        immunity_mask = " | ".join(immunity_terms) or "UINT32_C(0)"
         lines.append("    {")
         lines.append(f"        .id = {c_string(enemy['id'])}, .name = {c_string(enemy['name'])},")
         lines.append(f"        .max_hp = {enemy['max_hp']}, .mood = {enemy['mood']},")
         lines.append(f"        .attack = {enemy['attack']}, .defense = {enemy['defense']}, .speed = {enemy['speed']},")
+        lines.append(f"        .psi_immunities = {immunity_mask},")
         lines.append(f"        .timing = {TIMING[enemy['timing']]}, .inflicts = {CONDITIONS[enemy.get('inflicts', 'none')]},")
         lines.append(f"        .status_chance = {enemy['status_chance']}, .surrender_threshold = {enemy['surrender_threshold']}")
         lines.append("    },")

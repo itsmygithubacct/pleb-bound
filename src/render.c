@@ -473,6 +473,8 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
                             const render_palette *palette)
 {
     const pleb_party_member *member = &game->party[index];
+    float x = game->formation[index] == PLEB_FORMATION_BACK ?
+              28.0f : 20.0f;
     uint32_t border = index == game->active_member ?
                       palette->accent : palette->wall;
     bool attacking = member->hp > 0 &&
@@ -483,29 +485,32 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
         game_member_vital_state(game, index) == PLEB_VITAL_READY ?
         game_condition_name(member->condition) :
         game_vital_state_name(game_member_vital_state(game, index));
-    ki_td_soft_fill_rect(renderer, view, 20.0f, y, 147.0f, 25.0f,
+    ki_td_soft_fill_rect(renderer, view, x, y, 147.0f, 25.0f,
                          border, 1.0f);
-    ki_td_soft_fill_rect(renderer, view, 22.0f, y + 2.0f, 143.0f, 21.0f,
+    ki_td_soft_fill_rect(renderer, view, x + 2.0f, y + 2.0f,
+                         143.0f, 21.0f,
                          palette->background, 1.0f);
     if (attacking)
         (void)draw_atlas_cell(
             renderer, view, graphics, GAME_GRAPHICS_CHARACTERS,
-            index, 6, 21.0f, y, 24, 25, 1.0f);
-    (void)snprintf(label, sizeof label, "%s L%d B%d %s%s",
-                   game_party_name(index), member->level, member->bond,
+            index, 6, x + 1.0f, y, 24, 25, 1.0f);
+    (void)snprintf(label, sizeof label, "%s %s L%d B%d %s%s",
+                   game_party_name(index),
+                   game_formation_name(game->formation[index]),
+                   member->level, member->bond,
                    status,
                    member->guarding ? " GUARD" : "");
-    text_at(canvas, view, attacking ? 46.0f : 26.0f, y + 4.0f,
+    text_at(canvas, view, attacking ? x + 26.0f : x + 6.0f, y + 4.0f,
             label, palette->text, 1);
-    draw_rolling_bar(renderer, view, attacking ? 47.0f : 26.0f,
+    draw_rolling_bar(renderer, view, attacking ? x + 27.0f : x + 6.0f,
                      y + 14.0f, attacking ? 47.0f : 68.0f, member,
                      palette);
-    draw_bar(renderer, view, 98.0f, y + 14.0f, 31.0f,
+    draw_bar(renderer, view, x + 78.0f, y + 14.0f, 31.0f,
              member->pp, member->max_pp, palette->accent,
              palette->background);
     (void)snprintf(label, sizeof label, "%d>%d", member->hp,
                    member->target_hp);
-    text_at(canvas, view, 132.0f, y + 12.0f, label,
+    text_at(canvas, view, x + 112.0f, y + 12.0f, label,
             member->hp > 0 ? palette->text : palette->enemy, 1);
 }
 
@@ -650,6 +655,9 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
                  palette->background);
     }
     draw_timing_meter(renderer, world_view, canvas, game, palette);
+    if (game->auto_battle)
+        text_at(canvas, ui_view, 218.0f, 35.0f,
+                "AUTO ON // X STOP", palette->accent, 1);
     {
         int score =
             game->action_order_cursor > 0 &&
@@ -726,6 +734,62 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                             &style, NULL, &focus,
                             items, PLEB_INVENTORY_COUNT);
     (void)canvas;
+}
+
+static void draw_formation(ki_td_soft_renderer *renderer,
+                           const ki_td_view *view, const game_state *game,
+                           const game_graphics *graphics,
+                           const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    kilix_ui_style style =
+        game_ui_style(palette, palette->panel, palette->accent);
+    int slot = 0;
+    int index;
+    style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
+    kilix_ui_draw_panel(renderer, view, (ki_td_rect){18, 34, 284, 128},
+                        &style, NULL);
+    (void)draw_atlas_cell(renderer, view, graphics,
+                          GAME_GRAPHICS_INTERFACE, 0, 4,
+                          20.0f, 36.0f, 280, 124,
+                          game->high_contrast ? 0.12f : 0.24f);
+    text_at(canvas, view, 84.0f, 39.0f,
+            "TACTICAL FORMATION", palette->accent, 2);
+    text_at(canvas, view, 31.0f, 55.0f,
+            "FRONT = FULL BASH / 3X ATTENTION", palette->text, 1);
+    text_at(canvas, view, 31.0f, 145.0f,
+            "BACK = 75% BASH / 75% DAMAGE / 1X ATTENTION",
+            palette->text, 1);
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        float y;
+        float sprite_x;
+        uint32_t border;
+        char label[64];
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == 0u)
+            continue;
+        y = 66.0f + (float)slot * 19.0f;
+        sprite_x = game->formation[index] == PLEB_FORMATION_BACK ?
+                   38.0f : 27.0f;
+        border = index == game->selected_party ?
+                 palette->accent : palette->wall;
+        ki_td_soft_fill_rect(renderer, view, 24.0f, y - 2.0f,
+                             272.0f, 17.0f, border, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, 26.0f, y,
+                             268.0f, 13.0f, palette->background, 0.96f);
+        (void)draw_atlas_cell(renderer, view, graphics,
+                              GAME_GRAPHICS_CHARACTERS, index, 0,
+                              sprite_x, y - 1.0f, 10, 14, 1.0f);
+        (void)snprintf(label, sizeof label, "%s // %s",
+                       game_party_name(index), game_role_name(index));
+        text_at(canvas, view, 55.0f, y + 2.0f,
+                label, palette->text, 1);
+        text_at(canvas, view, 246.0f, y + 2.0f,
+                game_formation_name(game->formation[index]),
+                index == game->selected_party ?
+                palette->accent : palette->text, 1);
+        slot++;
+    }
 }
 
 static int dialogue_portrait_column(const game_state *game)
@@ -949,6 +1013,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                        &palette);
     else if (game->mode == GAME_MODE_INVENTORY)
         draw_inventory(renderer, &ui_view, game, graphics, &palette);
+    else if (game->mode == GAME_MODE_FORMATION)
+        draw_formation(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_COMPLETE)
         draw_complete(renderer, &ui_view, graphics, &palette);
 
@@ -1012,11 +1078,11 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "WASD MOVE ENTER ACT 1 SWING I ITEMS B BATTLE F2/F3/F4 ACCESS",
+                "WASD MOVE ENTER ACT 1 SWING I ITEMS F FORM B BATTLE F2-F4 ACCESS",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "LR TARGET UD PSI 1-4 COMMON R ROLE G GUARD X AUTO ESC RUN",
+                "LR TARGET UD PSI 1-4 COMMON R ROLE G GUARD X AUTO/STOP ESC RUN",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_INVENTORY)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
@@ -1025,6 +1091,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     else if (game->mode == GAME_MODE_DIALOGUE)
         text_at(canvas, &ui_view, 65.0f, 211.0f,
                 "ENTER CONTINUE  ESC PAUSE  F5 SAVE",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_FORMATION)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "UD MEMBER LR ROW ENTER SWAP F OR ESC CLOSE F5 SAVE",
                 palette.text, 1);
     else
         text_at(canvas, &ui_view, 22.0f, 211.0f,

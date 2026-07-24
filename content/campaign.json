@@ -115,14 +115,14 @@
     {"id": "signal_jammer", "name": "Signal Jammer", "description": "A pocket transmitter puts one hostile complaint to sleep.", "owner": 3, "unlock_level": 3, "unlock_bond": 3, "cost": 8, "power": 0, "effect": "sleep", "target": "one_enemy"}
   ],
   "enemies": [
-    {"id": "parking_meter", "name": "Unpaid Parking Meter", "max_hp": 42, "mood": 70, "attack": 9, "defense": 1, "speed": 6, "timing": "center", "inflicts": "blue", "status_chance": 9, "surrender_threshold": 22},
+    {"id": "parking_meter", "name": "Unpaid Parking Meter", "max_hp": 42, "mood": 70, "attack": 9, "defense": 1, "speed": 6, "psi_immunities": ["sleep"], "timing": "center", "inflicts": "blue", "status_chance": 9, "surrender_threshold": 22},
     {"id": "corporate_pigeon", "name": "Corporate Pigeon", "max_hp": 34, "mood": 58, "attack": 8, "defense": 0, "speed": 14, "timing": "bounce", "inflicts": "homesick", "status_chance": 10, "surrender_threshold": 18},
     {"id": "mall_cop", "name": "Cosmic Mall Cop", "max_hp": 76, "mood": 90, "attack": 14, "defense": 4, "speed": 8, "timing": "double", "inflicts": "dizzy", "status_chance": 7, "surrender_threshold": 25},
     {"id": "hostile_coupon", "name": "Hostile Coupon", "max_hp": 28, "mood": 46, "attack": 7, "defense": 0, "speed": 16, "timing": "center", "inflicts": "nauseous", "status_chance": 8, "surrender_threshold": 16},
     {"id": "roomba", "name": "Exhausted Roomba", "max_hp": 48, "mood": 62, "attack": 10, "defense": 3, "speed": 7, "timing": "bounce", "inflicts": "strange", "status_chance": 11, "surrender_threshold": 24},
     {"id": "cloud", "name": "Unlicensed Cloud", "max_hp": 54, "mood": 72, "attack": 12, "defense": 2, "speed": 10, "timing": "double", "inflicts": "blue", "status_chance": 8, "surrender_threshold": 20},
     {"id": "watch_lawn", "name": "Neighborhood Watch Lawn", "max_hp": 66, "mood": 80, "attack": 13, "defense": 5, "speed": 5, "timing": "center", "inflicts": "homesick", "status_chance": 6, "surrender_threshold": 26},
-    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 18, "defense": 6, "speed": 12, "timing": "double", "inflicts": "dizzy", "status_chance": 5, "surrender_threshold": 30}
+    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 18, "defense": 6, "speed": 12, "psi_immunities": ["mood", "sleep"], "timing": "double", "inflicts": "dizzy", "status_chance": 5, "surrender_threshold": 30}
   ],
   "groups": [
     {"id": "curbside_fees", "enemies": [0, 3], "cash": 16, "xp": 16},

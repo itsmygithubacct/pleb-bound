@@ -28,7 +28,7 @@ class CampaignCompilerTests(unittest.TestCase):
         second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
-        self.assertIn("UINT32_C(0xe407e9eb)", first)
+        self.assertIn("UINT32_C(0x53ed7045)", first)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
@@ -123,6 +123,21 @@ class CampaignCompilerTests(unittest.TestCase):
         data["enemies"][0]["inflicts"] = "stunned"
         validated = COMPILER.validate(data)
         self.assertEqual(validated["enemies"][0]["inflicts"], "stunned")
+
+    def test_accepts_enemy_psi_immunity(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][1]["psi_immunities"] = ["damage", "sleep"]
+        validated = COMPILER.validate(data)
+        self.assertEqual(
+            validated["enemies"][1]["psi_immunities"],
+            ["damage", "sleep"],
+        )
+
+    def test_rejects_invalid_enemy_psi_immunity(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][0]["psi_immunities"] = ["heal"]
+        with self.assertRaisesRegex(ValueError, "psi_immunities is invalid"):
+            COMPILER.validate(data)
 
 
 if __name__ == "__main__":
