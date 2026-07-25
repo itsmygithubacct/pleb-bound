@@ -33,6 +33,8 @@ _Static_assert(GAME_EXPECTED_BALANCE_REPLAY_CRC != 0u,
                "balance-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_CAMPAIGN_REPLAY_CRC != 0u,
                "campaign-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_SIDE_STORY_REPLAY_CRC != 0u,
+               "side-story-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -1296,6 +1298,27 @@ static int campaign_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int side_story_replay_test(void)
+{
+    pleb_side_story_replay_report report;
+    char error[320];
+    if (!game_side_story_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL side-story-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS side-story-replay coverage=%08x callbacks=%08x "
+        "regions=%08x stories=%d samples=%d repeats=%d saves=%d "
+        "hash=%08x\n",
+        report.coverage_mask, report.callback_mask,
+        report.region_mask, report.stories,
+        report.callback_samples, report.repeat_interactions,
+        report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static int enemy_ai_replay_test(void)
 {
     pleb_enemy_ai_replay_report report;
@@ -1555,6 +1578,7 @@ static void usage(const char *program)
         "--role-replay-test | "
         "--balance-replay-test | "
         "--campaign-replay-test | "
+        "--side-story-replay-test | "
         "--enemy-ai-replay-test | "
         "--fixture-dump | "
         "--version]\n",
@@ -1597,6 +1621,8 @@ int main(int argc, char **argv)
         return balance_replay_test();
     if (argc == 2 && strcmp(argv[1], "--campaign-replay-test") == 0)
         return campaign_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--side-story-replay-test") == 0)
+        return side_story_replay_test();
     if (argc == 2 && strcmp(argv[1], "--enemy-ai-replay-test") == 0)
         return enemy_ai_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)

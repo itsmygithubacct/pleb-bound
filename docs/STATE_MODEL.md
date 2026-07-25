@@ -603,7 +603,7 @@ flag.
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
 bits, all 24 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `27113e25`. The condition
+reinforced-battle round trip. Its golden hash is `fede0a95`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -650,7 +650,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `d27159ab`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `972c5bdb`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -705,7 +705,7 @@ encounter farming:
 
 | Style | Optional companion scenes | Peaceful bosses | Final P/M/D/B Bond |
 |---|---:|---:|---:|
-| Direct | 0 | 0 | `0/2/2/0` |
+| Direct | 0 | 0 | `0/0/0/0` |
 | Social | 4 | 1 | `3/5/5/3` |
 | De-escalating | 4 | 3 | `5/7/7/5` |
 
@@ -719,7 +719,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `2bb83c62`. These rules derive from existing campaign
+Its checked hash is `2949e5ce`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -950,7 +950,38 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`5ba3693b`.
+`c5af246b`.
+
+## Optional arc and callback policy
+
+The object catalog contains 20 optional arcs distributed across all twelve
+regions. Every arc declares a focal core member, a unique one-shot object flag,
+and five nonempty callback lines in the fixed order default, party, milestone,
+condition, and choice. The compiler and runtime reject an incomplete callback
+set, callback metadata on another object kind, fewer or extra arcs, or a region
+without an arc. An arc that advances chapter state is also invalid.
+
+First completion follows the ordinary object transaction: an item reward must
+have personal capacity before any state changes, the one-shot flag is set, and
+the focal member gains two Bond up to the visible cap of 10. The shipped arcs
+change no chapter, milestone, campaign-variable, or completion state. The
+critical traversal reaches every boss and region without completing one. Arc
+flags use the existing object-flag field, so version 19 needs no new layout.
+
+After completion, interacting again bypasses the first-visit dialogue and
+reward. Exactly one authored line is selected with this priority:
+
+1. A prior nondefault `finale_route` choice.
+2. A condition on the joined focal member.
+3. Any completed major milestone.
+4. A changed core-party composition or active support guest.
+5. The default callback.
+
+The deterministic side-story replay completes all 20 arcs, covers region mask
+`00000fff` and callback mask `0000001f`, routes all five contexts through 100
+field-input repeat interactions, and performs one byte-exact v19
+save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
+is `6e51a2cc`.
 
 ## Save policy
 

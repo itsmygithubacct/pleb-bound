@@ -46,17 +46,18 @@
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x64828725)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8e3c21b3)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x59e8c3e0)
 #define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x149b49ce)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x6956a76a)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x12d9311c)
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0xfcba833a)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xd27159ab)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x2bb83c62)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x5ba3693b)
-#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x27113e25)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x972c5bdb)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x2949e5ce)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xc5af246b)
+#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x6e51a2cc)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0xfede0a95)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0x49ef61d8)
 #define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x60f9abc1)
 
@@ -687,6 +688,17 @@ typedef struct pleb_campaign_replay_report {
     int traversal_steps;
 } pleb_campaign_replay_report;
 
+typedef struct pleb_side_story_replay_report {
+    uint32_t coverage_mask;
+    uint32_t callback_mask;
+    uint32_t region_mask;
+    uint32_t hash;
+    int stories;
+    int callback_samples;
+    int repeat_interactions;
+    int roundtrips;
+} pleb_side_story_replay_report;
+
 typedef struct pleb_enemy_ai_replay_report {
     uint32_t coverage_mask;
     uint32_t profile_mask;
@@ -889,6 +901,9 @@ bool game_balance_replay_test(
     char *error, size_t error_size);
 bool game_campaign_replay_test(
     pleb_campaign_replay_report *report,
+    char *error, size_t error_size);
+bool game_side_story_replay_test(
+    pleb_side_story_replay_report *report,
     char *error, size_t error_size);
 bool game_enemy_ai_replay_test(
     pleb_enemy_ai_replay_report *report,

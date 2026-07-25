@@ -278,6 +278,8 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t represented_enemy_actions = UINT32_C(0);
     uint32_t represented_defeat_effects = UINT32_C(0);
     uint32_t used_enemy_ai_profiles = UINT32_C(0);
+    uint32_t arc_region_mask = UINT32_C(0);
+    int arc_count = 0;
     int power_categories[PLEB_POWER_CATEGORY_COUNT] = {0};
     int power_owners[PLEB_PARTY_COUNT] = {0};
     bool four_tier_power_family = false;
@@ -1206,6 +1208,7 @@ bool pleb_content_validate(char *error, size_t error_size)
         const pleb_object_def *object = &PLEB_OBJECTS[index];
         int stock_index;
         int hint_index;
+        int callback_index;
         if (!pleb_area(object->area) || object->x < 0 ||
             object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
             object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
@@ -1220,6 +1223,8 @@ bool pleb_content_validate(char *error, size_t error_size)
             object->stock_count > PLEB_MAX_STORE_STOCK ||
             object->hint_count < 0 ||
             object->hint_count > PLEB_MAX_SERVICE_HINTS ||
+            object->callback_count < 0 ||
+            object->callback_count > PLEB_ARC_CALLBACK_COUNT ||
             object->join_actor < -1 ||
             object->join_actor >= PLEB_PARTY_COUNT ||
             object->leave_actor < -1 ||
@@ -1260,6 +1265,31 @@ bool pleb_content_validate(char *error, size_t error_size)
                 (hint_index >= object->hint_count &&
                  object->hints[hint_index] != NULL))
                 message = "compiled service hints are invalid";
+        for (callback_index = 0;
+             !message &&
+             callback_index < PLEB_ARC_CALLBACK_COUNT;
+             ++callback_index)
+            if ((callback_index < object->callback_count &&
+                 (!object->callbacks[callback_index] ||
+                  object->callbacks[callback_index][0] == '\0')) ||
+                (callback_index >= object->callback_count &&
+                 object->callbacks[callback_index] != NULL))
+                message = "compiled arc callbacks are invalid";
+        if (!message && object->script == PLEB_SCRIPT_ARC) {
+            if (object->actor < 0 ||
+                object->actor >= PLEB_PARTY_COUNT ||
+                object->flag < 0 || object->flag >= 64 ||
+                !object->once || object->set_stage != 0 ||
+                object->callback_count != PLEB_ARC_CALLBACK_COUNT) {
+                message = "compiled arc metadata is invalid";
+            } else {
+                arc_count++;
+                arc_region_mask |=
+                    UINT32_C(1) << (unsigned int)object->area;
+            }
+        } else if (!message && object->callback_count != 0) {
+            message = "non-arc object has callback metadata";
+        }
         if (!message && object->script == PLEB_SCRIPT_SHOP) {
             if (object->kind != PLEB_OBJECT_SHOP ||
                 object->service != PLEB_SERVICE_STORE ||
@@ -1327,6 +1357,12 @@ bool pleb_content_validate(char *error, size_t error_size)
             message = "non-service object has service metadata";
         }
     }
+    if (!message &&
+        (arc_count != 20 ||
+         arc_region_mask !=
+             (UINT32_C(1) << (unsigned int)PLEB_AREA_COUNT) -
+                 UINT32_C(1)))
+        message = "compiled regional arc coverage is incomplete";
     {
         uint32_t valid_milestones =
             (UINT32_C(1) <<

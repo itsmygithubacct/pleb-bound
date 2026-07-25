@@ -183,6 +183,13 @@ schema or scripting runtime.
   Bosses use authored Mood/sleep immunities rather than a blanket social lock:
   the Moon principal rejects Mood PSI but can still be reached through Talk or
   a member's non-PSI role technique.
+- Twenty optional character and neighborhood stories span all twelve regions.
+  First completion sets one bounded object flag, raises the focal member's Bond,
+  and does not advance chapter, milestone, or campaign-variable state. A revisit
+  selects one of five authored callbacks for the default state, changed party
+  or active guest, completed milestones, the focal member's condition, or a
+  prior nondefault route choice. Compiler and runtime validation require the
+  complete callback set and at least one optional story in every region.
 - Every core member has an original three-technique role family. Pip develops
   Curveball into group and nonlethal Mood pressure; Mo develops Cover into
   party shielding and revival; Dot develops Forecast into group sleep and
@@ -200,7 +207,7 @@ schema or scripting runtime.
   and Cover occupy descending recovery bands; emergency healing may cross
   Auto's four-PP reserve, while ordinary offense and support preserve it.
   Three start-to-ending styles—direct, social, and de-escalating—reach Bond
-  bands `0/2/2/0`, `3/5/5/3`, and `5/7/7/5` through authored scenes and boss
+  bands `0/0/0/0`, `3/5/5/3`, and `5/7/7/5` through authored scenes and boss
   outcomes, without repeated encounter farming. The last band reaches every
   tier-three role Bond gate.
 - A bounded, save-resumable campaign VM drives dialogue, choices, movement,
@@ -321,19 +328,20 @@ transient-menu save normalization; a dedicated balance replay covering 34
 same-level identity/field-utility samples, 10 PP/resource choices, all four
 recovery goods, five rolling-rescue boundaries, five HP/Mood and boss-policy
 samples, six condition interactions, all 12 role techniques at their authored
-unlock boundaries, 30 Bond samples, and three start-to-ending play styles; and
-a campaign replay covering every one of the 24 event opcodes, all eight
+unlock boundaries, 30 Bond samples, and three start-to-ending play styles; a
+campaign replay covering every one of the 24 event opcodes, all eight
 milestones, base/marked/open world overlays, nine exact blocking-state save
 round trips, one separation/reunion, one normal-versus-skip equivalence,
 one resumable scripted battle, order-flexible prerequisites, all twelve
 regions, seven premature-gate rejections, 168 controller-driven traversal
-steps, and a reloaded final save; a dedicated enemy-behavior replay covering
-all six profiles, five target policies, Strike/Mend/Rally, all 24 enemy phase
-records, all four defeat effects, a one-time reinforcement, UI metadata, and
-an exact reinforced-battle save round trip; and
-a 151-operation inventory replay
-covering all four members,
-capacity pressure, every goods verb, equipment rollback, protected keys,
+steps, and a reloaded final save; a dedicated side-story replay covering all
+20 arcs, all 12 region bits, five callback contexts, 100 controller-driven
+repeat interactions, and an exact v19 round trip; a dedicated enemy-behavior
+replay covering all six profiles, five target policies, Strike/Mend/Rally, all
+24 enemy phase records, all four defeat effects, a one-time reinforcement, UI
+metadata, and an exact reinforced-battle save round trip; and a 151-operation
+inventory replay covering all four members, capacity pressure, every goods
+verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once
 step/battle/rest transformations, bounded repair and lodging transactions,
 all explicit item-policy families, 34 shared-control inputs, six
@@ -454,7 +462,9 @@ runtime content and writes a deterministic evidence summary under `build/`.
 `packaging/production-scale.json` separately freezes the original production
 minimums; its checked dashboard reports every current count and deficit and
 supports a stricter completion mode without treating a foundation as finished
-content. The current encounter batch contributes 24 enemies, 24 groups, eight
+content. Six of sixteen minima now pass: four core members, twelve regions,
+eight milestones, 32 abilities, 20 optional stories, and callbacks in every
+region. The current encounter batch contributes 24 enemies, 24 groups, eight
 role families, four boss/set pieces, and complete profile/action/target/defeat
 coverage while the remaining scale deficits stay explicit.
 

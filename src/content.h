@@ -214,6 +214,15 @@ typedef enum pleb_script_kind {
     PLEB_SCRIPT_SERVICE
 } pleb_script_kind;
 
+typedef enum pleb_arc_callback_kind {
+    PLEB_ARC_CALLBACK_DEFAULT = 0,
+    PLEB_ARC_CALLBACK_PARTY,
+    PLEB_ARC_CALLBACK_MILESTONE,
+    PLEB_ARC_CALLBACK_CONDITION,
+    PLEB_ARC_CALLBACK_CHOICE,
+    PLEB_ARC_CALLBACK_COUNT
+} pleb_arc_callback_kind;
+
 typedef enum pleb_service_kind {
     PLEB_SERVICE_NONE = 0,
     PLEB_SERVICE_CHECKPOINT,
@@ -487,6 +496,8 @@ typedef struct pleb_object_def {
     int hint_count;
     const char *dialogue[PLEB_MAX_DIALOGUE_LINES];
     int dialogue_count;
+    const char *callbacks[PLEB_ARC_CALLBACK_COUNT];
+    int callback_count;
 } pleb_object_def;
 
 typedef enum pleb_campaign_opcode {

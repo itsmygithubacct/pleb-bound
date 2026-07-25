@@ -52,11 +52,13 @@ class ProductionScaleTests(unittest.TestCase):
         self.assertEqual(
             first["counts"]["npc_object_interactions"], 83
         )
-        self.assertEqual(first["counts"]["optional_side_stories"], 6)
-        self.assertEqual(first["counts"]["regional_callbacks"], 4)
+        self.assertEqual(first["counts"]["optional_side_stories"], 20)
+        self.assertEqual(first["counts"]["regional_callbacks"], 12)
         self.assertEqual(first["counts"]["battle_visual_profiles"], 4)
         self.assertEqual(first["deficits"]["major_regions"], 0)
         self.assertEqual(first["deficits"]["ability_records"], 0)
+        self.assertEqual(first["deficits"]["optional_side_stories"], 0)
+        self.assertEqual(first["deficits"]["regional_callbacks"], 0)
         self.assertEqual(
             set(first["coverage"]["area_kinds"]),
             VALIDATOR.AREA_KINDS,
@@ -82,6 +84,9 @@ class ProductionScaleTests(unittest.TestCase):
         self.assertEqual(first["coverage"]["field_actor_count"], 24)
         self.assertEqual(
             len(first["coverage"]["visible_encounter_groups"]), 21
+        )
+        self.assertEqual(
+            first["coverage"]["callback_regions"], list(range(12))
         )
 
     def test_rejects_reordered_target_contract(self) -> None:

@@ -21,6 +21,7 @@ MAX_STORE_STOCK = 8
 MAX_SERVICE_HINTS = 4
 MAX_CAMPAIGN_INSTRUCTIONS = 24
 EXPECTED_CAMPAIGN_MILESTONES = 8
+EXPECTED_REGIONAL_ARCS = 20
 MAX_CAMPAIGN_FLAGS = 64
 MAX_CAMPAIGN_VARIABLES = 8
 MAX_ENEMIES = 3
@@ -351,6 +352,13 @@ SCRIPTS = {
     "ending": "PLEB_SCRIPT_ENDING",
     "service": "PLEB_SCRIPT_SERVICE",
 }
+ARC_CALLBACK_KEYS = (
+    "default",
+    "party",
+    "milestone",
+    "condition",
+    "choice",
+)
 SERVICES = {
     "checkpoint_phone": "PLEB_SERVICE_CHECKPOINT",
     "corner_mart_shop": "PLEB_SERVICE_STORE",
@@ -1988,6 +1996,8 @@ def validate(data: object) -> dict:
     objects = data["objects"]
     flags: set[int] = set()
     positions: set[tuple[int, int, int]] = set()
+    arc_regions: set[int] = set()
+    arc_count = 0
     for obj in objects:
         context = f"object {identifier(obj, 'object')}"
         area_index = integer(obj, "area", -1)
@@ -2014,7 +2024,7 @@ def validate(data: object) -> dict:
         if not isinstance(dialogue, list) or not 1 <= len(dialogue) <= MAX_DIALOGUE or not all(isinstance(v, str) and v for v in dialogue):
             fail(f"{context}.dialogue must contain one to {MAX_DIALOGUE} lines")
         bounded_integer(obj, "required_stage", 0, MAX_STAGE)
-        bounded_integer(obj, "set_stage", 0, MAX_STAGE)
+        set_stage = bounded_integer(obj, "set_stage", 0, MAX_STAGE)
         flag = bounded_integer(obj, "flag", -1, 63, -1)
         if flag >= 0:
             if flag in flags:
@@ -2041,6 +2051,29 @@ def validate(data: object) -> dict:
         actor = integer(obj, "actor", -1)
         if actor not in (-1, 0, 1, 2, 3):
             fail(f"{context}.actor is invalid")
+        callbacks = obj.get("callbacks")
+        if script == "arc":
+            if (
+                actor < 0
+                or flag < 0
+                or obj.get("once") is not True
+                or set_stage != 0
+                or not isinstance(callbacks, dict)
+                or set(callbacks) != set(ARC_CALLBACK_KEYS)
+                or any(
+                    not isinstance(callbacks[key], str)
+                    or not callbacks[key]
+                    for key in ARC_CALLBACK_KEYS
+                )
+            ):
+                fail(
+                    f"{context} arc needs an actor, one-shot flag, "
+                    "complete callbacks, and cannot advance chapter state"
+                )
+            arc_count += 1
+            arc_regions.add(area_index)
+        elif callbacks is not None:
+            fail(f"{context}.callbacks is only valid for arcs")
         join_actor = integer(obj, "join_actor", -1)
         leave_actor = integer(obj, "leave_actor", -1)
         if join_actor not in (-1, 1, 2, 3):
@@ -2155,6 +2188,14 @@ def validate(data: object) -> dict:
             fail(f"{context}.hints is only valid for hint services")
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
+    if (
+        arc_count != EXPECTED_REGIONAL_ARCS
+        or arc_regions != set(range(len(areas)))
+    ):
+        fail(
+            f"campaign requires {EXPECTED_REGIONAL_ARCS} arcs "
+            "with at least one in every region"
+        )
 
     field_enemies = data["field_enemies"]
     if not MIN_FIELD_ENEMIES <= len(field_enemies) <= MAX_FIELD_ENEMIES:
@@ -2754,6 +2795,12 @@ def emit(data: dict, source_bytes: bytes) -> str:
         hints_c = [
             c_string(hint) for hint in hints
         ] + ["NULL"] * (MAX_SERVICE_HINTS - len(hints))
+        callbacks = obj.get("callbacks")
+        callbacks_c = (
+            [c_string(callbacks[key]) for key in ARC_CALLBACK_KEYS]
+            if isinstance(callbacks, dict)
+            else ["NULL"] * len(ARC_CALLBACK_KEYS)
+        )
         lines.append("    {")
         lines.append(f"        .id = {c_string(obj['id'])}, .area = {obj['area']},")
         lines.append(f"        .x = {obj['position'][0]}, .y = {obj['position'][1]},")
@@ -2780,7 +2827,15 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"        .hints = {{{', '.join(hints_c)}}}, "
             f".hint_count = {len(hints)},"
         )
-        lines.append(f"        .dialogue = {{{dialogue_c}}}, .dialogue_count = {len(obj['dialogue'])}")
+        lines.append(
+            f"        .dialogue = {{{dialogue_c}}}, "
+            f".dialogue_count = {len(obj['dialogue'])},"
+        )
+        lines.append(
+            f"        .callbacks = {{{', '.join(callbacks_c)}}}, "
+            f".callback_count = "
+            f"{len(ARC_CALLBACK_KEYS) if callbacks is not None else 0}"
+        )
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_OBJECT_COUNT = {len(data['objects'])}u;", ""])
 

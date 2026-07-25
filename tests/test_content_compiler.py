@@ -275,6 +275,50 @@ class CampaignCompilerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "flag must be unique"):
             COMPILER.validate(data)
 
+    def test_rejects_incomplete_arc_callbacks(self) -> None:
+        data = deepcopy(self.data)
+        arc = next(
+            obj for obj in data["objects"] if obj["script"] == "arc"
+        )
+        del arc["callbacks"]["choice"]
+        with self.assertRaisesRegex(ValueError, "complete callbacks"):
+            COMPILER.validate(data)
+
+    def test_rejects_arc_that_advances_chapter_state(self) -> None:
+        data = deepcopy(self.data)
+        arc = next(
+            obj for obj in data["objects"] if obj["script"] == "arc"
+        )
+        arc["set_stage"] = 1
+        with self.assertRaisesRegex(ValueError, "cannot advance chapter"):
+            COMPILER.validate(data)
+
+    def test_rejects_callbacks_on_non_arc(self) -> None:
+        data = deepcopy(self.data)
+        source = next(
+            obj for obj in data["objects"] if obj["script"] == "arc"
+        )
+        target = next(
+            obj for obj in data["objects"] if obj["script"] == "dialogue"
+        )
+        target["callbacks"] = deepcopy(source["callbacks"])
+        with self.assertRaisesRegex(ValueError, "only valid for arcs"):
+            COMPILER.validate(data)
+
+    def test_rejects_region_without_arc(self) -> None:
+        data = deepcopy(self.data)
+        arc = next(
+            obj
+            for obj in data["objects"]
+            if obj["script"] == "arc" and obj["area"] == 11
+        )
+        arc["script"] = "dialogue"
+        del arc["callbacks"]
+        with self.assertRaisesRegex(
+            ValueError, "20 arcs.*every region"
+        ):
+            COMPILER.validate(data)
+
     def test_rejects_unknown_encounter_reference(self) -> None:
         data = deepcopy(self.data)
         data["areas"][0]["encounter_groups"] = [999]

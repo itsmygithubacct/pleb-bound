@@ -7073,6 +7073,45 @@ static bool object_already_done(const game_state *game,
     return object->once && story_flag_is_set(game, object->flag);
 }
 
+static int campaign_variable_named(const char *id)
+{
+    size_t index;
+    if (!id) return -1;
+    for (index = 0u; index < PLEB_CAMPAIGN_VARIABLE_COUNT; ++index)
+        if (strcmp(PLEB_CAMPAIGN_VARIABLES[index], id) == 0)
+            return (int)index;
+    return -1;
+}
+
+static const char *arc_callback_text(
+    const game_state *game, const pleb_object_def *object,
+    pleb_arc_callback_kind *selected_kind)
+{
+    pleb_arc_callback_kind kind = PLEB_ARC_CALLBACK_DEFAULT;
+    int choice_variable;
+    if (!game || !object || object->script != PLEB_SCRIPT_ARC ||
+        object->callback_count != PLEB_ARC_CALLBACK_COUNT)
+        return NULL;
+    choice_variable = campaign_variable_named("finale_route");
+    if (choice_variable >= 0 &&
+        game->campaign_variables[choice_variable] != 0) {
+        kind = PLEB_ARC_CALLBACK_CHOICE;
+    } else if (
+        object->actor >= 0 && object->actor < PLEB_PARTY_COUNT &&
+        (game->joined_mask &
+         (UINT32_C(1) << (unsigned int)object->actor)) != UINT32_C(0) &&
+        game->party[object->actor].condition != PLEB_CONDITION_NONE) {
+        kind = PLEB_ARC_CALLBACK_CONDITION;
+    } else if (game->milestone_flags != UINT32_C(0)) {
+        kind = PLEB_ARC_CALLBACK_MILESTONE;
+    } else if (game->joined_mask != PLEB_PARTY_MASK ||
+               game->guest.active) {
+        kind = PLEB_ARC_CALLBACK_PARTY;
+    }
+    if (selected_kind) *selected_kind = kind;
+    return object->callbacks[kind];
+}
+
 static game_event use_rest_service(
     game_state *game, const pleb_object_def *object)
 {
@@ -8289,6 +8328,22 @@ game_event game_action(game_state *game)
                        "The plot requests chapter %d before proceeding.",
                        object->required_stage);
         return GAME_EVENT_ERROR;
+    }
+    if (object->script == PLEB_SCRIPT_ARC &&
+        object_already_done(game, object)) {
+        const char *callback =
+            arc_callback_text(game, object, NULL);
+        if (!callback) {
+            set_message(game, "That callback misplaced its next line.");
+            return GAME_EVENT_ERROR;
+        }
+        game->mode = GAME_MODE_WORLD;
+        game->return_mode = GAME_MODE_WORLD;
+        game->dialogue_object = -1;
+        game->dialogue_line = 0;
+        dismount_party(game);
+        set_message(game, callback);
+        return GAME_EVENT_DIALOGUE;
     }
     game->dialogue_object = object_index;
     game->dialogue_line = 0;
@@ -12260,8 +12315,6 @@ static bool run_authored_campaign_route(
         return false;
     visited |= UINT32_C(1) << 2;
     if (!interact_object_for_test(
-            game, pleb_object_index("mos_cousin")) ||
-        !interact_object_for_test(
             game, pleb_object_index("mall_cop")) ||
         !settle_test_battle(game) ||
         !interact_object_for_test(
@@ -12270,11 +12323,6 @@ static bool run_authored_campaign_route(
         return false;
     visited |= UINT32_C(1) << 3;
     if (!interact_object_for_test(
-            game, pleb_object_index("lunar_laundress")) ||
-        game_inventory_quantity(
-            game, PLEB_ROLE_ODDBALL,
-            pleb_item_index("forecast_cap")) != 1 ||
-        !interact_object_for_test(
             game, pleb_object_index("moon_principal")) ||
         !settle_test_battle(game) ||
         !interact_object_for_test(
@@ -21011,15 +21059,17 @@ static bool run_balance_route(game_state *game, int style)
             game, pleb_object_index("voting_hydrant")) ||
         !interact_object_for_test(
             game, pleb_object_index("mall_door")) ||
-        !interact_object_for_test(
-            game, pleb_object_index("mos_cousin")) ||
+        (style > 0 &&
+         !interact_object_for_test(
+             game, pleb_object_index("mos_cousin"))) ||
         !interact_object_for_test(
             game, pleb_object_index("mall_cop")) ||
         !settle_balance_battle(game, first_peaceful) ||
         !interact_object_for_test(
             game, pleb_object_index("moon_escalator")) ||
-        !interact_object_for_test(
-            game, pleb_object_index("lunar_laundress")) ||
+        (style > 0 &&
+         !interact_object_for_test(
+             game, pleb_object_index("lunar_laundress"))) ||
         !interact_object_for_test(
             game, pleb_object_index("moon_principal")) ||
         !settle_balance_battle(game, second_peaceful) ||
@@ -21055,7 +21105,7 @@ bool game_balance_replay_test(
         (UINT32_C(1) << PLEB_PSI_CURE)
     };
     static const int expected_route_bonds[3][PLEB_PARTY_COUNT] = {
-        {0, 2, 2, 0},
+        {0, 0, 0, 0},
         {3, 5, 5, 3},
         {5, 7, 7, 5}
     };
@@ -22043,6 +22093,8 @@ bool game_campaign_replay_test(
     int dot_quantity;
     pleb_condition dot_condition = PLEB_CONDITION_DROWSY;
     size_t program_index;
+    size_t object_index;
+    uint64_t arc_flag_mask = UINT64_C(0);
     int owner;
     int next;
 
@@ -22072,6 +22124,19 @@ bool game_campaign_replay_test(
         return fail_test(
             error, error_size,
             "authored world traversal coverage is incomplete");
+    for (object_index = 0u;
+         object_index < PLEB_OBJECT_COUNT;
+         ++object_index) {
+        const pleb_object_def *object =
+            &PLEB_OBJECTS[object_index];
+        if (object->script == PLEB_SCRIPT_ARC)
+            arc_flag_mask |=
+                UINT64_C(1) << (unsigned int)object->flag;
+    }
+    if ((traversed.object_flags & arc_flag_mask) != UINT64_C(0))
+        return fail_test(
+            error, error_size,
+            "authored critical traversal completed an optional arc");
     result.coverage_mask |= GAME_REPLAY_CAMPAIGN_TRAVERSAL;
     for (program_index = 0u;
          program_index < PLEB_CAMPAIGN_PROGRAM_COUNT;
@@ -22438,6 +22503,278 @@ bool game_campaign_replay_test(
                 result.separations, result.skips,
                 result.battles, result.gate_checks,
                 result.traversal_steps, result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
+enum {
+    SIDE_STORY_REPLAY_CATALOG = UINT32_C(1),
+    SIDE_STORY_REPLAY_REGIONS = UINT32_C(2),
+    SIDE_STORY_REPLAY_CONTEXTS = UINT32_C(4),
+    SIDE_STORY_REPLAY_REPEAT = UINT32_C(8),
+    SIDE_STORY_REPLAY_SAVE = UINT32_C(16),
+    SIDE_STORY_REPLAY_ALL =
+        SIDE_STORY_REPLAY_CATALOG |
+        SIDE_STORY_REPLAY_REGIONS |
+        SIDE_STORY_REPLAY_CONTEXTS |
+        SIDE_STORY_REPLAY_REPEAT |
+        SIDE_STORY_REPLAY_SAVE
+};
+
+static uint32_t replay_hash_text(uint32_t hash, const char *text)
+{
+    if (!text) return replay_hash_step(hash, UINT32_MAX);
+    while (*text != '\0') {
+        hash = replay_hash_step(
+            hash, (uint32_t)(unsigned char)*text);
+        text++;
+    }
+    return replay_hash_step(hash, UINT32_C(0));
+}
+
+static bool configure_arc_callback_probe(
+    game_state *game, const pleb_object_def *object,
+    pleb_arc_callback_kind kind)
+{
+    int choice_variable;
+    int absent;
+    if (!game || !object || object->script != PLEB_SCRIPT_ARC ||
+        object->actor < 0 || object->actor >= PLEB_PARTY_COUNT ||
+        object->flag < 0 || object->flag >= 64 ||
+        kind < PLEB_ARC_CALLBACK_DEFAULT ||
+        kind >= PLEB_ARC_CALLBACK_COUNT)
+        return false;
+    game_init(game);
+    if (!game_party_join(game, PLEB_ROLE_INVENTOR))
+        return false;
+    game->object_flags |=
+        UINT64_C(1) << (unsigned int)object->flag;
+    switch (kind) {
+    case PLEB_ARC_CALLBACK_DEFAULT:
+        break;
+    case PLEB_ARC_CALLBACK_PARTY:
+        absent = object->actor == PLEB_ROLE_PAL ?
+                 PLEB_ROLE_ODDBALL : PLEB_ROLE_PAL;
+        game->joined_mask &=
+            ~(UINT32_C(1) << (unsigned int)absent);
+        rejoin_followers(game);
+        break;
+    case PLEB_ARC_CALLBACK_MILESTONE:
+        game->milestone_flags = UINT32_C(1);
+        break;
+    case PLEB_ARC_CALLBACK_CONDITION:
+        game->party[object->actor].condition =
+            PLEB_CONDITION_DIZZY;
+        break;
+    case PLEB_ARC_CALLBACK_CHOICE:
+        choice_variable = campaign_variable_named("finale_route");
+        if (choice_variable < 0) return false;
+        game->campaign_variables[choice_variable] = 2;
+        break;
+    default:
+        return false;
+    }
+    return true;
+}
+
+bool game_side_story_replay_test(
+    pleb_side_story_replay_report *report,
+    char *error, size_t error_size)
+{
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t roundtrip[GAME_SAVE_BYTES];
+    game_state persistent;
+    game_state restored;
+    pleb_side_story_replay_report result = {0};
+    uint64_t expected_arc_flags = UINT64_C(0);
+    uint32_t expected_regions =
+        (UINT32_C(1) << (unsigned int)PLEB_AREA_COUNT) -
+        UINT32_C(1);
+    size_t object_index;
+    int variable_index;
+    result.hash = UINT32_C(2166136261);
+    game_init(&persistent);
+    if (!game_party_join(&persistent, PLEB_ROLE_INVENTOR))
+        return fail_test(
+            error, error_size,
+            "side-story replay could not assemble the full party");
+    for (object_index = 0u;
+         object_index < PLEB_OBJECT_COUNT; ++object_index) {
+        const pleb_object_def *object =
+            &PLEB_OBJECTS[object_index];
+        pleb_arc_callback_kind kind;
+        int bond_before;
+        if (object->script != PLEB_SCRIPT_ARC) continue;
+        if (object->callback_count != PLEB_ARC_CALLBACK_COUNT ||
+            object->flag < 0 || object->flag >= 64 ||
+            (expected_arc_flags &
+             (UINT64_C(1) << (unsigned int)object->flag)) !=
+                UINT64_C(0))
+            return fail_test(
+                error, error_size,
+                "side-story catalog has invalid callback metadata");
+        expected_arc_flags |=
+            UINT64_C(1) << (unsigned int)object->flag;
+        result.region_mask |=
+            UINT32_C(1) << (unsigned int)object->area;
+        bond_before = persistent.party[object->actor].bond;
+        if (!interact_object_for_test(
+                &persistent, (int)object_index) ||
+            !story_flag_is_set(&persistent, object->flag) ||
+            persistent.party[object->actor].bond !=
+                minimum_int(10, bond_before + 2) ||
+            persistent.milestone_flags != UINT32_C(0) ||
+            persistent.campaign_complete)
+            return fail_test(
+                error, error_size,
+                "optional story changed critical progression or failed");
+        result.stories++;
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)(unsigned int)object_index << 16 |
+            (uint32_t)(unsigned int)object->area << 8 |
+            (uint32_t)(unsigned int)object->actor);
+        for (kind = PLEB_ARC_CALLBACK_DEFAULT;
+             kind < PLEB_ARC_CALLBACK_COUNT;
+             kind = (pleb_arc_callback_kind)((int)kind + 1)) {
+            game_state probe;
+            pleb_party_member party_before[PLEB_PARTY_COUNT];
+            pleb_arc_callback_kind selected =
+                PLEB_ARC_CALLBACK_COUNT;
+            const char *expected;
+            uint64_t object_flags_before;
+            uint32_t milestones_before;
+            uint32_t joined_before;
+            int campaign_variables_before[
+                GAME_CAMPAIGN_VARIABLE_SLOTS];
+            int story_stage_before;
+            int cash_before;
+            bool complete_before;
+            if (!configure_arc_callback_probe(
+                    &probe, object, kind))
+                return fail_test(
+                    error, error_size,
+                    "side-story callback probe setup failed");
+            expected = arc_callback_text(
+                &probe, object, &selected);
+            if (!expected || selected != kind ||
+                strcmp(expected, object->callbacks[kind]) != 0) {
+                return fail_test(
+                    error, error_size,
+                    "side-story callback context selected the wrong line");
+            }
+            memcpy(
+                party_before, probe.party,
+                sizeof party_before);
+            memcpy(
+                campaign_variables_before,
+                probe.campaign_variables,
+                sizeof campaign_variables_before);
+            object_flags_before = probe.object_flags;
+            milestones_before = probe.milestone_flags;
+            joined_before = probe.joined_mask;
+            story_stage_before = probe.story_stage;
+            cash_before = probe.cash;
+            complete_before = probe.campaign_complete;
+            if (!interact_object_for_test(
+                    &probe, (int)object_index) ||
+                probe.mode != GAME_MODE_WORLD ||
+                strcmp(probe.message, expected) != 0 ||
+                probe.object_flags != object_flags_before ||
+                probe.milestone_flags != milestones_before ||
+                probe.joined_mask != joined_before ||
+                probe.story_stage != story_stage_before ||
+                probe.cash != cash_before ||
+                probe.campaign_complete != complete_before ||
+                memcmp(
+                    probe.party, party_before,
+                    sizeof party_before) != 0 ||
+                memcmp(
+                    probe.campaign_variables,
+                    campaign_variables_before,
+                    sizeof campaign_variables_before) != 0)
+                return fail_test(
+                    error, error_size,
+                    "side-story callback replay mutated one-shot state");
+            result.callback_mask |=
+                UINT32_C(1) << (unsigned int)kind;
+            result.callback_samples++;
+            result.repeat_interactions++;
+            result.hash = replay_hash_step(
+                result.hash,
+                (uint32_t)(unsigned int)object_index << 8 |
+                (uint32_t)(unsigned int)kind);
+            result.hash = replay_hash_text(
+                result.hash, expected);
+        }
+    }
+    result.coverage_mask |=
+        SIDE_STORY_REPLAY_CATALOG |
+        SIDE_STORY_REPLAY_CONTEXTS |
+        SIDE_STORY_REPLAY_REPEAT;
+    if (result.region_mask == expected_regions)
+        result.coverage_mask |= SIDE_STORY_REPLAY_REGIONS;
+    if ((persistent.object_flags & expected_arc_flags) !=
+            expected_arc_flags ||
+        persistent.story_stage != 0 ||
+        game_save_encode(&persistent, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        (restored.object_flags & expected_arc_flags) !=
+            expected_arc_flags ||
+        game_save_encode(&restored, roundtrip) != GAME_SAVE_BYTES ||
+        memcmp(payload, roundtrip, sizeof payload) != 0)
+        return fail_test(
+            error, error_size,
+            "side-story completion state did not round-trip exactly");
+    result.roundtrips = 1;
+    result.coverage_mask |= SIDE_STORY_REPLAY_SAVE;
+    for (variable_index = 0;
+         variable_index < GAME_CAMPAIGN_VARIABLE_SLOTS;
+         ++variable_index)
+        if (persistent.campaign_variables[variable_index] != 0)
+            return fail_test(
+                error, error_size,
+                "optional stories changed a critical campaign variable");
+    result.hash = replay_hash_step(result.hash, PLEB_CONTENT_CRC);
+    result.hash = replay_hash_step(result.hash, result.coverage_mask);
+    result.hash = replay_hash_step(result.hash, result.callback_mask);
+    result.hash = replay_hash_step(result.hash, result.region_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.stories);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.callback_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.repeat_interactions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    if (result.coverage_mask != SIDE_STORY_REPLAY_ALL ||
+        result.callback_mask !=
+            (UINT32_C(1) << PLEB_ARC_CALLBACK_COUNT) -
+                UINT32_C(1) ||
+        result.region_mask != expected_regions ||
+        result.stories != 20 ||
+        result.callback_samples !=
+            20 * PLEB_ARC_CALLBACK_COUNT ||
+        result.repeat_interactions !=
+            result.callback_samples ||
+        result.roundtrips != 1 ||
+        result.hash != GAME_EXPECTED_SIDE_STORY_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "side-story replay mismatch coverage=%08" PRIx32
+                " callbacks=%08" PRIx32
+                " regions=%08" PRIx32
+                " stories=%d samples=%d repeats=%d saves=%d "
+                "hash=%08" PRIx32,
+                result.coverage_mask, result.callback_mask,
+                result.region_mask, result.stories,
+                result.callback_samples,
+                result.repeat_interactions,
+                result.roundtrips, result.hash);
         return false;
     }
     if (report) *report = result;
@@ -23295,6 +23632,7 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_role_replay_test(NULL, error, error_size) ||
         !game_balance_replay_test(NULL, error, error_size) ||
         !game_campaign_replay_test(NULL, error, error_size) ||
+        !game_side_story_replay_test(NULL, error, error_size) ||
         !game_enemy_ai_replay_test(NULL, error, error_size))
         return false;
     if (error && error_size) error[0] = '\0';
