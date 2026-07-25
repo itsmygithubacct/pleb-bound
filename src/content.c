@@ -188,12 +188,15 @@ bool pleb_content_validate(char *error, size_t error_size)
     size_t index;
     uint32_t represented_families = UINT32_C(0);
     uint32_t represented_policies = UINT32_C(0);
+    int power_categories[PLEB_POWER_CATEGORY_COUNT] = {0};
+    int power_owners[PLEB_PARTY_COUNT] = {0};
+    bool four_tier_power_family = false;
     int row;
     if (PLEB_MEMBER_COUNT != PLEB_PARTY_COUNT ||
         PLEB_PROGRESSION.max_level != PLEB_MAX_LEVEL ||
         PLEB_AREA_COUNT < 4u ||
         PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
-        PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
+        PLEB_PSI_COUNT != 32u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
         PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
@@ -569,23 +572,78 @@ bool pleb_content_validate(char *error, size_t error_size)
                            power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
                            power->effect == PLEB_PSI_ABILITY_SHIELD ||
                            power->effect == PLEB_PSI_COUNTER ||
-                           power->effect == PLEB_PSI_REFLECT;
+                           power->effect == PLEB_PSI_REFLECT ||
+                           power->effect == PLEB_PSI_RESTORE_PP ||
+                           power->effect == PLEB_PSI_REVIVE;
+        bool neutral_effect = power->effect == PLEB_PSI_RECALL ||
+                              power->effect == PLEB_PSI_TRAVEL;
         bool ally_target = power->target == PLEB_TARGET_SELF ||
                            power->target == PLEB_TARGET_ONE_ALLY ||
                            power->target == PLEB_TARGET_ALL_ALLIES;
         bool enemy_target = power->target == PLEB_TARGET_ONE_ENEMY ||
                             power->target == PLEB_TARGET_ENEMY_GROUP ||
                             power->target == PLEB_TARGET_ALL_ENEMIES;
-        if (power->target < PLEB_TARGET_SELF ||
+        uint32_t valid_contexts =
+            PLEB_POWER_BATTLE | PLEB_POWER_FIELD_USE;
+        bool powered_effect = power->effect == PLEB_PSI_DAMAGE ||
+                              power->effect == PLEB_PSI_HEAL ||
+                              power->effect == PLEB_PSI_MOOD ||
+                              power->effect == PLEB_PSI_RESTORE_PP ||
+                              power->effect == PLEB_PSI_REVIVE;
+        size_t other;
+        if (!power->id || !power->name || !power->description ||
+            !power->family || power->family[0] == '\0' ||
+            power->owner < 0 || power->owner >= PLEB_PARTY_COUNT ||
+            power->unlock_level < 1 ||
+            power->unlock_level > PLEB_MAX_LEVEL ||
+            power->unlock_bond < 0 || power->unlock_bond > 10 ||
+            power->unlock_stage < 0 || power->unlock_stage > 20 ||
+            power->resource != PLEB_POWER_RESOURCE_PP ||
+            power->cost < 1 ||
+            power->consume < PLEB_POWER_CONSUME_ON_CAST ||
+            power->consume >= PLEB_POWER_CONSUME_COUNT ||
+            power->category < PLEB_POWER_OFFENSE ||
+            power->category >= PLEB_POWER_CATEGORY_COUNT ||
+            power->tier < 1 || power->tier > 4 ||
+            power->contexts == UINT32_C(0) ||
+            (power->contexts & ~valid_contexts) != UINT32_C(0) ||
+            power->effect < PLEB_PSI_DAMAGE ||
+            power->effect >= PLEB_PSI_EFFECT_COUNT ||
+            power->target < PLEB_TARGET_SELF ||
             power->target >= PLEB_TARGET_MODE_COUNT ||
             power->accuracy < 0 || power->accuracy > 100 ||
             power->hits < 1 || power->hits > 3 ||
             (ally_effect && enemy_target) ||
-            (!ally_effect && ally_target) ||
+            (!ally_effect && !neutral_effect && ally_target) ||
+            (neutral_effect &&
+             (power->target != PLEB_TARGET_NONE ||
+              power->contexts != PLEB_POWER_FIELD_USE)) ||
+            (power->effect == PLEB_PSI_REVIVE &&
+             power->target != PLEB_TARGET_ONE_ALLY &&
+             power->target != PLEB_TARGET_ALL_ALLIES) ||
             (ally_effect && power->accuracy != 0) ||
-            (!ally_effect && power->accuracy < 1) ||
+            (!ally_effect && !neutral_effect && power->accuracy < 1) ||
+            (neutral_effect && power->accuracy != 0) ||
+            (powered_effect && power->power < 1) ||
             (power->hits > 1 && power->effect != PLEB_PSI_DAMAGE))
             message = "compiled PSI target mode is invalid";
+        else if ((power->category == PLEB_POWER_FIELD ||
+                  power->category == PLEB_POWER_TELEPORT) &&
+                 power->contexts != PLEB_POWER_FIELD_USE)
+            message = "compiled field PSI context is invalid";
+        else if (power->category != PLEB_POWER_FIELD &&
+                 power->category != PLEB_POWER_TELEPORT &&
+                 power->category != PLEB_POWER_RECOVERY &&
+                 power->contexts != PLEB_POWER_BATTLE)
+            message = "compiled battle PSI context is invalid";
+        else if ((power->contexts & PLEB_POWER_FIELD_USE) != 0u &&
+                 (power->consume != PLEB_POWER_CONSUME_ON_EFFECT ||
+                  (power->effect != PLEB_PSI_HEAL &&
+                   power->effect != PLEB_PSI_CURE &&
+                   power->effect != PLEB_PSI_REVIVE &&
+                   power->effect != PLEB_PSI_RECALL &&
+                   power->effect != PLEB_PSI_TRAVEL)))
+            message = "compiled field PSI policy is invalid";
         else if (((power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
                    power->effect == PLEB_PSI_COUNTER) &&
                   (power->power < 1 || power->charges < 1 ||
@@ -603,7 +661,74 @@ bool pleb_content_validate(char *error, size_t error_size)
                  power->effect != PLEB_PSI_REFLECT &&
                  (power->charges != 0 || power->duration != 0))
             message = "compiled non-defense PSI has defense metadata";
+        if (message) continue;
+        power_owners[power->owner]++;
+        power_categories[power->category]++;
+        for (other = 0u; !message && other < index; ++other)
+            if (strcmp(PLEB_PSI[other].family, power->family) == 0 &&
+                (PLEB_PSI[other].owner != power->owner ||
+                 PLEB_PSI[other].category != power->category ||
+                 PLEB_PSI[other].tier == power->tier))
+                message = "compiled PSI family metadata is inconsistent";
     }
+    for (index = 0u; !message && index < PLEB_PSI_COUNT; ++index) {
+        const pleb_psi_def *first = &PLEB_PSI[index];
+        const pleb_psi_def *tiers[4] = {NULL, NULL, NULL, NULL};
+        size_t family_count = 0u;
+        size_t other;
+        bool first_record = true;
+        for (other = 0u; other < index; ++other)
+            if (strcmp(PLEB_PSI[other].family, first->family) == 0) {
+                first_record = false;
+                break;
+            }
+        if (!first_record) continue;
+        for (other = index; other < PLEB_PSI_COUNT; ++other)
+            if (strcmp(PLEB_PSI[other].family, first->family) == 0) {
+                int tier = PLEB_PSI[other].tier;
+                family_count++;
+                if (tier >= 1 && tier <= 4)
+                    tiers[tier - 1] = &PLEB_PSI[other];
+            }
+        if (family_count < 1u || family_count > 4u)
+            message = "compiled PSI family size is invalid";
+        for (other = 0u; !message && other < family_count; ++other)
+            if (!tiers[other])
+                message = "compiled PSI family tiers are not contiguous";
+        if (!message && family_count == 4u) {
+            int tier;
+            int breadth[4];
+            for (tier = 0; tier < 4; ++tier) {
+                switch (tiers[tier]->target) {
+                case PLEB_TARGET_ONE_ENEMY: breadth[tier] = 1; break;
+                case PLEB_TARGET_ENEMY_GROUP: breadth[tier] = 2; break;
+                case PLEB_TARGET_ALL_ENEMIES: breadth[tier] = 3; break;
+                default: breadth[tier] = 0; break;
+                }
+            }
+            for (tier = 1; !message && tier < 4; ++tier)
+                if (tiers[tier - 1]->power >= tiers[tier]->power ||
+                    tiers[tier - 1]->accuracy >= tiers[tier]->accuracy ||
+                    tiers[tier - 1]->cost >= tiers[tier]->cost ||
+                    breadth[tier - 1] > breadth[tier])
+                    message = "compiled four-tier PSI family does not grow";
+            if (!message &&
+                (breadth[0] != 1 || breadth[1] != 2 ||
+                 breadth[2] != 3 || breadth[3] != 3))
+                message = "compiled four-tier PSI target breadth is invalid";
+            four_tier_power_family = true;
+        }
+    }
+    for (index = 0u; !message && index < PLEB_PARTY_COUNT; ++index)
+        if (power_owners[index] != 8)
+            message = "compiled party PSI ownership is incomplete";
+    for (index = 0u;
+         !message && index < PLEB_POWER_CATEGORY_COUNT;
+         ++index)
+        if (power_categories[index] < 2)
+            message = "compiled PSI categories are incomplete";
+    if (!message && !four_tier_power_family)
+        message = "compiled four-tier PSI family is missing";
     for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index) {
         uint32_t valid_immunities =
             (UINT32_C(1) << PLEB_PSI_DAMAGE) |

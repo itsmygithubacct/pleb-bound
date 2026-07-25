@@ -42,10 +42,11 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 4)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 41, "PARTIAL": 24, "MISSING": 22},
+            {"DONE": 46, "PARTIAL": 22, "MISSING": 19},
         )
-        self.assertEqual(first["evidence_links"], 385)
+        self.assertEqual(first["evidence_links"], 429)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
+        self.assertEqual(first["stable_id_counts"]["abilities"], 32)
         self.assertEqual(first["stable_id_counts"]["goods"], 15)
         self.assertEqual(first["stable_id_counts"]["services"], 9)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)

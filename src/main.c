@@ -22,6 +22,8 @@ _Static_assert(GAME_EXPECTED_INVENTORY_REPLAY_CRC != 0u,
                "inventory-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_PROGRESSION_REPLAY_CRC != 0u,
                "progression-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_POWER_REPLAY_CRC != 0u,
+               "power-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -166,6 +168,7 @@ static int render_test(const char *path)
     char hazard_path[PATH_MAX];
     char scooter_path[PATH_MAX];
     char travel_path[PATH_MAX];
+    char power_path[PATH_MAX];
     char inventory_path[PATH_MAX];
     char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
@@ -331,6 +334,36 @@ static int render_test(const char *path)
         (size_t)path_length >= sizeof travel_path ||
         !sr_write_ppm(
             ki_td_soft_canvas(&renderer), travel_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+    game.story_stage = 2;
+    game.active_member = PLEB_ROLE_INVENTOR;
+    game.selected_party = PLEB_ROLE_KID;
+    game.selected_psi[PLEB_ROLE_INVENTOR] =
+        pleb_psi_for_member(PLEB_ROLE_INVENTOR, 4);
+    game.party[PLEB_ROLE_INVENTOR].learned_psi |=
+        UINT32_C(1) <<
+        (unsigned int)game.selected_psi[PLEB_ROLE_INVENTOR];
+    game.mode = GAME_MODE_POWER;
+    game.return_mode = GAME_MODE_WORLD;
+    (void)snprintf(
+        game.message, sizeof game.message,
+        "BERYL: FIELD T1 // 5 PP // Sidewalk Patch -> PIP.");
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        power_path, sizeof power_path, "%s.power.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof power_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), power_path))
         goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
@@ -574,7 +607,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=19 file=%s\n",
+                 "suite=%08x states=20 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -1036,6 +1069,29 @@ static int progression_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int power_replay_test(void)
+{
+    pleb_power_replay_report report;
+    char error[256];
+    if (!game_power_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL power-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS power-replay coverage=%08x powers=%d categories=%d "
+        "families=%d tiers=%d unlocks=%d battle=%d field=%d "
+        "recovery=%d costs=%d roundtrips=%d hash=%08x\n",
+        report.coverage_mask, report.powers,
+        report.categories, report.families,
+        report.tier_samples, report.unlock_samples,
+        report.battle_samples, report.field_samples,
+        report.recovery_samples, report.cost_samples,
+        report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1115,7 +1171,12 @@ static void handle_key(const kittykb_event *event, game_state *game,
     else if (!repeat && event_letter(event, 'x'))
         result = game_battle_command(game, PLEB_COMMAND_AUTO);
     else if (!repeat && event_letter(event, 'p'))
-        result = game_cycle_psi(game, 1);
+        result =
+            game->mode == GAME_MODE_WORLD ?
+            game_toggle_power(game) :
+            game->mode == GAME_MODE_POWER ?
+            game_power_cycle_owner(game, 1) :
+            game_cycle_psi(game, 1);
     else if (!repeat && event_letter(event, 'i'))
         result = game_apply_control(game, PLEB_CONTROL_INVENTORY);
     else if (!repeat && event_letter(event, 'f'))
@@ -1261,6 +1322,7 @@ static void usage(const char *program)
         "--graphics-test | --battle-replay-test | --field-replay-test | "
         "--inventory-replay-test | --service-replay-test | "
         "--progression-replay-test | "
+        "--power-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1292,6 +1354,8 @@ int main(int argc, char **argv)
         return service_replay_test();
     if (argc == 2 && strcmp(argv[1], "--progression-replay-test") == 0)
         return progression_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--power-replay-test") == 0)
+        return power_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

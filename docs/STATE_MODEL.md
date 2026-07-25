@@ -290,6 +290,55 @@ fields reproduce every derived value, so no save-layout change is required.
 The decoder accepts and discards a prior v17 level-20 XP surplus, producing the
 single current cap representation on the next save.
 
+## Ability catalog and field-use policy
+
+The campaign authors exactly 32 PSI records, eight for each core member. Every
+record has a stable ID and explicit owner, effect, target mode, PP cost,
+consume policy, level/Bond/story-stage requirements, category, family, tier,
+and battle/field context mask. The categories are offense, recovery, status,
+defense, assist, field, teleport, and special. The compiler and runtime
+independently require two or more records in every category, reject
+effect/target/context mismatches, require contiguous tiers within a family, and
+require at least one four-tier family whose effect, reliability, cost, and
+target breadth never regress. Curb Pulse is the checked four-tier family: its
+targets grow from one enemy to one enemy kind to all enemies while authored
+power, Accuracy, and PP cost increase.
+
+Level, Bond, and story stage must all meet a record's unlock boundary. Learned
+bits refresh after progression, story advancement, new-game setup, and every
+save decode. The append-only stable ability order preserves the original first
+16 bit positions while the catalog grows to 32 records. Battle selection and
+Auto consider only learned battle-context records; the field menu considers
+only learned field-context records.
+
+P opens the transient field-power menu from the world. Up/Down selects a
+learned field record, P cycles conscious casters, and Left/Right selects a
+legal conscious ally, an unconscious revival target, or a known destination as
+appropriate. The menu exposes caster PP, category, tier, exact cost, target,
+and effect text. Sidewalk Patch raises rolling target HP, Weather Break clears
+the joined party's ordinary conditions, Revival Receipt restores a downed
+member at one displayed HP with a positive rolling target, Curb Recall returns
+the whole party to its checkpoint, and Visited Route Fold uses the same checked
+known-destination landing operation as other travel.
+
+`on_cast` records pay their PP once a legal battle cast begins, including an
+authored miss, resistance, or immunity. `on_effect` records pay only after at
+least one legal target changes. Field recovery and travel are `on_effect`;
+full resources, a conscious revival target, insufficient PP, an unknown or
+current landing, a battle-only record, an unsafe landing, and an alerted-enemy
+interruption all preserve PP and report the reason. A successful relocation
+checks the landing before paying, moves the complete party atomically, then
+closes the menu.
+
+The power menu is presentation state rather than a new save boundary. Encoding
+while it is open canonicalizes mode and return mode to world while preserving
+the selected stable ability and target/destination state; decoding and
+re-encoding produces the same v17 bytes. No save-version change is required.
+The deterministic power replay checks all 32 records, eight categories, 28
+families, four tier steps, 104 exact and immediately-below unlock boundaries,
+16 battle fixtures, 13 field fixtures, seven recovery boundaries, 15 PP-policy
+boundaries, and one exact v17 round trip. Its golden hash is `99cbbf07`.
+
 ## Battle sequence policy
 
 Each round creates one action token for every conscious joined member and every

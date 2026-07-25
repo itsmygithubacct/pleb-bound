@@ -197,6 +197,18 @@
 #define GAME_REPLAY_PROGRESSION_SAVE UINT32_C(128)
 #define GAME_REPLAY_PROGRESSION_UI UINT32_C(256)
 #define GAME_REPLAY_PROGRESSION_ALL UINT32_C(511)
+
+#define GAME_REPLAY_POWER_CATALOG UINT32_C(1)
+#define GAME_REPLAY_POWER_CATEGORIES UINT32_C(2)
+#define GAME_REPLAY_POWER_FAMILIES UINT32_C(4)
+#define GAME_REPLAY_POWER_UNLOCKS UINT32_C(8)
+#define GAME_REPLAY_POWER_BATTLE UINT32_C(16)
+#define GAME_REPLAY_POWER_FIELD UINT32_C(32)
+#define GAME_REPLAY_POWER_RECOVERY UINT32_C(64)
+#define GAME_REPLAY_POWER_COST UINT32_C(128)
+#define GAME_REPLAY_POWER_SAVE UINT32_C(256)
+#define GAME_REPLAY_POWER_UI UINT32_C(512)
+#define GAME_REPLAY_POWER_ALL UINT32_C(1023)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
@@ -247,6 +259,11 @@ static game_event complete_instant_field_encounter(
     game_state *game, const field_encounter_plan *plan);
 static bool battle_log_contains(const game_state *game,
                                 const char *needle);
+static bool psi_allows_context(const pleb_psi_def *power,
+                               pleb_power_context context);
+static game_event use_field_power(game_state *game);
+static void select_default_power_target(
+    game_state *game, const pleb_psi_def *power);
 
 static void set_message(game_state *game, const char *message)
 {
@@ -428,6 +445,22 @@ const char *game_stat_name(pleb_stat stat)
     case PLEB_STAT_LUCK: return "LUCK";
     case PLEB_STAT_RESISTANCE: return "RESISTANCE";
     case PLEB_STAT_COUNT: break;
+    }
+    return "?";
+}
+
+const char *game_power_category_name(int category)
+{
+    switch (category) {
+    case PLEB_POWER_OFFENSE: return "OFFENSE";
+    case PLEB_POWER_RECOVERY: return "RECOVERY";
+    case PLEB_POWER_STATUS: return "STATUS";
+    case PLEB_POWER_DEFENSE: return "DEFENSE";
+    case PLEB_POWER_ASSIST: return "ASSIST";
+    case PLEB_POWER_FIELD: return "FIELD";
+    case PLEB_POWER_TELEPORT: return "TELEPORT";
+    case PLEB_POWER_SPECIAL: return "SPECIAL";
+    case PLEB_POWER_CATEGORY_COUNT: break;
     }
     return "?";
 }
@@ -1172,11 +1205,14 @@ bool game_equipment_preview(const game_state *game, int owner, int item,
     return true;
 }
 
-static bool psi_unlocked(const pleb_party_member *member,
+static bool psi_unlocked(const game_state *game,
+                         const pleb_party_member *member,
                          const pleb_psi_def *power)
 {
-    return member && power && member->level >= power->unlock_level &&
-           member->bond >= power->unlock_bond;
+    return game && member && power &&
+           member->level >= power->unlock_level &&
+           member->bond >= power->unlock_bond &&
+           game->story_stage >= power->unlock_stage;
 }
 
 static void refresh_member_psi(game_state *game, int member_index)
@@ -1187,13 +1223,36 @@ static void refresh_member_psi(game_state *game, int member_index)
     member = &game->party[member_index];
     for (index = 0u; index < PLEB_PSI_COUNT && index < 32u; ++index)
         if (PLEB_PSI[index].owner == member_index &&
-            psi_unlocked(member, &PLEB_PSI[index]))
+            psi_unlocked(game, member, &PLEB_PSI[index]))
             member->learned_psi |= UINT32_C(1) << (unsigned int)index;
     if (game->selected_psi[member_index] < 0 ||
         (size_t)game->selected_psi[member_index] >= PLEB_PSI_COUNT ||
         (member->learned_psi &
          (UINT32_C(1) << (unsigned int)game->selected_psi[member_index])) == 0u)
         game->selected_psi[member_index] = pleb_psi_for_member(member_index, 0);
+}
+
+static void refresh_party_psi(game_state *game)
+{
+    int index;
+    if (!game) return;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        refresh_member_psi(game, index);
+}
+
+static int first_learned_power_for_context(
+    const game_state *game, int member_index, pleb_power_context context)
+{
+    size_t index;
+    if (!game || member_index < 0 || member_index >= PLEB_PARTY_COUNT)
+        return -1;
+    for (index = 0u; index < PLEB_PSI_COUNT && index < 32u; ++index)
+        if (PLEB_PSI[index].owner == member_index &&
+            psi_allows_context(&PLEB_PSI[index], context) &&
+            (game->party[member_index].learned_psi &
+             (UINT32_C(1) << (unsigned int)index)) != UINT32_C(0))
+            return (int)index;
+    return -1;
 }
 
 const char *game_selected_psi_name(const game_state *game)
@@ -2370,6 +2429,18 @@ static int lowest_target_hp(const game_state *game)
     return result;
 }
 
+static int first_unconscious(const game_state *game)
+{
+    int index;
+    if (!game) return -1;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) != UINT32_C(0) &&
+            game->party[index].hp <= 0)
+            return index;
+    return -1;
+}
+
 static bool enemy_active(const pleb_enemy_state *enemy)
 {
     return enemy && enemy->hp > 0 &&
@@ -2657,6 +2728,7 @@ static bool apply_story_progress(game_state *game,
         return false;
     game->object_flags = flags;
     game->story_stage = stage;
+    refresh_party_psi(game);
     return true;
 }
 
@@ -3697,6 +3769,15 @@ static game_event begin_composite_group(
     game->timing_grade = 0;
     game->active_member = first_conscious(game);
     dismount_party(game);
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_psi_def *selected =
+            pleb_psi(game->selected_psi[index]);
+        if (!selected ||
+            !psi_allows_context(selected, PLEB_POWER_BATTLE))
+            game->selected_psi[index] =
+                first_learned_power_for_context(
+                    game, index, PLEB_POWER_BATTLE);
+    }
     game->mode = GAME_MODE_ENCOUNTER;
     clear_battle_order(game);
     clear_battle_defenses(game);
@@ -4440,7 +4521,15 @@ static bool psi_effect_targets_allies(pleb_psi_effect effect)
            effect == PLEB_PSI_PHYSICAL_SHIELD ||
            effect == PLEB_PSI_ABILITY_SHIELD ||
            effect == PLEB_PSI_COUNTER ||
-           effect == PLEB_PSI_REFLECT;
+           effect == PLEB_PSI_REFLECT ||
+           effect == PLEB_PSI_RESTORE_PP ||
+           effect == PLEB_PSI_REVIVE;
+}
+
+static bool psi_allows_context(const pleb_psi_def *power,
+                               pleb_power_context context)
+{
+    return power && (power->contexts & (uint32_t)context) != UINT32_C(0);
 }
 
 static bool enemy_immune_to_psi(const game_state *game, int enemy_index,
@@ -4488,7 +4577,11 @@ static psi_target_masks resolve_psi_targets(game_state *game,
     if (!game || !power) return result;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         uint32_t bit = UINT32_C(1) << (unsigned int)index;
-        if ((game->joined_mask & bit) != 0u && game->party[index].hp > 0) {
+        bool eligible =
+            power->effect == PLEB_PSI_REVIVE ?
+            game->party[index].hp <= 0 :
+            game->party[index].hp > 0;
+        if ((game->joined_mask & bit) != 0u && eligible) {
             party_candidates |= bit;
             party_count++;
         }
@@ -4508,8 +4601,20 @@ static psi_target_masks resolve_psi_targets(game_state *game,
     } else if (power->target == PLEB_TARGET_ONE_ALLY) {
         if (party_target < 0 || party_target >= PLEB_PARTY_COUNT ||
             (party_candidates &
-             (UINT32_C(1) << (unsigned int)party_target)) == 0u)
-            party_target = lowest_target_hp(game);
+             (UINT32_C(1) << (unsigned int)party_target)) == 0u) {
+            if (power->effect == PLEB_PSI_REVIVE) {
+                party_target = -1;
+                for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+                    if ((party_candidates &
+                         (UINT32_C(1) <<
+                          (unsigned int)index)) != UINT32_C(0)) {
+                        party_target = index;
+                        break;
+                    }
+            } else {
+                party_target = lowest_target_hp(game);
+            }
+        }
         if (party_target >= 0)
             result.party =
                 UINT32_C(1) << (unsigned int)party_target;
@@ -4715,26 +4820,49 @@ static psi_application_result apply_psi_detailed(
             member->target_hp =
                 minimum_int(member->max_hp, member->target_hp + amount);
             result.amount += member->target_hp - old_target;
+            if (member->target_hp != old_target) result.affected++;
         } else if (power->effect == PLEB_PSI_CURE) {
+            pleb_condition old_condition = member->condition;
             member->condition = PLEB_CONDITION_NONE;
+            if (member->condition != old_condition) result.affected++;
         } else if (power->effect == PLEB_PSI_INSPIRE) {
+            pleb_condition old_condition = member->condition;
             member->condition = PLEB_CONDITION_INSPIRED;
+            if (member->condition != old_condition) result.affected++;
         } else if (power->effect == PLEB_PSI_PHYSICAL_SHIELD) {
             member->physical_shield =
                 power->power + defense_growth + grade;
             member->physical_shield_hits = power->charges;
+            result.affected++;
         } else if (power->effect == PLEB_PSI_ABILITY_SHIELD) {
             member->ability_shield =
                 power->power + defense_growth + grade;
             member->ability_shield_rounds = power->duration;
+            result.affected++;
         } else if (power->effect == PLEB_PSI_COUNTER) {
             member->counter_power =
                 power->power + defense_growth + grade;
             member->counter_hits = power->charges;
+            result.affected++;
         } else if (power->effect == PLEB_PSI_REFLECT) {
             member->reflect_hits = power->charges;
+            result.affected++;
+        } else if (power->effect == PLEB_PSI_RESTORE_PP) {
+            int old_pp = member->pp;
+            member->pp = minimum_int(member->max_pp,
+                                     member->pp + power->power);
+            result.amount += member->pp - old_pp;
+            if (member->pp != old_pp) result.affected++;
+        } else if (power->effect == PLEB_PSI_REVIVE) {
+            int restored_hp = minimum_int(member->max_hp, amount);
+            if (member->hp <= 0 && restored_hp > 0) {
+                member->hp = 1;
+                member->target_hp = maximum_int(1, restored_hp);
+                member->condition = PLEB_CONDITION_NONE;
+                result.amount += member->target_hp;
+                result.affected++;
+            }
         }
-        result.affected++;
     }
     return result;
 }
@@ -4744,6 +4872,21 @@ static int apply_psi(game_state *game, const pleb_psi_def *power,
 {
     return apply_psi_detailed(
         game, power, party_target, enemy_target, grade).affected;
+}
+
+static bool member_can_pay_power(const pleb_party_member *member,
+                                 const pleb_psi_def *power)
+{
+    return member && power &&
+           power->resource == PLEB_POWER_RESOURCE_PP &&
+           member->pp >= power->cost;
+}
+
+static void pay_power_cost(pleb_party_member *member,
+                           const pleb_psi_def *power)
+{
+    if (member_can_pay_power(member, power))
+        member->pp -= power->cost;
 }
 
 static void set_psi_result_message(game_state *game,
@@ -4800,6 +4943,20 @@ static void set_psi_result_message(game_state *game,
             "%s %s: %d target%s INSPIRED (+ACC/EVA/RES).",
             game_party_name(actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s");
+    } else if (power->effect == PLEB_PSI_RESTORE_PP) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: %d target%s recover %d PP.",
+            game_party_name(actor_index), power->name,
+            result->affected, result->affected == 1 ? "" : "s",
+            result->amount);
+    } else if (power->effect == PLEB_PSI_REVIVE) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s: %d friend%s revived with %d rolling HP.",
+            game_party_name(actor_index), power->name,
+            result->affected, result->affected == 1 ? "" : "s",
+            result->amount);
     } else {
         (void)snprintf(
             game->message, sizeof game->message,
@@ -5063,6 +5220,17 @@ static bool auto_psi_is_useful(const game_state *game,
                 return true;
         return false;
     }
+    if (power->effect == PLEB_PSI_RESTORE_PP) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            if ((game->joined_mask &
+                 (UINT32_C(1) << (unsigned int)index)) != 0u &&
+                game->party[index].hp > 0 &&
+                game->party[index].pp < game->party[index].max_pp)
+                return true;
+        return false;
+    }
+    if (power->effect == PLEB_PSI_REVIVE)
+        return first_unconscious(game) >= 0;
     if (power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
         power->effect == PLEB_PSI_ABILITY_SHIELD ||
         power->effect == PLEB_PSI_COUNTER ||
@@ -5155,10 +5323,11 @@ static pleb_command choose_auto_command(game_state *game, int actor_index)
     for (index = 0; (size_t)index < PLEB_PSI_COUNT; ++index) {
         const pleb_psi_def *power = pleb_psi(index);
         if (!power || power->owner != actor_index ||
+            !psi_allows_context(power, PLEB_POWER_BATTLE) ||
             power->effect != PLEB_PSI_HEAL ||
             (actor->learned_psi &
              (UINT32_C(1) << (unsigned int)index)) == 0u ||
-            actor->pp < power->cost ||
+            !member_can_pay_power(actor, power) ||
             (!urgent_heal &&
              actor->pp - power->cost < GAME_AUTO_PP_RESERVE) ||
             !auto_psi_is_useful(game, power, ally))
@@ -5176,12 +5345,15 @@ static pleb_command choose_auto_command(game_state *game, int actor_index)
         const pleb_psi_def *power = pleb_psi(index);
         int power_ally;
         if (!power || power->owner != actor_index ||
+            !psi_allows_context(power, PLEB_POWER_BATTLE) ||
             (actor->learned_psi &
              (UINT32_C(1) << (unsigned int)index)) == 0u ||
-            actor->pp < power->cost ||
+            !member_can_pay_power(actor, power) ||
             actor->pp - power->cost < GAME_AUTO_PP_RESERVE)
             continue;
         power_ally =
+            power->effect == PLEB_PSI_REVIVE ?
+            first_unconscious(game) :
             power->effect == PLEB_PSI_PHYSICAL_SHIELD ||
             power->effect == PLEB_PSI_ABILITY_SHIELD ||
             power->effect == PLEB_PSI_COUNTER ||
@@ -5252,16 +5424,21 @@ static game_event battle_command(game_state *game, pleb_command command,
         const pleb_psi_def *power = pleb_psi(game->selected_psi[actor_index]);
         psi_application_result result;
         if (!power || power->owner != actor_index ||
+            !psi_allows_context(power, PLEB_POWER_BATTLE) ||
             (actor->learned_psi &
              (UINT32_C(1) << (unsigned int)game->selected_psi[actor_index])) == 0u ||
-            actor->pp < power->cost) {
+            !member_can_pay_power(actor, power)) {
             set_message(game, "That PSI is unavailable or needs more PP.");
             return GAME_EVENT_ERROR;
         }
-        actor->pp -= power->cost;
+        if (power->consume == PLEB_POWER_CONSUME_ON_CAST)
+            pay_power_cost(actor, power);
         result = apply_psi_detailed(
             game, power, game->selected_party,
             game->target_enemy, grade);
+        if (power->consume == PLEB_POWER_CONSUME_ON_EFFECT &&
+            result.affected > 0)
+            pay_power_cost(actor, power);
         set_psi_result_message(
             game, power, actor_index, &result);
         event = GAME_EVENT_PSI;
@@ -6480,6 +6657,8 @@ game_event game_action(game_state *game)
         return confirm_travel(game);
     if (game->mode == GAME_MODE_SERVICE)
         return resolve_service_action(game);
+    if (game->mode == GAME_MODE_POWER)
+        return use_field_power(game);
     if (game->mode == GAME_MODE_COMPLETE) {
         const game_cinematic_def *cinematic;
         if (game->cinematic_index + 1 >= GAME_CINEMATIC_COUNT) {
@@ -6552,7 +6731,10 @@ game_event game_target_next(game_state *game, int direction)
                 if (index < 0) index += PLEB_PARTY_COUNT;
                 if ((game->joined_mask &
                      (UINT32_C(1) << (unsigned int)index)) != 0u &&
-                    game->party[index].hp > 0) {
+                    ((power->effect == PLEB_PSI_REVIVE &&
+                      game->party[index].hp <= 0) ||
+                     (power->effect != PLEB_PSI_REVIVE &&
+                      game->party[index].hp > 0))) {
                     game->selected_party = index;
                     break;
                 }
@@ -6597,11 +6779,11 @@ game_event game_cycle_psi(game_state *game, int direction)
         if (index < 0) index += (int)PLEB_PSI_COUNT;
         power = pleb_psi(index);
         if (power && power->owner == game->active_member &&
+            psi_allows_context(power, PLEB_POWER_BATTLE) &&
             (member->learned_psi &
              (UINT32_C(1) << (unsigned int)index)) != 0u) {
             game->selected_psi[game->active_member] = index;
-            if (power->target == PLEB_TARGET_SELF)
-                game->selected_party = game->active_member;
+            select_default_power_target(game, power);
             (void)snprintf(game->message, sizeof game->message,
                            "PSI selected: %s (%s).", power->name,
                            game_target_mode_name(power->target));
@@ -6609,6 +6791,328 @@ game_event game_cycle_psi(game_state *game, int direction)
         }
     }
     return GAME_EVENT_NONE;
+}
+
+static bool member_knows_power(const game_state *game, int member_index,
+                               int power_index)
+{
+    const pleb_psi_def *power = pleb_psi(power_index);
+    return game && power &&
+           member_index >= 0 && member_index < PLEB_PARTY_COUNT &&
+           power_index >= 0 && power_index < 32 &&
+           power->owner == member_index &&
+           (game->party[member_index].learned_psi &
+            (UINT32_C(1) <<
+             (unsigned int)power_index)) != UINT32_C(0);
+}
+
+static void select_default_power_target(game_state *game,
+                                        const pleb_psi_def *power)
+{
+    int target;
+    if (!game || !power) return;
+    if (power->effect == PLEB_PSI_REVIVE) {
+        target = first_unconscious(game);
+        if (target >= 0) game->selected_party = target;
+    } else if (power->target == PLEB_TARGET_SELF) {
+        game->selected_party = game->active_member;
+    } else if (power->target == PLEB_TARGET_ONE_ALLY &&
+               (game->selected_party < 0 ||
+                game->selected_party >= PLEB_PARTY_COUNT ||
+                (game->joined_mask &
+                 (UINT32_C(1) <<
+                  (unsigned int)game->selected_party)) == UINT32_C(0) ||
+                game->party[game->selected_party].hp <= 0)) {
+        game->selected_party = game->active_member;
+    }
+}
+
+static void set_power_selection_message(game_state *game)
+{
+    const pleb_psi_def *power;
+    const char *target = "";
+    if (!game || game->active_member < 0 ||
+        game->active_member >= PLEB_PARTY_COUNT)
+        return;
+    power = pleb_psi(game->selected_psi[game->active_member]);
+    if (!power) return;
+    if (power->target == PLEB_TARGET_ONE_ALLY)
+        target = game_party_name(game->selected_party);
+    else if (power->effect == PLEB_PSI_TRAVEL &&
+             game_destination_known(game, game->selected_destination))
+        target = PLEB_AREAS[game->selected_destination].name;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "%s: %s T%d // %d PP // %s%s%s.",
+        game_party_name(game->active_member),
+        game_power_category_name((int)power->category),
+        power->tier, power->cost, power->name,
+        target[0] != '\0' ? " -> " : "", target);
+}
+
+game_event game_toggle_power(game_state *game)
+{
+    int start;
+    int offset;
+    if (!game) return GAME_EVENT_NONE;
+    if (game->mode == GAME_MODE_POWER) {
+        game->mode = GAME_MODE_WORLD;
+        game->return_mode = GAME_MODE_WORLD;
+        set_message(game, "Field powers closed without spending PP.");
+        return GAME_EVENT_CANCEL;
+    }
+    if (game->mode != GAME_MODE_WORLD ||
+        game->standard_attack_ticks > 0)
+        return GAME_EVENT_NONE;
+    refresh_party_psi(game);
+    start =
+        game->active_member >= 0 &&
+        game->active_member < PLEB_PARTY_COUNT ?
+        game->active_member : first_conscious(game);
+    for (offset = 0; offset < PLEB_PARTY_COUNT; ++offset) {
+        int member = (start + offset) % PLEB_PARTY_COUNT;
+        int selected;
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)member)) == UINT32_C(0) ||
+            game->party[member].hp <= 0)
+            continue;
+        selected = first_learned_power_for_context(
+            game, member, PLEB_POWER_FIELD_USE);
+        if (selected < 0) continue;
+        game->active_member = member;
+        if (!member_knows_power(
+                game, member, game->selected_psi[member]) ||
+            !psi_allows_context(
+                pleb_psi(game->selected_psi[member]),
+                PLEB_POWER_FIELD_USE))
+            game->selected_psi[member] = selected;
+        dismount_party(game);
+        discover_current_destination(game);
+        game->return_mode = GAME_MODE_WORLD;
+        game->mode = GAME_MODE_POWER;
+        select_default_power_target(
+            game, pleb_psi(game->selected_psi[member]));
+        set_power_selection_message(game);
+        return GAME_EVENT_CONFIRM;
+    }
+    set_message(
+        game,
+        "Nobody conscious has learned a field or teleport power yet.");
+    return GAME_EVENT_ERROR;
+}
+
+game_event game_power_cycle_owner(game_state *game, int direction)
+{
+    int offset;
+    int start;
+    if (!game || game->mode != GAME_MODE_POWER || direction == 0)
+        return GAME_EVENT_NONE;
+    start = game->active_member;
+    for (offset = 1; offset <= PLEB_PARTY_COUNT; ++offset) {
+        int member =
+            (start + (direction > 0 ? offset : -offset)) %
+            PLEB_PARTY_COUNT;
+        int power;
+        if (member < 0) member += PLEB_PARTY_COUNT;
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)member)) == UINT32_C(0) ||
+            game->party[member].hp <= 0)
+            continue;
+        power = first_learned_power_for_context(
+            game, member, PLEB_POWER_FIELD_USE);
+        if (power < 0) continue;
+        game->active_member = member;
+        if (!member_knows_power(
+                game, member, game->selected_psi[member]) ||
+            !psi_allows_context(
+                pleb_psi(game->selected_psi[member]),
+                PLEB_POWER_FIELD_USE))
+            game->selected_psi[member] = power;
+        select_default_power_target(
+            game, pleb_psi(game->selected_psi[member]));
+        set_power_selection_message(game);
+        return GAME_EVENT_CONFIRM;
+    }
+    set_message(game, "No other conscious field-power user is available.");
+    return GAME_EVENT_ERROR;
+}
+
+static int next_power_target(const game_state *game, int after,
+                             int direction, bool unconscious)
+{
+    int offset;
+    if (!game || direction == 0) return -1;
+    for (offset = 1; offset <= PLEB_PARTY_COUNT; ++offset) {
+        int member =
+            (after + (direction > 0 ? offset : -offset)) %
+            PLEB_PARTY_COUNT;
+        if (member < 0) member += PLEB_PARTY_COUNT;
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)member)) != UINT32_C(0) &&
+            (game->party[member].hp <= 0) == unconscious)
+            return member;
+    }
+    return -1;
+}
+
+game_event game_power_move(game_state *game, int dx, int dy)
+{
+    pleb_party_member *member;
+    const pleb_psi_def *power;
+    if (!game || game->mode != GAME_MODE_POWER)
+        return GAME_EVENT_NONE;
+    member = &game->party[game->active_member];
+    if (dy != 0) {
+        int current = game->selected_psi[game->active_member];
+        int offset;
+        for (offset = 1; offset <= (int)PLEB_PSI_COUNT; ++offset) {
+            int index =
+                (current + (dy > 0 ? offset : -offset)) %
+                (int)PLEB_PSI_COUNT;
+            if (index < 0) index += (int)PLEB_PSI_COUNT;
+            power = pleb_psi(index);
+            if (power && power->owner == game->active_member &&
+                psi_allows_context(power, PLEB_POWER_FIELD_USE) &&
+                (member->learned_psi &
+                 (UINT32_C(1) <<
+                  (unsigned int)index)) != UINT32_C(0)) {
+                game->selected_psi[game->active_member] = index;
+                select_default_power_target(game, power);
+                set_power_selection_message(game);
+                return GAME_EVENT_CONFIRM;
+            }
+        }
+        return GAME_EVENT_ERROR;
+    }
+    power = pleb_psi(game->selected_psi[game->active_member]);
+    if (!power || dx == 0) return GAME_EVENT_NONE;
+    if (power->effect == PLEB_PSI_TRAVEL) {
+        int destination = next_known_destination(
+            game, game->selected_destination, dx);
+        if (destination < 0) return GAME_EVENT_ERROR;
+        game->selected_destination = destination;
+    } else if (power->target == PLEB_TARGET_ONE_ALLY) {
+        int target = next_power_target(
+            game, game->selected_party, dx,
+            power->effect == PLEB_PSI_REVIVE);
+        if (target < 0) return GAME_EVENT_ERROR;
+        game->selected_party = target;
+    } else {
+        return GAME_EVENT_NONE;
+    }
+    set_power_selection_message(game);
+    return GAME_EVENT_CONFIRM;
+}
+
+static game_event use_field_power(game_state *game)
+{
+    pleb_party_member *actor;
+    const pleb_psi_def *power;
+    psi_application_result result = {0};
+    int actor_index;
+    if (!game || game->mode != GAME_MODE_POWER ||
+        game->active_member < 0 ||
+        game->active_member >= PLEB_PARTY_COUNT)
+        return GAME_EVENT_NONE;
+    actor_index = game->active_member;
+    actor = &game->party[actor_index];
+    power = pleb_psi(game->selected_psi[actor_index]);
+    if (!power || !member_knows_power(
+            game, actor_index, game->selected_psi[actor_index]) ||
+        !psi_allows_context(power, PLEB_POWER_FIELD_USE)) {
+        set_message(
+            game, "That power is not legal in the field; no PP spent.");
+        return GAME_EVENT_ERROR;
+    }
+    if (!member_can_pay_power(actor, power)) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s needs %d PP; no PP spent.", power->name, power->cost);
+        return GAME_EVENT_ERROR;
+    }
+    if (power->target == PLEB_TARGET_ONE_ALLY &&
+        (game->selected_party < 0 ||
+         game->selected_party >= PLEB_PARTY_COUNT ||
+         (game->joined_mask &
+          (UINT32_C(1) <<
+           (unsigned int)game->selected_party)) == UINT32_C(0) ||
+         (game->party[game->selected_party].hp <= 0) !=
+             (power->effect == PLEB_PSI_REVIVE))) {
+        set_message(
+            game, "The selected target is not legal; no PP spent.");
+        return GAME_EVENT_ERROR;
+    }
+    if (power->effect == PLEB_PSI_RECALL ||
+        power->effect == PLEB_PSI_TRAVEL) {
+        const pleb_area_def *destination;
+        int destination_area =
+            power->effect == PLEB_PSI_RECALL ?
+            game->checkpoint_area : game->selected_destination;
+        int destination_x;
+        int destination_y;
+        if (power->effect == PLEB_PSI_TRAVEL &&
+            !game_destination_known(game, destination_area)) {
+            set_message(
+                game,
+                "The selected landing is not known; no PP spent.");
+            return GAME_EVENT_ERROR;
+        }
+        if (travel_is_interrupted(game)) {
+            set_message(
+                game,
+                "An alerted field enemy interrupts the power; no PP spent.");
+            return GAME_EVENT_NOTICE;
+        }
+        destination = pleb_area(destination_area);
+        if (!destination) {
+            set_message(
+                game,
+                "The selected landing is unknown; no PP spent.");
+            return GAME_EVENT_ERROR;
+        }
+        destination_x =
+            power->effect == PLEB_PSI_RECALL ?
+            game->checkpoint_x : destination->destination_x;
+        destination_y =
+            power->effect == PLEB_PSI_RECALL ?
+            game->checkpoint_y : destination->destination_y;
+        if (game->area == destination_area &&
+            game->player_x == destination_x &&
+            game->player_y == destination_y) {
+            set_message(
+                game,
+                "The party is already at that safe landing; no PP spent.");
+            return GAME_EVENT_ERROR;
+        }
+        if (!transition_party(
+                game, destination_area, destination_x, destination_y)) {
+            set_message(
+                game,
+                "The selected landing is not safe; no PP spent.");
+            return GAME_EVENT_ERROR;
+        }
+        pay_power_cost(actor, power);
+        game->mode = GAME_MODE_WORLD;
+        game->return_mode = GAME_MODE_WORLD;
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s spends %d PP and lands the whole party at %s.",
+            power->name, power->cost, destination->name);
+        return GAME_EVENT_DOOR;
+    }
+    result = apply_psi_detailed(
+        game, power, game->selected_party, -1, 0);
+    if (result.affected <= 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s has no legal effect here; no PP spent.", power->name);
+        return GAME_EVENT_ERROR;
+    }
+    pay_power_cost(actor, power);
+    set_psi_result_message(game, power, actor_index, &result);
+    return power->effect == PLEB_PSI_HEAL ||
+           power->effect == PLEB_PSI_REVIVE ?
+           GAME_EVENT_HEAL : GAME_EVENT_STATUS;
 }
 
 game_event game_toggle_inventory(game_state *game)
@@ -6781,6 +7285,8 @@ game_event game_apply_control(game_state *game, pleb_control control)
         return game_travel_move(game, dy != 0 ? dy : dx);
     if (game->mode == GAME_MODE_SERVICE)
         return service_menu_move(game, dx, dy);
+    if (game->mode == GAME_MODE_POWER)
+        return game_power_move(game, dx, dy);
     if (game->mode == GAME_MODE_ENCOUNTER) {
         if (dx != 0) return game_target_next(game, dx);
         if (dy != 0) return game_cycle_psi(game, dy);
@@ -6874,6 +7380,8 @@ game_event game_back(game_state *game)
         return game_toggle_travel(game);
     if (game->mode == GAME_MODE_SERVICE)
         return close_service(game);
+    if (game->mode == GAME_MODE_POWER)
+        return game_toggle_power(game);
     if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
         game->cinematic_index = -1;
         set_message(game, "THE END? The mailboxes have filed an appeal.");
@@ -6911,6 +7419,10 @@ void game_autopilot(game_state *game)
     }
     if (game->mode == GAME_MODE_SERVICE) {
         (void)close_service(game);
+        return;
+    }
+    if (game->mode == GAME_MODE_POWER) {
+        (void)game_toggle_power(game);
         return;
     }
     if (game->mode == GAME_MODE_ENCOUNTER) {
@@ -7390,8 +7902,19 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "temporary guest state is invalid";
     if (!message && !party_conscious(game)) message = "the party is unconscious";
     if (!message && (game->mode < GAME_MODE_WORLD ||
-                     game->mode > GAME_MODE_SERVICE))
+                     game->mode > GAME_MODE_POWER))
         message = "game mode is invalid";
+    if (!message && game->mode == GAME_MODE_POWER) {
+        const pleb_psi_def *power =
+            game->active_member >= 0 &&
+            game->active_member < PLEB_PARTY_COUNT ?
+            pleb_psi(game->selected_psi[game->active_member]) : NULL;
+        if (game->return_mode != GAME_MODE_WORLD ||
+            !power ||
+            !psi_allows_context(power, PLEB_POWER_FIELD_USE) ||
+            game->party[game->active_member].hp <= 0)
+            message = "field power selection state is invalid";
+    }
     if (!message && game->mode == GAME_MODE_TRAVEL &&
         (game->return_mode != GAME_MODE_WORLD ||
          game->movement_mode != PLEB_MOVEMENT_WALK ||
@@ -7768,7 +8291,15 @@ size_t game_save_encode(const game_state *game,
     size_t storage_written = 0u;
     int owner;
     int index;
+    game_mode encoded_mode;
+    game_mode encoded_return_mode;
     if (!game || !payload || !game_validate(game, NULL, 0u)) return 0u;
+    encoded_mode =
+        game->mode == GAME_MODE_POWER ?
+        GAME_MODE_WORLD : game->mode;
+    encoded_return_mode =
+        game->mode == GAME_MODE_POWER ?
+        GAME_MODE_WORLD : game->return_mode;
     (void)memset(payload, 0, GAME_SAVE_BYTES);
     write_field(payload, &offset, GAME_SAVE_MAGIC);
     write_field(payload, &offset, GAME_SAVE_VERSION);
@@ -7787,8 +8318,8 @@ size_t game_save_encode(const game_state *game,
     write_int(payload, &offset, (int)game->player_facing);
     write_field(payload, &offset, game->walk_ticks);
     write_field(payload, &offset, game->walk_phase);
-    write_int(payload, &offset, (int)game->mode);
-    write_int(payload, &offset, (int)game->return_mode);
+    write_int(payload, &offset, (int)encoded_mode);
+    write_int(payload, &offset, (int)encoded_return_mode);
     write_field(payload, &offset, game->joined_mask);
     write_int(payload, &offset, game->active_member);
     write_int(payload, &offset, game->selected_party);
@@ -9240,11 +9771,15 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V17_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v17}
     };
     save_decode_context context = {game, payload, payload_size};
+    kilixstate_codec_result result;
     if (!game || !payload || payload_size < 8u) return false;
-    return kilixstate_migrate(
-               payload + 4u, payload_size - 4u,
-               migrations, sizeof migrations / sizeof migrations[0],
-               &context, NULL) == KILIXSTATE_CODEC_OK;
+    result = kilixstate_migrate(
+        payload + 4u, payload_size - 4u,
+        migrations, sizeof migrations / sizeof migrations[0],
+        &context, NULL);
+    if (result != KILIXSTATE_CODEC_OK) return false;
+    refresh_party_psi(game);
+    return game_validate(game, NULL, 0u);
 }
 
 kilixstate_result game_save_store(kilixstate_store *store,
@@ -13503,7 +14038,9 @@ bool game_progression_replay_test(
                      ++power_index)
                     if (PLEB_PSI[power_index].owner == member_index &&
                         level >= PLEB_PSI[power_index].unlock_level &&
-                        bond >= PLEB_PSI[power_index].unlock_bond)
+                        bond >= PLEB_PSI[power_index].unlock_bond &&
+                        game.story_stage >=
+                            PLEB_PSI[power_index].unlock_stage)
                         expected |=
                             UINT32_C(1) <<
                             (unsigned int)power_index;
@@ -13711,6 +14248,763 @@ bool game_progression_replay_test(
                 result.reward_samples, result.unlock_samples,
                 result.nerve_samples, result.roundtrips,
                 result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
+static int replay_power_index(const char *id)
+{
+    size_t index;
+    if (!id) return -1;
+    for (index = 0u; index < PLEB_PSI_COUNT; ++index)
+        if (strcmp(PLEB_PSI[index].id, id) == 0)
+            return (int)index;
+    return -1;
+}
+
+static bool prepare_power_world(game_state *game)
+{
+    int member;
+    if (!game) return false;
+    game_init(game);
+    if (!game_party_join(game, PLEB_ROLE_INVENTOR))
+        return false;
+    game->story_stage = 20;
+    game->known_destinations = destination_mask_all();
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+        configure_progression_member(
+            game, member, PLEB_MAX_LEVEL, 0, 10);
+        game->party[member].pp = game->party[member].max_pp;
+        game->party[member].condition = PLEB_CONDITION_NONE;
+    }
+    game->active_member = PLEB_ROLE_KID;
+    game->selected_party = PLEB_ROLE_KID;
+    return true;
+}
+
+static bool replay_battle_power_fixture(
+    const pleb_psi_def *power, uint32_t *signature,
+    char *error, size_t error_size)
+{
+    game_state game;
+    psi_application_result application;
+    int actor;
+    int target;
+    int index;
+    if (!power || !signature ||
+        !psi_allows_context(power, PLEB_POWER_BATTLE) ||
+        !replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "battle power fixture setup failed");
+    game.story_stage = 20;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        configure_progression_member(
+            &game, index, PLEB_MAX_LEVEL, 0, 10);
+        game.party[index].pp = game.party[index].max_pp;
+        game.party[index].condition = PLEB_CONDITION_BLUE;
+        game.party[index].target_hp =
+            maximum_int(1, game.party[index].max_hp / 2);
+    }
+    for (index = 0; index < game.enemy_count; ++index) {
+        game.enemies[index].kind = 3;
+        game.enemies[index].max_hp = 1000;
+        game.enemies[index].hp = 1000;
+        game.enemies[index].mood = 100;
+        game.enemies[index].condition = PLEB_ENEMY_NORMAL;
+    }
+    actor = power->owner;
+    target = (actor + 1) % PLEB_PARTY_COUNT;
+    game.active_member = actor;
+    game.selected_party = target;
+    game.target_enemy = 0;
+    game.rng = UINT32_C(1);
+    if (power->effect == PLEB_PSI_REVIVE) {
+        game.party[target].hp = 0;
+        game.party[target].target_hp = 0;
+    } else {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            game.party[index].hp = game.party[index].target_hp;
+    }
+    if (power->effect == PLEB_PSI_RESTORE_PP)
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            if (index != actor)
+                game.party[index].pp = 0;
+    application = apply_psi_detailed(
+        &game, power, target, 0, 2);
+    if (application.targets < 1 ||
+        (psi_effect_targets_allies(power->effect) &&
+         application.affected < 1) ||
+        (!psi_effect_targets_allies(power->effect) &&
+         application.attempted_hits < 1) ||
+        ((power->effect == PLEB_PSI_DAMAGE ||
+          power->effect == PLEB_PSI_MOOD) &&
+         application.amount < 1))
+        return fail_test(
+            error, error_size,
+            "authored battle power did not resolve its category");
+    *signature = replay_hash_step(
+        *signature, (uint32_t)application.targets);
+    *signature = replay_hash_step(
+        *signature, (uint32_t)application.affected);
+    *signature = replay_hash_step(
+        *signature, (uint32_t)application.amount);
+    return true;
+}
+
+bool game_power_replay_test(
+    pleb_power_replay_report *report,
+    char *error, size_t error_size)
+{
+    pleb_power_replay_report result = {0};
+    int category_counts[PLEB_POWER_CATEGORY_COUNT] = {0};
+    int category_fixtures[PLEB_POWER_CATEGORY_COUNT] = {0};
+    int owner_counts[PLEB_PARTY_COUNT] = {0};
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t roundtrip[GAME_SAVE_BYTES];
+    game_state game;
+    game_state restored;
+    int family_count = 0;
+    int member;
+    int index;
+    result.hash = UINT32_C(2166136261);
+    if (PLEB_PSI_COUNT != 32u ||
+        !pleb_content_validate(NULL, 0u))
+        return fail_test(
+            error, error_size,
+            "the 32-record power catalog is invalid");
+    for (index = 0; (size_t)index < PLEB_PSI_COUNT; ++index) {
+        const pleb_psi_def *power = &PLEB_PSI[index];
+        bool first_family = true;
+        int other;
+        if (power->owner < 0 || power->owner >= PLEB_PARTY_COUNT ||
+            power->category < PLEB_POWER_OFFENSE ||
+            power->category >= PLEB_POWER_CATEGORY_COUNT ||
+            power->resource != PLEB_POWER_RESOURCE_PP ||
+            power->cost < 1 || power->tier < 1 || power->tier > 4 ||
+            power->unlock_stage < 0 || power->unlock_stage > 20 ||
+            power->contexts == UINT32_C(0) ||
+            strcmp(
+                game_power_category_name((int)power->category), "?") == 0)
+            return fail_test(
+                error, error_size,
+                "power catalog lost explicit runtime metadata");
+        owner_counts[power->owner]++;
+        category_counts[power->category]++;
+        for (other = 0; other < index; ++other)
+            if (strcmp(PLEB_PSI[other].family, power->family) == 0) {
+                first_family = false;
+                break;
+            }
+        if (first_family) family_count++;
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)power->owner |
+            (uint32_t)power->category << 4 |
+            (uint32_t)power->tier << 8 |
+            power->contexts << 12);
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)power->power |
+            (uint32_t)power->accuracy << 16);
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)power->cost |
+            (uint32_t)power->unlock_level << 12 |
+            (uint32_t)power->unlock_bond << 20 |
+            (uint32_t)power->unlock_stage << 24);
+        result.powers++;
+    }
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+        if (owner_counts[member] != 8)
+            return fail_test(
+                error, error_size,
+                "power ownership is not eight records per member");
+    for (index = 0; index < PLEB_POWER_CATEGORY_COUNT; ++index) {
+        if (category_counts[index] < 2)
+            return fail_test(
+                error, error_size,
+                "a required power category has fewer than two records");
+        result.categories++;
+    }
+    result.families = family_count;
+    result.coverage_mask |=
+        GAME_REPLAY_POWER_CATALOG |
+        GAME_REPLAY_POWER_CATEGORIES |
+        GAME_REPLAY_POWER_UI;
+
+    {
+        static const char *const tier_ids[4] = {
+            "pulse_a", "pulse_b", "pulse_c", "pulse_d"
+        };
+        static const pleb_target_mode expected_targets[4] = {
+            PLEB_TARGET_ONE_ENEMY,
+            PLEB_TARGET_ENEMY_GROUP,
+            PLEB_TARGET_ALL_ENEMIES,
+            PLEB_TARGET_ALL_ENEMIES
+        };
+        static const int expected_target_counts[4] = {1, 2, 3, 3};
+        const pleb_psi_def *previous = NULL;
+        for (index = 0; index < 4; ++index) {
+            int power_index = replay_power_index(tier_ids[index]);
+            const pleb_psi_def *power = pleb_psi(power_index);
+            psi_application_result application;
+            int enemy;
+            if (!power || power->tier != index + 1 ||
+                power->target != expected_targets[index] ||
+                strcmp(power->family, "curb_pulse") != 0 ||
+                (previous &&
+                 (power->power <= previous->power ||
+                  power->accuracy <= previous->accuracy ||
+                  power->cost <= previous->cost)))
+                return fail_test(
+                    error, error_size,
+                    "four-tier power family metadata regressed");
+            if (!replay_prepare_four(&game, 3))
+                return fail_test(
+                    error, error_size,
+                    "four-tier runtime setup failed");
+            game.story_stage = 20;
+            configure_progression_member(
+                &game, PLEB_ROLE_KID, PLEB_MAX_LEVEL, 0, 10);
+            game.active_member = PLEB_ROLE_KID;
+            game.target_enemy = 0;
+            game.enemy_count = 3;
+            for (enemy = 0; enemy < 3; ++enemy) {
+                game.enemies[enemy].kind = enemy < 2 ? 3 : 4;
+                game.enemies[enemy].max_hp = 2000;
+                game.enemies[enemy].hp = 2000;
+                game.enemies[enemy].mood = 100;
+                game.enemies[enemy].condition = PLEB_ENEMY_NORMAL;
+            }
+            game.rng = UINT32_C(1);
+            application = apply_psi_detailed(
+                &game, power, PLEB_ROLE_KID, 0, 2);
+            if (application.targets != expected_target_counts[index] ||
+                application.amount < 1)
+                return fail_test(
+                    error, error_size,
+                    "four-tier target breadth or effect did not grow");
+            result.hash = replay_hash_step(
+                result.hash,
+                (uint32_t)application.targets |
+                (uint32_t)application.amount << 8);
+            result.tier_samples++;
+            previous = power;
+        }
+    }
+    result.coverage_mask |= GAME_REPLAY_POWER_FAMILIES;
+
+    if (!prepare_power_world(&game))
+        return fail_test(
+            error, error_size,
+            "power unlock matrix setup failed");
+    for (index = 0; (size_t)index < PLEB_PSI_COUNT; ++index) {
+        const pleb_psi_def *power = &PLEB_PSI[index];
+        uint32_t bit = UINT32_C(1) << (unsigned int)index;
+        game.story_stage = power->unlock_stage;
+        configure_progression_member(
+            &game, power->owner, power->unlock_level,
+            0, power->unlock_bond);
+        if ((game.party[power->owner].learned_psi & bit) == UINT32_C(0))
+            return fail_test(
+                error, error_size,
+                "power failed its exact unlock boundary");
+        result.unlock_samples++;
+        if (power->unlock_level > 1) {
+            configure_progression_member(
+                &game, power->owner, power->unlock_level - 1,
+                0, power->unlock_bond);
+            if ((game.party[power->owner].learned_psi & bit) != UINT32_C(0))
+                return fail_test(
+                    error, error_size,
+                    "power ignored its level prerequisite");
+            result.unlock_samples++;
+        }
+        if (power->unlock_bond > 0) {
+            configure_progression_member(
+                &game, power->owner, power->unlock_level,
+                0, power->unlock_bond - 1);
+            if ((game.party[power->owner].learned_psi & bit) != UINT32_C(0))
+                return fail_test(
+                    error, error_size,
+                    "power ignored its Bond prerequisite");
+            result.unlock_samples++;
+        }
+        if (power->unlock_stage > 0) {
+            game.story_stage = power->unlock_stage - 1;
+            configure_progression_member(
+                &game, power->owner, power->unlock_level,
+                0, power->unlock_bond);
+            if ((game.party[power->owner].learned_psi & bit) != UINT32_C(0))
+                return fail_test(
+                    error, error_size,
+                    "power ignored its story-stage prerequisite");
+            result.unlock_samples++;
+        }
+        result.hash = replay_hash_step(
+            result.hash,
+            bit ^ (uint32_t)result.unlock_samples);
+    }
+    result.coverage_mask |= GAME_REPLAY_POWER_UNLOCKS;
+
+    for (index = 0; index < PLEB_POWER_CATEGORY_COUNT; ++index) {
+        int power_index;
+        if (index == PLEB_POWER_FIELD ||
+            index == PLEB_POWER_TELEPORT)
+            continue;
+        for (power_index = 0;
+             (size_t)power_index < PLEB_PSI_COUNT &&
+             category_fixtures[index] < 2;
+             ++power_index) {
+            const pleb_psi_def *power = &PLEB_PSI[power_index];
+            if ((int)power->category != index ||
+                !psi_allows_context(power, PLEB_POWER_BATTLE))
+                continue;
+            if (!replay_battle_power_fixture(
+                    power, &result.hash, error, error_size))
+                return false;
+            category_fixtures[index]++;
+            result.battle_samples++;
+        }
+        if (category_fixtures[index] != 2)
+            return fail_test(
+                error, error_size,
+                "battle category lacks two runtime fixtures");
+    }
+    result.coverage_mask |= GAME_REPLAY_POWER_BATTLE;
+
+    {
+        int sidewalk = replay_power_index("sidewalk_patch");
+        int weather = replay_power_index("weather_break");
+        int revival = replay_power_index("revival_receipt");
+        int recall = replay_power_index("curb_recall");
+        int route = replay_power_index("route_fold");
+        int open_channel = replay_power_index("open_channel");
+        int pulse = replay_power_index("pulse_a");
+        int quiet = replay_power_index("hypnosis");
+        int before_pp;
+        int before_target;
+        int before_area;
+        psi_application_result application;
+        if (sidewalk < 0 || weather < 0 || revival < 0 ||
+            recall < 0 || route < 0 || open_channel < 0 ||
+            pulse < 0 || quiet < 0)
+            return fail_test(
+                error, error_size,
+                "power behavior fixtures are unavailable");
+
+        if (!prepare_power_world(&game) ||
+            game_toggle_power(&game) != GAME_EVENT_CONFIRM ||
+            game.mode != GAME_MODE_POWER ||
+            !strstr(game.message, "TELEPORT") ||
+            !strstr(game.message, "T1"))
+            return fail_test(
+                error, error_size,
+                "field power menu did not expose category and tier");
+        result.field_samples++;
+        game.active_member = PLEB_ROLE_INVENTOR;
+        game.selected_psi[PLEB_ROLE_INVENTOR] = sidewalk;
+        game.selected_party = PLEB_ROLE_KID;
+        before_pp = game.party[PLEB_ROLE_INVENTOR].pp;
+        if (use_field_power(&game) != GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_INVENTOR].pp != before_pp ||
+            !strstr(game.message, "no PP spent"))
+            return fail_test(
+                error, error_size,
+                "no-effect field healing spent PP");
+        result.field_samples++;
+        result.recovery_samples++;
+        result.cost_samples++;
+
+        game.party[PLEB_ROLE_KID].hp =
+            game.party[PLEB_ROLE_KID].max_hp - 30;
+        game.party[PLEB_ROLE_KID].target_hp =
+            game.party[PLEB_ROLE_KID].hp;
+        before_target = game.party[PLEB_ROLE_KID].target_hp;
+        before_pp = game.party[PLEB_ROLE_INVENTOR].pp;
+        if (use_field_power(&game) != GAME_EVENT_HEAL ||
+            game.party[PLEB_ROLE_KID].target_hp <= before_target ||
+            game.party[PLEB_ROLE_INVENTOR].pp !=
+                before_pp - PLEB_PSI[sidewalk].cost)
+            return fail_test(
+                error, error_size,
+                "field healing effect or PP cost failed");
+        result.field_samples++;
+        result.recovery_samples++;
+        result.cost_samples++;
+        category_fixtures[PLEB_POWER_FIELD]++;
+
+        game.party[PLEB_ROLE_KID].hp =
+            game.party[PLEB_ROLE_KID].max_hp - 20;
+        game.party[PLEB_ROLE_KID].target_hp =
+            game.party[PLEB_ROLE_KID].hp;
+        game.party[PLEB_ROLE_INVENTOR].pp = 0;
+        before_target = game.party[PLEB_ROLE_KID].target_hp;
+        if (use_field_power(&game) != GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_INVENTOR].pp != 0 ||
+            game.party[PLEB_ROLE_KID].target_hp != before_target ||
+            !strstr(game.message, "no PP spent"))
+            return fail_test(
+                error, error_size,
+                "zero-PP field recovery changed its target or resource");
+        result.field_samples++;
+        result.recovery_samples++;
+        result.cost_samples++;
+        game.party[PLEB_ROLE_INVENTOR].pp =
+            game.party[PLEB_ROLE_INVENTOR].max_pp;
+
+        game.selected_psi[PLEB_ROLE_INVENTOR] = weather;
+        for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+            game.party[member].condition = PLEB_CONDITION_BLUE;
+        before_pp = game.party[PLEB_ROLE_INVENTOR].pp;
+        if (use_field_power(&game) != GAME_EVENT_STATUS ||
+            game.party[PLEB_ROLE_INVENTOR].pp !=
+                before_pp - PLEB_PSI[weather].cost)
+            return fail_test(
+                error, error_size,
+                "field all-party cure failed");
+        for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+            if (game.party[member].condition != PLEB_CONDITION_NONE)
+                return fail_test(
+                    error, error_size,
+                    "field cure left a joined condition");
+        result.field_samples++;
+        result.recovery_samples++;
+        result.cost_samples++;
+        category_fixtures[PLEB_POWER_FIELD]++;
+
+        game.active_member = PLEB_ROLE_PAL;
+        game.selected_psi[PLEB_ROLE_PAL] = revival;
+        game.selected_party = PLEB_ROLE_ODDBALL;
+        game.party[PLEB_ROLE_ODDBALL].hp = 0;
+        game.party[PLEB_ROLE_ODDBALL].target_hp = 0;
+        before_pp = game.party[PLEB_ROLE_PAL].pp;
+        if (use_field_power(&game) != GAME_EVENT_HEAL ||
+            game.party[PLEB_ROLE_ODDBALL].hp != 1 ||
+            game.party[PLEB_ROLE_ODDBALL].target_hp <= 1 ||
+            game.party[PLEB_ROLE_PAL].pp !=
+                before_pp - PLEB_PSI[revival].cost)
+            return fail_test(
+                error, error_size,
+                "field revival boundary failed");
+        result.field_samples++;
+        result.recovery_samples++;
+        result.cost_samples++;
+
+        before_pp = game.party[PLEB_ROLE_PAL].pp;
+        if (use_field_power(&game) != GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_PAL].pp != before_pp ||
+            !strstr(game.message, "target is not legal") ||
+            !strstr(game.message, "no PP spent"))
+            return fail_test(
+                error, error_size,
+                "invalid revival target spent PP or hid its cause");
+        result.field_samples++;
+        result.recovery_samples++;
+        result.cost_samples++;
+
+        if (!prepare_power_world(&game))
+            return fail_test(
+                error, error_size,
+                "field recall setup failed");
+        if (!transition_party(
+                &game, 1, PLEB_AREAS[1].destination_x,
+                PLEB_AREAS[1].destination_y))
+            return fail_test(
+                error, error_size,
+                "field recall could not leave its checkpoint");
+        game.mode = GAME_MODE_POWER;
+        game.return_mode = GAME_MODE_WORLD;
+        game.active_member = PLEB_ROLE_KID;
+        game.selected_psi[PLEB_ROLE_KID] = recall;
+        before_pp = game.party[PLEB_ROLE_KID].pp;
+        if (use_field_power(&game) != GAME_EVENT_DOOR ||
+            game.area != game.checkpoint_area ||
+            game.player_x != game.checkpoint_x ||
+            game.player_y != game.checkpoint_y ||
+            game.party[PLEB_ROLE_KID].pp !=
+                before_pp - PLEB_PSI[recall].cost)
+            return fail_test(
+                error, error_size,
+                "checkpoint recall did not land atomically");
+        result.field_samples++;
+        result.cost_samples++;
+        category_fixtures[PLEB_POWER_TELEPORT]++;
+
+        game.mode = GAME_MODE_POWER;
+        game.return_mode = GAME_MODE_WORLD;
+        game.active_member = PLEB_ROLE_KID;
+        game.selected_psi[PLEB_ROLE_KID] = recall;
+        before_pp = game.party[PLEB_ROLE_KID].pp;
+        if (use_field_power(&game) != GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_KID].pp != before_pp ||
+            !strstr(game.message, "already at") ||
+            !strstr(game.message, "no PP spent"))
+            return fail_test(
+                error, error_size,
+                "same-landing recall spent PP or hid its cause");
+        result.field_samples++;
+        result.cost_samples++;
+
+        game.mode = GAME_MODE_POWER;
+        game.return_mode = GAME_MODE_WORLD;
+        game.active_member = PLEB_ROLE_ODDBALL;
+        game.selected_psi[PLEB_ROLE_ODDBALL] = route;
+        game.selected_destination = 2;
+        before_pp = game.party[PLEB_ROLE_ODDBALL].pp;
+        if (use_field_power(&game) != GAME_EVENT_DOOR ||
+            game.area != 2 ||
+            game.party[PLEB_ROLE_ODDBALL].pp !=
+                before_pp - PLEB_PSI[route].cost)
+            return fail_test(
+                error, error_size,
+                "visited-route power did not land atomically");
+        result.field_samples++;
+        result.cost_samples++;
+        category_fixtures[PLEB_POWER_TELEPORT]++;
+
+        game.mode = GAME_MODE_POWER;
+        game.return_mode = GAME_MODE_WORLD;
+        game.active_member = PLEB_ROLE_ODDBALL;
+        game.selected_psi[PLEB_ROLE_ODDBALL] = route;
+        game.selected_destination = (int)PLEB_AREA_COUNT;
+        before_pp = game.party[PLEB_ROLE_ODDBALL].pp;
+        before_area = game.area;
+        if (use_field_power(&game) != GAME_EVENT_ERROR ||
+            game.area != before_area ||
+            game.party[PLEB_ROLE_ODDBALL].pp != before_pp ||
+            !strstr(game.message, "not known") ||
+            !strstr(game.message, "no PP spent"))
+            return fail_test(
+                error, error_size,
+                "unknown-route power moved, spent PP, or hid its cause");
+        result.field_samples++;
+        result.cost_samples++;
+
+        if (!prepare_power_world(&game))
+            return fail_test(
+                error, error_size,
+                "interrupted route setup failed");
+        game.mode = GAME_MODE_POWER;
+        game.return_mode = GAME_MODE_WORLD;
+        game.active_member = PLEB_ROLE_ODDBALL;
+        game.selected_psi[PLEB_ROLE_ODDBALL] = route;
+        game.selected_destination = 1;
+        game.field_enemies[0].mode = PLEB_FIELD_NOTICE;
+        before_pp = game.party[PLEB_ROLE_ODDBALL].pp;
+        before_area = game.area;
+        if (use_field_power(&game) != GAME_EVENT_NOTICE ||
+            game.area != before_area ||
+            game.party[PLEB_ROLE_ODDBALL].pp != before_pp ||
+            !strstr(game.message, "no PP spent"))
+            return fail_test(
+                error, error_size,
+                "interrupted teleport moved or spent PP");
+        result.field_samples++;
+        result.cost_samples++;
+
+        if (!prepare_power_world(&game))
+            return fail_test(
+                error, error_size,
+                "field context rejection setup failed");
+        game.mode = GAME_MODE_POWER;
+        game.return_mode = GAME_MODE_WORLD;
+        game.active_member = PLEB_ROLE_KID;
+        game.selected_psi[PLEB_ROLE_KID] = pulse;
+        before_pp = game.party[PLEB_ROLE_KID].pp;
+        if (use_field_power(&game) != GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_KID].pp != before_pp)
+            return fail_test(
+                error, error_size,
+                "battle-only power resolved in the field");
+        result.field_samples++;
+        result.cost_samples++;
+
+        if (!replay_prepare_four(&game, 3))
+            return fail_test(
+                error, error_size,
+                "battle context rejection setup failed");
+        game.story_stage = 20;
+        configure_progression_member(
+            &game, PLEB_ROLE_INVENTOR, PLEB_MAX_LEVEL, 0, 10);
+        game.party[PLEB_ROLE_INVENTOR].pp =
+            game.party[PLEB_ROLE_INVENTOR].max_pp;
+        game.active_member = PLEB_ROLE_INVENTOR;
+        game.selected_psi[PLEB_ROLE_INVENTOR] = sidewalk;
+        before_pp = game.party[PLEB_ROLE_INVENTOR].pp;
+        if (battle_command(&game, PLEB_COMMAND_PSI, false) !=
+                GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_INVENTOR].pp != before_pp)
+            return fail_test(
+                error, error_size,
+                "field-only power resolved in battle");
+        result.battle_samples++;
+        result.cost_samples++;
+
+        if (!replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "on-cast power cost setup failed");
+        game.story_stage = 20;
+        configure_progression_member(
+            &game, PLEB_ROLE_ODDBALL, PLEB_MAX_LEVEL, 0, 10);
+        game.party[PLEB_ROLE_ODDBALL].pp =
+            game.party[PLEB_ROLE_ODDBALL].max_pp;
+        game.active_member = PLEB_ROLE_ODDBALL;
+        game.selected_psi[PLEB_ROLE_ODDBALL] = quiet;
+        game.target_enemy = 0;
+        before_pp = game.party[PLEB_ROLE_ODDBALL].pp;
+        if (battle_command(&game, PLEB_COMMAND_PSI, false) !=
+                GAME_EVENT_PSI ||
+            game.party[PLEB_ROLE_ODDBALL].pp !=
+                before_pp - PLEB_PSI[quiet].cost)
+            return fail_test(
+                error, error_size,
+                "on-cast PP policy did not charge an immune cast");
+        result.battle_samples++;
+        result.cost_samples++;
+
+        if (!replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "on-effect battle cost setup failed");
+        game.story_stage = 20;
+        configure_progression_member(
+            &game, PLEB_ROLE_PAL, PLEB_MAX_LEVEL, 0, 10);
+        game.party[PLEB_ROLE_PAL].pp =
+            game.party[PLEB_ROLE_PAL].max_pp;
+        game.active_member = PLEB_ROLE_PAL;
+        game.selected_psi[PLEB_ROLE_PAL] = 3;
+        game.selected_party = PLEB_ROLE_KID;
+        game.party[PLEB_ROLE_KID].hp =
+            game.party[PLEB_ROLE_KID].max_hp;
+        game.party[PLEB_ROLE_KID].target_hp =
+            game.party[PLEB_ROLE_KID].max_hp;
+        before_pp = game.party[PLEB_ROLE_PAL].pp;
+        if (battle_command(&game, PLEB_COMMAND_PSI, false) !=
+                GAME_EVENT_PSI ||
+            game.party[PLEB_ROLE_PAL].pp != before_pp)
+            return fail_test(
+                error, error_size,
+                "on-effect battle no-op spent PP");
+        result.battle_samples++;
+        result.cost_samples++;
+
+        if (!replay_prepare_four(&game, 3))
+            return fail_test(
+                error, error_size,
+                "PP recovery setup failed");
+        game.story_stage = 20;
+        for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+            configure_progression_member(
+                &game, member, PLEB_MAX_LEVEL, 0, 10);
+            game.party[member].pp =
+                member == PLEB_ROLE_ODDBALL ?
+                game.party[member].max_pp : 0;
+        }
+        game.active_member = PLEB_ROLE_ODDBALL;
+        application = apply_psi_detailed(
+            &game, &PLEB_PSI[open_channel],
+            PLEB_ROLE_KID, 0, 0);
+        if (application.affected != 3 ||
+            application.amount != 3 * PLEB_PSI[open_channel].power)
+            return fail_test(
+                error, error_size,
+                "all-party PP recovery did not respect its cap");
+        result.battle_samples++;
+        result.recovery_samples++;
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)application.amount |
+            (uint32_t)application.affected << 16);
+    }
+    if (category_fixtures[PLEB_POWER_FIELD] != 2 ||
+        category_fixtures[PLEB_POWER_TELEPORT] != 2)
+        return fail_test(
+            error, error_size,
+            "field categories lack two runtime fixtures");
+    result.coverage_mask |=
+        GAME_REPLAY_POWER_FIELD |
+        GAME_REPLAY_POWER_RECOVERY |
+        GAME_REPLAY_POWER_COST;
+
+    if (!prepare_power_world(&game))
+        return fail_test(
+            error, error_size,
+            "power save normalization setup failed");
+    game.mode = GAME_MODE_POWER;
+    game.return_mode = GAME_MODE_WORLD;
+    game.active_member = PLEB_ROLE_INVENTOR;
+    game.selected_psi[PLEB_ROLE_INVENTOR] =
+        replay_power_index("sidewalk_patch");
+    game.selected_party = PLEB_ROLE_KID;
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.mode != GAME_MODE_WORLD ||
+        restored.return_mode != GAME_MODE_WORLD ||
+        restored.selected_psi[PLEB_ROLE_INVENTOR] !=
+            game.selected_psi[PLEB_ROLE_INVENTOR] ||
+        game_save_encode(&restored, roundtrip) != GAME_SAVE_BYTES ||
+        memcmp(payload, roundtrip, sizeof payload) != 0)
+        return fail_test(
+            error, error_size,
+            "transient power menu did not normalize in v17");
+    result.roundtrips++;
+    result.hash = replay_hash_step(
+        result.hash, kilixstate_crc32(payload, sizeof payload));
+    result.coverage_mask |= GAME_REPLAY_POWER_SAVE;
+
+    result.hash = replay_hash_step(
+        result.hash, result.coverage_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.powers);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.categories);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.families);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.tier_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.unlock_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.battle_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.field_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.recovery_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.cost_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    if (result.coverage_mask != GAME_REPLAY_POWER_ALL ||
+        result.powers != 32 ||
+        result.categories != PLEB_POWER_CATEGORY_COUNT ||
+        result.families != 28 ||
+        result.tier_samples != 4 ||
+        result.unlock_samples != 104 ||
+        result.battle_samples != 16 ||
+        result.field_samples != 13 ||
+        result.recovery_samples != 7 ||
+        result.cost_samples != 15 ||
+        result.roundtrips != 1 ||
+        result.hash != GAME_EXPECTED_POWER_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "power replay mismatch mask=%08" PRIx32
+                " powers=%d categories=%d families=%d tiers=%d "
+                "unlocks=%d battle=%d field=%d recovery=%d "
+                "costs=%d saves=%d hash=%08" PRIx32,
+                result.coverage_mask, result.powers,
+                result.categories, result.families,
+                result.tier_samples, result.unlock_samples,
+                result.battle_samples, result.field_samples,
+                result.recovery_samples, result.cost_samples,
+                result.roundtrips, result.hash);
         return false;
     }
     if (report) *report = result;
@@ -15925,7 +17219,8 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_field_replay_test(NULL, error, error_size) ||
         !game_inventory_replay_test(NULL, error, error_size) ||
         !game_service_replay_test(NULL, error, error_size) ||
-        !game_progression_replay_test(NULL, error, error_size))
+        !game_progression_replay_test(NULL, error, error_size) ||
+        !game_power_replay_test(NULL, error, error_size))
         return false;
     if (error && error_size) error[0] = '\0';
     return true;

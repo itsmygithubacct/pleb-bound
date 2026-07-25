@@ -86,8 +86,40 @@ typedef enum pleb_psi_effect {
     PLEB_PSI_ABILITY_SHIELD,
     PLEB_PSI_COUNTER,
     PLEB_PSI_REFLECT,
+    PLEB_PSI_RESTORE_PP,
+    PLEB_PSI_REVIVE,
+    PLEB_PSI_RECALL,
+    PLEB_PSI_TRAVEL,
     PLEB_PSI_EFFECT_COUNT
 } pleb_psi_effect;
+
+typedef enum pleb_power_category {
+    PLEB_POWER_OFFENSE = 0,
+    PLEB_POWER_RECOVERY,
+    PLEB_POWER_STATUS,
+    PLEB_POWER_DEFENSE,
+    PLEB_POWER_ASSIST,
+    PLEB_POWER_FIELD,
+    PLEB_POWER_TELEPORT,
+    PLEB_POWER_SPECIAL,
+    PLEB_POWER_CATEGORY_COUNT
+} pleb_power_category;
+
+typedef enum pleb_power_resource {
+    PLEB_POWER_RESOURCE_PP = 0,
+    PLEB_POWER_RESOURCE_COUNT
+} pleb_power_resource;
+
+typedef enum pleb_power_consume {
+    PLEB_POWER_CONSUME_ON_CAST = 0,
+    PLEB_POWER_CONSUME_ON_EFFECT,
+    PLEB_POWER_CONSUME_COUNT
+} pleb_power_consume;
+
+typedef enum pleb_power_context {
+    PLEB_POWER_BATTLE = UINT32_C(1) << 0,
+    PLEB_POWER_FIELD_USE = UINT32_C(1) << 1
+} pleb_power_context;
 
 typedef enum pleb_attack_kind {
     PLEB_ATTACK_PHYSICAL = 0,
@@ -199,7 +231,14 @@ typedef struct pleb_psi_def {
     int owner;
     int unlock_level;
     int unlock_bond;
+    int unlock_stage;
+    pleb_power_resource resource;
     int cost;
+    pleb_power_consume consume;
+    pleb_power_category category;
+    const char *family;
+    int tier;
+    uint32_t contexts;
     int power;
     int accuracy;
     int hits;

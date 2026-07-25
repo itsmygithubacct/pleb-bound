@@ -57,6 +57,11 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn(".icon_row = 2, .icon_column = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
         self.assertIn(".status_critical = true", first)
+        self.assertIn("const size_t PLEB_PSI_COUNT = 32u", first)
+        self.assertIn(".category = PLEB_POWER_TELEPORT", first)
+        self.assertIn('.family = "curb_pulse", .tier = 4', first)
+        self.assertIn(".contexts = PLEB_POWER_FIELD_USE", first)
+        self.assertIn(".unlock_stage = 4", first)
 
     def test_rejects_reordered_party_member_data(self) -> None:
         data = deepcopy(self.data)
@@ -231,16 +236,62 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_accepts_every_explicit_target_mode(self) -> None:
         data = deepcopy(self.data)
-        ally_modes = ["self", "one_ally", "all_allies", "random", "none"]
-        enemy_modes = ["one_enemy", "enemy_group", "all_enemies", "random", "none"]
+        ally_modes = ["self", "one_ally", "all_allies", "random"]
+        enemy_modes = ["one_enemy", "enemy_group", "all_enemies", "random"]
         for mode in ally_modes:
-            data["psi"][3]["target"] = mode
+            data["psi"][10]["target"] = mode
             validated = COMPILER.validate(deepcopy(data))
-            self.assertEqual(validated["psi"][3]["target"], mode)
+            self.assertEqual(validated["psi"][10]["target"], mode)
         for mode in enemy_modes:
-            data["psi"][0]["target"] = mode
+            data["psi"][9]["target"] = mode
             validated = COMPILER.validate(deepcopy(data))
-            self.assertEqual(validated["psi"][0]["target"], mode)
+            self.assertEqual(validated["psi"][9]["target"], mode)
+        self.assertEqual(
+            COMPILER.validate(deepcopy(data))["psi"][25]["target"],
+            "none",
+        )
+
+    def test_rejects_missing_power_category(self) -> None:
+        data = deepcopy(self.data)
+        del data["psi"][0]["category"]
+        with self.assertRaisesRegex(ValueError, "power schema"):
+            COMPILER.validate(data)
+
+    def test_rejects_field_power_that_spends_on_failure(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][28]["consume"] = "on_cast"
+        with self.assertRaisesRegex(ValueError, "only on effect"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_power_context(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][0]["contexts"] = ["battle", "field"]
+        with self.assertRaisesRegex(ValueError, "runtime contexts"):
+            COMPILER.validate(data)
+
+    def test_rejects_noncontiguous_power_family(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][16]["tier"] = 4
+        with self.assertRaisesRegex(ValueError, "contiguous"):
+            COMPILER.validate(data)
+
+    def test_rejects_four_tier_family_regression(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][16]["accuracy"] = 80
+        with self.assertRaisesRegex(ValueError, "improve power"):
+            COMPILER.validate(data)
+
+    def test_rejects_unbalanced_power_ownership(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"][28]["owner"] = 0
+        with self.assertRaisesRegex(ValueError, "exactly eight"):
+            COMPILER.validate(data)
+
+    def test_rejects_wrong_power_catalog_size(self) -> None:
+        data = deepcopy(self.data)
+        data["psi"].pop()
+        with self.assertRaisesRegex(ValueError, "exactly 32"):
+            COMPILER.validate(data)
 
     def test_rejects_incompatible_target_mode(self) -> None:
         data = deepcopy(self.data)

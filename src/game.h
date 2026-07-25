@@ -41,14 +41,15 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1e08c128)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xeea470b7)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1a3a2b49)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xf154e5a5)
 #define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x02a29381)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x45549321)
+#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x99cbbf07)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x302a031d)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xa12c8f9f)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -58,7 +59,8 @@ typedef enum game_mode {
     GAME_MODE_COMPLETE = 4,
     GAME_MODE_FORMATION = 5,
     GAME_MODE_TRAVEL = 6,
-    GAME_MODE_SERVICE = 7
+    GAME_MODE_SERVICE = 7,
+    GAME_MODE_POWER = 8
 } game_mode;
 
 typedef enum game_player_facing {
@@ -571,6 +573,21 @@ typedef struct pleb_progression_replay_report {
     int roundtrips;
 } pleb_progression_replay_report;
 
+typedef struct pleb_power_replay_report {
+    uint32_t coverage_mask;
+    uint32_t hash;
+    int powers;
+    int categories;
+    int families;
+    int tier_samples;
+    int unlock_samples;
+    int battle_samples;
+    int field_samples;
+    int recovery_samples;
+    int cost_samples;
+    int roundtrips;
+} pleb_power_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -584,6 +601,7 @@ const char *game_role_name(int index);
 const char *game_role_command_name(int index);
 const char *game_role_tutorial_prompt(int index);
 const char *game_stat_name(pleb_stat stat);
+const char *game_power_category_name(int category);
 bool game_role_tutorial_seen(const game_state *game, int index);
 const char *game_guest_name(pleb_guest_kind kind);
 const char *game_condition_name(pleb_condition condition);
@@ -645,6 +663,9 @@ game_event game_begin_group_with_advantage(
 game_event game_back(game_state *game);
 game_event game_target_next(game_state *game, int direction);
 game_event game_cycle_psi(game_state *game, int direction);
+game_event game_toggle_power(game_state *game);
+game_event game_power_cycle_owner(game_state *game, int direction);
+game_event game_power_move(game_state *game, int dx, int dy);
 game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
 game_event game_inventory_select_verb(
@@ -677,6 +698,9 @@ bool game_service_replay_test(pleb_service_replay_report *report,
                               char *error, size_t error_size);
 bool game_progression_replay_test(
     pleb_progression_replay_report *report,
+    char *error, size_t error_size);
+bool game_power_replay_test(
+    pleb_power_replay_report *report,
     char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

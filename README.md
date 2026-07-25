@@ -84,13 +84,16 @@ schema or scripting runtime.
   defeated party returns there at half HP and PP with ordinary conditions
   cleared and half its carried cash lost; bank funds, stored goods, campaign
   progress, party membership, and already-consumed goods remain unchanged.
-- Sixteen PSI abilities unlock by level and companion bond. They provide
-  targeted and group damage, rolling-HP recovery, mood pressure, sleep,
-  condition cures, party inspiration, and one original defensive specialty per
-  member: hit-count physical shielding, a physical counter, duration-based
-  ability shielding, or one-use ability reflection. Every ability declares one
-  of eight checked target modes instead of deriving its target shape from its
-  name.
+- Thirty-two PSI abilities—eight per core member—unlock by level, companion
+  bond, and story stage. Every record declares its owner, PP cost,
+  consume-on-cast or consume-on-effect policy, battle/field context, one of
+  eight checked target modes, category, family, and tier. The eight categories
+  are offense, recovery, status, defense, assist, field, teleport, and special.
+  The four-tier Curb Pulse family grows in effect, target breadth, reliability,
+  and cost entirely through campaign data. The catalog also provides
+  rolling-HP stabilization, revival, PP recovery, one- and whole-party
+  condition care, physical/ability shielding, counters, reflection, checkpoint
+  recall, and visited-route travel.
 - Encounters contain up to three independently targetable opponents. Three
   timing patterns, interleaved seeded initiative, defense, equipment,
   sleep/confusion, condition combinations, named MORTAL rolling-HP rescue
@@ -201,8 +204,9 @@ so he no longer leans sideways or shifts his torso while walking.
 
 - World: WASD/arrows move, Enter/Space interacts, `1` makes Pip complete a
   visible Bent Bat practice swing anywhere, I opens inventory, F opens
-  formation, M mounts or parks the available Parcel Scooter, T opens or closes
-  the late-game destination fold, and B starts an available area encounter.
+  formation, P opens field powers, M mounts or parks the available Parcel
+  Scooter, T opens or closes the late-game destination fold, and B starts an
+  available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next policy-approved carried battle good; 1 Bashes, 2 uses PSI,
   3 uses the selected good, 4 Talks, R uses the active member's role action, G Guards, X
@@ -212,11 +216,14 @@ so he no longer leans sideways or shifts his torso while walking.
 - Menus: inventory Up/Down selects a good; Left/Right selects its owner or the
   Give recipient. Keys 1–4 select Use, Give, Drop, or Help, and Enter performs
   the selected verb. Formation uses Up/Down to select a member and Left/Right
-  to assign Front or Back. Enter swaps the selected row. In the destination
-  fold, arrows select a visited landing and Enter travels; T or Escape closes
-  it. At a service desk, arrows select a good, amount, or party member; keys
-  1–4 select the four labeled context actions and Enter confirms. Escape
-  otherwise backs out, and Enter advances dialogue.
+  to assign Front or Back. Enter swaps the selected row. In the field-power
+  menu, Up/Down selects a learned field ability, Left/Right selects its legal
+  ally or visited landing, P changes the conscious caster, and Enter uses it.
+  Invalid, interrupted, and no-effect attempts explain the cause and spend no
+  PP. In the destination fold, arrows select a visited landing and Enter
+  travels; T or Escape closes it. At a service desk, arrows select a good,
+  amount, or party member; keys 1–4 select the four labeled context actions and
+  Enter confirms. Escape otherwise backs out, and Enter advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
   Escape returns to the completed-campaign screen.
 - System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
@@ -234,7 +241,7 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-19 mandatory asset-backed render-state goldens plus code-native fallback
+20 mandatory asset-backed render-state goldens plus code-native fallback
 coverage, version-17 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
@@ -250,6 +257,10 @@ interruption; a dedicated progression replay covering 100 level samples,
 640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
 boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
 800 exhaustive Nerve lethal-survival samples, and an exact v17 round trip; a
+dedicated power replay covering all 32 records, eight categories, 28 families,
+four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
+field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
+an exact transient-menu v17 round trip; a
 151-operation inventory replay covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once

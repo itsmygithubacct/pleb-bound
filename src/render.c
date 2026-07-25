@@ -1567,6 +1567,71 @@ static void draw_travel(ki_td_soft_renderer *renderer,
             label, palette->text, 1);
 }
 
+static void draw_power(ki_td_soft_renderer *renderer,
+                       const ki_td_view *view, const game_state *game,
+                       const game_graphics *graphics,
+                       const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    kilix_ui_style style =
+        game_ui_style(palette, palette->panel, palette->accent);
+    const pleb_psi_def *selected =
+        game->active_member >= 0 &&
+        game->active_member < PLEB_PARTY_COUNT ?
+        pleb_psi(game->selected_psi[game->active_member]) : NULL;
+    char label[128];
+    int slot = 0;
+    size_t index;
+    style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
+    kilix_ui_draw_panel(renderer, view, (ki_td_rect){18, 34, 284, 128},
+                        &style, NULL);
+    (void)draw_atlas_cell(renderer, view, graphics,
+                          GAME_GRAPHICS_INTERFACE, 0, 4,
+                          20.0f, 36.0f, 280, 124,
+                          game->high_contrast ? 0.12f : 0.24f);
+    (void)snprintf(
+        label, sizeof label, "FIELD POWERS // %s // PP %d/%d",
+        game_party_name(game->active_member),
+        game->party[game->active_member].pp,
+        game->party[game->active_member].max_pp);
+    text_at(canvas, view, 53.0f, 40.0f,
+            label, palette->accent, 1);
+    for (index = 0u; index < PLEB_PSI_COUNT; ++index) {
+        const pleb_psi_def *power = pleb_psi((int)index);
+        float y;
+        if (!power || power->owner != game->active_member ||
+            (power->contexts & PLEB_POWER_FIELD_USE) == UINT32_C(0) ||
+            (game->party[game->active_member].learned_psi &
+             (UINT32_C(1) <<
+              (unsigned int)index)) == UINT32_C(0))
+            continue;
+        y = 57.0f + (float)slot * 18.0f;
+        (void)snprintf(
+            label, sizeof label, "%c %-22.22s %s T%d %dPP",
+            selected == power ? '>' : ' ', power->name,
+            game_power_category_name((int)power->category),
+            power->tier, power->cost);
+        text_at(
+            canvas, view, 34.0f, y, label,
+            selected == power ? palette->accent : palette->text, 1);
+        slot++;
+    }
+    if (selected) {
+        const char *target = game_target_mode_name(selected->target);
+        if (selected->target == PLEB_TARGET_ONE_ALLY)
+            target = game_party_name(game->selected_party);
+        else if (selected->effect == PLEB_PSI_TRAVEL &&
+                 game_destination_known(
+                     game, game->selected_destination))
+            target = PLEB_AREAS[game->selected_destination].name;
+        (void)snprintf(
+            label, sizeof label, "TARGET %s // %.72s",
+            target, selected->description);
+        text_at(canvas, view, 34.0f, 145.0f,
+                label, palette->text, 1);
+    }
+}
+
 static int dialogue_portrait_column(const game_state *game)
 {
     const pleb_object_def *object;
@@ -1794,6 +1859,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         draw_travel(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_SERVICE)
         draw_service(renderer, &ui_view, game, graphics, &palette);
+    else if (game->mode == GAME_MODE_POWER)
+        draw_power(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_COMPLETE)
         draw_complete(renderer, &ui_view, graphics, &palette);
 
@@ -1877,7 +1944,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "WASD MOVE ENTER ACT M SCOOT T TRAVEL I ITEMS F FORM 1 SWING",
+                "WASD MOVE ENTER ACT P POWERS M SCOOT T TRAVEL I ITEMS F FORM",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER) {
         if (!game->auto_battle &&
@@ -1914,6 +1981,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     else if (game->mode == GAME_MODE_SERVICE)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "UD ITEM/AMOUNT LR PERSON 1-4 ACTION ENTER CONFIRM ESC CLOSE",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_POWER)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "UD POWER LR TARGET P CASTER ENTER USE ESC CLOSE // NO WASTE",
                 palette.text, 1);
     else
         text_at(canvas, &ui_view, 22.0f, 211.0f,

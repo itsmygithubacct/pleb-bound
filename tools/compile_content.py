@@ -34,6 +34,7 @@ MAX_MOOD = 140
 MAX_CASH = 999_999
 MAX_STAT = 100_000
 PARTY_COUNT = 4
+PSI_COUNT = 32
 OBJECT_TILE_CHARS = set("NDPO")
 HAZARD_TILE_CHARS = set("!?+")
 TILE_CHARS = set("#.~") | OBJECT_TILE_CHARS | HAZARD_TILE_CHARS
@@ -79,6 +80,31 @@ PSI_EFFECTS = {
     "ability_shield": "PLEB_PSI_ABILITY_SHIELD",
     "counter": "PLEB_PSI_COUNTER",
     "reflect": "PLEB_PSI_REFLECT",
+    "restore_pp": "PLEB_PSI_RESTORE_PP",
+    "revive": "PLEB_PSI_REVIVE",
+    "recall": "PLEB_PSI_RECALL",
+    "travel": "PLEB_PSI_TRAVEL",
+}
+PSI_CATEGORIES = {
+    "offense": "PLEB_POWER_OFFENSE",
+    "recovery": "PLEB_POWER_RECOVERY",
+    "status": "PLEB_POWER_STATUS",
+    "defense": "PLEB_POWER_DEFENSE",
+    "assist": "PLEB_POWER_ASSIST",
+    "field": "PLEB_POWER_FIELD",
+    "teleport": "PLEB_POWER_TELEPORT",
+    "special": "PLEB_POWER_SPECIAL",
+}
+PSI_RESOURCES = {
+    "pp": "PLEB_POWER_RESOURCE_PP",
+}
+PSI_CONTEXTS = {
+    "battle": "PLEB_POWER_BATTLE",
+    "field": "PLEB_POWER_FIELD_USE",
+}
+PSI_CONSUME_POLICIES = {
+    "on_cast": "PLEB_POWER_CONSUME_ON_CAST",
+    "on_effect": "PLEB_POWER_CONSUME_ON_EFFECT",
 }
 TARGET_MODES = {
     "self": "PLEB_TARGET_SELF",
@@ -98,10 +124,18 @@ ALLY_EFFECTS = {
     "ability_shield",
     "counter",
     "reflect",
+    "restore_pp",
+    "revive",
 }
-ENEMY_EFFECTS = set(PSI_EFFECTS) - ALLY_EFFECTS
+NEUTRAL_EFFECTS = {"recall", "travel"}
+ENEMY_EFFECTS = set(PSI_EFFECTS) - ALLY_EFFECTS - NEUTRAL_EFFECTS
 ALLY_TARGETS = {"self", "one_ally", "all_allies", "random", "none"}
 ENEMY_TARGETS = {"one_enemy", "enemy_group", "all_enemies", "random", "none"}
+TARGET_BREADTH = {
+    "one_enemy": 1,
+    "enemy_group": 2,
+    "all_enemies": 3,
+}
 TIMING = {
     "center": "PLEB_TIMING_CENTER",
     "bounce": "PLEB_TIMING_BOUNCE",
@@ -767,24 +801,127 @@ def validate(data: object) -> dict:
 
     psi = data["psi"]
     owners = {0: 0, 1: 0, 2: 0, 3: 0}
+    category_counts = {category: 0 for category in PSI_CATEGORIES}
+    families: dict[str, list[dict]] = {}
+    required_power_keys = {
+        "id",
+        "name",
+        "description",
+        "owner",
+        "unlock_level",
+        "unlock_bond",
+        "unlock_stage",
+        "resource",
+        "cost",
+        "consume",
+        "category",
+        "family",
+        "tier",
+        "contexts",
+        "power",
+        "effect",
+        "target",
+    }
+    optional_power_keys = {"accuracy", "hits", "charges", "duration"}
+    if len(psi) != PSI_COUNT:
+        fail(f"campaign must define exactly {PSI_COUNT} PSI powers")
     for power in psi:
         context = f"psi {identifier(power, 'psi')}"
+        if (
+            not required_power_keys <= set(power)
+            or set(power) - required_power_keys - optional_power_keys
+        ):
+            fail(f"{context} keys do not match the power schema")
         require_string(power, "name", context)
         require_string(power, "description", context)
         owner = integer(power, "owner", -1)
         effect = power.get("effect")
         target = power.get("target")
+        category = power.get("category")
+        resource = power.get("resource")
+        consume = power.get("consume")
+        family = require_string(power, "family", context)
+        contexts = power.get("contexts")
         if owner not in owners or effect not in PSI_EFFECTS:
             fail(f"{context} owner or effect is invalid")
+        if category not in PSI_CATEGORIES:
+            fail(f"{context}.category is invalid")
+        if resource not in PSI_RESOURCES:
+            fail(f"{context}.resource is invalid")
+        if consume not in PSI_CONSUME_POLICIES:
+            fail(f"{context}.consume is invalid")
+        if not family.replace("_", "").isalnum():
+            fail(f"{context}.family must be an identifier")
+        if (
+            not isinstance(contexts, list)
+            or not contexts
+            or any(value not in PSI_CONTEXTS for value in contexts)
+            or len(contexts) != len(set(contexts))
+        ):
+            fail(f"{context}.contexts is invalid")
         if target not in TARGET_MODES:
             fail(f"{context}.target is invalid")
-        compatible_targets = ALLY_TARGETS if effect in ALLY_EFFECTS else ENEMY_TARGETS
+        compatible_targets = (
+            ALLY_TARGETS
+            if effect in ALLY_EFFECTS
+            else {"none"}
+            if effect in NEUTRAL_EFFECTS
+            else ENEMY_TARGETS
+        )
         if target not in compatible_targets:
             fail(f"{context}.target is incompatible with {effect}")
+        if effect in ALLY_EFFECTS and target == "none":
+            fail(f"{context} ally effect requires an ally target")
+        if effect in ENEMY_EFFECTS and target == "none":
+            fail(f"{context} enemy effect requires an enemy target")
+        if effect == "revive" and target not in {"one_ally", "all_allies"}:
+            fail(f"{context} revive requires one or all allies")
+        expected_effects = {
+            "offense": {"damage"},
+            "recovery": {"heal", "revive"},
+            "status": {"mood", "sleep"},
+            "defense": {
+                "physical_shield",
+                "ability_shield",
+                "counter",
+                "reflect",
+            },
+            "assist": {"cure", "inspire", "restore_pp"},
+            "field": {"heal", "cure"},
+            "teleport": {"recall", "travel"},
+            "special": {"damage", "revive"},
+        }
+        if effect not in expected_effects[category]:
+            fail(f"{context} effect is incompatible with {category}")
+        context_set = set(contexts)
+        if category in {"field", "teleport"} and context_set != {"field"}:
+            fail(f"{context} {category} power must be field-only")
+        if category not in {"field", "teleport", "recovery"} and (
+            context_set != {"battle"}
+        ):
+            fail(f"{context} category has invalid runtime contexts")
+        if "field" in context_set and effect not in {
+            "heal",
+            "cure",
+            "revive",
+            "recall",
+            "travel",
+        }:
+            fail(f"{context} effect cannot resolve in the field")
+        if "field" in context_set and consume != "on_effect":
+            fail(f"{context} field use must consume PP only on effect")
+        if effect in NEUTRAL_EFFECTS and (
+            target != "none" or context_set != {"field"}
+        ):
+            fail(f"{context} travel metadata is invalid")
         owners[owner] += 1
+        category_counts[category] += 1
+        families.setdefault(family, []).append(power)
         bounded_integer(power, "unlock_level", 1, MAX_LEVEL)
         bounded_integer(power, "unlock_bond", 0, MAX_BOND)
-        bounded_integer(power, "cost", 0, MAX_STAT)
+        bounded_integer(power, "unlock_stage", 0, MAX_STAGE)
+        bounded_integer(power, "tier", 1, 4)
+        bounded_integer(power, "cost", 1, MAX_STAT)
         power_value = bounded_integer(power, "power", 0, MAX_STAT)
         accuracy = bounded_integer(power, "accuracy", 0, 100)
         hits = bounded_integer(power, "hits", 1, 3, 1)
@@ -796,6 +933,14 @@ def validate(data: object) -> dict:
             fail(f"{context} ally accuracy must be zero")
         if hits > 1 and effect != "damage":
             fail(f"{context} multi-hit is only valid for damage")
+        if effect in {
+            "damage",
+            "heal",
+            "mood",
+            "restore_pp",
+            "revive",
+        } and power_value < 1:
+            fail(f"{context} powered effect must have positive power")
         if effect in {"physical_shield", "counter"}:
             if power_value < 1 or charges < 1 or duration != 0:
                 fail(f"{context} charged defense metadata is invalid")
@@ -807,8 +952,48 @@ def validate(data: object) -> dict:
                 fail(f"{context} reflection metadata is invalid")
         elif charges != 0 or duration != 0:
             fail(f"{context} non-defense metadata is invalid")
-    if set(owners.values()) != {4}:
-        fail("each companion must define exactly four PSI powers")
+    if set(owners.values()) != {PSI_COUNT // PARTY_COUNT}:
+        fail("each companion must define exactly eight PSI powers")
+    if any(count < 2 for count in category_counts.values()):
+        fail("every power category must define at least two PSI powers")
+    four_tier_family = False
+    for family, members in families.items():
+        tiers = sorted(integer(power, "tier") for power in members)
+        if tiers != list(range(1, len(tiers) + 1)):
+            fail(f"psi family {family} tiers must be contiguous from one")
+        if len({integer(power, "owner") for power in members}) != 1:
+            fail(f"psi family {family} must have one owner")
+        if len({power["category"] for power in members}) != 1:
+            fail(f"psi family {family} must have one category")
+        if len(members) == 4:
+            ordered = sorted(members, key=lambda power: integer(power, "tier"))
+            powers = [integer(power, "power") for power in ordered]
+            accuracies = [integer(power, "accuracy") for power in ordered]
+            costs = [integer(power, "cost") for power in ordered]
+            breadths = [
+                TARGET_BREADTH.get(power["target"], 0)
+                for power in ordered
+            ]
+            if (
+                any(left >= right for left, right in zip(powers, powers[1:]))
+                or any(
+                    left >= right
+                    for left, right in zip(accuracies, accuracies[1:])
+                )
+                or any(left >= right for left, right in zip(costs, costs[1:]))
+                or any(
+                    left > right
+                    for left, right in zip(breadths, breadths[1:])
+                )
+                or len(set(breadths)) < 3
+            ):
+                fail(
+                    f"psi family {family} must improve power, target "
+                    "breadth, reliability, and cost across four tiers"
+                )
+            four_tier_family = True
+    if not four_tier_family:
+        fail("one PSI family must demonstrate all four authored tiers")
 
     enemies = data["enemies"]
     for enemy in enemies:
@@ -1298,11 +1483,27 @@ def emit(data: dict, source_bytes: bytes) -> str:
 
     lines.append("const pleb_psi_def PLEB_PSI[] = {")
     for power in data["psi"]:
+        context_mask = " | ".join(
+            PSI_CONTEXTS[value] for value in power["contexts"]
+        )
         lines.append("    {")
         lines.append(f"        .id = {c_string(power['id'])}, .name = {c_string(power['name'])},")
         lines.append(f"        .description = {c_string(power['description'])},")
         lines.append(f"        .owner = {power['owner']}, .unlock_level = {power['unlock_level']},")
-        lines.append(f"        .unlock_bond = {power['unlock_bond']}, .cost = {power['cost']},")
+        lines.append(
+            f"        .unlock_bond = {power['unlock_bond']}, "
+            f".unlock_stage = {power['unlock_stage']},"
+        )
+        lines.append(
+            f"        .resource = {PSI_RESOURCES[power['resource']]}, "
+            f".cost = {power['cost']}, "
+            f".consume = {PSI_CONSUME_POLICIES[power['consume']]},"
+        )
+        lines.append(
+            f"        .category = {PSI_CATEGORIES[power['category']]}, "
+            f".family = {c_string(power['family'])}, "
+            f".tier = {power['tier']}, .contexts = {context_mask},"
+        )
         lines.append(f"        .power = {integer(power, 'power')}, .accuracy = {integer(power, 'accuracy')},")
         lines.append(f"        .hits = {integer(power, 'hits', 1)}, .charges = {integer(power, 'charges')},")
         lines.append(f"        .duration = {integer(power, 'duration')}, .effect = {PSI_EFFECTS[power['effect']]},")
