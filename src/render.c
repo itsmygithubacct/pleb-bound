@@ -99,44 +99,52 @@ static bool draw_foot_anchored(ki_td_soft_renderer *renderer,
     return true;
 }
 
-static ki_td_rgba8 player_motion_cell(const game_state *game,
-                                      const game_graphics *graphics)
+static ki_td_rgba8 character_motion_cell(
+    const game_graphics *graphics, int row, game_player_facing facing,
+    bool moving, uint32_t walk_phase)
 {
     static const int side_columns[] = {4, 5, 4, 5};
-    bool moving = game->walk_ticks > 0u;
-    int phase = (int)((game->walk_phase / 3u) % 4u);
+    int phase = (int)((walk_phase / 3u) % 4u);
     int column;
     bool mirrored = false;
     game_hero_motion_variant variant = GAME_HERO_MOTION_DOWN_A;
-    if (game->standard_attack_ticks > 0 &&
-        game->standard_attack_actor == PLEB_ROLE_KID)
-        return game_graphics_cell(
-            graphics, GAME_GRAPHICS_CHARACTERS, PLEB_ROLE_KID, 6);
-    if (game->player_facing == GAME_PLAYER_DOWN) {
+    if (facing == GAME_PLAYER_DOWN) {
         if (!moving || (phase & 1) == 0)
             column = 0;
         else
             return game_graphics_hero_motion_cell(
-                graphics, 0,
+                graphics, row,
                 phase == 1 ? GAME_HERO_MOTION_DOWN_A :
                              GAME_HERO_MOTION_DOWN_B);
     }
-    else if (game->player_facing == GAME_PLAYER_UP) {
+    else if (facing == GAME_PLAYER_UP) {
         column = 3;
         if (moving && (phase & 1) != 0)
             return game_graphics_hero_motion_cell(
-                graphics, 0, GAME_HERO_MOTION_UP_STEP);
+                graphics, row, GAME_HERO_MOTION_UP_STEP);
     } else {
         column = moving ? side_columns[phase] : 4;
-        mirrored = game->player_facing == GAME_PLAYER_LEFT;
+        mirrored = facing == GAME_PLAYER_LEFT;
     }
     if (mirrored) {
         variant = column == 4 ? GAME_HERO_MOTION_MIRRORED_SIDE :
                                 GAME_HERO_MOTION_MIRRORED_WALK;
-        return game_graphics_hero_motion_cell(graphics, 0, variant);
+        return game_graphics_hero_motion_cell(graphics, row, variant);
     }
-    return game_graphics_cell(graphics, GAME_GRAPHICS_CHARACTERS, 0,
+    return game_graphics_cell(graphics, GAME_GRAPHICS_CHARACTERS, row,
                               column);
+}
+
+static ki_td_rgba8 player_motion_cell(const game_state *game,
+                                      const game_graphics *graphics)
+{
+    if (game->standard_attack_ticks > 0 &&
+        game->standard_attack_actor == PLEB_ROLE_KID)
+        return game_graphics_cell(
+            graphics, GAME_GRAPHICS_CHARACTERS, PLEB_ROLE_KID, 6);
+    return character_motion_cell(
+        graphics, PLEB_ROLE_KID, game->player_facing,
+        game->walk_ticks > 0u, game->walk_phase);
 }
 
 static int environment_column(int area, char tile, int x, int y)
@@ -505,6 +513,86 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
     }
 }
 
+static uint32_t follower_fallback_color(
+    const render_palette *palette, int member)
+{
+    if (member == PLEB_ROLE_PAL) return palette->accent;
+    if (member == PLEB_ROLE_ODDBALL) return palette->enemy;
+    if (member == PLEB_ROLE_INVENTOR) return palette->wall;
+    return palette->player;
+}
+
+static void world_party_foot(
+    const kilix_world_grid *grid, const kilix_world_td_layout *layout,
+    int x, int y, float *foot_x, float *foot_y)
+{
+    kilix_world_td_rect rect;
+    if (grid && layout &&
+        kilix_world_td_cell_rect(
+            grid, layout, (kilix_world_cell){x, y}, 0.0f,
+            &rect) == KILIX_WORLD_OK) {
+        *foot_x = rect.x + rect.width * 0.5f;
+        *foot_y = rect.y + rect.height * 0.5f + 8.0f;
+        return;
+    }
+    *foot_x = MAP_X + (float)x * TILE_W + TILE_W * 0.5f;
+    *foot_y = MAP_Y + (float)y * TILE_H + TILE_H * 0.5f + 8.0f;
+}
+
+static void draw_world_party_member(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const game_graphics *graphics,
+    const render_palette *palette, const kilix_world_grid *grid,
+    const kilix_world_td_layout *layout, int member)
+{
+    const pleb_follower_state *follower = &game->followers[member];
+    float foot_x;
+    float foot_y;
+    ki_td_rgba8 image =
+        member == PLEB_ROLE_KID ?
+        player_motion_cell(game, graphics) :
+        character_motion_cell(
+            graphics, member, follower->facing,
+            game->walk_ticks > 0u, game->walk_phase);
+    world_party_foot(
+        grid, layout, follower->x, follower->y, &foot_x, &foot_y);
+    ki_td_soft_fill_ellipse(
+        renderer, view, foot_x, foot_y, 6.0f, 2.0f,
+        UINT32_C(0x160c10), 0.48f);
+    if (!draw_foot_anchored(
+            renderer, view, &image, foot_x, foot_y,
+            20, 20, member == PLEB_ROLE_KID ? 1.0f : 0.96f)) {
+        ki_td_soft_fill_circle(
+            renderer, view, foot_x, foot_y - 8.0f, 4.0f,
+            follower_fallback_color(palette, member), 1.0f);
+        ki_td_soft_fill_rect(
+            renderer, view, foot_x - 2.0f, foot_y - 13.0f,
+            4.0f, 2.0f, palette->text, 1.0f);
+    }
+}
+
+static void draw_world_guest(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const render_palette *palette,
+    const kilix_world_grid *grid, const kilix_world_td_layout *layout)
+{
+    const pleb_follower_state *follower =
+        &game->followers[PLEB_GUEST_FOLLOWER_SLOT];
+    float foot_x;
+    float foot_y;
+    world_party_foot(
+        grid, layout, follower->x, follower->y, &foot_x, &foot_y);
+    ki_td_soft_fill_ellipse(
+        renderer, view, foot_x, foot_y, 5.0f, 1.8f,
+        UINT32_C(0x160c10), 0.42f);
+    ki_td_soft_fill_circle(
+        renderer, view, foot_x, foot_y - 6.0f, 3.5f,
+        palette->text, 0.92f);
+    ki_td_soft_fill_circle(
+        renderer, view, foot_x, foot_y - 6.0f, 1.7f,
+        palette->panel, 1.0f);
+}
+
 static void draw_world(ki_td_soft_renderer *renderer,
                        const ki_td_view *view, const game_state *game,
                        const game_graphics *graphics,
@@ -516,8 +604,8 @@ static void draw_world(ki_td_soft_renderer *renderer,
     };
     kilix_world_grid grid;
     kilix_world_td_layout layout;
-    kilix_world_td_rect player_rect;
-    bool have_player_rect;
+    bool have_layout;
+    int member;
     int x;
     int y;
     if (!area) return;
@@ -525,18 +613,12 @@ static void draw_world(ki_td_soft_renderer *renderer,
         view, (ki_td_rect){0, 0, renderer->width, renderer->height},
         MAP_X, MAP_Y, (int)TILE_W, (int)TILE_H,
         GAME_WORLD_COLUMNS, GAME_WORLD_ROWS, 1, &visible);
-    have_player_rect =
+    have_layout =
         kilix_world_grid_init(
             &grid, GAME_WORLD_COLUMNS, GAME_WORLD_ROWS, NULL,
             NULL, NULL, NULL) == KILIX_WORLD_OK &&
         kilix_world_td_layout_init(
-            &layout, MAP_X, MAP_Y, TILE_W, TILE_H) &&
-        kilix_world_td_cell_rect(
-            &grid, &layout,
-            (kilix_world_cell){
-                (int32_t)game->player_x, (int32_t)game->player_y
-            },
-            0.0f, &player_rect) == KILIX_WORLD_OK;
+            &layout, MAP_X, MAP_Y, TILE_W, TILE_H);
     for (y = visible.first_row;
          y < visible.first_row + visible.row_count; ++y)
         for (x = visible.first_column;
@@ -544,56 +626,18 @@ static void draw_world(ki_td_soft_renderer *renderer,
             draw_tile(renderer, view, game, graphics, palette,
                       area->tiles[y][x], x, y);
     draw_field_enemies(renderer, view, game, graphics, palette);
-    {
-        float px = have_player_rect ?
-            player_rect.x + player_rect.width * 0.5f :
-            MAP_X + (float)game->player_x * TILE_W + TILE_W * 0.5f;
-        float py = have_player_rect ?
-            player_rect.y + player_rect.height * 0.5f :
-            MAP_Y + (float)game->player_y * TILE_H + TILE_H * 0.5f;
-        ki_td_rgba8 pip = player_motion_cell(game, graphics);
-        bool mo_drawn = false;
-        bool dot_drawn = false;
-        bool beryl_drawn = false;
-        bool pip_drawn;
-        if ((game->joined_mask & (UINT32_C(1) << PLEB_ROLE_PAL)) != 0u)
-            mo_drawn = draw_atlas_cell(
-                renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 1, 0,
-                px - 15.0f, py - 5.0f, 10, 14, 0.92f);
-        if ((game->joined_mask & (UINT32_C(1) << PLEB_ROLE_ODDBALL)) != 0u)
-            dot_drawn = draw_atlas_cell(
-                renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 2, 0,
-                px + 5.0f, py - 5.0f, 10, 14, 0.92f);
-        if ((game->joined_mask & (UINT32_C(1) << PLEB_ROLE_INVENTOR)) != 0u)
-            beryl_drawn = draw_atlas_cell(
-                renderer, view, graphics, GAME_GRAPHICS_CHARACTERS, 3, 0,
-                px - 5.0f, py - 11.0f, 10, 14, 0.92f);
-        ki_td_soft_fill_ellipse(renderer, view, px, py + 8.0f,
-                                6.0f, 2.0f, UINT32_C(0x160c10), 0.48f);
-        pip_drawn = draw_foot_anchored(
-            renderer, view, &pip, px, py + 8.0f, 20, 20, 1.0f);
-        if (!mo_drawn &&
-            (game->joined_mask & (UINT32_C(1) << PLEB_ROLE_PAL)) != 0u)
-            ki_td_soft_fill_circle(renderer, view, px - 5.0f, py + 2.5f,
-                                   2.7f, palette->accent, 1.0f);
-        if (!dot_drawn &&
-            (game->joined_mask & (UINT32_C(1) << PLEB_ROLE_ODDBALL)) != 0u)
-            ki_td_soft_fill_circle(renderer, view, px + 5.0f, py + 2.5f,
-                                   2.7f, palette->enemy, 1.0f);
-        if (!beryl_drawn &&
-            (game->joined_mask & (UINT32_C(1) << PLEB_ROLE_INVENTOR)) != 0u)
-            ki_td_soft_fill_circle(renderer, view, px, py - 4.0f,
-                                   2.7f, palette->wall, 1.0f);
-        if (game->guest.active)
-            ki_td_soft_fill_circle(renderer, view, px + 13.0f, py + 7.0f,
-                                   2.2f, palette->text, 0.88f);
-        if (!pip_drawn) {
-            ki_td_soft_fill_circle(renderer, view, px, py, 4.0f,
-                                   palette->player, 1.0f);
-            ki_td_soft_fill_rect(renderer, view, px - 2.0f, py - 5.0f,
-                                 4.0f, 2.0f, palette->text, 1.0f);
-        }
-    }
+    if (game->guest.active)
+        draw_world_guest(
+            renderer, view, game, palette,
+            have_layout ? &grid : NULL, have_layout ? &layout : NULL);
+    for (member = PLEB_PARTY_COUNT - 1;
+         member >= PLEB_ROLE_KID; --member)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)member)) != 0u)
+            draw_world_party_member(
+                renderer, view, game, graphics, palette,
+                have_layout ? &grid : NULL, have_layout ? &layout : NULL,
+                member);
 }
 
 static void append_defense_badge(char *buffer, size_t size,

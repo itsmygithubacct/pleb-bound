@@ -40,7 +40,13 @@
 #define GAME_V10_USED_BYTES \
     (GAME_V9_USED_BYTES + \
      PLEB_FIELD_ENEMY_SLOTS * GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
+#define GAME_V11_VERSION UINT32_C(11)
+#define GAME_V11_BYTES GAME_SAVE_BYTES
 #define GAME_V11_USED_BYTES (GAME_V10_USED_BYTES + 3u * 4u)
+#define GAME_FOLLOWER_FIELDS_PER_SLOT 3u
+#define GAME_V12_USED_BYTES \
+    (GAME_V11_USED_BYTES + \
+     PLEB_FOLLOWER_SLOTS * GAME_FOLLOWER_FIELDS_PER_SLOT * 4u)
 #define GAME_FIELD_CELL_COUNT \
     ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
@@ -94,6 +100,12 @@
 #define GAME_REPLAY_INSTANT_BOSS UINT32_C(16)
 #define GAME_REPLAY_INSTANT_AMBUSH UINT32_C(32)
 #define GAME_REPLAY_INSTANT_REWARDS UINT32_C(64)
+#define GAME_REPLAY_FOLLOWER_TRAIN UINT32_C(1)
+#define GAME_REPLAY_FOLLOWER_NARROW UINT32_C(2)
+#define GAME_REPLAY_FOLLOWER_LIFECYCLE UINT32_C(4)
+#define GAME_REPLAY_FOLLOWER_TRANSITION UINT32_C(8)
+#define GAME_REPLAY_FOLLOWER_SAVE UINT32_C(16)
+#define GAME_REPLAY_FOLLOWER_COLLISION UINT32_C(32)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
@@ -641,6 +653,169 @@ static bool tile_walkable_in_area(int area_index, int x, int y)
                &grid, (kilix_world_cell){(int32_t)x, (int32_t)y});
 }
 
+static int field_distance(int left_x, int left_y, int right_x, int right_y);
+
+static bool follower_slot_active(const game_state *game, int slot)
+{
+    if (!game || slot < 0 || slot >= PLEB_FOLLOWER_SLOTS) return false;
+    if (slot == PLEB_ROLE_KID) return true;
+    if (slot == PLEB_GUEST_FOLLOWER_SLOT) return game->guest.active;
+    return (game->joined_mask &
+            (UINT32_C(1) << (unsigned int)slot)) != 0u;
+}
+
+static pleb_follower_state follower_leader_state(const game_state *game)
+{
+    pleb_follower_state leader = {0, 0, GAME_PLAYER_DOWN};
+    if (!game) return leader;
+    leader.x = game->player_x;
+    leader.y = game->player_y;
+    leader.facing = game->player_facing;
+    return leader;
+}
+
+static void rejoin_followers(game_state *game)
+{
+    pleb_follower_state leader;
+    int slot;
+    if (!game) return;
+    leader = follower_leader_state(game);
+    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot)
+        game->followers[slot] = leader;
+}
+
+static bool relocate_party(game_state *game, int area_index, int x, int y)
+{
+    if (!game || !pleb_area(area_index) ||
+        !tile_walkable_in_area(area_index, x, y))
+        return false;
+    game->area = area_index;
+    game->player_x = x;
+    game->player_y = y;
+    rejoin_followers(game);
+    return true;
+}
+
+static void ensure_follower_leader_synced(game_state *game)
+{
+    const pleb_follower_state *leader;
+    if (!game) return;
+    leader = &game->followers[PLEB_ROLE_KID];
+    if (leader->x != game->player_x || leader->y != game->player_y ||
+        leader->facing != game->player_facing)
+        rejoin_followers(game);
+}
+
+static int capture_follower_trail(
+    const game_state *game,
+    pleb_follower_state trail[PLEB_FOLLOWER_SLOTS - 1])
+{
+    int count = 0;
+    int slot;
+    if (!game || !trail) return 0;
+    for (slot = 1; slot < PLEB_FOLLOWER_SLOTS; ++slot)
+        if (follower_slot_active(game, slot))
+            trail[count++] = game->followers[slot];
+    return count;
+}
+
+static void realign_follower_membership(
+    game_state *game,
+    const pleb_follower_state trail[PLEB_FOLLOWER_SLOTS - 1],
+    int trail_count)
+{
+    pleb_follower_state leader;
+    int active_index = 0;
+    int slot;
+    if (!game) return;
+    leader = follower_leader_state(game);
+    game->followers[PLEB_ROLE_KID] = leader;
+    for (slot = 1; slot < PLEB_FOLLOWER_SLOTS; ++slot) {
+        if (!follower_slot_active(game, slot)) {
+            game->followers[slot] = leader;
+            continue;
+        }
+        if (trail && trail_count > 0) {
+            int source = minimum_int(active_index, trail_count - 1);
+            game->followers[slot] = trail[source];
+        } else {
+            game->followers[slot] = leader;
+        }
+        active_index++;
+    }
+}
+
+static void advance_followers(game_state *game, int previous_x,
+                              int previous_y)
+{
+    pleb_follower_state predecessor;
+    pleb_follower_state leader;
+    int slot;
+    if (!game) return;
+    predecessor.x = previous_x;
+    predecessor.y = previous_y;
+    predecessor.facing = game->player_facing;
+    leader = follower_leader_state(game);
+    game->followers[PLEB_ROLE_KID] = leader;
+    for (slot = 1; slot < PLEB_FOLLOWER_SLOTS; ++slot) {
+        if (follower_slot_active(game, slot)) {
+            pleb_follower_state previous = game->followers[slot];
+            game->followers[slot] = predecessor;
+            predecessor = previous;
+        } else {
+            game->followers[slot] = leader;
+        }
+    }
+}
+
+static bool follower_at(const game_state *game, int area_index, int x, int y)
+{
+    int slot;
+    if (!game || game->area != area_index) return false;
+    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot)
+        if (follower_slot_active(game, slot) &&
+            game->followers[slot].x == x &&
+            game->followers[slot].y == y)
+            return true;
+    return false;
+}
+
+static bool follower_train_valid(const game_state *game)
+{
+    pleb_follower_state leader;
+    pleb_follower_state predecessor;
+    int slot;
+    if (!game) return false;
+    leader = follower_leader_state(game);
+    predecessor = leader;
+    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot) {
+        const pleb_follower_state *follower = &game->followers[slot];
+        bool active = follower_slot_active(game, slot);
+        if (follower->facing < GAME_PLAYER_DOWN ||
+            follower->facing > GAME_PLAYER_UP)
+            return false;
+        if (!active) {
+            if (follower->x != leader.x || follower->y != leader.y ||
+                follower->facing != leader.facing)
+                return false;
+            continue;
+        }
+        if (!tile_walkable_in_area(game->area, follower->x, follower->y))
+            return false;
+        if (slot == PLEB_ROLE_KID) {
+            if (follower->x != leader.x || follower->y != leader.y ||
+                follower->facing != leader.facing)
+                return false;
+        } else if (field_distance(
+                       predecessor.x, predecessor.y,
+                       follower->x, follower->y) > 1) {
+            return false;
+        }
+        predecessor = *follower;
+    }
+    return true;
+}
+
 typedef struct field_navigation_context {
     const game_state *game;
     int field_index;
@@ -794,9 +969,8 @@ static bool field_navigation_walkable(void *context, kilix_world_cell cell)
                        (int)cell.x, (int)cell.y,
                        navigation->field_index) >= 0)
         return false;
-    return navigation->game->area != definition->area ||
-           navigation->game->player_x != (int)cell.x ||
-           navigation->game->player_y != (int)cell.y;
+    return !follower_at(
+        navigation->game, definition->area, (int)cell.x, (int)cell.y);
 }
 
 static bool field_path_step(const game_state *game, int field_index,
@@ -1169,8 +1343,7 @@ static bool field_neighbor_available(const game_state *game, int field_index,
            tile_walkable_in_area(definition->area, x, y) &&
            !field_cell_reserved(definition->area, x, y) &&
            field_enemy_at(game, definition->area, x, y, field_index) < 0 &&
-           (game->area != definition->area ||
-            game->player_x != x || game->player_y != y);
+           !follower_at(game, definition->area, x, y);
 }
 
 static void patrol_field_enemy(game_state *game, int field_index)
@@ -1248,9 +1421,8 @@ static void respawn_field_enemies(game_state *game)
         if (field->respawn_steps > 0) continue;
         if (field_enemy_at(game, definition->area,
                            definition->x, definition->y, (int)index) >= 0 ||
-            (game->area == definition->area &&
-             game->player_x == definition->x &&
-             game->player_y == definition->y)) {
+            follower_at(
+                game, definition->area, definition->x, definition->y)) {
             field->respawn_steps = 1;
             continue;
         }
@@ -1263,6 +1435,7 @@ static game_event advance_field_enemies(game_state *game)
     game_event notice_event = GAME_EVENT_NONE;
     size_t index;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    ensure_follower_leader_synced(game);
     respawn_field_enemies(game);
     for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
         const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
@@ -1439,26 +1612,36 @@ static void ensure_joined_front(game_state *game)
 
 bool game_party_join(game_state *game, int member_index)
 {
+    pleb_follower_state trail[PLEB_FOLLOWER_SLOTS - 1];
     uint32_t member_bit;
+    int trail_count;
     if (!game || member_index < 0 || member_index >= PLEB_PARTY_COUNT ||
         game->mode == GAME_MODE_ENCOUNTER)
         return false;
+    ensure_follower_leader_synced(game);
     member_bit = UINT32_C(1) << (unsigned int)member_index;
+    if ((game->joined_mask & member_bit) != 0u) return true;
+    trail_count = capture_follower_trail(game, trail);
     game->joined_mask |= member_bit;
     ensure_joined_front(game);
+    realign_follower_membership(game, trail, trail_count);
     return true;
 }
 
 bool game_party_leave(game_state *game, int member_index)
 {
+    pleb_follower_state trail[PLEB_FOLLOWER_SLOTS - 1];
     uint32_t member_bit;
     int replacement;
+    int trail_count;
     if (!game || member_index <= PLEB_ROLE_KID ||
         member_index >= PLEB_PARTY_COUNT ||
         game->mode == GAME_MODE_ENCOUNTER)
         return false;
+    ensure_follower_leader_synced(game);
     member_bit = UINT32_C(1) << (unsigned int)member_index;
     if ((game->joined_mask & member_bit) == 0u) return false;
+    trail_count = capture_follower_trail(game, trail);
     game->joined_mask &= ~member_bit;
     replacement = first_joined(game);
     if (replacement < 0 || first_conscious(game) < 0) {
@@ -1471,14 +1654,19 @@ bool game_party_leave(game_state *game, int member_index)
     if (game->selected_party == member_index)
         game->selected_party = replacement;
     ensure_joined_front(game);
+    realign_follower_membership(game, trail, trail_count);
     return true;
 }
 
 bool game_guest_join(game_state *game, pleb_guest_kind kind)
 {
+    pleb_follower_state trail[PLEB_FOLLOWER_SLOTS - 1];
+    int trail_count;
     if (!game || kind < PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER ||
         kind >= PLEB_GUEST_KIND_COUNT || game->mode == GAME_MODE_ENCOUNTER)
         return false;
+    ensure_follower_leader_synced(game);
+    trail_count = capture_follower_trail(game, trail);
     if (game->guest.kind != kind) {
         game->guest.kind = kind;
         game->guest.max_hp = 48 + (int)kind * 8;
@@ -1486,15 +1674,21 @@ bool game_guest_join(game_state *game, pleb_guest_kind kind)
         game->guest.assists = 0u;
     }
     game->guest.active = true;
+    realign_follower_membership(game, trail, trail_count);
     return true;
 }
 
 bool game_guest_leave(game_state *game)
 {
+    pleb_follower_state trail[PLEB_FOLLOWER_SLOTS - 1];
+    int trail_count;
     if (!game || !game->guest.active ||
         game->mode == GAME_MODE_ENCOUNTER)
         return false;
+    ensure_follower_leader_synced(game);
+    trail_count = capture_follower_trail(game, trail);
     game->guest.active = false;
+    realign_follower_membership(game, trail, trail_count);
     return true;
 }
 
@@ -1726,10 +1920,11 @@ static void recover_party(game_state *game)
     clear_standard_attack(game);
     if (defeated) game->last_battle_outcome = PLEB_BATTLE_OUTCOME_DEFEAT;
     game->cash = game->cash > 5 ? game->cash - 5 : 0;
-    if (area) {
-        game->player_x = area->start_x;
-        game->player_y = area->start_y;
-    }
+    if (area)
+        (void)relocate_party(
+            game, game->area, area->start_x, area->start_y);
+    else
+        rejoin_followers(game);
     set_message(game, "Mom picked everyone up. Five dollars vanished somehow.");
 }
 
@@ -2596,6 +2791,7 @@ void game_init(game_state *game)
     game->cinematic_index = -1;
     game->scripted_battle_object = -1;
     initialize_field_enemies(game);
+    rejoin_followers(game);
     clear_battle_order(game);
     clear_standard_attack(game);
     game->inventory[0] = 3;
@@ -2777,6 +2973,7 @@ game_event game_begin_encounter(game_state *game)
 static void face_movement(game_state *game, int dx, int dy)
 {
     game_player_facing facing = game->player_facing;
+    int slot;
     if (dx < 0) facing = GAME_PLAYER_LEFT;
     else if (dx > 0) facing = GAME_PLAYER_RIGHT;
     else if (dy < 0) facing = GAME_PLAYER_UP;
@@ -2786,17 +2983,27 @@ static void face_movement(game_state *game, int dx, int dy)
         game->walk_ticks = 0u;
         game->walk_phase = 0u;
     }
+    game->followers[PLEB_ROLE_KID] = follower_leader_state(game);
+    for (slot = 1; slot < PLEB_FOLLOWER_SLOTS; ++slot)
+        if (!follower_slot_active(game, slot))
+            game->followers[slot] =
+                game->followers[PLEB_ROLE_KID];
 }
 
 game_event game_move(game_state *game, int dx, int dy)
 {
     const pleb_area_def *area;
+    int previous_x;
+    int previous_y;
     int next_x;
     int next_y;
     int field_index;
     char tile;
     game_event field_event;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    ensure_follower_leader_synced(game);
+    previous_x = game->player_x;
+    previous_y = game->player_y;
     face_movement(game, dx, dy);
     area = pleb_area(game->area);
     if (!area) return GAME_EVENT_NONE;
@@ -2824,9 +3031,14 @@ game_event game_move(game_state *game, int dx, int dy)
             game->steps--;
             game->walk_ticks = 0u;
             game->walk_phase = 0u;
+            game->followers[PLEB_ROLE_KID] =
+                follower_leader_state(game);
+        } else {
+            advance_followers(game, previous_x, previous_y);
         }
         return encounter_event;
     }
+    advance_followers(game, previous_x, previous_y);
     tile = area->tiles[next_y][next_x];
     if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O')
         set_message(game, "Something nearby seems interactable. Press Enter.");
@@ -3860,9 +4072,12 @@ static game_event resolve_object(game_state *game, int object_index)
             set_message(game, "That door leads to invalid municipal planning.");
             return GAME_EVENT_ERROR;
         }
-        game->area = object->target_area;
-        game->player_x = object->target_x;
-        game->player_y = object->target_y;
+        if (!relocate_party(
+                game, object->target_area,
+                object->target_x, object->target_y)) {
+            set_message(game, "That landing point is not safe.");
+            return GAME_EVENT_ERROR;
+        }
         (void)snprintf(game->message, sizeof game->message,
                        "Now entering %s.", area->name);
         return GAME_EVENT_DOOR;
@@ -3995,6 +4210,7 @@ game_event game_action(game_state *game)
     const pleb_object_def *object;
     int object_index;
     if (!game) return GAME_EVENT_NONE;
+    ensure_follower_leader_synced(game);
     if (game->mode == GAME_MODE_ENCOUNTER)
         return game_battle_command(game, PLEB_COMMAND_BASH);
     if (game->mode == GAME_MODE_INVENTORY)
@@ -4496,6 +4712,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                       ~PLEB_ROLE_TUTORIAL_ALL) != 0u ||
                      (game->joined_mask & UINT32_C(1)) == 0u))
         message = "campaign progression is invalid";
+    if (!message && !follower_train_valid(game))
+        message = "party follower train is invalid";
     for (index = 0; !message && index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
         const pleb_field_enemy_state *field = &game->field_enemies[index];
         if ((size_t)index >= PLEB_FIELD_ENEMY_COUNT) {
@@ -4528,10 +4746,9 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                       definition->area, field->x, field->y))))
                 message = "field enemy state is invalid";
             if (!message && field_enemy_active(field) &&
-                game->area == definition->area &&
-                game->player_x == field->x &&
-                game->player_y == field->y)
-                message = "player overlaps a visible field enemy";
+                follower_at(
+                    game, definition->area, field->x, field->y))
+                message = "party train overlaps a visible field enemy";
             for (other = 0; !message && other < index; ++other) {
                 const pleb_field_enemy_def *other_definition =
                     pleb_field_enemy(other);
@@ -4969,7 +5186,13 @@ size_t game_save_encode(const game_state *game,
     write_field(payload, &offset, game->field_encounter_mask);
     write_int(payload, &offset, game->encounter_cash_reward);
     write_int(payload, &offset, game->encounter_xp_reward);
-    return offset == GAME_V11_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    for (index = 0; index < PLEB_FOLLOWER_SLOTS; ++index) {
+        const pleb_follower_state *follower = &game->followers[index];
+        write_int(payload, &offset, follower->x);
+        write_int(payload, &offset, follower->y);
+        write_int(payload, &offset, (int)follower->facing);
+    }
+    return offset == GAME_V12_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -5046,8 +5269,9 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
     migrate_encounter_reward_defaults(&restored);
+    rejoin_followers(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 11.");
+    set_message(&restored, "Version-1 save migrated into campaign version 12.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -5135,8 +5359,9 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
     migrate_encounter_reward_defaults(&restored);
+    rejoin_followers(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 11.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 12.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -5262,6 +5487,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
     migrate_encounter_reward_defaults(&restored);
+    rejoin_followers(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
     if (offset > GAME_V3_BYTES) return false;
     for (padding = offset; padding < GAME_V3_BYTES; ++padding)
@@ -5292,7 +5518,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                           bool has_defense_metadata,
                           bool has_tutorial_metadata,
                           bool has_field_metadata,
-                          bool has_join_metadata)
+                          bool has_join_metadata,
+                          bool has_follower_metadata)
 {
     game_state restored;
     size_t offset = 8u;
@@ -5540,10 +5767,23 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         restored.encounter_cash_reward = group ? group->cash : 0;
         restored.encounter_xp_reward = group ? group->xp : 0;
     }
+    if (has_follower_metadata) {
+        for (index = 0; index < PLEB_FOLLOWER_SLOTS; ++index) {
+            pleb_follower_state *follower = &restored.followers[index];
+            if (!read_int(payload, payload_size, &offset, &follower->x) ||
+                !read_int(payload, payload_size, &offset, &follower->y) ||
+                !read_int(payload, payload_size, &offset, &value))
+                return false;
+            follower->facing = (game_player_facing)value;
+        }
+    } else {
+        rejoin_followers(&restored);
+    }
     restored.quit = false;
     if (!has_field_metadata)
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_join_metadata ? GAME_V11_USED_BYTES :
+    if (offset != (has_follower_metadata ? GAME_V12_USED_BYTES :
+                   has_join_metadata ? GAME_V11_USED_BYTES :
                    has_field_metadata ? GAME_V10_USED_BYTES :
                    has_tutorial_metadata ? GAME_V9_USED_BYTES :
                    has_defense_metadata ? GAME_V8_USED_BYTES :
@@ -5565,6 +5805,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else {
         set_message(&restored,
+                    has_follower_metadata ?
+                    "Campaign version 12 restored with a safe party train." :
                     has_join_metadata ?
                     "Campaign version 11 restored with linked field groups." :
                     has_field_metadata ?
@@ -5590,7 +5832,8 @@ static bool decode_v4(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V4_VERSION, GAME_V4_BYTES,
-                         false, false, false, false, false, false, false);
+                         false, false, false, false, false, false, false,
+                         false);
 }
 
 static bool decode_v5(game_state *game, const uint8_t *payload,
@@ -5598,7 +5841,8 @@ static bool decode_v5(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V5_VERSION, GAME_V9_BYTES,
-                         true, false, false, false, false, false, false);
+                         true, false, false, false, false, false, false,
+                         false);
 }
 
 static bool decode_v6(game_state *game, const uint8_t *payload,
@@ -5606,7 +5850,8 @@ static bool decode_v6(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V6_VERSION, GAME_V9_BYTES,
-                         true, true, false, false, false, false, false);
+                         true, true, false, false, false, false, false,
+                         false);
 }
 
 static bool decode_v7(game_state *game, const uint8_t *payload,
@@ -5614,7 +5859,8 @@ static bool decode_v7(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V7_VERSION, GAME_V9_BYTES,
-                         true, true, true, false, false, false, false);
+                         true, true, true, false, false, false, false,
+                         false);
 }
 
 static bool decode_v8(game_state *game, const uint8_t *payload,
@@ -5622,7 +5868,8 @@ static bool decode_v8(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V8_VERSION, GAME_V9_BYTES,
-                         true, true, true, true, false, false, false);
+                         true, true, true, true, false, false, false,
+                         false);
 }
 
 static bool decode_v9(game_state *game, const uint8_t *payload,
@@ -5630,7 +5877,8 @@ static bool decode_v9(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V9_VERSION, GAME_V9_BYTES,
-                         true, true, true, true, true, false, false);
+                         true, true, true, true, true, false, false,
+                         false);
 }
 
 static bool decode_v10(game_state *game, const uint8_t *payload,
@@ -5638,15 +5886,26 @@ static bool decode_v10(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V10_VERSION, GAME_V10_BYTES,
-                         true, true, true, true, true, true, false);
+                         true, true, true, true, true, true, false,
+                         false);
 }
 
 static bool decode_v11(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
+                         GAME_V11_VERSION, GAME_V11_BYTES,
+                         true, true, true, true, true, true, true,
+                         false);
+}
+
+static bool decode_v12(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
                          (uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES,
-                         true, true, true, true, true, true, true);
+                         true, true, true, true, true, true, true,
+                         true);
 }
 
 typedef struct save_decode_context {
@@ -5738,6 +5997,13 @@ static bool migrate_v11(kilixstate_reader *reader, void *context)
         decode_v11(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v12(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v12(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -5752,7 +6018,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V8_VERSION, GAME_V9_BYTES - 4u, false, migrate_v8},
         {GAME_V9_VERSION, GAME_V9_BYTES - 4u, false, migrate_v9},
         {GAME_V10_VERSION, GAME_V10_BYTES - 4u, false, migrate_v10},
-        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v11}
+        {GAME_V11_VERSION, GAME_V11_BYTES - 4u, false, migrate_v11},
+        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v12}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -5975,6 +6242,221 @@ static bool field_replay_safety(
     return true;
 }
 
+static bool followers_regrouped(const game_state *game)
+{
+    int slot;
+    if (!game) return false;
+    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot)
+        if (follower_slot_active(game, slot) &&
+            (game->followers[slot].x != game->player_x ||
+             game->followers[slot].y != game->player_y))
+            return false;
+    return true;
+}
+
+static bool follower_replay_walk_to(
+    game_state *game, int target_x, int target_y,
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    kilix_world_grid grid;
+    kilix_world_search search;
+    uint32_t heap[GAME_FIELD_CELL_COUNT];
+    size_t positions[GAME_FIELD_CELL_COUNT];
+    uint32_t distance[GAME_FIELD_CELL_COUNT];
+    size_t previous[GAME_FIELD_CELL_COUNT];
+    uint8_t closed[GAME_FIELD_CELL_COUNT];
+    kilix_world_cell path[GAME_FIELD_CELL_COUNT];
+    size_t path_count = 0u;
+    size_t step;
+    if (!game || !report ||
+        !area_world_grid_init(game->area, &grid) ||
+        kilix_world_search_bind(
+            &search, heap, positions, distance, previous, closed,
+            GAME_FIELD_CELL_COUNT) != KILIX_WORLD_OK ||
+        kilix_world_find_path(
+            &grid,
+            (kilix_world_cell){
+                (int32_t)game->player_x, (int32_t)game->player_y
+            },
+            (kilix_world_cell){(int32_t)target_x, (int32_t)target_y},
+            &search, path, GAME_FIELD_CELL_COUNT, &path_count, NULL) !=
+            KILIX_WORLD_OK ||
+        path_count < 1u)
+        return fail_test(error, error_size,
+                         "follower stress path could not be built");
+    for (step = 1u; step < path_count; ++step) {
+        int dx = (int)path[step].x - game->player_x;
+        int dy = (int)path[step].y - game->player_y;
+        game_event event = game_move(game, dx, dy);
+        if (event == GAME_EVENT_ERROR ||
+            game->mode != GAME_MODE_WORLD ||
+            !follower_train_valid(game) ||
+            !game_validate(game, NULL, 0u))
+            return fail_test(error, error_size,
+                             "follower train failed on a narrow path");
+        report->follower_steps++;
+        report->hash = replay_hash_step(
+            report->hash,
+            UINT32_C(0xf1000000) |
+            (uint32_t)(unsigned int)(game->player_x & 0xff) << 8 |
+            (uint32_t)(unsigned int)(game->player_y & 0xff));
+    }
+    return true;
+}
+
+static bool follower_replay_test(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    static const int waypoints[][2] = {
+        {18, 9}, {18, 4}, {10, 4}, {10, 2},
+        {2, 2}, {2, 7}, {10, 7}, {18, 7}, {2, 9}
+    };
+    game_state game;
+    game_state restored;
+    uint8_t payload[GAME_SAVE_BYTES];
+    int cycle;
+    int slot;
+    size_t waypoint;
+    if (!report) return false;
+
+    game_init(&game);
+    game.area = 1;
+    game.player_x = 2;
+    game.player_y = 9;
+    rejoin_followers(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
+        return fail_test(error, error_size,
+                         "full follower train could not form");
+    for (cycle = 0; cycle < 4; ++cycle) {
+        if (game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
+            game.mode != GAME_MODE_WORLD)
+            return fail_test(error, error_size,
+                             "follower train could not spread");
+        report->follower_steps++;
+    }
+    if (game.player_x != 6 || game.player_y != 9 ||
+        game.followers[PLEB_ROLE_PAL].x != 5 ||
+        game.followers[PLEB_ROLE_ODDBALL].x != 4 ||
+        game.followers[PLEB_ROLE_INVENTOR].x != 3 ||
+        game.followers[PLEB_GUEST_FOLLOWER_SLOT].x != 2 ||
+        !follower_train_valid(&game))
+        return fail_test(error, error_size,
+                         "followers did not form an ordered train");
+    report->follower_mask |= GAME_REPLAY_FOLLOWER_TRAIN;
+
+    for (cycle = 0; cycle < 3; ++cycle)
+        for (waypoint = 0u;
+             waypoint < sizeof waypoints / sizeof waypoints[0];
+             ++waypoint)
+            if (!follower_replay_walk_to(
+                    &game, waypoints[waypoint][0],
+                    waypoints[waypoint][1],
+                    report, error, error_size))
+                return false;
+    if (report->follower_steps < 128)
+        return fail_test(error, error_size,
+                         "follower narrow-path stress was incomplete");
+    report->follower_mask |= GAME_REPLAY_FOLLOWER_NARROW;
+
+    if (!game_party_leave(&game, PLEB_ROLE_PAL) ||
+        !follower_train_valid(&game) ||
+        !game_party_join(&game, PLEB_ROLE_PAL) ||
+        !follower_train_valid(&game) ||
+        !game_guest_leave(&game) ||
+        !follower_train_valid(&game) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER) ||
+        !follower_train_valid(&game) ||
+        game.joined_mask != PLEB_PARTY_MASK)
+        return fail_test(error, error_size,
+                         "party changes broke follower ordering");
+    report->follower_mask |= GAME_REPLAY_FOLLOWER_LIFECYCLE;
+
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        get_u32(payload + 4u) != (uint32_t)GAME_SAVE_VERSION ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        !follower_train_valid(&restored))
+        return fail_test(error, error_size,
+                         "follower train did not survive save/load");
+    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot)
+        if (restored.followers[slot].x != game.followers[slot].x ||
+            restored.followers[slot].y != game.followers[slot].y ||
+            restored.followers[slot].facing !=
+                game.followers[slot].facing)
+            return fail_test(error, error_size,
+                             "follower save changed a trail cell");
+    put_u32(payload + GAME_V11_USED_BYTES, UINT32_C(0));
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "blocked follower save cell was accepted");
+    report->follower_mask |= GAME_REPLAY_FOLLOWER_SAVE;
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
+        return fail_test(error, error_size,
+                         "transition follower train could not form");
+    game.player_x = 4;
+    game.player_y = 4;
+    rejoin_followers(&game);
+    for (cycle = 0; cycle < 32; ++cycle) {
+        if (game_move(&game, -1, 0) == GAME_EVENT_ERROR ||
+            game_action(&game) != GAME_EVENT_DIALOGUE ||
+            game_action(&game) != GAME_EVENT_DOOR ||
+            game.area != 1 || game.player_x != 2 || game.player_y != 9 ||
+            game.joined_mask != PLEB_PARTY_MASK || !game.guest.active ||
+            !followers_regrouped(&game) ||
+            !game_validate(&game, NULL, 0u))
+            return fail_test(error, error_size,
+                             "followers failed an interior transition");
+        report->follower_steps++;
+        report->follower_transitions++;
+        if (game_move(&game, 0, 1) == GAME_EVENT_ERROR ||
+            game_action(&game) != GAME_EVENT_DIALOGUE ||
+            game_action(&game) != GAME_EVENT_DOOR ||
+            game.area != 0 || game.player_x != 4 || game.player_y != 4 ||
+            game.joined_mask != PLEB_PARTY_MASK || !game.guest.active ||
+            !followers_regrouped(&game) ||
+            !game_validate(&game, NULL, 0u))
+            return fail_test(error, error_size,
+                             "followers failed an exterior transition");
+        report->follower_steps++;
+        report->follower_transitions++;
+        report->hash = replay_hash_step(
+            report->hash,
+            UINT32_C(0xf2000000) |
+            (uint32_t)(unsigned int)report->follower_transitions);
+    }
+    report->follower_mask |= GAME_REPLAY_FOLLOWER_TRANSITION;
+
+    game_init(&game);
+    isolate_field_enemy(&game, -1);
+    game.field_enemies[0].respawn_steps = 2;
+    game.player_x = 18;
+    game.player_y = 3;
+    rejoin_followers(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER) ||
+        game_move(&game, -1, 0) == GAME_EVENT_ERROR ||
+        game_move(&game, -1, 0) == GAME_EVENT_ERROR ||
+        game.followers[PLEB_ROLE_PAL].x !=
+            PLEB_FIELD_ENEMIES[0].x ||
+        game.followers[PLEB_ROLE_PAL].y !=
+            PLEB_FIELD_ENEMIES[0].y ||
+        game.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
+        game.field_enemies[0].respawn_steps != 1 ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "field actor collided with a follower trail");
+    report->follower_steps += 2;
+    report->follower_mask |= GAME_REPLAY_FOLLOWER_COLLISION;
+    return true;
+}
+
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size)
 {
@@ -5994,6 +6476,13 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         GAME_REPLAY_INSTANT_BOSS |
         GAME_REPLAY_INSTANT_AMBUSH |
         GAME_REPLAY_INSTANT_REWARDS;
+    const uint32_t expected_followers =
+        GAME_REPLAY_FOLLOWER_TRAIN |
+        GAME_REPLAY_FOLLOWER_NARROW |
+        GAME_REPLAY_FOLLOWER_LIFECYCLE |
+        GAME_REPLAY_FOLLOWER_TRANSITION |
+        GAME_REPLAY_FOLLOWER_SAVE |
+        GAME_REPLAY_FOLLOWER_COLLISION;
     pleb_field_replay_report result = {0};
     game_state game;
     game_state restored;
@@ -6469,16 +6958,22 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         return fail_test(error, error_size,
                          "legacy field-home overlap was not deferred");
 
-    if (!field_replay_safety(&result, error, error_size))
+    if (!follower_replay_test(&result, error, error_size) ||
+        !field_replay_safety(&result, error, error_size))
         return false;
     result.hash = replay_hash_step(result.hash, result.behavior_mask);
     result.hash = replay_hash_step(result.hash, result.advantage_mask);
     result.hash = replay_hash_step(result.hash, result.join_mask);
     result.hash = replay_hash_step(result.hash, result.instant_mask);
+    result.hash = replay_hash_step(result.hash, result.follower_mask);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.contacts);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.joins);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.instant_victories);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.follower_steps);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.follower_transitions);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.respawns);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.safety_samples);
@@ -6486,8 +6981,11 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.advantage_mask != expected_advantages ||
         result.join_mask != expected_joins ||
         result.instant_mask != expected_instants ||
+        result.follower_mask != expected_followers ||
         result.contacts < 5 || result.joins != 2 ||
         result.instant_victories != 1 || result.respawns != 1 ||
+        result.follower_steps < 128 ||
+        result.follower_transitions != 64 ||
         result.safety_samples != (int)(PLEB_AREA_COUNT * 128u))
         return fail_test(error, error_size,
                          "field replay coverage is incomplete");

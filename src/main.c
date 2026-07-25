@@ -148,7 +148,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[56];
+    uint8_t suite_bytes[60];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -156,6 +156,7 @@ static int render_test(const char *path)
     char formation_path[PATH_MAX];
     char field_path[PATH_MAX];
     char join_path[PATH_MAX];
+    char follower_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -217,6 +218,30 @@ static int render_test(const char *path)
     if (path_length <= 0 ||
         (size_t)path_length >= sizeof field_path ||
         !sr_write_ppm(ki_td_soft_canvas(&renderer), field_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
+        goto fail;
+    for (member = 0; member < 4; ++member)
+        if (game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
+            game.mode != GAME_MODE_WORLD)
+            goto fail;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        follower_path, sizeof follower_path, "%s.followers.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof follower_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), follower_path))
         goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
@@ -418,7 +443,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=14 file=%s\n",
+                 "suite=%08x states=15 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -433,11 +458,16 @@ fail:
 
 static bool configure_save_fixture(game_state *game)
 {
+    int step;
     if (!game) return false;
     game_init(game);
     if (!game_party_join(game, PLEB_ROLE_INVENTOR) ||
         !game_guest_join(game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
         return false;
+    for (step = 0; step < 4; ++step)
+        if (game_move(game, 1, 0) == GAME_EVENT_ERROR ||
+            game->mode != GAME_MODE_WORLD)
+            return false;
     game->cash = 31;
     game->story_stage = 4;
     game->object_flags = UINT64_C(7);
@@ -558,15 +588,16 @@ static int fixture_test(const char *directory)
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
-        "save-v9.hex", "save-v10.hex"
+        "save-v9.hex", "save-v10.hex", "save-v11.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u
+        1024u, 1024u
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
     size_t index;
+    int follower;
     for (index = 0u; index < sizeof names / sizeof names[0]; ++index) {
         char path[PATH_MAX];
         int written = snprintf(path, sizeof path, "%s/%s", directory,
@@ -621,9 +652,19 @@ static int fixture_test(const char *directory)
                           names[index], size);
             return EXIT_FAILURE;
         }
+        for (follower = 0; follower < PLEB_FOLLOWER_SLOTS; ++follower)
+            if (game.followers[follower].x != game.player_x ||
+                game.followers[follower].y != game.player_y ||
+                game.followers[follower].facing != game.player_facing) {
+                (void)fprintf(
+                    stderr,
+                    "FAIL: fixture %s did not regroup follower %d\n",
+                    names[index], follower);
+                return EXIT_FAILURE;
+            }
     }
     (void)printf(
-        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8,9,10 target=%u\n",
+        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8,9,10,11 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -687,11 +728,13 @@ static int field_replay_test(void)
     }
     (void)printf(
         "PASS field-replay behavior=%08x advantage=%08x join=%08x "
-        "instant=%08x contacts=%d joins=%d instant-wins=%d "
-        "respawns=%d safety=%d hash=%08x\n",
+        "instant=%08x followers=%08x contacts=%d joins=%d "
+        "instant-wins=%d follower-steps=%d transitions=%d respawns=%d "
+        "safety=%d hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
-        report.join_mask, report.instant_mask, report.contacts,
-        report.joins, report.instant_victories,
+        report.join_mask, report.instant_mask, report.follower_mask,
+        report.contacts, report.joins, report.instant_victories,
+        report.follower_steps, report.follower_transitions,
         report.respawns, report.safety_samples, report.hash);
     return EXIT_SUCCESS;
 }

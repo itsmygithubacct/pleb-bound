@@ -15,10 +15,12 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 11u
+#define GAME_SAVE_VERSION 12u
 #define GAME_SAVE_BYTES 1024u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define PLEB_PARTY_COUNT 4
+#define PLEB_FOLLOWER_SLOTS (PLEB_PARTY_COUNT + 1)
+#define PLEB_GUEST_FOLLOWER_SLOT PLEB_PARTY_COUNT
 #define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
 #define PLEB_ENEMY_SLOTS 3
 #define PLEB_FIELD_ENEMY_SLOTS 8
@@ -35,10 +37,10 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x488b6b23)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x858bd6b2)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xf67b399e)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x89e02cdb)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x75698e73)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xcd0b801a)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x5883637d)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -279,6 +281,12 @@ typedef struct pleb_field_enemy_state {
     int respawn_steps;
 } pleb_field_enemy_state;
 
+typedef struct pleb_follower_state {
+    int x;
+    int y;
+    game_player_facing facing;
+} pleb_follower_state;
+
 typedef struct game_state {
     int area;
     int player_x;
@@ -339,6 +347,7 @@ typedef struct game_state {
     uint32_t field_encounter_mask;
     int encounter_cash_reward;
     int encounter_xp_reward;
+    pleb_follower_state followers[PLEB_FOLLOWER_SLOTS];
     bool reduced_motion;
     bool high_contrast;
     bool timing_assist;
@@ -375,10 +384,13 @@ typedef struct pleb_field_replay_report {
     uint32_t advantage_mask;
     uint32_t join_mask;
     uint32_t instant_mask;
+    uint32_t follower_mask;
     uint32_t hash;
     int contacts;
     int joins;
     int instant_victories;
+    int follower_steps;
+    int follower_transitions;
     int respawns;
     int safety_samples;
 } pleb_field_replay_report;

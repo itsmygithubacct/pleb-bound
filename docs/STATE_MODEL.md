@@ -26,6 +26,35 @@ recovery runs. Victory or surrender stabilizes any still-MORTAL joined member
 to a target of one HP before returning to the world. The headless battle replay
 covers rescue, failure, multi-hit, healing-cap, and battle-end boundaries.
 
+## Follower train policy
+
+The world party has five ordered trail slots: Pip is the leader, the other
+joined core members follow in stable role order, and an active support guest is
+the tail. On every successful world step, each active follower enters the
+previous safe cell of the active slot ahead of it. A turn without movement only
+changes Pip's facing. A blocked step does not advance the trail.
+
+Followers do not block the player, so reversing through a long train cannot
+trap the party in a one-cell corridor. Temporary co-location is valid while a
+train turns around, forms, or regroups, but every consecutive active slot must
+remain on the same cell or a Manhattan-adjacent walkable cell. Inactive slots
+have one canonical representation at the leader. Joining, leaving, and
+rejoining compact the prior safe trail in role order without discarding member
+state.
+
+Active field enemies treat every active train cell as occupied for patrol,
+flee, return, chase pathfinding, and respawn. Only Pip's cell is a legal contact
+goal. This keeps followers nonblocking for party control while preventing an
+enemy sprite from crossing or appearing inside the train.
+
+Doors and defeat recovery use one checked relocation operation. It validates
+the landing tile and regroups every active and inactive slot on Pip before
+movement resumes. Version-12 saves preserve each slot's exact cell and facing;
+older versions initialize a fully regrouped train at their restored player
+position. The field replay checks a 300-step route through narrow spaces,
+join/leave/rejoin ordering, 64 rapid door transitions, occupied respawn
+deferral, exact save/load, and rejection of a blocked saved trail cell.
+
 ## Field encounter policy
 
 Field enemies are authored records with stable area, home cell, encounter
@@ -63,11 +92,11 @@ Every actor is in exactly one of seven states:
   home cell.
 
 Active actors cannot enter walls, water, authored object cells, area starts,
-door destinations, another actor, or the player's cell except to begin a
-contact encounter. These invariants are checked both after simulation and
-during save decode. The seeded field replay visits every state, rejects
-reserved-cell and overlap corruption, and performs 128 safety steps in each of
-the four areas.
+door destinations, another actor, or an active follower cell; Pip's cell is
+allowed only to begin a contact encounter. These invariants are checked both
+after simulation and during save decode. The seeded field replay visits every
+state, rejects reserved-cell and overlap corruption, and performs 128 safety
+steps in each of the four areas.
 
 Contact uses the facing of the actor being approached. When the player enters
 an actor's cell while moving in the same direction the actor faces, the player
@@ -310,7 +339,7 @@ full-shield status prevention, miss preservation, and two-hit PSI splitting.
 
 ## Save policy
 
-Version 11 is a canonical 1024-byte little-endian payload. It stores the full
+Version 12 is a canonical 1024-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -318,16 +347,17 @@ presentation state, accessibility settings, transition state, an in-flight
 standard-attack pose, cinematic selection, and the four-member role-practice
 mask. It also stores every field actor's position, facing, behavior state,
 wait/cooldown timers, active field-encounter source and participant mask, and
-the exact composite cash/XP reward budget. In-progress battle state
-additionally stores deterministic action tokens and scores, the current cursor,
-opening advantage, repeated run attempts, persistent Auto state, physical and
-ability shield strength/lifetime, counter strength/charges, reflection charges,
-and the last terminal battle outcome. Unused envelope bytes must be zero, so
-alternate or partially written encodings are rejected.
+the exact composite cash/XP reward budget. The five ordered follower slots add
+their current cells and facing. In-progress battle state additionally stores
+deterministic action tokens and scores, the current cursor, opening advantage,
+repeated run attempts, persistent Auto state, physical and ability shield
+strength/lifetime, counter strength/charges, reflection charges, and the last
+terminal battle outcome. Unused envelope bytes must be zero, so alternate or
+partially written encodings are rejected.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. Adding them therefore does not change the version-11 payload or any
+state. Adding them therefore does not change the version-12 payload or any
 legacy migration.
 
 The decoder dispatches only exact known layouts:
@@ -343,12 +373,15 @@ The decoder dispatches only exact known layouts:
 - v9: 768-byte campaign state with persistent role-practice progress
 - v10: 1024-byte campaign state with visible field-enemy state
 - v11: 1024-byte campaign state with joined-source masks and composite rewards
+- v12: 1024-byte campaign state with an ordered follower train
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
 V10 preserves its seven authored actor slots, initializes the appended eighth
 actor at its authored home, converts its optional single source index into a
 one-bit participant mask, and reconstructs the base group reward budget.
+V1 through v11 initialize the new follower slots in one safe group at the
+restored player cell; v12 alone restores an in-progress train.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -363,8 +396,8 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 and v10
-preserve their role-practice mask. Each v1-v10 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v11
+preserve their role-practice mask. Each v1-v11 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation

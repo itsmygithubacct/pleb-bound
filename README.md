@@ -69,6 +69,12 @@ schema or scripting runtime.
   every participant's flee threshold instantly resolves safe ordinary groups
   for the same bounded rewards; ambushes and boss, dangerous, or
   status-critical groups always enter battle.
+- Joined members and the active support guest occupy a readable party train.
+  Every successful step advances the ordered trail through cells the leader
+  safely traversed. Followers are nonblocking, field actors avoid their cells,
+  party join/leave operations compact the order, and every hard landing uses
+  one checked operation that regroups everyone on the destination. The exact
+  train survives save/load instead of being reconstructed mid-route.
 - A dedicated formation screen places each joined member in the Front or Back
   row. Front members keep full Bash damage but draw three shares of enemy
   attention; Back members draw one share, deal 75 percent Bash damage, and take
@@ -152,16 +158,17 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-14 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-11 save storage, a seeded field replay covering all seven
+15 mandatory asset-backed render-state goldens plus code-native fallback
+coverage, version-12 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
-victory, and 512 transition-safety samples,
+victory, a 300-step follower stress route, 64 rapid follower transitions, and
+512 transition-safety samples,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption, runtime graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-10 migration fixtures,
+version-1 through version-11 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -175,7 +182,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 1024-byte version-11 payload. In addition to the
+Campaign saves use a fixed 1024-byte version-12 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -183,13 +190,15 @@ battles, rolling HP, action queue, initiative scores, encounter advantage, run
 attempts, terminal battle outcome, cinematic state, movement presentation, and
 accessibility settings, it atomically stores every field actor's position,
 facing, behavior, timers, the complete participating-actor mask, and the
-composite cash/XP reward budget. The loader explicitly migrates the 1024-byte
-version-10 visible-enemy state, 768-byte version-9 role-practice state,
-version-8 defense state, version-7 tactics state, version-6 initiative state,
-version-5 battle state, and version-4 campaign, plus the 512-byte version-3
-campaign, 160-byte version-2 party slice, and original 40-byte version-1
-prototype. The bounded dispatcher selects each exact layout, and a golden
-fixture for every legacy version lives in `tests/fixtures/`.
+composite cash/XP reward budget. It also stores the ordered cell and facing of
+all four core train slots and the support-guest slot. The loader explicitly
+migrates the 1024-byte version-11 encounter-link state, version-10
+visible-enemy state, 768-byte version-9 role-practice state, version-8 defense
+state, version-7 tactics state, version-6 initiative state, version-5 battle
+state, and version-4 campaign, plus the 512-byte version-3 campaign, 160-byte
+version-2 party slice, and original 40-byte version-1 prototype. The bounded
+dispatcher selects each exact layout, and a golden fixture for every legacy
+version lives in `tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
 
