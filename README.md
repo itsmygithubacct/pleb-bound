@@ -182,9 +182,11 @@ schema or scripting runtime.
   key pass, a steady Pip, and an authored outdoor route; one input resolves two ordinary
   collision-checked cells and safely dismounts on architecture, hazards,
   encounters, or other interruptions. The Moon-Token Fold lists only safe
-  destinations the party has actually visited, rechecks alert threats before
-  departure, and lands every core member and guest together. Mode, discovery,
-  and menu selection round-trip in saves.
+  destinations the party has actually visited, pages four readable landings
+  at a time without naming undiscovered places, explains story, pass, area,
+  and enemy interruptions, rechecks alert threats before departure, and lands
+  every core member and guest together. Mode, discovery, and menu selection
+  round-trip in saves.
 - A dedicated status/formation screen places each joined member in the Front
   or Back row. Front members keep full Bash damage but draw three shares of
   enemy attention; Back members draw one share, deal 75 percent Bash damage,
@@ -259,6 +261,24 @@ and effects levels. F2 toggles reduced motion, F3 toggles high contrast, and
 F4 widens timing windows without opening the page. Changes apply immediately
 and are shared by all campaign slots through a separate atomic settings store.
 
+`content/locales/en-US.json` is the checked localization contract. It assigns
+stable IDs and bounded layout metadata to 3,187 strings—482 authored content
+labels and descriptions, 598 dialogue lines, 26 cinematic accessibility
+strings, and 2,081 runtime strings—plus three typed format records for text,
+integer variables, and one/other plurals. The build validates the catalog
+against the campaign, cinematic index, and runtime text, then generates the C
+table under `build/`; missing, stale, reordered, unsupported-glyph, malformed
+format, and pseudolocale-overflow mutations are rejected.
+
+Set `PLEB_BOUND_LOCALE=qps-ploc` to run the ASCII pseudolocale. It expands
+vowels and marks every localized string while remaining inside the embedded
+font's printable-ASCII range. Dialogue, inventory details, role and PSI
+descriptions, status traits, cinematics, service counters, save summaries, and
+system tables use localization-aware wrapping. A release-blocking replay
+checks every catalog entry and renders all game modes, frontend states, and
+system overlays at three framebuffer sizes and all three UI scales: 162
+frames, 2,952 audited text draws, and zero canvas clips at hash `f8b31d5d`.
+
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
 Signal, and Tide motif layers. The motif renderer uses color-independent
@@ -303,8 +323,9 @@ P6 PPM files. `kilix-assets` resolves source-tree and installed roots, validates
 the manifest, owns the bounded PNG cache, and provides atlas cells and bitmaps
 to the renderer. Runtime rendering consumes those PNG assets with straight-
 alpha, nearest-neighbor sampling, while `kilix-ui` supplies the common frame,
-dialogue, and meter primitives. The inventory screen uses its reusable RPG
-inventory composite. Pip's world sprite is rendered at a square aspect ratio
+portrait, and meter primitives. Game-owned dialogue and inventory layouts
+wrap the complete selected text before drawing. Pip's world sprite is rendered
+at a square aspect ratio
 and aligned to his lowest opaque foot pixel. His downward cycle preserves the
 idle upper body byte-for-byte and alternately lifts the straight frontal legs,
 so he no longer leans sideways or shifts his torso while walking.
@@ -489,8 +510,8 @@ separately verifies the external pinned sound generator; portable source and CI
 builds do not require that sibling checkout.
 
 `make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
-file. The archive installs the binary, authoritative campaign and stable-ID
-JSON, parity profile and state policy, all runtime WAV files, cleaned graphics
+file. The archive installs the binary, authoritative campaign, stable-ID, and
+English-locale JSON, parity profile and state policy, all runtime WAV files, cleaned graphics
 atlases and bitmaps, their provenance manifests, and the license notices for
 every statically linked Kilix component.
 `make test-package`, and therefore `make release-gate`, also applies the exact
@@ -498,7 +519,7 @@ contract in `packaging/release-artifacts.json`. The check verifies all 137
 tracked source-media files, all 117 installed media files, core audio recipes
 and CC0 source records, runtime music and ambience recipes, loop seam limits,
 original graphics provenance, all fourteen installed license mappings, and
-the complete 147-file/35-directory archive path, type, ownership, mode,
+the complete 148-file/36-directory archive path, type, ownership, mode,
 timestamp, and byte allowlist. It rejects undeclared media, hash or
 packaged-byte drift, incomplete provenance or licenses, broken loop metadata,
 extra files, links, and unsafe archive paths. Two independent runs must

@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 78, "PARTIAL": 4, "MISSING": 5},
+            {"DONE": 80, "PARTIAL": 3, "MISSING": 4},
         )
-        self.assertEqual(first["evidence_links"], 719)
+        self.assertEqual(first["evidence_links"], 738)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -163,6 +163,29 @@ class ParityProfileTests(unittest.TestCase):
             ):
                 self.assertIn(path, requirement["evidence"])
 
+    def test_destination_ui_is_closed_with_localization_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        requirement = requirements["PB-WORLD-011"]
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "content/campaign.json",
+            "src/game.c",
+            "src/render.c",
+            "content/locales/en-US.json",
+            "tools/compile_localization.py",
+            "tests/test_localization.py",
+            "src/localization_replay.c",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, requirement["evidence"])
+
     def test_device_neutral_input_is_closed_with_blocking_evidence(
         self,
     ) -> None:
@@ -248,6 +271,28 @@ class ParityProfileTests(unittest.TestCase):
             "src/main.c",
             "tests/test_render_noalloc.c",
             "third_party/kilix-top-down-engine/src/soft.c",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, requirement["evidence"])
+
+    def test_localization_is_closed_with_blocking_evidence(self) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        requirement = requirements["PB-PROD-011"]
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "content/locales/en-US.json",
+            "tools/compile_localization.py",
+            "tests/test_localization.py",
+            "src/localization.c",
+            "src/localization.h",
+            "src/localization_replay.c",
+            "src/render.c",
+            "src/main.c",
             "docs/STATE_MODEL.md",
             "README.md",
             "Makefile",

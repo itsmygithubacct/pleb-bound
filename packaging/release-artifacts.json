@@ -5,8 +5,8 @@
     "executable": "usr/bin/pleb-bound",
     "executable_format": "elf",
     "fixed_mtime": 1767225600,
-    "regular_files": 147,
-    "directories": 35
+    "regular_files": 148,
+    "directories": 36
   },
   "media": {
     "audio_manifest": "assets/audio/core/suburban/manifest.json",
@@ -39,6 +39,10 @@
     {
       "source": "content/stable_ids.json",
       "installed": "usr/share/pleb-bound/content/stable_ids.json"
+    },
+    {
+      "source": "content/locales/en-US.json",
+      "installed": "usr/share/pleb-bound/content/locales/en-US.json"
     },
     {
       "source": "assets/audio/core/suburban/manifest.json",

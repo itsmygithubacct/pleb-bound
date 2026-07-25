@@ -912,8 +912,39 @@ fallback.
 The render suite captures all 24 profiles in addition to every authored area,
 menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
-flash-off, symbol-cue encounter. Its 91-state suite hash is `51708eca`; the
+flash-off, symbol-cue encounter. Its 91-state suite hash is `1c02c9e5`; the
 representative encounter frame hash is `cedf300e`.
+
+## Localization and text-layout policy
+
+`content/locales/en-US.json` owns the stable English text catalog. Its 3,190
+records comprise three format templates and 3,187 strings across the content,
+dialogue, cinematic-accessibility, and runtime domains. The deterministic
+compiler derives the expected records from `content/campaign.json`, the
+cinematic index, and the runtime text-bearing modules. It rejects a missing,
+stale, duplicate, reordered, or malformed ID; changed source text or layout
+metadata; non-ASCII glyphs; undeclared or wrongly typed placeholders; malformed
+one/other plural branches; and any pseudolocalized value that exceeds its
+declared line budget. The checked JSON hash is `ae8f1174`; the compiled-table
+CRC is `685e89f7`.
+
+Runtime format values have explicit integer or text types. Plural templates
+choose `one` only for the integer value 1 and use `other` otherwise. Inventory
+transformation deadlines, save step counts, and checkpoint remote-call counts
+exercise these templates. The embedded font contract is printable ASCII
+32–126. `PLEB_BOUND_LOCALE` accepts `en-US` or the marked, vowel-expanding
+`qps-ploc` pseudolocale; any other value is rejected before startup.
+
+The localization replay pseudolocalizes and wraps every catalog record, checks
+source and expanded glyph coverage, and exercises successful text/integer,
+singular/plural formatting plus missing-value, wrong-type, and bounded-output
+failures. Its render matrix covers every game mode, all three campaign
+frontend states, and all three system overlays at 640 × 400, 960 × 540, and
+1280 × 800 under Standard, Compact, and Large UI fitting. Required masks are
+domain `0000001f`, format `0000007f`, glyph `00000007`, layout `0000001f`,
+screen `0003ffff`, scale `00000007`, and size `00000007`. All 162 frames and
+2,952 text draws must complete with zero canvas clips; the replay hash is
+`f8b31d5d`.
 
 ## Presentation performance policy
 

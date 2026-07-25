@@ -166,8 +166,8 @@ class ReleaseArtifactTests(unittest.TestCase):
         self.assertEqual(first["audio"]["ambience"], 4)
         self.assertEqual(first["graphics"]["runtime_media"], 41)
         self.assertEqual(first["licenses"]["verified"], 14)
-        self.assertEqual(first["archive"]["regular_files"], 147)
-        self.assertEqual(first["archive"]["directories"], 35)
+        self.assertEqual(first["archive"]["regular_files"], 148)
+        self.assertEqual(first["archive"]["directories"], 36)
 
     def test_rejects_audio_hash_drift(self) -> None:
         manifest = deepcopy(self.audio)

@@ -5,6 +5,7 @@
 #include "graphics.h"
 #include "input.h"
 #include "kilix_ui.h"
+#include "localization.h"
 #include "save_slots.h"
 
 #include <stdio.h>
@@ -215,8 +216,64 @@ static void text_at(sr_canvas *canvas, const ki_td_view *view,
                     float x, float y, const char *text,
                     uint32_t color, int scale)
 {
-    sr_text_shadow(canvas, (float)ki_td_screen_x(view, x),
-                   (float)ki_td_screen_y(view, y), text, color, 1.0f, scale);
+    char visible[PLEB_LOCALIZATION_VISIBLE_BYTES];
+    const char *resolved;
+    bool complete;
+    int screen_x;
+    int screen_y;
+    int requested_scale = scale < 1 ? 1 : scale;
+    int actual_scale = requested_scale;
+    if (!canvas || !view) return;
+    resolved = pleb_localization_visible(
+        text, visible, sizeof visible, &complete);
+    if (!complete) resolved = text ? text : "";
+    screen_x = ki_td_screen_x(view, x);
+    screen_y = ki_td_screen_y(view, y);
+    while (actual_scale > 1 &&
+            (screen_x < 0 ||
+            sr_text_width(resolved, actual_scale) + actual_scale >
+                canvas->w - screen_x))
+        actual_scale--;
+    pleb_localization_audit_text(
+        canvas->w, canvas->h,
+        screen_x, screen_y, resolved, actual_scale,
+        actual_scale < requested_scale);
+    sr_text_shadow(
+        canvas, (float)screen_x, (float)screen_y,
+        resolved, color, 1.0f, actual_scale);
+}
+
+static void text_at_visible(
+    sr_canvas *canvas, const ki_td_view *view,
+    float x, float y, const char *visible,
+    uint32_t color, int scale)
+{
+    pleb_locale_mode prior_mode = pleb_localization_mode();
+    pleb_localization_set_mode(PLEB_LOCALE_EN_US);
+    text_at(canvas, view, x, y, visible, color, scale);
+    pleb_localization_set_mode(prior_mode);
+}
+
+static bool wrapped_text_at(
+    sr_canvas *canvas, const ki_td_view *view,
+    float x, float y, float line_height,
+    const char *source, size_t columns, size_t maximum_lines,
+    uint32_t color)
+{
+    pleb_text_block block;
+    size_t line;
+    if (!pleb_localization_wrap(source, columns, &block) ||
+        block.line_count > maximum_lines) {
+        text_at(
+            canvas, view, x, y,
+            source ? source : "", color, 1);
+        return false;
+    }
+    for (line = 0u; line < block.line_count; ++line)
+        text_at_visible(
+            canvas, view, x, y + (float)line * line_height,
+            block.lines[line], color, 1);
+    return true;
 }
 
 static kilix_ui_style game_ui_style(const render_palette *palette,
@@ -1106,6 +1163,8 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
         area_environment(game->area));
     char label[128];
     int index;
+    bool pseudo =
+        pleb_localization_mode() == PLEB_LOCALE_PSEUDO;
     bool backdrop_drawn = ki_td_rgba8_is_valid(&backdrop);
     if (backdrop_drawn)
         ki_td_soft_rgba_resized(renderer, world_view, 13.0f, 33.0f,
@@ -1139,7 +1198,7 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
                        "T%d %.13s // %s",
                        game->target_enemy + 1, definition->name,
                        game_enemy_condition_name(target->condition));
-        text_at(canvas, ui_view, 178.0f, 104.0f, label,
+        text_at(canvas, ui_view, pseudo ? 150.0f : 178.0f, 104.0f, label,
                 palette->text, 1);
         (void)snprintf(label, sizeof label,
                        "%.4s x%d A%d E%d R%d D:%s",
@@ -1147,7 +1206,7 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
                        definition->hits, definition->accuracy,
                        definition->evasion, definition->status_resistance,
                        dispel);
-        text_at(canvas, ui_view, 178.0f, 111.0f, label,
+        text_at(canvas, ui_view, pseudo ? 150.0f : 178.0f, 111.0f, label,
                 palette->accent, 1);
         draw_bar(renderer, world_view, 180.0f, 121.0f, 111.0f,
                  target->hp, target->max_hp, palette->enemy,
@@ -1170,7 +1229,7 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
         if (linked > 1) {
             (void)snprintf(
                 label, sizeof label, "FIELD LINK x%d // +JOIN", linked);
-            text_at(canvas, ui_view, 178.0f, 96.0f,
+            text_at(canvas, ui_view, pseudo ? 150.0f : 178.0f, 96.0f,
                     label, palette->accent, 1);
         }
     }
@@ -1228,10 +1287,11 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     static const char *const verb_names[PLEB_INVENTORY_VERB_COUNT] = {
         "USE", "GIVE", "DROP", "HELP"
     };
-    kilix_ui_focus focus;
     kilix_ui_inventory_item items[PLEB_INVENTORY_COUNT];
-    char details[PLEB_INVENTORY_COUNT][128];
+    char details[PLEB_INVENTORY_COUNT][256];
     char heading[96];
+    char row_label[160];
+    int first_visible;
     int index;
     kilix_ui_style style =
         game_ui_style(palette, palette->panel, palette->accent);
@@ -1294,17 +1354,30 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             item->family == PLEB_ITEM_FAMILY_TRANSFORMING &&
             quantity > 0) {
             uint8_t age = game->item_age[game->inventory_owner][index];
-            if (age > UINT8_C(0))
-                (void)snprintf(
-                    details[index], sizeof details[index],
-                    "CHANGES IN %u STEP%s // %s",
-                    (unsigned int)age,
-                    age == UINT8_C(1) ? "" : "S",
-                    item->description);
-            else
+            if (age > UINT8_C(0)) {
+                pleb_text_value values[] = {
+                    {
+                        "count", PLEB_TEXT_VALUE_INTEGER,
+                        (int)age, NULL
+                    },
+                    {
+                        "description", PLEB_TEXT_VALUE_TEXT,
+                        0, item->description
+                    }
+                };
+                if (!pleb_localization_format_source(
+                        "format.inventory.transform-steps",
+                        values, 2u, details[index],
+                        sizeof details[index]))
+                    (void)snprintf(
+                        details[index], sizeof details[index],
+                        "CHANGES IN %u STEPS // %s",
+                        (unsigned int)age, item->description);
+            } else {
                 (void)snprintf(
                     details[index], sizeof details[index],
                     "READY; NEEDS SPACE // %s", item->description);
+            }
         } else if (item && item->repair_result >= 0 && quantity > 0) {
             (void)snprintf(
                 details[index], sizeof details[index],
@@ -1334,12 +1407,9 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             enabled
         };
     }
-    style.row_height = 13;
     style.padding = 4;
     style.panel_alpha = game->high_contrast ? 0.96f : 0.86f;
-    kilix_ui_focus_init(&focus, PLEB_INVENTORY_COUNT, 4u);
-    focus.selected = (size_t)game->selected_item;
-    focus.first_visible = focus.selected / 4u * 4u;
+    first_visible = game->selected_item / 4 * 4;
     if (game->inventory_verb == PLEB_INVENTORY_GIVE)
         (void)snprintf(
             heading, sizeof heading,
@@ -1381,34 +1451,42 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                 selected->icon_row, selected->icon_column,
                 278.0f, 34.0f, 14, 14, 1.0f);
     }
-    kilix_ui_draw_inventory(renderer, view, (ki_td_rect){18, 48, 284, 114},
-                            &style, NULL, &focus,
-                            items, PLEB_INVENTORY_COUNT);
+    kilix_ui_draw_panel(
+        renderer, view, (ki_td_rect){18, 48, 284, 114},
+        &style, NULL);
+    for (index = first_visible;
+         index < first_visible + 4 &&
+         index < PLEB_INVENTORY_COUNT; ++index) {
+        const kilix_ui_inventory_item *item = &items[index];
+        bool selected = index == game->selected_item;
+        float y = 53.0f + (float)(index - first_visible) * 13.0f;
+        if (selected)
+            ki_td_soft_fill_rect(
+                renderer, view, 24.0f, y - 2.0f,
+                270.0f, 12.0f, palette->accent, 0.28f);
+        (void)snprintf(
+            row_label, sizeof row_label,
+            "%c %s x%d%s%s",
+            selected ? '>' : ' ', item->name, item->quantity,
+            item->equipped ? " // EQUIPPED" : "",
+            item->enabled ? "" : " // BLOCKED");
+        text_at(
+            canvas, view, 28.0f, y, row_label,
+            selected ? palette->accent : palette->text, 1);
+    }
+    if (game->selected_item >= 0 &&
+        game->selected_item < PLEB_INVENTORY_COUNT) {
+        (void)wrapped_text_at(
+            canvas, view, 28.0f, 108.0f, 11.0f,
+            details[game->selected_item], 44u, 4u,
+            palette->text);
+    }
 }
 
 static const char *status_equipment_name(int item)
 {
     const pleb_item_def *definition = pleb_item(item);
     return definition ? definition->name : "-";
-}
-
-static void split_status_trait(const char *trait,
-                               char first[48], char second[48])
-{
-    size_t length;
-    size_t split;
-    if (!trait) trait = "No field trait.";
-    length = strlen(trait);
-    split = length < 44u ? length : 44u;
-    if (split < length) {
-        size_t candidate = split;
-        while (candidate > 0u && trait[candidate] != ' ')
-            candidate--;
-        if (candidate > 20u) split = candidate;
-    }
-    (void)snprintf(first, 48u, "%.*s", (int)split, trait);
-    while (split < length && trait[split] == ' ') split++;
-    (void)snprintf(second, 48u, "%.44s", trait + split);
 }
 
 static void draw_formation(ki_td_soft_renderer *renderer,
@@ -1424,8 +1502,7 @@ static void draw_formation(ki_td_soft_renderer *renderer,
     const pleb_member_def *definition =
         pleb_member(game->selected_party);
     char label[128];
-    char trait_first[48];
-    char trait_second[48];
+    char trait[PLEB_LOCALIZATION_VISIBLE_BYTES];
     int slot = 0;
     int index;
     style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
@@ -1542,17 +1619,12 @@ static void draw_formation(ki_td_soft_renderer *renderer,
             game->formation[game->selected_party]));
     text_at(canvas, view, 31.0f, 130.0f,
             label, palette->text, 1);
-    split_status_trait(
-        definition ? definition->field_trait : NULL,
-        trait_first, trait_second);
     (void)snprintf(
-        label, sizeof label, "TRAIT %s", trait_first);
-    text_at(canvas, view, 31.0f, 139.0f,
-            label, palette->accent, 1);
-    (void)snprintf(
-        label, sizeof label, "      %s", trait_second);
-    text_at(canvas, view, 31.0f, 149.0f,
-            label, palette->accent, 1);
+        trait, sizeof trait, "TRAIT // %s",
+        definition ? definition->field_trait : "No field trait.");
+    (void)wrapped_text_at(
+        canvas, view, 31.0f, 137.0f, 10.0f,
+        trait, 44u, 3u, palette->accent);
 }
 
 static const char *service_heading(pleb_service_kind service)
@@ -1669,12 +1741,29 @@ static void draw_service(ki_td_soft_renderer *renderer,
         text_at(canvas, view, 35.0f, 82.0f,
                 label, palette->text, 1);
         if (object->service == PLEB_SERVICE_CHECKPOINT) {
-            (void)snprintf(
-                label, sizeof label,
-                "REMOTE CALLS %u/%u // DELIVERY $%d",
-                game->remote_service_uses,
-                (unsigned int)PLEB_REMOTE_SERVICE_LIMIT,
-                object->service_price);
+            pleb_text_value values[] = {
+                {
+                    "count", PLEB_TEXT_VALUE_INTEGER,
+                    (int)game->remote_service_uses, NULL
+                },
+                {
+                    "limit", PLEB_TEXT_VALUE_INTEGER,
+                    (int)PLEB_REMOTE_SERVICE_LIMIT, NULL
+                },
+                {
+                    "price", PLEB_TEXT_VALUE_INTEGER,
+                    object->service_price, NULL
+                }
+            };
+            if (!pleb_localization_format_source(
+                    "format.service.remote-calls",
+                    values, 3u, label, sizeof label))
+                (void)snprintf(
+                    label, sizeof label,
+                    "%u/%u REMOTE CALLS // DELIVERY $%d",
+                    game->remote_service_uses,
+                    (unsigned int)PLEB_REMOTE_SERVICE_LIMIT,
+                    object->service_price);
             text_at(canvas, view, 35.0f, 104.0f,
                     label, palette->text, 1);
             actions = "1 DEPOSIT  2 DELIVER  3 CONTACT  4 INFO";
@@ -1720,8 +1809,13 @@ static void draw_service(ki_td_soft_renderer *renderer,
     (void)snprintf(
         label, sizeof label, "%s // %s",
         game_service_action_name(game->service_action), actions);
-    text_at(canvas, view, 31.0f, 146.0f,
-            label, palette->text, 1);
+    if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+        (void)wrapped_text_at(
+            canvas, view, 31.0f, 140.0f, 9.0f,
+            label, 48u, 2u, palette->text);
+    else
+        text_at(canvas, view, 31.0f, 146.0f,
+                label, palette->text, 1);
 }
 
 static void draw_travel(ki_td_soft_renderer *renderer,
@@ -1735,13 +1829,25 @@ static void draw_travel(ki_td_soft_renderer *renderer,
     char label[96];
     int known = 0;
     int total = 0;
-    int slot = 0;
+    int known_rank = 0;
+    int selected_rank = 0;
+    int first_visible;
     int current_destination = -1;
     size_t index;
     {
         const pleb_area_def *current = pleb_area(game->area);
         if (current) current_destination = current->region;
     }
+    for (index = 0u; index < PLEB_AREA_COUNT; ++index) {
+        if (!game_destination_known(game, (int)index)) continue;
+        if ((int)index == game->selected_destination) {
+            selected_rank = known_rank;
+            break;
+        }
+        known_rank++;
+    }
+    first_visible = selected_rank / 4 * 4;
+    known_rank = 0;
     style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
     kilix_ui_draw_panel(renderer, view, (ki_td_rect){18, 34, 284, 128},
                         &style, NULL);
@@ -1759,9 +1865,16 @@ static void draw_travel(ki_td_soft_renderer *renderer,
         uint32_t border;
         if (PLEB_AREAS[index].fast_travel) total++;
         if (!game_destination_known(game, (int)index)) continue;
+        known++;
+        if (known_rank < first_visible ||
+            known_rank >= first_visible + 4) {
+            known_rank++;
+            continue;
+        }
         area = pleb_area((int)index);
         if (!area) continue;
-        y = 68.0f + (float)slot * 19.0f;
+        y = 68.0f +
+            (float)(known_rank - first_visible) * 19.0f;
         border = (int)index == game->selected_destination ?
                  palette->accent : palette->wall;
         ki_td_soft_fill_rect(renderer, view, 34.0f, y - 2.0f,
@@ -1777,15 +1890,19 @@ static void draw_travel(ki_td_soft_renderer *renderer,
             canvas, view, 43.0f, y + 2.0f, label,
             (int)index == game->selected_destination ?
             palette->accent : palette->text, 1);
-        known++;
-        slot++;
+        known_rank++;
     }
     (void)snprintf(
         label, sizeof label,
         "%d/%d DESTINATIONS KNOWN // SAFE PARTY LANDING",
         known, total);
-    text_at(canvas, view, 34.0f, 148.0f,
-            label, palette->text, 1);
+    if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+        (void)wrapped_text_at(
+            canvas, view, 34.0f, 143.0f, 9.0f,
+            label, 48u, 2u, palette->text);
+    else
+        text_at(canvas, view, 34.0f, 148.0f,
+                label, palette->text, 1);
 }
 
 static void draw_role(ki_td_soft_renderer *renderer,
@@ -1833,10 +1950,10 @@ static void draw_role(ki_td_soft_renderer *renderer,
             state = "NEED ITEM";
         else
             state = "READY";
-        y = 58.0f + (float)ordinal * 21.0f;
+        y = 58.0f + (float)ordinal * 14.0f;
         (void)snprintf(
             label, sizeof label,
-            "%c T%d %-20.20s %-9s  L%d B%d CH%d",
+            "%c T%d %s // %s // L%d B%d CH%d",
             selected == technique ? '>' : ' ',
             technique->tier, technique->name, state,
             technique->unlock_level, technique->unlock_bond,
@@ -1844,12 +1961,6 @@ static void draw_role(ki_td_soft_renderer *renderer,
         text_at(canvas, view, 31.0f, y, label,
                 selected == technique ?
                 palette->accent : palette->text, 1);
-        (void)snprintf(
-            label, sizeof label, "  %-11s // %.50s",
-            game_target_mode_name(technique->target),
-            technique->description);
-        text_at(canvas, view, 31.0f, y + 10.0f,
-                label, palette->text, 1);
     }
     if (selected) {
         const char *target =
@@ -1867,10 +1978,11 @@ static void draw_role(ki_td_soft_renderer *renderer,
             if (enemy) target = enemy->name;
         }
         (void)snprintf(
-            label, sizeof label, "SELECTED %s // TARGET %.38s",
-            selected->name, target);
-        text_at(canvas, view, 31.0f, 145.0f,
-                label, palette->accent, 1);
+            label, sizeof label, "TARGET %s // %s",
+            target, selected->description);
+        (void)wrapped_text_at(
+            canvas, view, 31.0f, 116.0f, 10.0f,
+            label, 44u, 4u, palette->accent);
     }
 }
 
@@ -1912,9 +2024,9 @@ static void draw_power(ki_td_soft_renderer *renderer,
              (UINT32_C(1) <<
               (unsigned int)index)) == UINT32_C(0))
             continue;
-        y = 57.0f + (float)slot * 18.0f;
+        y = 57.0f + (float)slot * 13.0f;
         (void)snprintf(
-            label, sizeof label, "%c %-22.22s %s T%d %dPP",
+            label, sizeof label, "%c %s // %s T%d // %dPP",
             selected == power ? '>' : ' ', power->name,
             game_power_category_name((int)power->category),
             power->tier, power->cost);
@@ -1933,10 +2045,11 @@ static void draw_power(ki_td_soft_renderer *renderer,
                      game, game->selected_destination))
             target = PLEB_AREAS[game->selected_destination].name;
         (void)snprintf(
-            label, sizeof label, "TARGET %s // %.72s",
+            label, sizeof label, "TARGET %s // %s",
             target, selected->description);
-        text_at(canvas, view, 34.0f, 145.0f,
-                label, palette->text, 1);
+        (void)wrapped_text_at(
+            canvas, view, 34.0f, 116.0f, 10.0f,
+            label, 44u, 4u, palette->text);
     }
 }
 
@@ -2027,38 +2140,6 @@ static void draw_complete(ki_td_soft_renderer *renderer,
             "ENTER REMINISCES // Q QUITS", palette->text, 1);
 }
 
-static void split_dialogue_message(const char *message,
-                                   char first[58], char second[58])
-{
-    size_t length = strlen(message);
-    size_t split = length < 56u ? length : 56u;
-    size_t remainder;
-    if (split < length)
-        while (split > 0u && message[split] != ' ') split--;
-    if (split == 0u) split = length < 56u ? length : 56u;
-    (void)memcpy(first, message, split);
-    first[split] = '\0';
-    remainder = split;
-    while (remainder < length && message[remainder] == ' ') remainder++;
-    (void)snprintf(second, 58u, "%.56s", message + remainder);
-}
-
-static void split_cinematic_caption(const char *message,
-                                    char first[50], char second[50])
-{
-    size_t length = strlen(message);
-    size_t split = length < 48u ? length : 48u;
-    size_t remainder;
-    if (split < length)
-        while (split > 0u && message[split] != ' ') split--;
-    if (split == 0u) split = length < 48u ? length : 48u;
-    (void)memcpy(first, message, split);
-    first[split] = '\0';
-    remainder = split;
-    while (remainder < length && message[remainder] == ' ') remainder++;
-    (void)snprintf(second, 50u, "%.48s", message + remainder);
-}
-
 static void draw_cinematic(ki_td_soft_renderer *renderer,
                            const ki_td_view *view,
                            const game_state *game,
@@ -2074,8 +2155,6 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
         game_ui_style(palette, palette->background, palette->accent);
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     char heading[64];
-    char first[50];
-    char second[50];
     char prompt[160];
 
     if (ki_td_rgba8_is_valid(&image)) {
@@ -2096,14 +2175,12 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
     (void)snprintf(heading, sizeof heading, "%02d/%02d // %s",
                    game->cinematic_index + 1, GAME_CINEMATIC_COUNT,
                    cinematic ? cinematic->title : "MISSING RECOLLECTION");
-    split_cinematic_caption(
+    text_at(canvas, view, 8.0f, 184.0f, heading, palette->accent, 1);
+    (void)wrapped_text_at(
+        canvas, view, 8.0f, 198.0f, 11.0f,
         cinematic ? cinematic->caption :
         "The recollection has temporarily misplaced its picture.",
-        first, second);
-    text_at(canvas, view, 8.0f, 184.0f, heading, palette->accent, 1);
-    text_at(canvas, view, 8.0f, 198.0f, first, palette->text, 1);
-    if (second[0] != '\0')
-        text_at(canvas, view, 8.0f, 209.0f, second, palette->text, 1);
+        48u, 3u, palette->text);
     pleb_input_prompt(
         input, game->mode, false, prompt, sizeof prompt);
     text_at(canvas, view, 22.0f, 228.0f,
@@ -2193,6 +2270,8 @@ static void draw_input_overlay(
                 "REMAP CONTROLS", palette->accent, 2);
         text_at(
             canvas, view, 30.0f, 44.0f,
+            pleb_localization_mode() == PLEB_LOCALE_PSEUDO ?
+            "ACTION // K1 // K2 // PAD" :
             "ACTION                         K1       K2       PAD",
             palette->text, 1);
         for (row = 0; row < 12; ++row) {
@@ -2227,12 +2306,22 @@ static void draw_input_overlay(
                 controller_field, sizeof controller_field,
                 input->binding_column == 2 && selected ?
                 "[%.9s]" : " %.9s ", controller);
-            (void)snprintf(
-                label, sizeof label,
-                "%c %-27.27s %-11.11s %-11.11s %-11.11s",
-                selected ? '>' : ' ',
-                pleb_input_action_name((pleb_input_action)action),
-                first_field, second_field, controller_field);
+            if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+                (void)snprintf(
+                    label, sizeof label,
+                    "%c %s // K1 %s // K2 %s // PAD %s",
+                    selected ? '>' : ' ',
+                    pleb_input_action_name(
+                        (pleb_input_action)action),
+                    first, second, controller);
+            else
+                (void)snprintf(
+                    label, sizeof label,
+                    "%c %-27.27s %-11.11s %-11.11s %-11.11s",
+                    selected ? '>' : ' ',
+                    pleb_input_action_name(
+                        (pleb_input_action)action),
+                    first_field, second_field, controller_field);
             text_at(
                 canvas, view, 27.0f,
                 56.0f + (float)row * 10.0f,
@@ -2241,17 +2330,30 @@ static void draw_input_overlay(
         }
         (void)snprintf(
             label, sizeof label, "%.76s", input->status);
-        text_at(canvas, view, 30.0f, 181.0f,
-                label, palette->accent, 1);
-        text_at(
-            canvas, view, 30.0f, 194.0f,
-            input->active_device == PLEB_INPUT_CONTROLLER ?
-            "PAD CHOOSE  LR COLUMN  A CAPTURE  Y RESET  B BACK  START CLOSE" :
-            "UD CHOOSE LR COLUMN ENTER CAPTURE DELETE RESET ESC BACK F1 CLOSE",
-            palette->text, 1);
+        if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO) {
+            (void)wrapped_text_at(
+                canvas, view, 20.0f, 174.0f, 10.0f,
+                label, 64u, 2u, palette->accent);
+            (void)wrapped_text_at(
+                canvas, view, 20.0f, 195.0f, 9.0f,
+                input->active_device == PLEB_INPUT_CONTROLLER ?
+                "PAD UD:MOVE LR:COLUMN A:BIND Y:RESET B:BACK START:CLOSE" :
+                "UD:MOVE LR:COLUMN ENTER:BIND DEL:RESET ESC:BACK F1:CLOSE",
+                64u, 2u, palette->text);
+        } else
+            text_at(
+                canvas, view, 30.0f, 194.0f,
+                input->active_device == PLEB_INPUT_CONTROLLER ?
+                "PAD CHOOSE  LR COLUMN  A CAPTURE  Y RESET  B BACK  START CLOSE" :
+                "UD CHOOSE LR COLUMN ENTER CAPTURE DELETE RESET ESC BACK F1 CLOSE",
+                palette->text, 1);
         if (input->capture)
             text_at(
-                canvas, view, 56.0f, 207.0f,
+                canvas, view,
+                pleb_localization_mode() == PLEB_LOCALE_PSEUDO ?
+                20.0f : 56.0f,
+                pleb_localization_mode() == PLEB_LOCALE_PSEUDO ?
+                216.0f : 207.0f,
                 input->binding_column == 2 ?
                 "WAITING FOR CONTROLLER INPUT..." :
                 "WAITING FOR KEYBOARD INPUT...",
@@ -2261,6 +2363,8 @@ static void draw_input_overlay(
                 "ACCESSIBILITY", palette->accent, 2);
         text_at(
             canvas, view, 30.0f, 44.0f,
+            pleb_localization_mode() == PLEB_LOCALE_PSEUDO ?
+            "SETTING // VALUE" :
             "SETTING                                  VALUE",
             palette->text, 1);
         for (row = 0; row < 11; ++row) {
@@ -2283,10 +2387,16 @@ static void draw_input_overlay(
             } else {
                 name = "Back to system menu";
             }
-            (void)snprintf(
-                label, sizeof label,
-                "%c %-34.34s %14.14s",
-                selected ? '>' : ' ', name, value);
+            if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+                (void)snprintf(
+                    label, sizeof label,
+                    "%c %s // %s",
+                    selected ? '>' : ' ', name, value);
+            else
+                (void)snprintf(
+                    label, sizeof label,
+                    "%c %-34.34s %14.14s",
+                    selected ? '>' : ' ', name, value);
             text_at(
                 canvas, view, 30.0f,
                 56.0f + (float)row * 11.0f,
@@ -2295,18 +2405,35 @@ static void draw_input_overlay(
         }
         (void)snprintf(
             label, sizeof label, "%.76s", input->status);
-        text_at(canvas, view, 30.0f, 181.0f,
+        if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO) {
+            (void)wrapped_text_at(
+                canvas, view, 20.0f, 174.0f, 10.0f,
+                label, 64u, 2u, palette->accent);
+            (void)wrapped_text_at(
+                canvas, view, 20.0f, 195.0f, 9.0f,
+                input->active_device == PLEB_INPUT_CONTROLLER ?
+                "PAD UD:MOVE LR:CHANGE A:SET B:BACK START:CLOSE" :
+                "UD:MOVE LR:CHANGE ENTER:SET ESC:BACK F1:CLOSE",
+                64u, 2u, palette->text);
+            text_at(
+                canvas, view, 20.0f, 216.0f,
+                "ALL CAMPAIGNS // SAVED NOW",
+                palette->text, 1);
+        } else {
+            text_at(
+                canvas, view, 30.0f, 181.0f,
                 label, palette->accent, 1);
-        text_at(
-            canvas, view, 30.0f, 194.0f,
-            input->active_device == PLEB_INPUT_CONTROLLER ?
-            "PAD UD CHOOSE  LR CHANGE  A CHANGE  B BACK  START CLOSE" :
-            "UD CHOOSE  LR CHANGE  ENTER CHANGE  ESC BACK  F1 CLOSE",
-            palette->text, 1);
-        text_at(
-            canvas, view, 30.0f, 207.0f,
-            "SETTINGS APPLY TO EVERY CAMPAIGN AND SAVE IMMEDIATELY",
-            palette->text, 1);
+            text_at(
+                canvas, view, 30.0f, 194.0f,
+                input->active_device == PLEB_INPUT_CONTROLLER ?
+                "PAD UD CHOOSE  LR CHANGE  A CHANGE  B BACK  START CLOSE" :
+                "UD CHOOSE  LR CHANGE  ENTER CHANGE  ESC BACK  F1 CLOSE",
+                palette->text, 1);
+            text_at(
+                canvas, view, 30.0f, 207.0f,
+                "SETTINGS APPLY TO EVERY CAMPAIGN AND SAVE IMMEDIATELY",
+                palette->text, 1);
+        }
     }
 }
 
@@ -2332,6 +2459,8 @@ bool game_render_with_input(
     int world_offset_x = 0;
     int world_offset_y = 0;
     int index;
+    bool pseudo =
+        pleb_localization_mode() == PLEB_LOCALE_PSEUDO;
     if (!renderer || !game ||
         !pleb_accessibility_fit_view(
             input ? &input->accessibility.settings : NULL,
@@ -2407,7 +2536,9 @@ bool game_render_with_input(
     else if (game->mode == GAME_MODE_COMPLETE)
         draw_complete(renderer, &ui_view, graphics, &palette);
 
-    kilix_ui_draw_panel(renderer, &ui_view, (ki_td_rect){16, 166, 288, 60},
+    kilix_ui_draw_panel(
+        renderer, &ui_view,
+        (ki_td_rect){16, 166, 288, pseudo ? 66 : 60},
                         &status_style, NULL);
     canvas = ki_td_soft_canvas(renderer);
     text_at(canvas, &ui_view, 18.0f, 10.0f, GAME_PROFILE.title,
@@ -2417,50 +2548,78 @@ bool game_render_with_input(
                    "%.18s // CH %d // $%d B$%d",
                    area ? area->name : "NOWHERE", game->story_stage,
                    game->cash, game->bank_balance);
-    text_at(canvas, &ui_view, 153.0f, 14.0f, status, palette.text, 1);
+    text_at(
+        canvas, &ui_view, pseudo ? 140.0f : 153.0f,
+        14.0f, status, palette.text, 1);
     if (game->mode == GAME_MODE_DIALOGUE) {
-        char first[58];
-        char second[58];
-        const char *lines[2];
+        pleb_text_block dialogue;
+        size_t line;
         ki_td_rgba8 portrait = dialogue_portrait_image(game, graphics);
-        kilix_ui_style dialogue_style =
-            game_ui_style(&palette, palette.background, palette.accent);
         pleb_accessibility_visible_message(
             input ? &input->accessibility : NULL,
             game, visible_message, sizeof visible_message);
-        split_dialogue_message(visible_message, first, second);
-        lines[0] = first;
-        lines[1] = second;
-        dialogue_style.padding = 4;
-        dialogue_style.row_height = 15;
-        kilix_ui_draw_dialogue(
-            renderer, &ui_view, (ki_td_rect){16, 166, 288, 60},
-            &dialogue_style, NULL,
-            ki_td_rgba8_is_valid(&portrait) ? &portrait : NULL,
-            "CONVERSATION", lines, second[0] != '\0' ? 2u : 1u,
-            input_prompt);
+        if (ki_td_rgba8_is_valid(&portrait))
+            kilix_ui_draw_portrait(
+                renderer, &ui_view,
+                (ki_td_rect){20, 170, 44, 44},
+                &portrait, 1.0f);
+        if (pleb_localization_wrap(
+                visible_message, 40u, &dialogue)) {
+            for (line = 0u; line < dialogue.line_count; ++line)
+                text_at_visible(
+                    canvas, &ui_view, 70.0f,
+                    169.0f + (float)line * 9.0f,
+                    dialogue.lines[line], palette.text, 1);
+        } else
+            text_at(
+                canvas, &ui_view, 70.0f, 169.0f,
+                visible_message, palette.text, 1);
+        text_at(
+            canvas, &ui_view, 20.0f, 216.0f,
+            input_prompt, palette.accent, 1);
     } else if (game->mode == GAME_MODE_ENCOUNTER) {
-        int log_index;
-        int line_count = game->battle_log_count > 0 ?
-                         game->battle_log_count : 1;
-        for (log_index = 0; log_index < line_count; ++log_index) {
+        if (pseudo) {
             const char *entry = game->battle_log_count > 0 ?
-                                game->battle_log[log_index] :
+                                game->battle_log[0] :
                                 game->message;
-            (void)snprintf(message, sizeof message, "%s %.66s",
-                           log_index == 0 ? "NOW>" : " -  ", entry);
-            text_at(canvas, &ui_view, 22.0f,
+            (void)snprintf(
+                message, sizeof message, "NOW> %s", entry);
+            (void)wrapped_text_at(
+                canvas, &ui_view, 22.0f, 169.0f, 10.0f,
+                message, 64u, 3u, palette.accent);
+        } else {
+            int log_index;
+            int line_count = game->battle_log_count > 0 ?
+                             game->battle_log_count : 1;
+            for (log_index = 0; log_index < line_count; ++log_index) {
+                const char *entry = game->battle_log_count > 0 ?
+                                    game->battle_log[log_index] :
+                                    game->message;
+                (void)snprintf(
+                    message, sizeof message, "%s %.66s",
+                    log_index == 0 ? "NOW>" : " -  ", entry);
+                text_at(
+                    canvas, &ui_view, 22.0f,
                     169.0f + (float)log_index * 12.0f,
                     message, log_index == 0 ?
                     palette.accent : palette.text, 1);
+            }
         }
     } else {
         pleb_accessibility_visible_message(
             input ? &input->accessibility : NULL,
             game, visible_message, sizeof visible_message);
-        (void)snprintf(
-            message, sizeof message, "%.78s", visible_message);
-        text_at(canvas, &ui_view, 22.0f, 169.0f, message, palette.text, 1);
+        if (pseudo)
+            (void)wrapped_text_at(
+                canvas, &ui_view, 22.0f, 167.0f, 10.0f,
+                visible_message, 64u, 2u, palette.text);
+        else {
+            (void)snprintf(
+                message, sizeof message, "%.78s", visible_message);
+            text_at(
+                canvas, &ui_view, 22.0f, 169.0f,
+                message, palette.text, 1);
+        }
     }
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         static const char initials[PLEB_PARTY_COUNT] = {'P', 'M', 'D', 'B'};
@@ -2478,7 +2637,9 @@ bool game_render_with_input(
     if (game->mode != GAME_MODE_DIALOGUE &&
         game->mode != GAME_MODE_ENCOUNTER &&
         game->mode != GAME_MODE_ROLE)
-        text_at(canvas, &ui_view, 22.0f, 184.0f, status, palette.accent, 1);
+        text_at(
+            canvas, &ui_view, 22.0f, pseudo ? 190.0f : 184.0f,
+            status, palette.accent, 1);
     if (game->guest.active)
         (void)snprintf(guest_status, sizeof guest_status, "  GUEST %d/%d",
                        game->guest.hp, game->guest.max_hp);
@@ -2493,7 +2654,9 @@ bool game_render_with_input(
     if (game->mode != GAME_MODE_DIALOGUE &&
         game->mode != GAME_MODE_ENCOUNTER &&
         game->mode != GAME_MODE_ROLE)
-        text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
+        text_at(
+            canvas, &ui_view, 22.0f, pseudo ? 201.0f : 197.0f,
+            status, palette.accent, 1);
     if (game->mode == GAME_MODE_ENCOUNTER &&
         !game->auto_battle &&
         game->active_member >= 0 &&
@@ -2513,10 +2676,22 @@ bool game_render_with_input(
         (void)snprintf(
             message, sizeof message, "ROLE TIP // %s %s",
             role_binding, tutorial);
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
+        if (pseudo)
+            (void)wrapped_text_at(
+                canvas, &ui_view, 22.0f, 211.0f, 9.0f,
+                message, 64u, 2u, palette.accent);
+        else
+            text_at(
+                canvas, &ui_view, 22.0f, 211.0f,
                 message, palette.accent, 1);
     } else {
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
+        if (pseudo)
+            (void)wrapped_text_at(
+                canvas, &ui_view, 22.0f, 211.0f, 9.0f,
+                input_prompt, 64u, 2u, palette.text);
+        else
+            text_at(
+                canvas, &ui_view, 22.0f, 211.0f,
                 input_prompt, palette.text, 1);
     }
     draw_campaign_effect(
@@ -2538,6 +2713,9 @@ static void draw_save_slot_rows(
     const pleb_save_system *system, const render_palette *palette)
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    bool pseudo =
+        pleb_localization_mode() == PLEB_LOCALE_PSEUDO;
+    float y_cursor = pseudo ? 44.0f : 45.0f;
     int slot;
     for (slot = 0; slot < PLEB_SAVE_SLOT_COUNT; ++slot) {
         const pleb_save_slot_summary *summary = &system->slots[slot];
@@ -2548,14 +2726,31 @@ static void draw_save_slot_rows(
         uint32_t border = selected ? palette->accent : palette->wall;
         char heading[96];
         char detail[128];
-        float y = 45.0f + (float)slot * 47.0f;
+        char steps[64];
+        float row_height = pseudo ?
+            (summary->status == PLEB_SAVE_SLOT_READY ?
+             54.0f : 34.0f) : 39.0f;
+        float y = y_cursor;
         ki_td_soft_fill_rect(
-            renderer, view, 28.0f, y, 264.0f, 39.0f,
+            renderer, view, 28.0f, y, 264.0f, row_height,
             border, 1.0f);
         ki_td_soft_fill_rect(
-            renderer, view, 30.0f, y + 2.0f, 260.0f, 35.0f,
+            renderer, view, 30.0f, y + 2.0f, 260.0f,
+            row_height - 4.0f,
             palette->background, 0.97f);
         if (summary->status == PLEB_SAVE_SLOT_READY) {
+            pleb_text_value values[] = {
+                {
+                    "count", PLEB_TEXT_VALUE_INTEGER,
+                    (int64_t)summary->steps, NULL
+                }
+            };
+            if (!pleb_localization_format_source(
+                    "format.save.steps", values, 1u,
+                    steps, sizeof steps))
+                (void)snprintf(
+                    steps, sizeof steps, "%u STEPS",
+                    summary->steps);
             (void)snprintf(
                 heading, sizeof heading,
                 "%c SLOT %d // %s / %s / %s / %s",
@@ -2566,9 +2761,9 @@ static void draw_save_slot_rows(
                 summary->party_names[3]);
             (void)snprintf(
                 detail, sizeof detail,
-                "  %s // CH %d // %u STEPS%s",
+                "  %s // CH %d // %s%s",
                 area ? area->name : "UNKNOWN PLACE",
-                summary->story_stage, summary->steps,
+                summary->story_stage, steps,
                 summary->campaign_complete ? " // COMPLETE" : "");
         } else if (summary->status == PLEB_SAVE_SLOT_CORRUPT) {
             (void)snprintf(
@@ -2587,12 +2782,52 @@ static void draw_save_slot_rows(
                 detail, sizeof detail,
                 "  Start a separately named campaign.");
         }
-        text_at(
-            canvas, view, 35.0f, y + 7.0f, heading,
-            selected ? palette->accent : palette->text, 1);
-        text_at(
-            canvas, view, 35.0f, y + 22.0f, detail,
-            palette->text, 1);
+        if (pseudo) {
+            pleb_text_block heading_block;
+            pleb_text_block detail_block;
+            size_t line;
+            size_t row_line = 0u;
+            if (pleb_localization_wrap(
+                    heading, 64u, &heading_block) &&
+                pleb_localization_wrap(
+                    detail, 64u, &detail_block) &&
+                heading_block.line_count +
+                    detail_block.line_count <= 4u) {
+                for (line = 0u;
+                     line < heading_block.line_count; ++line) {
+                    text_at_visible(
+                        canvas, view, 20.0f,
+                        y + 4.0f + (float)row_line * 10.0f,
+                        heading_block.lines[line],
+                        selected ? palette->accent : palette->text,
+                        1);
+                    row_line++;
+                }
+                for (line = 0u;
+                     line < detail_block.line_count; ++line) {
+                    text_at_visible(
+                        canvas, view, 20.0f,
+                        y + 4.0f + (float)row_line * 10.0f,
+                        detail_block.lines[line], palette->text, 1);
+                    row_line++;
+                }
+            } else {
+                text_at(
+                    canvas, view, 20.0f, y + 7.0f,
+                    heading, palette->accent, 1);
+                text_at(
+                    canvas, view, 20.0f, y + 22.0f,
+                    detail, palette->text, 1);
+            }
+        } else {
+            text_at(
+                canvas, view, 35.0f, y + 7.0f, heading,
+                selected ? palette->accent : palette->text, 1);
+            text_at(
+                canvas, view, 35.0f, y + 22.0f, detail,
+                palette->text, 1);
+        }
+        y_cursor += row_height + (pseudo ? 4.0f : 8.0f);
     }
 }
 
@@ -2650,12 +2885,22 @@ static void draw_save_naming(
     text_at(canvas, view, 28.0f, 171.0f, label, palette->text, 1);
     pleb_input_prompt(
         input, game->mode, true, prompt, sizeof prompt);
-    text_at(canvas, view, 28.0f, 184.0f,
-            prompt, palette->text, 1);
-    text_at(
-        canvas, view, 28.0f, 197.0f,
-        "LETTER GRID // ERASE REMOVES // DONE ADVANCES // BACK CANCELS EDIT",
-        palette->text, 1);
+    if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO) {
+        (void)wrapped_text_at(
+            canvas, view, 20.0f, 181.0f, 9.0f,
+            prompt, 64u, 2u, palette->text);
+        (void)wrapped_text_at(
+            canvas, view, 20.0f, 201.0f, 9.0f,
+            "LETTER GRID // ERASE REMOVES // DONE ADVANCES // BACK CANCELS EDIT",
+            64u, 2u, palette->text);
+    } else {
+        text_at(canvas, view, 28.0f, 184.0f,
+                prompt, palette->text, 1);
+        text_at(
+            canvas, view, 28.0f, 197.0f,
+            "LETTER GRID // ERASE REMOVES // DONE ADVANCES // BACK CANCELS EDIT",
+            palette->text, 1);
+    }
 }
 
 bool game_render_save_system_with_input(
@@ -2720,8 +2965,13 @@ bool game_render_save_system_with_input(
         pleb_input_prompt(
             input, game->mode, true,
             prompt, sizeof prompt);
-        text_at(canvas, &view, 55.0f, 124.0f,
-                prompt, palette.text, 1);
+        if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+            (void)wrapped_text_at(
+                canvas, &view, 55.0f, 119.0f, 10.0f,
+                prompt, 40u, 2u, palette.text);
+        else
+            text_at(canvas, &view, 55.0f, 124.0f,
+                    prompt, palette.text, 1);
     } else {
         text_at(
             canvas, &view, 84.0f, 33.0f,
@@ -2731,13 +2981,24 @@ bool game_render_save_system_with_input(
             label, sizeof label,
             "ACTION < %s > // UP/DOWN SLOT // ENTER APPLY",
             game_save_system_action_label(system));
-        text_at(
-            canvas, &view, 30.0f, 190.0f,
-            label, palette.accent, 1);
+        if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+            (void)wrapped_text_at(
+                canvas, &view, 20.0f, 177.0f, 9.0f,
+                label, 64u, 2u, palette.accent);
+        else
+            text_at(
+                canvas, &view, 30.0f, 190.0f,
+                label, palette.accent, 1);
         pleb_input_prompt(
             input, game->mode, true,
             prompt, sizeof prompt);
-        text_at(canvas, &view, 30.0f, 203.0f,
+        if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO)
+            (void)wrapped_text_at(
+                canvas, &view, 20.0f, 197.0f, 9.0f,
+                prompt, 64u, 2u, palette.text);
+        else
+            text_at(
+                canvas, &view, 30.0f, 203.0f,
                 prompt, palette.text, 1);
     }
     (void)snprintf(

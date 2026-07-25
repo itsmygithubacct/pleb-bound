@@ -176,10 +176,10 @@ def validate_contract(document: object, root: Path) -> dict:
     if archive["executable_format"] != "elf":
         fail("archive executable format is invalid")
     positive_int(archive["fixed_mtime"], "archive fixed_mtime")
-    if positive_int(archive["regular_files"], "archive regular_files") != 147:
-        fail("archive regular-file count must remain 147")
-    if positive_int(archive["directories"], "archive directories") != 35:
-        fail("archive directory count must remain 35")
+    if positive_int(archive["regular_files"], "archive regular_files") != 148:
+        fail("archive regular-file count must remain 148")
+    if positive_int(archive["directories"], "archive directories") != 36:
+        fail("archive directory count must remain 36")
     media = exact_object(contract["media"], MEDIA_KEYS, "media")
     for key, value in media.items():
         path_text = safe_path(value, f"media {key}")
@@ -187,8 +187,8 @@ def validate_contract(document: object, root: Path) -> dict:
             fail(f"media contract path is missing: {path_text}")
 
     fixed_files = contract["fixed_files"]
-    if not isinstance(fixed_files, list) or len(fixed_files) != 15:
-        fail("release contract must contain fifteen fixed-file mappings")
+    if not isinstance(fixed_files, list) or len(fixed_files) != 16:
+        fail("release contract must contain sixteen fixed-file mappings")
     fixed_sources: set[str] = set()
     fixed_installed: set[str] = set()
     for index, record in enumerate(fixed_files):

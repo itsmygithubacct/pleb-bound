@@ -23,7 +23,7 @@
     {"id":"PB-WORLD-008","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/render.c","src/main.c","docs/STATE_MODEL.md","tests/fixtures/save-v11.hex"]},
     {"id":"PB-WORLD-009","priority":"P1","status":"DONE","evidence":["content/campaign.json","content/stable_ids.json","tools/compile_content.py","tests/test_content_compiler.py","src/game.c","src/render.c","src/main.c","docs/STATE_MODEL.md"]},
     {"id":"PB-WORLD-010","priority":"P1","status":"DONE","evidence":["content/campaign.json","content/stable_ids.json","tools/compile_content.py","tests/test_content_compiler.py","src/content.c","src/game.c","src/game.h","src/main.c","src/render.c","docs/STATE_MODEL.md","tests/fixtures/save-v12.hex"]},
-    {"id":"PB-WORLD-011","priority":"P2","status":"PARTIAL","evidence":["content/campaign.json","src/game.c","src/render.c","src/main.c"]},
+    {"id":"PB-WORLD-011","priority":"P2","status":"DONE","evidence":["content/campaign.json","src/game.c","src/render.c","src/main.c","content/locales/en-US.json","tools/compile_localization.py","tests/test_localization.py","src/localization.c","src/localization_replay.c","docs/STATE_MODEL.md","README.md","Makefile"]},
     {"id":"PB-WORLD-012","priority":"P2","status":"MISSING","evidence":[]},
     {"id":"PB-PARTY-001","priority":"P0","status":"DONE","evidence":["src/game.c","src/render.c","tests/fixtures/save-v4.hex"]},
     {"id":"PB-PARTY-002","priority":"P0","status":"DONE","evidence":["content/campaign.json","tools/compile_content.py","tests/test_content_compiler.py","src/content.c","src/game.c","src/game.h","src/main.c","src/render.c","docs/STATE_MODEL.md","README.md","Makefile"]},
@@ -92,7 +92,7 @@
     {"id":"PB-PROD-008","priority":"P1","status":"DONE","evidence":["Makefile","src/accessibility.c","src/accessibility.h","src/audio.c","src/game.c","src/game.h","src/input.c","src/input.h","src/main.c","src/render.c","docs/STATE_MODEL.md","README.md"]},
     {"id":"PB-PROD-009","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
     {"id":"PB-PROD-010","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
-    {"id":"PB-PROD-011","priority":"P2","status":"MISSING","evidence":[]},
+    {"id":"PB-PROD-011","priority":"P2","status":"DONE","evidence":["content/locales/en-US.json","tools/compile_localization.py","tests/test_localization.py","src/localization.c","src/localization.h","src/localization_replay.c","src/render.c","src/main.c","docs/STATE_MODEL.md","README.md","Makefile"]},
     {"id":"PB-PROD-012","priority":"P2","status":"MISSING","evidence":[]},
     {"id":"PB-PROD-013","priority":"P0","status":"DONE","evidence":["LICENSE","assets/audio/core/suburban/manifest.json","assets/audio/source-provenance.json","assets/graphics/manifest.json","packaging/release-artifacts.json","tools/validate_release_artifacts.py","tests/test_release_artifacts.py","Makefile","README.md"]}
   ]

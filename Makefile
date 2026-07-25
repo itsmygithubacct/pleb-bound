@@ -50,7 +50,8 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 BIN := pleb-bound
 SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
 	src/performance.c src/audio.c src/graphics.c src/profile.c \
-	src/save_slots.c src/input.c src/accessibility.c
+	src/save_slots.c src/input.c src/accessibility.c src/localization.c \
+	src/localization_replay.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 RENDER_NOALLOC_BIN := build/test-render-noalloc
@@ -67,6 +68,9 @@ RELEASE_ARTIFACT_VALIDATOR := tools/validate_release_artifacts.py
 RELEASE_ARCHIVE := build/dist/pleb-bound-0.3.0.tar.gz
 CAMPAIGN_COMPILER := tools/compile_content.py
 CAMPAIGN_HEADER := build/generated_campaign.h
+LOCALE_SOURCE := content/locales/en-US.json
+LOCALIZATION_COMPILER := tools/compile_localization.py
+LOCALIZATION_HEADER := build/generated_localization.h
 
 AUDIO_PROVIDER := quirky-rpg
 AUDIO_STYLE_FLAG := --style
@@ -105,16 +109,24 @@ build/%.o: src/%.c src/game.h src/cinematics.h src/save_slots.h src/input.h \
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
 
 build/content.o: src/content.c src/content.h $(CAMPAIGN_HEADER)
+build/localization.o: src/localization.c src/localization.h \
+	$(LOCALIZATION_HEADER)
 
 $(CAMPAIGN_HEADER): $(CAMPAIGN_SOURCE) $(CAMPAIGN_COMPILER) | build
 	$(PYTHON) $(CAMPAIGN_COMPILER) $(CAMPAIGN_SOURCE) $@
+
+$(LOCALIZATION_HEADER): $(LOCALE_SOURCE) $(LOCALIZATION_COMPILER) \
+	$(CAMPAIGN_SOURCE) assets/graphics/cinematics/index.json \
+	src/render.c src/game.c src/input.c src/accessibility.c \
+	src/save_slots.c src/cinematics.c src/profile.c | build
+	$(PYTHON) $(LOCALIZATION_COMPILER) --output $@
 
 build:
 	mkdir -p $@
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-render-performance test-render-noalloc test-slots test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-slots test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -127,6 +139,12 @@ test-headless: $(BIN) | build
 
 test-render-performance: $(BIN)
 	./$(BIN) $(RENDER_PERFORMANCE_MODE)
+
+test-localization: $(BIN) | build
+	$(PYTHON) $(LOCALIZATION_COMPILER) --check \
+		--output $(LOCALIZATION_HEADER)
+	$(PYTHON) -m unittest -v tests/test_localization.py
+	./$(BIN) --localization-replay-test
 
 $(RENDER_NOALLOC_BIN): tests/test_render_noalloc.c $(RENDER_NOALLOC_OBJ) \
 		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
@@ -304,6 +322,7 @@ authoring-gate: audio-check
 
 install: $(BIN)
 	install -d "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(DATADIR)/content" \
+		"$(DESTDIR)$(DATADIR)/content/locales" \
 		"$(DESTDIR)$(DATADIR)/audio" \
 		"$(DESTDIR)$(DATADIR)/graphics/atlases" \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops" \
@@ -315,6 +334,8 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/content/campaign.json"
 	install -m 0644 $(STABLE_IDS) \
 		"$(DESTDIR)$(DATADIR)/content/stable_ids.json"
+	install -m 0644 $(LOCALE_SOURCE) \
+		"$(DESTDIR)$(DATADIR)/content/locales/en-US.json"
 	install -m 0644 README.md LICENSE docs/STATE_MODEL.md \
 		$(PARITY_PROFILE) "$(DESTDIR)$(DOCDIR)/"
 	cp -R assets/audio/core assets/audio/runtime \
@@ -393,6 +414,8 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/content/stable_ids.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/content/locales/en-US.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/manifest.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/cinematics/index.json$$'
@@ -421,6 +444,9 @@ test-package: package
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
+	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
+		build/package-root/usr/bin/$(BIN) --localization-replay-test | \
+		rg 'clipped=0'
 	$(MAKE) test-release-artifacts
 
 test-release-artifacts:
@@ -458,15 +484,19 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" \
 		--render-performance-structure-test | \
 		rg 'sizes=00000007 scales=00000007 classes=000000ff'
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" \
+		--localization-replay-test | rg 'clipped=0'
 	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
 	test -r build/install-smoke/usr/share/pleb-bound/content/stable_ids.json
+	test -r build/install-smoke/usr/share/pleb-bound/content/locales/en-US.json
 	test -r build/install-smoke/usr/share/pleb-bound/graphics/manifest.json
 
 clean:
 	$(RM) -r build $(BIN)
 
 .PHONY: all test test-headless test-render-performance test-render-noalloc \
-	test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+	test-localization test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts \

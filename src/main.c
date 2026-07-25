@@ -4,6 +4,7 @@
 #include "content.h"
 #include "graphics.h"
 #include "input.h"
+#include "localization.h"
 #include "save_slots.h"
 
 #include <errno.h>
@@ -53,6 +54,10 @@ _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
                "render-suite golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_PERFORMANCE_CRC != 0u,
                "render-performance golden must be nonzero");
+_Static_assert(PLEB_LOCALIZATION_EXPECTED_CATALOG_CRC != 0u,
+               "localization-catalog golden must be nonzero");
+_Static_assert(PLEB_LOCALIZATION_EXPECTED_REPLAY_CRC != 0u,
+               "localization-replay golden must be nonzero");
 _Static_assert(PLEB_INPUT_EXPECTED_REPLAY_CRC != 0u,
                "input-replay golden must be nonzero");
 _Static_assert(PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC != 0u,
@@ -995,6 +1000,38 @@ static int render_performance_test(bool enforce_timing)
         (long long)(report.worst_ns / INT64_C(1000)),
         enforce_timing ? "enforced" : "structural",
         report.hash);
+    return EXIT_SUCCESS;
+}
+
+static int localization_replay_test(void)
+{
+    pleb_localization_replay_report report;
+    char error[256];
+    if (!pleb_localization_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr,
+            "FAIL localization-replay: %s "
+            "(strings=%d formats=%d frames=%d clipped=%d "
+            "catalog=%08x hash=%08x)\n",
+            error, report.strings, report.formats,
+            report.frames, report.clipped,
+            report.catalog_crc, report.hash);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS localization-replay domains=%08x formats=%08x "
+        "glyphs=%08x layouts=%08x screens=%08x scales=%08x "
+        "sizes=%08x strings=%d format-entries=%d pseudo=%d "
+        "layout-entries=%d format-samples=%d glyph-samples=%d "
+        "frames=%d draws=%d clipped=%d catalog=%08x hash=%08x\n",
+        report.domain_mask, report.format_mask,
+        report.glyph_mask, report.layout_mask,
+        report.screen_mask, report.scale_mask, report.size_mask,
+        report.strings, report.formats, report.pseudo_strings,
+        report.layout_entries, report.format_samples,
+        report.glyph_samples, report.frames, report.draws,
+        report.clipped, report.catalog_crc, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -2252,6 +2289,7 @@ static void usage(const char *program)
         "--accessibility-replay-test DIR | "
         "--render-performance-test | "
         "--render-performance-structure-test | "
+        "--localization-replay-test | "
         "--fixture-test DIR | --audio-test | --audio-replay-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
@@ -2273,6 +2311,12 @@ static void usage(const char *program)
 
 int main(int argc, char **argv)
 {
+    if (!pleb_localization_configure_from_environment()) {
+        (void)fprintf(
+            stderr,
+            "unsupported PLEB_BOUND_LOCALE; use en-US or qps-ploc\n");
+        return 2;
+    }
     if (argc == 1) return run_interactive();
     if (argc == 2 && strcmp(argv[1], "--selftest") == 0) return selftest();
     if (argc == 3 && strcmp(argv[1], "--long-test") == 0)
@@ -2285,6 +2329,9 @@ int main(int argc, char **argv)
     if (argc == 2 &&
         strcmp(argv[1], "--render-performance-structure-test") == 0)
         return render_performance_test(false);
+    if (argc == 2 &&
+        strcmp(argv[1], "--localization-replay-test") == 0)
+        return localization_replay_test();
     if (argc == 3 && strcmp(argv[1], "--save-test") == 0)
         return save_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--slot-replay-test") == 0)
