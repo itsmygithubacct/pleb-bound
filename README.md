@@ -224,6 +224,14 @@ schema or scripting runtime.
   bands `0/0/0/0`, `3/5/5/3`, and `5/7/7/5` through authored scenes and boss
   outcomes, without repeated encounter farming. The last band reaches every
   tier-three role Bond gate.
+- Four additional fixed-seed campaign profiles exercise ordinary, low-level,
+  completionist, and condition-heavy routes from a new campaign through the
+  ending and an exact final-save reload. Their local aggregate report covers
+  encounter approach, rolling-HP rescues, PP and goods use, surrender and
+  forceful outcomes, inventory pressure, defeat recovery, conditions, optional
+  content, and level progression. The report schema admits only fixed profile
+  IDs, hashes, and integer counters: it contains no player identifiers,
+  timestamps, free text, or network collection.
 - A bounded, save-resumable campaign VM drives dialogue, choices, movement,
   camera offsets, waits, audio/effects, packaged cinematics, party
   separation/reunion, goods, conditions, battles, travel, world overlays,
@@ -317,6 +325,7 @@ so he no longer leans sideways or shifts his torso while walking.
 git submodule update --init --recursive
 make
 make test
+make test-campaign-profiles
 make release-gate
 ./pleb-bound
 ```
@@ -361,6 +370,13 @@ same-level identity/field-utility samples, 10 PP/resource choices, all four
 recovery goods, five rolling-rescue boundaries, five HP/Mood and boss-policy
 samples, six condition interactions, all 12 role techniques at their authored
 unlock boundaries, 30 Bond samples, and three start-to-ending play styles; a
+fixed-seed campaign-profile suite covering ordinary, low-level, completionist,
+and condition-heavy start-to-ending routes, 26 encounter attempts across all
+three approach states, two rolling rescues, PP and goods use, eight surrender
+and 17 forceful outcomes, four rejected inventory transfers, one
+defeat-and-retry boundary, all 20 optional stories and ten optional bosses on
+the completionist route, four exact final-save round trips, and a
+byte-reproducible privacy-safe aggregate report under `build/`; a
 campaign replay covering every one of the 24 event opcodes, all eight
 milestones, base/marked/open world overlays, nine exact blocking-state save
 round trips, one separation/reunion, one normal-versus-skip equivalence,

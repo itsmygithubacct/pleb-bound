@@ -58,6 +58,7 @@ PARITY_PROFILE := packaging/full-parity.json
 PARITY_VALIDATOR := tools/validate_parity.py
 PRODUCTION_SCALE := packaging/production-scale.json
 PRODUCTION_VALIDATOR := tools/validate_production_scale.py
+CAMPAIGN_PROFILE_VALIDATOR := tools/validate_campaign_profiles.py
 CAMPAIGN_COMPILER := tools/compile_content.py
 CAMPAIGN_HEADER := build/generated_campaign.h
 
@@ -98,7 +99,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-slots test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-slots test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -142,6 +143,17 @@ test-role: $(BIN)
 
 test-balance: $(BIN)
 	./$(BIN) --balance-replay-test
+
+test-campaign-profiles: $(BIN) | build
+	./$(BIN) --campaign-profile-test \
+		build/campaign-profile-report.json
+	./$(BIN) --campaign-profile-test \
+		build/campaign-profile-report.repeat.json
+	cmp build/campaign-profile-report.json \
+		build/campaign-profile-report.repeat.json
+	$(PYTHON) $(CAMPAIGN_PROFILE_VALIDATOR) --check \
+		--report build/campaign-profile-report.json
+	$(PYTHON) -m unittest -v tests/test_campaign_profiles.py
 
 test-campaign: $(BIN)
 	./$(BIN) --campaign-replay-test
@@ -365,7 +377,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign test-enemy-ai test-long test-fixtures \
+.PHONY: all test test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package release-smoke clean

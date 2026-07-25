@@ -90,8 +90,8 @@
     {"id":"PB-PROD-006","priority":"P1","status":"MISSING","evidence":[]},
     {"id":"PB-PROD-007","priority":"P1","status":"PARTIAL","evidence":["src/game.c","src/game.h","src/main.c","Makefile"]},
     {"id":"PB-PROD-008","priority":"P1","status":"PARTIAL","evidence":["src/game.c","src/main.c","src/render.c"]},
-    {"id":"PB-PROD-009","priority":"P1","status":"MISSING","evidence":[]},
-    {"id":"PB-PROD-010","priority":"P1","status":"MISSING","evidence":[]},
+    {"id":"PB-PROD-009","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
+    {"id":"PB-PROD-010","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
     {"id":"PB-PROD-011","priority":"P2","status":"MISSING","evidence":[]},
     {"id":"PB-PROD-012","priority":"P2","status":"MISSING","evidence":[]},
     {"id":"PB-PROD-013","priority":"P0","status":"MISSING","evidence":[]}

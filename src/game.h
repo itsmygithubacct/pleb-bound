@@ -57,6 +57,7 @@
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9926ab03)
 #define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x758c76b9)
 #define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xf0285040)
+#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0xce1b6dfe)
 #define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x95836b94)
 #define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0xedd7232e)
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x323b5e6b)
@@ -686,6 +687,48 @@ typedef struct pleb_balance_replay_report {
     int route_samples;
 } pleb_balance_replay_report;
 
+typedef enum pleb_campaign_profile {
+    PLEB_CAMPAIGN_PROFILE_ORDINARY = 0,
+    PLEB_CAMPAIGN_PROFILE_LOW_LEVEL = 1,
+    PLEB_CAMPAIGN_PROFILE_COMPLETIONIST = 2,
+    PLEB_CAMPAIGN_PROFILE_CONDITION_HEAVY = 3,
+    PLEB_CAMPAIGN_PROFILE_COUNT = 4
+} pleb_campaign_profile;
+
+typedef struct pleb_campaign_profile_metrics {
+    uint32_t seed;
+    uint32_t state_hash;
+    uint32_t milestone_mask;
+    int completed;
+    int encounters;
+    int normal_approaches;
+    int party_openings;
+    int enemy_ambushes;
+    int rolling_rescues;
+    int pp_spent;
+    int goods_used;
+    int surrenders;
+    int forceful_victories;
+    int inventory_rejections;
+    int defeats;
+    int level_gain;
+    int final_level_sum;
+    int optional_stories;
+    int optional_bosses;
+    int conditions_applied;
+    int conditions_cured;
+    int save_roundtrips;
+} pleb_campaign_profile_metrics;
+
+typedef struct pleb_campaign_profile_report {
+    uint32_t schema_version;
+    uint32_t category_mask;
+    uint32_t profile_mask;
+    uint32_t hash;
+    pleb_campaign_profile_metrics profiles[
+        PLEB_CAMPAIGN_PROFILE_COUNT];
+} pleb_campaign_profile_report;
+
 typedef struct pleb_campaign_replay_report {
     uint32_t coverage_mask;
     uint32_t opcode_mask;
@@ -756,6 +799,15 @@ typedef struct pleb_enemy_ai_replay_report {
 #define GAME_REPLAY_BALANCE_UI UINT32_C(512)
 #define GAME_REPLAY_BALANCE_ALL UINT32_C(1023)
 
+#define GAME_TELEMETRY_ENCOUNTER_APPROACH UINT32_C(1)
+#define GAME_TELEMETRY_ROLLING_RESCUE UINT32_C(2)
+#define GAME_TELEMETRY_RESOURCES UINT32_C(4)
+#define GAME_TELEMETRY_MOOD_OUTCOME UINT32_C(8)
+#define GAME_TELEMETRY_INVENTORY_FRICTION UINT32_C(16)
+#define GAME_TELEMETRY_DEFEAT UINT32_C(32)
+#define GAME_TELEMETRY_PROGRESSION UINT32_C(64)
+#define GAME_TELEMETRY_ALL UINT32_C(127)
+
 #define GAME_REPLAY_CAMPAIGN_CATALOG UINT32_C(1)
 #define GAME_REPLAY_CAMPAIGN_GRAPH UINT32_C(2)
 #define GAME_REPLAY_CAMPAIGN_OPCODES UINT32_C(4)
@@ -813,6 +865,7 @@ const char *game_field_enemy_mode_name(pleb_field_enemy_mode mode);
 const char *game_formation_name(pleb_formation_row row);
 const char *game_movement_mode_name(pleb_movement_mode mode);
 const char *game_service_action_name(pleb_service_action action);
+const char *game_campaign_profile_name(pleb_campaign_profile profile);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
 pleb_vital_state game_member_vital_state(const game_state *game,
@@ -917,6 +970,9 @@ bool game_role_replay_test(
     char *error, size_t error_size);
 bool game_balance_replay_test(
     pleb_balance_replay_report *report,
+    char *error, size_t error_size);
+bool game_campaign_profile_replay_test(
+    pleb_campaign_profile_report *report,
     char *error, size_t error_size);
 bool game_campaign_replay_test(
     pleb_campaign_replay_report *report,

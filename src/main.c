@@ -32,6 +32,8 @@ _Static_assert(GAME_EXPECTED_ROLE_REPLAY_CRC != 0u,
                "role-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_BALANCE_REPLAY_CRC != 0u,
                "balance-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_CAMPAIGN_PROFILE_CRC != 0u,
+               "campaign-profile golden must be nonzero");
 _Static_assert(GAME_EXPECTED_CAMPAIGN_REPLAY_CRC != 0u,
                "campaign-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_SIDE_STORY_REPLAY_CRC != 0u,
@@ -1422,6 +1424,138 @@ static int balance_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static bool write_campaign_profile_report(
+    const char *path,
+    const pleb_campaign_profile_report *report)
+{
+    FILE *stream;
+    int profile;
+    bool failed;
+    if (!path || !report) return false;
+    stream = fopen(path, "wb");
+    if (!stream) return false;
+    (void)fprintf(
+        stream,
+        "{\n"
+        "  \"schema\": \"pleb-bound.balance-telemetry.v1\",\n"
+        "  \"schema_version\": %u,\n"
+        "  \"content_crc\": \"%08x\",\n"
+        "  \"report_hash\": \"%08x\",\n"
+        "  \"fixed_seed\": true,\n"
+        "  \"privacy\": {\n"
+        "    \"local_only\": true,\n"
+        "    \"network\": false,\n"
+        "    \"player_identifiers\": false,\n"
+        "    \"timestamps\": false,\n"
+        "    \"free_text\": false\n"
+        "  },\n"
+        "  \"categories\": [\n"
+        "    \"encounter_approach\",\n"
+        "    \"rolling_rescue\",\n"
+        "    \"resources\",\n"
+        "    \"mood_outcome\",\n"
+        "    \"inventory_friction\",\n"
+        "    \"defeat\",\n"
+        "    \"progression\"\n"
+        "  ],\n"
+        "  \"profiles\": [\n",
+        (unsigned int)report->schema_version,
+        (unsigned int)PLEB_CONTENT_CRC,
+        (unsigned int)report->hash);
+    for (profile = 0;
+         profile < PLEB_CAMPAIGN_PROFILE_COUNT;
+         ++profile) {
+        const pleb_campaign_profile_metrics *metrics =
+            &report->profiles[profile];
+        (void)fprintf(
+            stream,
+            "    {\n"
+            "      \"id\": \"%s\",\n"
+            "      \"seed\": %u,\n"
+            "      \"completed\": %s,\n"
+            "      \"state_hash\": \"%08x\",\n"
+            "      \"encounter_approach\": {"
+            "\"total\": %d, \"normal\": %d, "
+            "\"party_opening\": %d, \"enemy_ambush\": %d},\n"
+            "      \"rolling_rescues\": %d,\n"
+            "      \"resources\": {"
+            "\"pp_spent\": %d, \"goods_used\": %d},\n"
+            "      \"mood_outcome\": {"
+            "\"surrenders\": %d, \"forceful_victories\": %d},\n"
+            "      \"inventory_friction\": {"
+            "\"rejected_transfers\": %d},\n"
+            "      \"defeats\": %d,\n"
+            "      \"progression\": {"
+            "\"milestone_mask\": \"%08x\", \"level_gain\": %d, "
+            "\"final_level_sum\": %d, \"optional_stories\": %d, "
+            "\"optional_bosses\": %d},\n"
+            "      \"conditions\": {"
+            "\"applied\": %d, \"cured\": %d},\n"
+            "      \"save_roundtrips\": %d\n"
+            "    }%s\n",
+            game_campaign_profile_name(
+                (pleb_campaign_profile)profile),
+            (unsigned int)metrics->seed,
+            metrics->completed ? "true" : "false",
+            (unsigned int)metrics->state_hash,
+            metrics->encounters,
+            metrics->normal_approaches,
+            metrics->party_openings,
+            metrics->enemy_ambushes,
+            metrics->rolling_rescues,
+            metrics->pp_spent,
+            metrics->goods_used,
+            metrics->surrenders,
+            metrics->forceful_victories,
+            metrics->inventory_rejections,
+            metrics->defeats,
+            (unsigned int)metrics->milestone_mask,
+            metrics->level_gain,
+            metrics->final_level_sum,
+            metrics->optional_stories,
+            metrics->optional_bosses,
+            metrics->conditions_applied,
+            metrics->conditions_cured,
+            metrics->save_roundtrips,
+            profile + 1 == PLEB_CAMPAIGN_PROFILE_COUNT ?
+                "" : ",");
+    }
+    (void)fputs("  ]\n}\n", stream);
+    failed = ferror(stream) != 0;
+    if (fclose(stream) != 0) failed = true;
+    return !failed;
+}
+
+static int campaign_profile_replay_test(
+    const char *report_path)
+{
+    pleb_campaign_profile_report report;
+    char error[512];
+    if (!game_campaign_profile_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL campaign-profiles: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    if (!write_campaign_profile_report(
+            report_path, &report)) {
+        (void)fprintf(
+            stderr,
+            "FAIL campaign-profiles: cannot write report: %s\n",
+            strerror(errno));
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS campaign-profiles schema=%u categories=%08x "
+        "profiles=%08x routes=%d hash=%08x\n",
+        (unsigned int)report.schema_version,
+        (unsigned int)report.category_mask,
+        (unsigned int)report.profile_mask,
+        PLEB_CAMPAIGN_PROFILE_COUNT,
+        (unsigned int)report.hash);
+    return EXIT_SUCCESS;
+}
+
 static int campaign_replay_test(void)
 {
     pleb_campaign_replay_report report;
@@ -1807,6 +1941,7 @@ static void usage(const char *program)
         "--condition-replay-test | "
         "--role-replay-test | "
         "--balance-replay-test | "
+        "--campaign-profile-test FILE | "
         "--campaign-replay-test | "
         "--side-story-replay-test | "
         "--enemy-ai-replay-test | "
@@ -1851,6 +1986,9 @@ int main(int argc, char **argv)
         return role_replay_test();
     if (argc == 2 && strcmp(argv[1], "--balance-replay-test") == 0)
         return balance_replay_test();
+    if (argc == 3 &&
+        strcmp(argv[1], "--campaign-profile-test") == 0)
+        return campaign_profile_replay_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--campaign-replay-test") == 0)
         return campaign_replay_test();
     if (argc == 2 && strcmp(argv[1], "--side-story-replay-test") == 0)
