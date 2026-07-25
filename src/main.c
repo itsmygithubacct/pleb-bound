@@ -51,6 +51,8 @@ _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
                "render-suite golden must be nonzero");
 _Static_assert(PLEB_INPUT_EXPECTED_REPLAY_CRC != 0u,
                "input-replay golden must be nonzero");
+_Static_assert(PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC != 0u,
+               "accessibility-replay golden must be nonzero");
 
 static game_audio_cue event_cue(game_event event)
 {
@@ -175,7 +177,7 @@ static int render_test(const char *path)
     pleb_save_system saves;
     pleb_input_system input = {0};
     uint8_t suite_bytes[
-        (PLEB_MAX_AREAS + 26 + PLEB_BATTLE_VISUAL_COUNT) * 4];
+        (PLEB_MAX_AREAS + 28 + PLEB_BATTLE_VISUAL_COUNT) * 4];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -199,6 +201,8 @@ static int render_test(const char *path)
     char controller_path[PATH_MAX];
     char system_path[PATH_MAX];
     char bindings_path[PATH_MAX];
+    char accessibility_path[PATH_MAX];
+    char large_ui_path[PATH_MAX];
     int path_length;
     int advantage;
     int area_index;
@@ -820,6 +824,8 @@ static int render_test(const char *path)
 
     game_init(&game);
     pleb_input_set_defaults(&input);
+    pleb_accessibility_set_defaults(
+        &input.accessibility.settings);
     pleb_input_set_controller_connected(
         &input, true, "TEST CONTROLLER");
     input.active_device = PLEB_INPUT_CONTROLLER;
@@ -890,6 +896,74 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
+    input.overlay_page = PLEB_INPUT_OVERLAY_ACCESSIBILITY;
+    input.accessibility_cursor = PLEB_ACCESS_ROLLING_HP;
+    input.accessibility_scroll = 0;
+    input.accessibility.settings.text_speed = PLEB_TEXT_SPEED_FAST;
+    input.accessibility.settings.battle_speed =
+        PLEB_BATTLE_SPEED_RELAXED;
+    input.accessibility.settings.rolling_hp_speed =
+        PLEB_ROLLING_HP_SPEED_COMMAND_PAUSE;
+    input.accessibility.settings.flash_reduction =
+        PLEB_FLASH_REDUCED;
+    input.accessibility.settings.reduced_motion = true;
+    input.accessibility.settings.high_contrast = true;
+    input.accessibility.settings.timing_assist = true;
+    input.accessibility.settings.master_volume = 8;
+    input.accessibility.settings.music_volume = 6;
+    input.accessibility.settings.effects_volume = 7;
+    (void)snprintf(
+        input.status, sizeof input.status,
+        "Left/Right changes the selected setting immediately.");
+    game.high_contrast = true;
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        accessibility_path, sizeof accessibility_path,
+        "%s.accessibility.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof accessibility_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), accessibility_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    (void)game_begin_group_with_advantage(
+        &game, 0, -1, PLEB_ADVANTAGE_ENEMY);
+    input.overlay_page = PLEB_INPUT_OVERLAY_CLOSED;
+    input.accessibility.settings.ui_scale = PLEB_UI_SCALE_LARGE;
+    input.accessibility.settings.flash_reduction = PLEB_FLASH_OFF;
+    input.accessibility.settings.encounter_cues =
+        PLEB_ENCOUNTER_CUES_SYMBOLS;
+    input.accessibility.settings.reduced_motion = false;
+    input.accessibility.settings.high_contrast = true;
+    pleb_accessibility_apply(
+        &input.accessibility, &game, NULL);
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        large_ui_path, sizeof large_ui_path,
+        "%s.large-ui.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof large_ui_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), large_ui_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
     suite_hash = kilixstate_crc32(suite_bytes, suite_offset);
     if (suite_hash != GAME_EXPECTED_RENDER_SUITE_CRC) {
         (void)fprintf(stderr,
@@ -903,7 +977,7 @@ static int render_test(const char *path)
                  "suite=%08x states=%zu file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash,
-                 PLEB_AREA_COUNT + 26u + PLEB_BATTLE_VISUAL_COUNT,
+                 PLEB_AREA_COUNT + 28u + PLEB_BATTLE_VISUAL_COUNT,
                  path);
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
@@ -1805,6 +1879,31 @@ static int input_replay_test(const char *base_directory)
     return EXIT_SUCCESS;
 }
 
+static int accessibility_replay_test(const char *base_directory)
+{
+    pleb_accessibility_replay_report report;
+    char error[512];
+    if (!pleb_accessibility_replay_test(
+            base_directory, &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL accessibility-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS accessibility-replay settings=%08x text=%08x "
+        "battle=%08x rolling=%08x visual=%08x audio=%08x "
+        "persistence=%08x adjustments=%d reveals=%d timers=%d "
+        "scales=%d audio-samples=%d roundtrips=%d hash=%08x\n",
+        report.settings_mask, report.text_mask,
+        report.battle_mask, report.rolling_mask,
+        report.visual_mask, report.audio_mask,
+        report.persistence_mask, report.adjustments,
+        report.reveal_samples, report.timer_samples,
+        report.scale_samples, report.audio_samples,
+        report.persistence_roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void copy_save_status(game_state *game,
                              const pleb_save_system *saves)
 {
@@ -1828,7 +1927,16 @@ static bool frontend_control(pleb_input_action action,
     }
 }
 
+static bool runtime_narrative_mode(game_mode mode)
+{
+    return mode == GAME_MODE_DIALOGUE ||
+           mode == GAME_MODE_CAMPAIGN ||
+           mode == GAME_MODE_CINEMATIC ||
+           mode == GAME_MODE_COMPLETE;
+}
+
 static void apply_input_route(const pleb_input_route *route,
+                              pleb_input_system *input,
                               game_state *game, game_audio *audio,
                               pleb_save_system *saves)
 {
@@ -1836,7 +1944,7 @@ static void apply_input_route(const pleb_input_route *route,
     bool frontend =
         saves_ready && !game_save_system_is_playing(saves);
     game_event result = GAME_EVENT_NONE;
-    if (!route || !game || !audio) return;
+    if (!route || !input || !game || !audio) return;
     switch (route->kind) {
     case PLEB_INPUT_ROUTE_NONE:
         return;
@@ -1869,19 +1977,25 @@ static void apply_input_route(const pleb_input_route *route,
             GAME_EVENT_ERROR;
         if (saves_ready) copy_save_status(game, saves);
         break;
-    case PLEB_INPUT_ROUTE_ACCESS_MOTION:
-        result = game_toggle_accessibility(game, 0);
-        break;
-    case PLEB_INPUT_ROUTE_ACCESS_CONTRAST:
-        result = game_toggle_accessibility(game, 1);
-        break;
-    case PLEB_INPUT_ROUTE_ACCESS_TIMING:
-        result = game_toggle_accessibility(game, 2);
+    case PLEB_INPUT_ROUTE_ACCESS_APPLY:
+        pleb_accessibility_apply(
+            &input->accessibility, game, audio);
+        if (!runtime_narrative_mode(game->mode))
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s", input->status);
+        result = GAME_EVENT_CONFIRM;
         break;
     case PLEB_INPUT_ROUTE_QUIT:
         game->quit = true;
         return;
     }
+    if ((!saves_ready || game_save_system_is_playing(saves)) &&
+        input->accessibility.pending_legacy_import)
+        (void)pleb_accessibility_adopt_legacy(
+            &input->accessibility, game);
+    pleb_accessibility_apply(
+        &input->accessibility, game, audio);
     if (result == GAME_EVENT_PHONE) {
         play_event(audio, result);
         result = saves_ready ?
@@ -1899,8 +2013,17 @@ static void handle_input_event(pleb_input_system *input,
 {
     pleb_input_route route;
     if (!input || !event) return;
+    if (event->action == PLEB_INPUT_CONFIRM &&
+        event->phase == PLEB_INPUT_PRESS &&
+        input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED &&
+        pleb_accessibility_reveal_text(
+            &input->accessibility, game)) {
+        play_event(audio, GAME_EVENT_CONFIRM);
+        return;
+    }
     if (pleb_input_route_event(input, event, &route))
-        apply_input_route(&route, game, audio, saves);
+        apply_input_route(
+            &route, input, game, audio, saves);
 }
 
 static void handle_key(const kittykb_event *event,
@@ -1923,7 +2046,7 @@ static int run_interactive(void)
     kittyts_options terminal_options;
     kilix_game_clock clock;
     kilix_game_signal_scope signals = {0};
-    pleb_save_system saves;
+    pleb_save_system saves = {0};
     pleb_input_system input;
     ki_td_soft_renderer renderer = {0};
     game_audio audio;
@@ -1940,6 +2063,8 @@ static int run_interactive(void)
     saves_ready = game_save_system_init(&saves, NULL);
     (void)pleb_input_init(&input, NULL, true);
     (void)game_audio_init(&audio, true);
+    pleb_accessibility_apply(
+        &input.accessibility, &game, &audio);
     kittyts_session_init(&terminal_session);
     kittyts_options_init(&terminal_options);
     terminal_options.framebuffer.min_width = 640;
@@ -2027,8 +2152,11 @@ static int run_interactive(void)
             if (input.overlay_page ==
                     PLEB_INPUT_OVERLAY_CLOSED &&
                 (!saves_ready ||
-                 game_save_system_is_playing(&saves)))
+                 game_save_system_is_playing(&saves))) {
                 game_update(&game);
+                pleb_accessibility_step_text(
+                    &input.accessibility, &game);
+            }
             game_audio_update(
                 &audio, (float)kilix_game_clock_step_seconds(&clock));
         }
@@ -2074,6 +2202,7 @@ static void usage(const char *program)
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --slot-replay-test DIR | "
         "--input-replay-test DIR | "
+        "--accessibility-replay-test DIR | "
         "--fixture-test DIR | --audio-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
@@ -2107,6 +2236,9 @@ int main(int argc, char **argv)
         return save_slot_replay_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--input-replay-test") == 0)
         return input_replay_test(argv[2]);
+    if (argc == 3 &&
+        strcmp(argv[1], "--accessibility-replay-test") == 0)
+        return accessibility_replay_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--fixture-test") == 0)
         return fixture_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--audio-test") == 0)

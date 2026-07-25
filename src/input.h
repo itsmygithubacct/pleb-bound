@@ -1,7 +1,7 @@
 #ifndef PLEB_BOUND_INPUT_H
 #define PLEB_BOUND_INPUT_H
 
-#include "game.h"
+#include "accessibility.h"
 
 #include "kitty_keyboard.h"
 
@@ -9,7 +9,9 @@
 #define PLEB_INPUT_EVENT_QUEUE_CAPACITY 32
 #define PLEB_INPUT_CONTROLLER_NAME_BYTES 64
 #define PLEB_INPUT_STATUS_BYTES 96
-#define PLEB_INPUT_SYSTEM_MENU_COUNT 9
+#define PLEB_INPUT_SYSTEM_MENU_COUNT 7
+#define PLEB_INPUT_ACCESS_MENU_COUNT \
+    (PLEB_ACCESSIBILITY_OPTION_COUNT + 2)
 #define PLEB_INPUT_REPEAT_DELAY 12u
 #define PLEB_INPUT_REPEAT_INTERVAL 4u
 #define PLEB_INPUT_EXPECTED_REPLAY_CRC UINT32_C(0x09feeb41)
@@ -71,7 +73,8 @@ typedef enum pleb_input_action {
 typedef enum pleb_input_overlay_page {
     PLEB_INPUT_OVERLAY_CLOSED = 0,
     PLEB_INPUT_OVERLAY_SYSTEM,
-    PLEB_INPUT_OVERLAY_BINDINGS
+    PLEB_INPUT_OVERLAY_BINDINGS,
+    PLEB_INPUT_OVERLAY_ACCESSIBILITY
 } pleb_input_overlay_page;
 
 typedef enum pleb_input_route_kind {
@@ -79,9 +82,7 @@ typedef enum pleb_input_route_kind {
     PLEB_INPUT_ROUTE_GAME,
     PLEB_INPUT_ROUTE_SAVE,
     PLEB_INPUT_ROUTE_LOAD,
-    PLEB_INPUT_ROUTE_ACCESS_MOTION,
-    PLEB_INPUT_ROUTE_ACCESS_CONTRAST,
-    PLEB_INPUT_ROUTE_ACCESS_TIMING,
+    PLEB_INPUT_ROUTE_ACCESS_APPLY,
     PLEB_INPUT_ROUTE_QUIT
 } pleb_input_route_kind;
 
@@ -105,6 +106,7 @@ typedef struct pleb_input_system {
     pleb_input_binding bindings[PLEB_INPUT_ACTION_COUNT];
     pleb_input_event queue[PLEB_INPUT_EVENT_QUEUE_CAPACITY];
     kilixstate_store settings_store;
+    pleb_accessibility accessibility;
     pleb_input_device active_device;
     pleb_input_overlay_page overlay_page;
     size_t queue_head;
@@ -113,6 +115,8 @@ typedef struct pleb_input_system {
     int binding_cursor;
     int binding_column;
     int binding_scroll;
+    int accessibility_cursor;
+    int accessibility_scroll;
     int controller_fd;
     int controller_scan_ticks;
     uint32_t controller_buttons;

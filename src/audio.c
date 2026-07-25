@@ -49,6 +49,33 @@ bool game_audio_init(game_audio *audio, bool live)
                                  error, sizeof error);
 }
 
+static float audio_level_gain(int level)
+{
+    if (level < 0) level = 0;
+    if (level > 10) level = 10;
+    return (float)level / 10.0f;
+}
+
+void game_audio_set_levels(game_audio *audio, int master, int music,
+                           int effects)
+{
+    float effect_gain;
+    if (!audio) return;
+    effect_gain = audio_level_gain(effects);
+    kilix_game_audio_set_bus(
+        &audio->runtime, KILIX_GAME_AUDIO_BUS_MASTER,
+        audio_level_gain(master));
+    kilix_game_audio_set_bus(
+        &audio->runtime, KILIX_GAME_AUDIO_BUS_MUSIC,
+        audio_level_gain(music));
+    kilix_game_audio_set_bus(
+        &audio->runtime, KILIX_GAME_AUDIO_BUS_SFX, effect_gain);
+    kilix_game_audio_set_bus(
+        &audio->runtime, KILIX_GAME_AUDIO_BUS_UI, effect_gain);
+    kilix_game_audio_set_bus(
+        &audio->runtime, KILIX_GAME_AUDIO_BUS_AMBIENCE, effect_gain);
+}
+
 void game_audio_play(game_audio *audio, game_audio_cue cue)
 {
     if (!audio || cue < GAME_AUDIO_CONFIRM ||

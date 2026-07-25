@@ -1091,7 +1091,8 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
                            const ki_td_view *ui_view,
                            const game_state *game,
                            const game_graphics *graphics,
-                           const render_palette *palette)
+                           const render_palette *palette,
+                           const pleb_input_system *input)
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     const pleb_enemy_state *target = &game->enemies[game->target_enemy];
@@ -1203,12 +1204,15 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
                               290.0f, 147.0f,
                               11, 13, 1.0f);
     if (game->transition_ticks > 0) {
+        char cue[64];
         float width = 286.0f * (float)game->transition_ticks / 12.0f;
+        pleb_accessibility_encounter_cue(
+            input ? &input->accessibility.settings : NULL,
+            game->encounter_advantage, cue, sizeof cue);
         ki_td_soft_fill_rect(renderer, ui_view, 17.0f, 35.0f, width,
                              122.0f, palette->accent, 0.34f);
         text_at(canvas, ui_view, 78.0f, 90.0f,
-                game_encounter_advantage_name(
-                    game->encounter_advantage),
+                cue,
                 palette->text, 2);
     }
 }
@@ -2108,7 +2112,8 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
 
 static void draw_campaign_effect(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
-    const game_state *game, const render_palette *palette)
+    const game_state *game, const render_palette *palette,
+    const pleb_input_system *input)
 {
     float alpha;
     if (!game || game->campaign_effect_ticks <= 0) return;
@@ -2118,22 +2123,15 @@ static void draw_campaign_effect(
         ki_td_soft_fill_rect(
             renderer, view, 0.0f, 0.0f, 320.0f, 240.0f,
             palette->background, alpha);
-    else if (game->campaign_effect == PLEB_CAMPAIGN_EFFECT_PULSE)
+    else if (game->campaign_effect == PLEB_CAMPAIGN_EFFECT_PULSE) {
+        alpha = pleb_accessibility_effect_alpha(
+            input ? &input->accessibility.settings : NULL,
+            alpha);
+        if (alpha <= 0.0f) return;
         ki_td_soft_fill_rect(
             renderer, view, 4.0f, 4.0f, 312.0f, 232.0f,
             palette->accent, alpha);
-}
-
-static const char *input_menu_value(const game_state *game, int index)
-{
-    if (!game) return "";
-    if (index == 4)
-        return game->reduced_motion ? "ON" : "OFF";
-    if (index == 5)
-        return game->high_contrast ? "ON" : "OFF";
-    if (index == 6)
-        return game->timing_assist ? "ON" : "OFF";
-    return "";
+    }
 }
 
 static void draw_input_overlay(
@@ -2168,10 +2166,9 @@ static void draw_input_overlay(
         for (row = 0; row < PLEB_INPUT_SYSTEM_MENU_COUNT; ++row) {
             bool selected = row == input->system_cursor;
             (void)snprintf(
-                label, sizeof label, "%c %-30s %s",
+                label, sizeof label, "%c %-36s",
                 selected ? '>' : ' ',
-                pleb_input_system_menu_name(row),
-                input_menu_value(game, row));
+                pleb_input_system_menu_name(row));
             text_at(
                 canvas, view, 44.0f,
                 53.0f + (float)row * 14.0f,
@@ -2190,7 +2187,8 @@ static void draw_input_overlay(
             "PAD UP/DOWN  A SELECT  B/START CLOSE" :
             "UP/DOWN  ENTER SELECT  ESC/F1 CLOSE",
             palette->text, 1);
-    } else {
+    } else if (input->overlay_page ==
+               PLEB_INPUT_OVERLAY_BINDINGS) {
         text_at(canvas, view, 72.0f, 27.0f,
                 "REMAP CONTROLS", palette->accent, 2);
         text_at(
@@ -2258,6 +2256,57 @@ static void draw_input_overlay(
                 "WAITING FOR CONTROLLER INPUT..." :
                 "WAITING FOR KEYBOARD INPUT...",
                 palette->accent, 1);
+    } else {
+        text_at(canvas, view, 65.0f, 27.0f,
+                "ACCESSIBILITY", palette->accent, 2);
+        text_at(
+            canvas, view, 30.0f, 44.0f,
+            "SETTING                                  VALUE",
+            palette->text, 1);
+        for (row = 0; row < 11; ++row) {
+            int option = input->accessibility_scroll + row;
+            char value[32] = "";
+            const char *name;
+            bool selected;
+            if (option >= PLEB_INPUT_ACCESS_MENU_COUNT) break;
+            selected = option == input->accessibility_cursor;
+            if (option < PLEB_ACCESSIBILITY_OPTION_COUNT) {
+                name = pleb_accessibility_option_name(
+                    (pleb_accessibility_option)option);
+                pleb_accessibility_option_value(
+                    &input->accessibility.settings,
+                    (pleb_accessibility_option)option,
+                    value, sizeof value);
+            } else if (option ==
+                       PLEB_ACCESSIBILITY_OPTION_COUNT) {
+                name = "Restore accessibility defaults";
+            } else {
+                name = "Back to system menu";
+            }
+            (void)snprintf(
+                label, sizeof label,
+                "%c %-34.34s %14.14s",
+                selected ? '>' : ' ', name, value);
+            text_at(
+                canvas, view, 30.0f,
+                56.0f + (float)row * 11.0f,
+                label,
+                selected ? palette->accent : palette->text, 1);
+        }
+        (void)snprintf(
+            label, sizeof label, "%.76s", input->status);
+        text_at(canvas, view, 30.0f, 181.0f,
+                label, palette->accent, 1);
+        text_at(
+            canvas, view, 30.0f, 194.0f,
+            input->active_device == PLEB_INPUT_CONTROLLER ?
+            "PAD UD CHOOSE  LR CHANGE  A CHANGE  B BACK  START CLOSE" :
+            "UD CHOOSE  LR CHANGE  ENTER CHANGE  ESC BACK  F1 CLOSE",
+            palette->text, 1);
+        text_at(
+            canvas, view, 30.0f, 207.0f,
+            "SETTINGS APPLY TO EVERY CAMPAIGN AND SAVE IMMEDIATELY",
+            palette->text, 1);
     }
 }
 
@@ -2265,13 +2314,13 @@ bool game_render_with_input(
     ki_td_soft_renderer *renderer, const game_state *game,
     const game_graphics *graphics, const pleb_input_system *input)
 {
-    ki_td_fit_spec spec;
     ki_td_view ui_view;
     ki_td_view world_view;
     sr_canvas *canvas;
     render_palette palette;
     char status[160];
     char message[192];
+    char visible_message[PLEB_ACCESSIBILITY_REVEAL_BYTES];
     char input_prompt[192];
     char hp_status[PLEB_PARTY_COUNT][24] = {{0}};
     char bond_status[PLEB_PARTY_COUNT][12] = {{0}};
@@ -2284,15 +2333,11 @@ bool game_render_with_input(
     int world_offset_y = 0;
     int index;
     if (!renderer || !game ||
-        !ki_td_fit_spec_init(&spec, GAME_LOGICAL_WIDTH,
-                             GAME_LOGICAL_HEIGHT,
-                             ki_td_soft_width(renderer),
-                             ki_td_soft_height(renderer)))
+        !pleb_accessibility_fit_view(
+            input ? &input->accessibility.settings : NULL,
+            ki_td_soft_width(renderer),
+            ki_td_soft_height(renderer), &ui_view))
         return false;
-    spec.scale_policy = KI_TD_SCALE_PIXEL_ART;
-    spec.integer_scale_threshold = 2.0f;
-    spec.minimum_scale = 0.5f;
-    if (!ki_td_view_fit(&ui_view, &spec)) return false;
     world_view = ui_view;
     palette = palette_for(game);
     pleb_input_prompt(
@@ -2302,7 +2347,9 @@ bool game_render_with_input(
         world_offset_x += game->campaign_camera_x * 3;
         world_offset_y += game->campaign_camera_y * 3;
     }
-    if (!game->reduced_motion && game->flash_ticks > 0) {
+    if (!game->reduced_motion && game->flash_ticks > 0 &&
+        pleb_accessibility_allows_shake(
+            input ? &input->accessibility.settings : NULL)) {
         world_offset_x +=
             ki_td_shake_axis(game->tick, 4.0f, UINT32_C(0x77));
         world_offset_y +=
@@ -2310,7 +2357,9 @@ bool game_render_with_input(
     }
     if (!game->reduced_motion &&
         game->campaign_effect == PLEB_CAMPAIGN_EFFECT_SHAKE &&
-        game->campaign_effect_ticks > 0) {
+        game->campaign_effect_ticks > 0 &&
+        pleb_accessibility_allows_shake(
+            input ? &input->accessibility.settings : NULL)) {
         world_offset_x +=
             ki_td_shake_axis(game->tick, 3.0f, UINT32_C(0x35));
         world_offset_y +=
@@ -2323,7 +2372,8 @@ bool game_render_with_input(
         game->cinematic_index >= 0) {
         draw_cinematic(
             renderer, &ui_view, game, graphics, &palette, input);
-        draw_campaign_effect(renderer, &ui_view, game, &palette);
+        draw_campaign_effect(
+            renderer, &ui_view, game, &palette, input);
         draw_input_overlay(
             renderer, &ui_view, game, input, &palette);
         return ki_td_soft_pack_rgba(renderer) != NULL;
@@ -2341,7 +2391,7 @@ bool game_render_with_input(
     if (game->mode == GAME_MODE_ENCOUNTER ||
         game->mode == GAME_MODE_ROLE)
         draw_encounter(renderer, &world_view, &ui_view, game, graphics,
-                       &palette);
+                       &palette, input);
     if (game->mode == GAME_MODE_ROLE)
         draw_role(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_INVENTORY)
@@ -2375,7 +2425,10 @@ bool game_render_with_input(
         ki_td_rgba8 portrait = dialogue_portrait_image(game, graphics);
         kilix_ui_style dialogue_style =
             game_ui_style(&palette, palette.background, palette.accent);
-        split_dialogue_message(game->message, first, second);
+        pleb_accessibility_visible_message(
+            input ? &input->accessibility : NULL,
+            game, visible_message, sizeof visible_message);
+        split_dialogue_message(visible_message, first, second);
         lines[0] = first;
         lines[1] = second;
         dialogue_style.padding = 4;
@@ -2402,7 +2455,11 @@ bool game_render_with_input(
                     palette.accent : palette.text, 1);
         }
     } else {
-        (void)snprintf(message, sizeof message, "%.78s", game->message);
+        pleb_accessibility_visible_message(
+            input ? &input->accessibility : NULL,
+            game, visible_message, sizeof visible_message);
+        (void)snprintf(
+            message, sizeof message, "%.78s", visible_message);
         text_at(canvas, &ui_view, 22.0f, 169.0f, message, palette.text, 1);
     }
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
@@ -2462,7 +2519,8 @@ bool game_render_with_input(
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 input_prompt, palette.text, 1);
     }
-    draw_campaign_effect(renderer, &ui_view, game, &palette);
+    draw_campaign_effect(
+        renderer, &ui_view, game, &palette, input);
     draw_input_overlay(
         renderer, &ui_view, game, input, &palette);
     return ki_td_soft_pack_rgba(renderer) != NULL;
@@ -2607,7 +2665,6 @@ bool game_render_save_system_with_input(
     const game_graphics *graphics,
     const pleb_input_system *input)
 {
-    ki_td_fit_spec spec;
     ki_td_view view;
     render_palette palette;
     kilix_ui_style frame_style;
@@ -2619,14 +2676,11 @@ bool game_render_save_system_with_input(
     if (system->screen == PLEB_SAVE_SCREEN_PLAYING)
         return game_render_with_input(
             renderer, game, graphics, input);
-    if (!ki_td_fit_spec_init(
-            &spec, GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT,
-            ki_td_soft_width(renderer), ki_td_soft_height(renderer)))
+    if (!pleb_accessibility_fit_view(
+            input ? &input->accessibility.settings : NULL,
+            ki_td_soft_width(renderer),
+            ki_td_soft_height(renderer), &view))
         return false;
-    spec.scale_policy = KI_TD_SCALE_PIXEL_ART;
-    spec.integer_scale_threshold = 2.0f;
-    spec.minimum_scale = 0.5f;
-    if (!ki_td_view_fit(&view, &spec)) return false;
     palette = palette_for(game);
     frame_style =
         game_ui_style(&palette, palette.panel, palette.accent);

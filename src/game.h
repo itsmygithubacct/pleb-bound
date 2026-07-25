@@ -66,7 +66,7 @@
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x323b5e6b)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x29cd40e4)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x51708eca)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -332,6 +332,21 @@ typedef enum pleb_timing_pattern {
     PLEB_TIMING_DOUBLE
 } pleb_timing_pattern;
 
+typedef enum pleb_battle_speed {
+    PLEB_BATTLE_SPEED_NORMAL = 0,
+    PLEB_BATTLE_SPEED_RELAXED,
+    PLEB_BATTLE_SPEED_FAST,
+    PLEB_BATTLE_SPEED_COUNT
+} pleb_battle_speed;
+
+typedef enum pleb_rolling_hp_speed {
+    PLEB_ROLLING_HP_SPEED_NORMAL = 0,
+    PLEB_ROLLING_HP_SPEED_SLOW,
+    PLEB_ROLLING_HP_SPEED_FAST,
+    PLEB_ROLLING_HP_SPEED_COMMAND_PAUSE,
+    PLEB_ROLLING_HP_SPEED_COUNT
+} pleb_rolling_hp_speed;
+
 typedef struct game_profile {
     const char *id;
     const char *title;
@@ -525,6 +540,8 @@ typedef struct game_state {
     int encounter_cash_reward;
     int encounter_xp_reward;
     pleb_follower_state followers[PLEB_FOLLOWER_SLOTS];
+    pleb_battle_speed battle_speed;
+    pleb_rolling_hp_speed rolling_hp_speed;
     bool reduced_motion;
     bool high_contrast;
     bool timing_assist;
@@ -1077,6 +1094,8 @@ kilixstate_result game_load_store(kilixstate_store *store,
                                   game_state *game);
 
 bool game_audio_init(game_audio *audio, bool live);
+void game_audio_set_levels(game_audio *audio, int master, int music,
+                           int effects);
 void game_audio_play(game_audio *audio, game_audio_cue cue);
 void game_audio_update(game_audio *audio, float seconds);
 void game_audio_shutdown(game_audio *audio);

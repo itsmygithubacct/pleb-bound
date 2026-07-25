@@ -18,6 +18,7 @@
     (INPUT_SETTINGS_HEADER_BYTES + \
      (size_t)PLEB_INPUT_ACTION_COUNT * INPUT_SETTINGS_BINDING_BYTES)
 #define INPUT_BINDING_VISIBLE_ROWS 12
+#define INPUT_ACCESS_VISIBLE_ROWS 11
 #define INPUT_CONTROLLER_SCAN_INTERVAL 30
 #define INPUT_CONTROLLER_AXIS_COUNT 8
 #define INPUT_CONTROLLER_AXIS_THRESHOLD 16000
@@ -27,12 +28,13 @@ enum input_system_menu_entry {
     INPUT_MENU_SAVE,
     INPUT_MENU_LOAD,
     INPUT_MENU_CONTROLS,
-    INPUT_MENU_MOTION,
-    INPUT_MENU_CONTRAST,
-    INPUT_MENU_TIMING,
+    INPUT_MENU_ACCESSIBILITY,
     INPUT_MENU_DEFAULTS,
     INPUT_MENU_QUIT
 };
+
+#define INPUT_ACCESS_DEFAULTS PLEB_ACCESSIBILITY_OPTION_COUNT
+#define INPUT_ACCESS_BACK (PLEB_ACCESSIBILITY_OPTION_COUNT + 1)
 
 static const char *const INPUT_ACTION_NAMES[PLEB_INPUT_ACTION_COUNT] = {
     "Move left",
@@ -73,9 +75,7 @@ static const char *const INPUT_SYSTEM_MENU_NAMES[
     "Save active slot",
     "Load active slot",
     "Remap controls",
-    "Reduced motion",
-    "High contrast",
-    "Timing assist",
+    "Accessibility",
     "Restore control defaults",
     "Quit game"
 };
@@ -412,12 +412,18 @@ bool pleb_input_init(pleb_input_system *input, const char *base_directory,
     pleb_input_binding restored[PLEB_INPUT_ACTION_COUNT];
     size_t payload_size = 0u;
     kilixstate_result result;
+    bool accessibility_ready;
     if (!input) return false;
     (void)memset(input, 0, sizeof *input);
     input->controller_fd = -1;
     input->active_device = PLEB_INPUT_KEYBOARD;
     input->live_controller = live_controller;
     pleb_input_set_defaults(input);
+    accessibility_ready = pleb_accessibility_init(
+        &input->accessibility, base_directory);
+    if (!accessibility_ready)
+        pleb_accessibility_set_defaults(
+            &input->accessibility.settings);
     kilixstate_options_init(&options);
     options.app_id = GAME_PROFILE.id;
     options.filename = "input-settings.save";
@@ -448,7 +454,7 @@ bool pleb_input_init(pleb_input_system *input, const char *base_directory,
             "Invalid control settings replaced with defaults.");
         (void)pleb_input_save_settings(input);
     }
-    return true;
+    return accessibility_ready;
 }
 
 void pleb_input_close(pleb_input_system *input)
@@ -459,6 +465,7 @@ void pleb_input_close(pleb_input_system *input)
     input->controller_fd = -1;
     if (input->settings_ready)
         kilixstate_store_close(&input->settings_store);
+    pleb_accessibility_close(&input->accessibility);
     input->settings_ready = false;
     input->controller_connected = false;
 }
@@ -840,6 +847,56 @@ static void set_route(pleb_input_route *route,
     route->action = action;
 }
 
+static void keep_accessibility_visible(pleb_input_system *input)
+{
+    if (!input) return;
+    if (input->accessibility_cursor < input->accessibility_scroll)
+        input->accessibility_scroll = input->accessibility_cursor;
+    if (input->accessibility_cursor >=
+        input->accessibility_scroll + INPUT_ACCESS_VISIBLE_ROWS)
+        input->accessibility_scroll =
+            input->accessibility_cursor -
+            INPUT_ACCESS_VISIBLE_ROWS + 1;
+}
+
+static pleb_input_action accessibility_option_action(
+    pleb_accessibility_option option)
+{
+    if (option == PLEB_ACCESS_REDUCED_MOTION)
+        return PLEB_INPUT_ACCESS_MOTION;
+    if (option == PLEB_ACCESS_HIGH_CONTRAST)
+        return PLEB_INPUT_ACCESS_CONTRAST;
+    if (option == PLEB_ACCESS_TIMING)
+        return PLEB_INPUT_ACCESS_TIMING;
+    return PLEB_INPUT_SYSTEM;
+}
+
+static bool adjust_accessibility(
+    pleb_input_system *input, pleb_accessibility_option option,
+    int direction, pleb_input_action action,
+    pleb_input_route *route)
+{
+    char value[32];
+    char status[PLEB_INPUT_STATUS_BYTES];
+    if (!input || !route ||
+        !pleb_accessibility_adjust(
+            &input->accessibility, option, direction)) {
+        input_status(
+            input,
+            "Accessibility setting could not be saved.");
+        return false;
+    }
+    pleb_accessibility_option_value(
+        &input->accessibility.settings, option,
+        value, sizeof value);
+    (void)snprintf(
+        status, sizeof status, "%s: %s",
+        pleb_accessibility_option_name(option), value);
+    input_status(input, status);
+    set_route(route, PLEB_INPUT_ROUTE_ACCESS_APPLY, action);
+    return true;
+}
+
 bool pleb_input_route_event(pleb_input_system *input,
                             const pleb_input_event *event,
                             pleb_input_route *route)
@@ -867,19 +924,19 @@ bool pleb_input_route_event(pleb_input_system *input,
                 route, PLEB_INPUT_ROUTE_LOAD, event->action);
             return true;
         case PLEB_INPUT_ACCESS_MOTION:
-            set_route(
-                route, PLEB_INPUT_ROUTE_ACCESS_MOTION,
-                event->action);
+            (void)adjust_accessibility(
+                input, PLEB_ACCESS_REDUCED_MOTION, 1,
+                event->action, route);
             return true;
         case PLEB_INPUT_ACCESS_CONTRAST:
-            set_route(
-                route, PLEB_INPUT_ROUTE_ACCESS_CONTRAST,
-                event->action);
+            (void)adjust_accessibility(
+                input, PLEB_ACCESS_HIGH_CONTRAST, 1,
+                event->action, route);
             return true;
         case PLEB_INPUT_ACCESS_TIMING:
-            set_route(
-                route, PLEB_INPUT_ROUTE_ACCESS_TIMING,
-                event->action);
+            (void)adjust_accessibility(
+                input, PLEB_ACCESS_TIMING, 1,
+                event->action, route);
             return true;
         case PLEB_INPUT_QUIT:
             set_route(
@@ -936,20 +993,14 @@ bool pleb_input_route_event(pleb_input_system *input,
                 input,
                 "Choose a binding; Confirm captures, Delete/Y restores.");
             break;
-        case INPUT_MENU_MOTION:
-            set_route(
-                route, PLEB_INPUT_ROUTE_ACCESS_MOTION,
-                PLEB_INPUT_ACCESS_MOTION);
-            break;
-        case INPUT_MENU_CONTRAST:
-            set_route(
-                route, PLEB_INPUT_ROUTE_ACCESS_CONTRAST,
-                PLEB_INPUT_ACCESS_CONTRAST);
-            break;
-        case INPUT_MENU_TIMING:
-            set_route(
-                route, PLEB_INPUT_ROUTE_ACCESS_TIMING,
-                PLEB_INPUT_ACCESS_TIMING);
+        case INPUT_MENU_ACCESSIBILITY:
+            input->overlay_page =
+                PLEB_INPUT_OVERLAY_ACCESSIBILITY;
+            input->accessibility_cursor = 0;
+            input->accessibility_scroll = 0;
+            input_status(
+                input,
+                "Choose a setting; Left/Right changes it immediately.");
             break;
         case INPUT_MENU_DEFAULTS:
             pleb_input_set_defaults(input);
@@ -964,6 +1015,78 @@ bool pleb_input_route_event(pleb_input_system *input,
                 route, PLEB_INPUT_ROUTE_QUIT,
                 PLEB_INPUT_QUIT);
             break;
+        }
+        return true;
+    }
+    if (input->overlay_page ==
+        PLEB_INPUT_OVERLAY_ACCESSIBILITY) {
+        if (event->action == PLEB_INPUT_SYSTEM) {
+            close_overlay(input);
+            return true;
+        }
+        if (event->action == PLEB_INPUT_CANCEL) {
+            input->overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
+            input_status(input, "System menu.");
+            return true;
+        }
+        if (event->action == PLEB_INPUT_UP ||
+            event->action == PLEB_INPUT_DOWN) {
+            direction = event->action == PLEB_INPUT_UP ? -1 : 1;
+            input->accessibility_cursor =
+                (input->accessibility_cursor + direction +
+                 PLEB_INPUT_ACCESS_MENU_COUNT) %
+                PLEB_INPUT_ACCESS_MENU_COUNT;
+            keep_accessibility_visible(input);
+            return true;
+        }
+        if (event->action == PLEB_INPUT_LEFT ||
+            event->action == PLEB_INPUT_RIGHT) {
+            direction = event->action == PLEB_INPUT_LEFT ? -1 : 1;
+            if (input->accessibility_cursor <
+                PLEB_ACCESSIBILITY_OPTION_COUNT)
+                (void)adjust_accessibility(
+                    input,
+                    (pleb_accessibility_option)
+                        input->accessibility_cursor,
+                    direction,
+                    accessibility_option_action(
+                        (pleb_accessibility_option)
+                            input->accessibility_cursor),
+                    route);
+            return true;
+        }
+        if (event->action == PLEB_INPUT_CONFIRM &&
+            event->phase == PLEB_INPUT_PRESS) {
+            if (input->accessibility_cursor <
+                PLEB_ACCESSIBILITY_OPTION_COUNT) {
+                (void)adjust_accessibility(
+                    input,
+                    (pleb_accessibility_option)
+                        input->accessibility_cursor,
+                    1,
+                    accessibility_option_action(
+                        (pleb_accessibility_option)
+                            input->accessibility_cursor),
+                    route);
+            } else if (input->accessibility_cursor ==
+                       INPUT_ACCESS_DEFAULTS) {
+                if (pleb_accessibility_restore_defaults(
+                        &input->accessibility)) {
+                    input_status(
+                        input,
+                        "Accessibility defaults restored.");
+                    set_route(
+                        route, PLEB_INPUT_ROUTE_ACCESS_APPLY,
+                        PLEB_INPUT_SYSTEM);
+                } else {
+                    input_status(
+                        input,
+                        "Accessibility defaults could not be saved.");
+                }
+            } else {
+                input->overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
+                input_status(input, "System menu.");
+            }
         }
         return true;
     }
@@ -1652,6 +1775,52 @@ static bool controller_menu_action(
     return true;
 }
 
+static bool controller_accessibility_action(
+    pleb_input_system *input, pleb_accessibility_option option,
+    pleb_input_action expected_action)
+{
+    pleb_input_event event;
+    pleb_input_route route;
+    int index;
+    if (input->overlay_page != PLEB_INPUT_OVERLAY_CLOSED)
+        close_overlay(input);
+    if (!controller_translate_action(
+            input, PLEB_INPUT_SYSTEM,
+            GAME_MODE_WORLD, false, &event) ||
+        !pleb_input_route_event(input, &event, &route))
+        return false;
+    for (index = 0; index < INPUT_MENU_ACCESSIBILITY; ++index) {
+        if (!controller_translate_action(
+                input, PLEB_INPUT_DOWN,
+                GAME_MODE_WORLD, false, &event) ||
+            !pleb_input_route_event(input, &event, &route))
+            return false;
+    }
+    if (!controller_translate_action(
+            input, PLEB_INPUT_CONFIRM,
+            GAME_MODE_WORLD, false, &event) ||
+        !pleb_input_route_event(input, &event, &route) ||
+        input->overlay_page !=
+            PLEB_INPUT_OVERLAY_ACCESSIBILITY)
+        return false;
+    for (index = 0; index < (int)option; ++index) {
+        if (!controller_translate_action(
+                input, PLEB_INPUT_DOWN,
+                GAME_MODE_WORLD, false, &event) ||
+            !pleb_input_route_event(input, &event, &route))
+            return false;
+    }
+    if (!controller_translate_action(
+            input, PLEB_INPUT_CONFIRM,
+            GAME_MODE_WORLD, false, &event) ||
+        !pleb_input_route_event(input, &event, &route) ||
+        route.kind != PLEB_INPUT_ROUTE_ACCESS_APPLY ||
+        route.action != expected_action)
+        return false;
+    close_overlay(input);
+    return true;
+}
+
 static pleb_input_route_kind action_route_kind(
     pleb_input_action action)
 {
@@ -1659,11 +1828,11 @@ static pleb_input_route_kind action_route_kind(
     case PLEB_INPUT_SAVE: return PLEB_INPUT_ROUTE_SAVE;
     case PLEB_INPUT_LOAD: return PLEB_INPUT_ROUTE_LOAD;
     case PLEB_INPUT_ACCESS_MOTION:
-        return PLEB_INPUT_ROUTE_ACCESS_MOTION;
+        return PLEB_INPUT_ROUTE_ACCESS_APPLY;
     case PLEB_INPUT_ACCESS_CONTRAST:
-        return PLEB_INPUT_ROUTE_ACCESS_CONTRAST;
+        return PLEB_INPUT_ROUTE_ACCESS_APPLY;
     case PLEB_INPUT_ACCESS_TIMING:
-        return PLEB_INPUT_ROUTE_ACCESS_TIMING;
+        return PLEB_INPUT_ROUTE_ACCESS_APPLY;
     case PLEB_INPUT_QUIT: return PLEB_INPUT_ROUTE_QUIT;
     default: return PLEB_INPUT_ROUTE_GAME;
     }
@@ -1674,11 +1843,22 @@ static int action_menu_index(pleb_input_action action)
     switch (action) {
     case PLEB_INPUT_SAVE: return INPUT_MENU_SAVE;
     case PLEB_INPUT_LOAD: return INPUT_MENU_LOAD;
-    case PLEB_INPUT_ACCESS_MOTION: return INPUT_MENU_MOTION;
-    case PLEB_INPUT_ACCESS_CONTRAST: return INPUT_MENU_CONTRAST;
-    case PLEB_INPUT_ACCESS_TIMING: return INPUT_MENU_TIMING;
     case PLEB_INPUT_QUIT: return INPUT_MENU_QUIT;
     default: return -1;
+    }
+}
+
+static int action_accessibility_option(pleb_input_action action)
+{
+    switch (action) {
+    case PLEB_INPUT_ACCESS_MOTION:
+        return PLEB_ACCESS_REDUCED_MOTION;
+    case PLEB_INPUT_ACCESS_CONTRAST:
+        return PLEB_ACCESS_HIGH_CONTRAST;
+    case PLEB_INPUT_ACCESS_TIMING:
+        return PLEB_ACCESS_TIMING;
+    default:
+        return -1;
     }
 }
 
@@ -2038,6 +2218,8 @@ bool pleb_input_replay_test(const char *base_directory,
         pleb_input_route_kind expected =
             action_route_kind(action);
         int menu_index = action_menu_index(action);
+        int accessibility_option =
+            action_accessibility_option(action);
         if (!action_context(
                 action, &mode, &frontend, &context) ||
             !keyboard_translate_action(
@@ -2067,7 +2249,18 @@ bool pleb_input_replay_test(const char *base_directory,
                 "keyboard action did not reach its semantic route");
         }
         result.routed_actions++;
-        if (menu_index >= 0) {
+        if (accessibility_option >= 0) {
+            if (!controller_accessibility_action(
+                    &input,
+                    (pleb_accessibility_option)
+                        accessibility_option,
+                    action)) {
+                pleb_input_close(&input);
+                return input_replay_fail(
+                    error, error_size,
+                    "controller accessibility menu lost a semantic action");
+            }
+        } else if (menu_index >= 0) {
             if (!controller_menu_action(
                     &input, menu_index, expected, action)) {
                 pleb_input_close(&input);

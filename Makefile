@@ -49,7 +49,8 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 
 BIN := pleb-bound
 SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
-	src/audio.c src/graphics.c src/profile.c src/save_slots.c src/input.c
+	src/audio.c src/graphics.c src/profile.c src/save_slots.c src/input.c \
+	src/accessibility.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 CAMPAIGN_SOURCE := content/campaign.json
@@ -84,6 +85,7 @@ $(BIN): $(OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
 		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
 build/%.o: src/%.c src/game.h src/cinematics.h src/save_slots.h src/input.h \
+	src/accessibility.h \
 	$(KILIX_TD_PUBLIC_HEADERS) \
 	$(KILIX_ASSETS_ROOT)/include/kilix_assets.h \
 	$(KILIX_UI_ROOT)/include/kilix_ui.h \
@@ -102,7 +104,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-slots test-input test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-slots test-input test-accessibility test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -121,6 +123,12 @@ test-input: $(BIN) | build
 	$(RM) -r build/input-test
 	mkdir -p build/input-test
 	./$(BIN) --input-replay-test "$(abspath build/input-test)"
+
+test-accessibility: $(BIN) | build
+	$(RM) -r build/accessibility-test
+	mkdir -p build/accessibility-test
+	./$(BIN) --accessibility-replay-test \
+		"$(abspath build/accessibility-test)"
 
 test-rolling: $(BIN)
 	./$(BIN) --rolling-hp-replay-test
@@ -406,7 +414,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-input test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+.PHONY: all test test-headless test-input test-accessibility test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts \

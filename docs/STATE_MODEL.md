@@ -110,13 +110,67 @@ context mask `00000fff`, repeat and prompt masks `0000003f`, hot-plug mask
 actions, two synthetic repeats, five prompt samples, one exact settings round
 trip, one malformed-settings recovery, and golden hash `09feeb41`.
 
+## Global accessibility policy
+
+Accessibility preferences live outside campaign progress in the atomic
+`accessibility-settings.save` store and apply to all three slots. Version 1 is
+a fixed 44-byte little-endian payload. Bytes 0–3 are `PBAC`; bytes 4–7 are
+version 1; bytes 8–11 declare twelve options. Bytes 12–23 store, in order,
+text speed, battle speed, rolling-HP policy, UI scale, flash reduction,
+encounter-cue style, reduced motion, high contrast, timing assist, master
+volume, music volume, and effects volume. Bytes 24–43 are reserved and must be
+zero.
+
+Every enum, Boolean, volume range, header field, payload length, and reserved
+byte is validated before a profile is accepted. Missing settings start with
+Normal text, Normal battle timing, Normal rolling HP, Standard UI, full
+flash/shake, detailed text-and-shape encounter cues, all three assist toggles
+off, and all volume levels at 10. The first valid campaign subsequently opened
+imports its version-20 reduced-motion, high-contrast, and timing-assist flags
+once, then writes the global profile. A malformed store is replaced with
+defaults. Adjustments and restore-defaults use atomic replacement and never
+write campaign state.
+
+The runtime applies the options at their distinct boundaries:
+
+- Slow, Normal, Fast, and Instant narrative text reveal one pending UTF-8
+  character every three updates, one per update, four per update, or the
+  complete line. Confirm reveals an incomplete line before it can advance the
+  event.
+- Relaxed, Normal, and Fast battle timing advance presentation timers at
+  half, normal, or double rate and schedule Auto decisions every 24, 12, or 6
+  fixed updates.
+- Slow, Normal, and Fast rolling HP move one point every four, two, or one
+  fixed updates. Command Pause uses the Normal rate outside command selection
+  and freezes only the otherwise-uncovered command phase.
+- Compact fits the logical frame inside 85 percent of the framebuffer,
+  Standard uses the integer pixel-art fit, and Large uses the maximum
+  fractional full-frame fit.
+- Full flash retains shake and the authored pulse, Reduced disables shake and
+  renders the pulse at one-quarter alpha, and Off disables both. Reduced
+  motion independently freezes motif movement and shortens presentation
+  transitions.
+- Every approach state includes a shape token (`>>`, `!!`, or `<>`) plus text.
+  The detailed style names the opening; the symbol style shortens the text
+  without making color carry meaning.
+- Master, Music, and Effects range independently from 0 through 10. Effects
+  controls the sound-effect, UI, and ambience buses together.
+
+The release-blocking accessibility replay adjusts all twelve options and
+records settings mask `00000fff`, text mask `0000001f`, battle mask
+`00000007`, rolling mask `0000001f`, visual mask `000000ff`, audio mask
+`0000000f`, and persistence mask `0000000f`. It covers twelve adjustments,
+five reveal samples, eight timer samples, three scale samples, six audio
+samples, two exact round trips, legacy import, malformed recovery, and atomic
+rewrite at golden hash `a80107ce`.
+
 ## Rolling HP timing
 
-Damage and recovery change `target_hp` immediately. Displayed `hp` moves one
-point toward that target every two fixed simulation updates. Each update is
-classified before its presentation timers count down. Overlapping battle
-presentation uses the stable precedence `TRANSITION > ENEMY > ANIMATION >
-MESSAGE > COMMAND`:
+Damage and recovery change `target_hp` immediately. At the Normal setting,
+displayed `hp` moves one point toward that target every two fixed simulation
+updates. Each update is classified before its presentation timers count down.
+Overlapping battle presentation uses the stable precedence `TRANSITION >
+ENEMY > ANIMATION > MESSAGE > COMMAND`:
 
 | Phase | Entry condition | Rolling policy |
 |---|---|---|
@@ -125,13 +179,15 @@ MESSAGE > COMMAND`:
 | `ENEMY` | An enemy attack presentation is active | Advance |
 | `ANIMATION` | A party standard-attack presentation is active | Advance |
 | `MESSAGE` | A battle message/flash hold is active | Advance |
-| `COMMAND` | Encounter or role-command selection with no higher phase | Advance |
+| `COMMAND` | Encounter or role-command selection with no higher phase | Advance, except under Command Pause |
 
-The policy deliberately has no paused battle phase: opening holds, command and
-role selection, messages, party animation, and enemy presentation all keep the
-same two-update cadence. Reduced motion may shorten or omit presentation
-phases, but it does not change the cadence. Rendering never advances the clock,
-so render frame rate does not control HP.
+At the default Normal rate, the policy deliberately has no paused battle
+phase: opening holds, command and role selection, messages, party animation,
+and enemy presentation all keep the same two-update cadence. The global
+accessibility profile may select Slow, Fast, or Command Pause without changing
+phase precedence. Reduced motion may shorten or omit presentation phases, but
+it does not change the rolling cadence. Rendering never advances the clock, so
+render frame rate does not control HP.
 
 A member remains conscious and selectable while displayed HP is above zero,
 even when target HP has reached zero. Recovery can raise the target during this
@@ -781,7 +837,8 @@ fallback.
 
 The render suite captures all 24 profiles in addition to every authored area,
 menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
-binding-editor states. Its 89-state suite hash is `29cd40e4`; the
+binding-editor states, plus the complete Accessibility page and a large-UI,
+flash-off, symbol-cue encounter. Its 91-state suite hash is `51708eca`; the
 representative encounter frame hash is `cedf300e`.
 
 ## Enemy behavior policy
@@ -1223,9 +1280,10 @@ Version 20 is a canonical 2048-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
-presentation state, accessibility settings, transition state, an in-flight
-standard-attack pose, cinematic selection, and the four-member role-practice
-mask. It also stores every field actor's position, facing, behavior state,
+presentation state, the three legacy access flags retained for global-profile
+migration, transition state, an in-flight standard-attack pose, cinematic
+selection, and the four-member role-practice mask. It also stores every field
+actor's position, facing, behavior state,
 wait/cooldown timers, active field-encounter source and participant mask, and
 the exact composite cash/XP reward budget. The five ordered follower slots add
 their current cells and facing. Movement state adds the active walk/mount mode,

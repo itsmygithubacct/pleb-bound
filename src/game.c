@@ -4788,6 +4788,8 @@ void game_init(game_state *game)
     game->cinematic_index = -1;
     game->campaign_program = -1;
     game->scripted_battle_object = -1;
+    game->battle_speed = PLEB_BATTLE_SPEED_NORMAL;
+    game->rolling_hp_speed = PLEB_ROLLING_HP_SPEED_NORMAL;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         const pleb_member_def *definition = pleb_member(index);
         game->selected_modifier[index] = -1;
@@ -4826,9 +4828,21 @@ void game_init(game_state *game)
 static void advance_rolling_hp(
     game_state *game, pleb_rolling_hp_phase phase)
 {
+    uint32_t interval;
     int index;
-    if (!game || !game_rolling_hp_phase_advances(phase) ||
-        game->tick % PLEB_ROLLING_HP_TICKS_PER_POINT != UINT32_C(0))
+    if (!game || !game_rolling_hp_phase_advances(phase))
+        return;
+    if (game->rolling_hp_speed ==
+            PLEB_ROLLING_HP_SPEED_COMMAND_PAUSE &&
+        phase == PLEB_ROLLING_HP_COMMAND)
+        return;
+    interval =
+        game->rolling_hp_speed == PLEB_ROLLING_HP_SPEED_SLOW ?
+            UINT32_C(4) :
+        game->rolling_hp_speed == PLEB_ROLLING_HP_SPEED_FAST ?
+            UINT32_C(1) :
+            PLEB_ROLLING_HP_TICKS_PER_POINT;
+    if (game->tick % interval != UINT32_C(0))
         return;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         pleb_party_member *member = &game->party[index];
@@ -4840,24 +4854,53 @@ static void advance_rolling_hp(
     }
 }
 
+static int battle_timer_step(const game_state *game)
+{
+    if (!game || !mode_is_battle(game->mode))
+        return 1;
+    if (game->battle_speed == PLEB_BATTLE_SPEED_FAST)
+        return 2;
+    if (game->battle_speed == PLEB_BATTLE_SPEED_RELAXED)
+        return game->tick % UINT32_C(2) == UINT32_C(0) ? 1 : 0;
+    return 1;
+}
+
+static void advance_timer(int *timer, int amount)
+{
+    if (!timer || *timer <= 0 || amount <= 0) return;
+    *timer = maximum_int(0, *timer - amount);
+}
+
+static uint32_t auto_step_interval(const game_state *game)
+{
+    if (!game) return GAME_AUTO_STEP_TICKS;
+    if (game->battle_speed == PLEB_BATTLE_SPEED_RELAXED)
+        return GAME_AUTO_STEP_TICKS * UINT32_C(2);
+    if (game->battle_speed == PLEB_BATTLE_SPEED_FAST)
+        return GAME_AUTO_STEP_TICKS / UINT32_C(2);
+    return GAME_AUTO_STEP_TICKS;
+}
+
 void game_update(game_state *game)
 {
     pleb_rolling_hp_phase rolling_phase;
+    int timer_step;
     if (!game) return;
     rolling_phase = game_rolling_hp_phase(game);
     game->tick++;
-    if (game->flash_ticks > 0) game->flash_ticks--;
+    timer_step = battle_timer_step(game);
+    advance_timer(&game->flash_ticks, timer_step);
     if (game->standard_attack_ticks > 0) {
-        game->standard_attack_ticks--;
+        advance_timer(&game->standard_attack_ticks, timer_step);
         if (game->standard_attack_ticks == 0)
             clear_standard_attack(game);
     }
     if (game->enemy_attack_ticks > 0) {
-        game->enemy_attack_ticks--;
+        advance_timer(&game->enemy_attack_ticks, timer_step);
         if (game->enemy_attack_ticks == 0)
             clear_enemy_attack(game);
     }
-    if (game->transition_ticks > 0) game->transition_ticks--;
+    advance_timer(&game->transition_ticks, timer_step);
     if (game->campaign_camera_ticks > 0) {
         game->campaign_camera_ticks--;
         if (game->campaign_camera_ticks == 0) {
@@ -4899,7 +4942,7 @@ void game_update(game_state *game)
     if (game->mode == GAME_MODE_ENCOUNTER && game->auto_battle &&
         game->transition_ticks == 0 && game->flash_ticks == 0 &&
         game->standard_attack_ticks == 0 &&
-        game->tick % GAME_AUTO_STEP_TICKS == 0u) {
+        game->tick % auto_step_interval(game) == 0u) {
         pleb_command command =
             choose_auto_command(game, game->active_member);
         (void)battle_command(game, command, true);
@@ -10449,6 +10492,12 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "cinematic state is inconsistent";
     if (!message && (game->return_mode < GAME_MODE_WORLD ||
                      game->return_mode > GAME_MODE_CINEMATIC ||
+                     game->battle_speed < PLEB_BATTLE_SPEED_NORMAL ||
+                     game->battle_speed >= PLEB_BATTLE_SPEED_COUNT ||
+                     game->rolling_hp_speed <
+                         PLEB_ROLLING_HP_SPEED_NORMAL ||
+                     game->rolling_hp_speed >=
+                         PLEB_ROLLING_HP_SPEED_COUNT ||
                      game->timing_pattern < PLEB_TIMING_CENTER ||
                      game->timing_pattern > PLEB_TIMING_DOUBLE ||
                      game->timing_grade < 0 ||

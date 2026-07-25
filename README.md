@@ -251,9 +251,13 @@ scrapbook UI pieces, battle backdrops, and thirteen illustrated story plates
 throughout world, dialogue, inventory, encounter, live VM cinematic, ending,
 and postgame reminiscence states. Original code-native pixel shapes and a
 neutral cinematic panel remain deterministic per-asset fallbacks if an
-installed image is missing or invalid. F2 toggles reduced motion, F3 toggles
-high contrast, and F4 widens timing windows. These settings are stored in the
-campaign save.
+installed image is missing or invalid. The system menu's Accessibility page
+provides text and battle speed, rolling-HP rate or command-phase pause, timing
+assist, three UI scales, detailed or symbol-only encounter cues, reduced
+motion, three flash/shake levels, high contrast, and separate master, music,
+and effects levels. F2 toggles reduced motion, F3 toggles high contrast, and
+F4 widens timing windows without opening the page. Changes apply immediately
+and are shared by all campaign slots through a separate atomic settings store.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -338,11 +342,13 @@ every four updates, while commands remain one press per action.
   available encounter, and Start opens the system menu. Every gameplay action,
   including the extra button used for practice/Use, is shown and replaceable
   on the Controls page.
-- System: F1 or Start opens Resume, save, load, Controls, reduced motion, high
-  contrast, timing assist, restore-defaults, and quit actions. F2–F5 and F9
-  remain direct keyboard shortcuts. Escape withdraws from a menu; from the
-  world it saves and opens the campaign selector. Q saves the active slot and
-  quits. Authored phones also save the active slot.
+- System: F1 or Start opens Resume, save, load, Controls, Accessibility,
+  restore-control-defaults, and quit actions. The Accessibility page exposes
+  all twelve settings plus its own restore-defaults action; arrows select and
+  change values immediately. F2–F5 and F9 remain direct keyboard shortcuts.
+  Escape withdraws from a menu; from the world it saves and opens the campaign
+  selector. Q saves the active slot and quits. Authored phones also save the
+  active slot.
 
 ## Build, test, and package
 
@@ -361,7 +367,7 @@ all six fixed-update phases, phase precedence, the role-command submenu,
 two-update cadence, heal-before-zero rescue, failure, multi-hit, healing cap,
 and battle-end stabilization at golden hash `249742ad`, a checked four-member
 battle replay,
-89 mandatory asset-backed render-state goldens, including every authored area
+91 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, controller prompts, the system menu, and the remapping grid,
 plus code-native fallback coverage, version-20 save storage,
@@ -373,6 +379,11 @@ controller, twelve frontend/gameplay/overlay contexts, delayed directional
 repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
 conflict-safe keyboard/controller remapping, and one exact settings round trip
 plus malformed-settings recovery at golden hash `09feeb41`,
+a dedicated accessibility replay covering all twelve settings, four text
+speeds and confirm-to-reveal, three battle speeds, four rolling-HP policies,
+three UI scales, three flash/shake levels, two color-independent encounter-cue
+styles, three audio buses, legacy import, exact persistence, malformed-store
+recovery, and atomic rewrite at golden hash `a80107ce`,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary
@@ -479,22 +490,32 @@ atomically, and falls back to defaults if its magic, version, action count,
 reserved bytes, key ranges, required bindings, or context conflicts are
 invalid. Changing controls never rewrites campaign progress.
 
+Accessibility preferences use a separate validated
+`accessibility-settings.save` store shared by all campaign slots. Its
+version-1 payload is fixed at 44 bytes: a 12-byte header, twelve one-byte
+values, and 20 required-zero reserved bytes. Missing settings begin with safe
+defaults and import reduced motion, high contrast, and timing assist from the
+first valid campaign opened; an invalid store is replaced with defaults.
+Every adjustment is written atomically, and changing access preferences never
+rewrites campaign progress.
+
 Campaign saves use a fixed 2048-byte version-20 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
 battles, rolling HP, action queue, initiative scores, encounter advantage, run
 attempts, terminal battle outcome, cinematic state, movement presentation, and
-accessibility settings, it atomically stores every field actor's position,
-facing, behavior, timers, the complete participating-actor mask, and the
-composite cash/XP reward budget. It also stores the ordered cell and facing of
-all four core train slots and the support-guest slot, the active movement mode,
-the visited-destination mask, and the current destination selection. The loader
-stores canonical sorted `(item ID, count)` pairs for up to 16 shared stacks and
-four distinct stacks per member. It packs the current inventory owner,
-recipient, and verb into one byte and records each member's head slot by stable
-head-kind ordinal. This sparse layout can grow the authored goods catalog
-without a dense catalog-sized payload.
+the three legacy access flags retained for profile migration, it atomically
+stores every field actor's position, facing, behavior, timers, the complete
+participating-actor mask, and the composite cash/XP reward budget. It also
+stores the ordered cell and facing of all four core train slots and the
+support-guest slot, the active movement mode, the visited-destination mask, and
+the current destination selection. The loader stores canonical sorted
+`(item ID, count)` pairs for up to 16 shared stacks and four distinct stacks
+per member. It packs the current inventory owner, recipient, and verb into one
+byte and records each member's head slot by stable head-kind ordinal. This
+sparse layout can grow the authored goods catalog without a dense
+catalog-sized payload.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
