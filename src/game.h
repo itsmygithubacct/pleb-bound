@@ -38,7 +38,8 @@
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x809762b3)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x6fa76411)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xeb1f4bab)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x600e277b)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
 #define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xee5c829d)
 
@@ -415,6 +416,13 @@ typedef struct pleb_field_replay_report {
     int travels;
     int respawns;
     int safety_samples;
+    int fuzz_seeds;
+    int fuzz_actions;
+    int fuzz_transitions;
+    int fuzz_respawns;
+    int fuzz_roundtrips;
+    int spawn_deferrals;
+    int trap_checks;
 } pleb_field_replay_report;
 
 typedef struct game_audio {

@@ -16,6 +16,8 @@ _Static_assert(GAME_EXPECTED_SELFTEST_CRC != 0u,
                "selftest golden must be nonzero");
 _Static_assert(GAME_EXPECTED_LONGTEST_CRC != 0u,
                "long-test golden must be nonzero");
+_Static_assert(GAME_EXPECTED_FIELD_REPLAY_CRC != 0u,
+               "field-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -831,14 +833,21 @@ static int field_replay_test(void)
         "instant=%08x followers=%08x hazards=%08x movement=%08x "
         "contacts=%d joins=%d "
         "instant-wins=%d follower-steps=%d transitions=%d respawns=%d "
-        "hazard-activations=%d travels=%d safety=%d hash=%08x\n",
+        "hazard-activations=%d travels=%d safety=%d "
+        "fuzz-seeds=%d fuzz-actions=%d fuzz-transitions=%d "
+        "fuzz-respawns=%d fuzz-roundtrips=%d spawn-deferrals=%d "
+        "trap-checks=%d hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
         report.hazard_mask, report.movement_mask,
         report.contacts, report.joins, report.instant_victories,
         report.follower_steps, report.follower_transitions,
         report.respawns, report.hazard_activations,
-        report.travels, report.safety_samples, report.hash);
+        report.travels, report.safety_samples,
+        report.fuzz_seeds, report.fuzz_actions,
+        report.fuzz_transitions, report.fuzz_respawns,
+        report.fuzz_roundtrips, report.spawn_deferrals,
+        report.trap_checks, report.hash);
     return EXIT_SUCCESS;
 }
 

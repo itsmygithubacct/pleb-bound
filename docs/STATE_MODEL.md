@@ -47,13 +47,15 @@ flee, return, chase pathfinding, and respawn. Only Pip's cell is a legal contact
 goal. This keeps followers nonblocking for party control while preventing an
 enemy sprite from crossing or appearing inside the train.
 
-Doors and defeat recovery use one checked relocation operation. It validates
-the landing tile and regroups every active and inactive slot on Pip before
-movement resumes. Version-12 saves preserve each slot's exact cell and facing;
-older versions initialize a fully regrouped train at their restored player
-position. The field replay checks a 300-step route through narrow spaces,
-join/leave/rejoin ordering, 64 rapid door transitions, occupied respawn
-deferral, exact save/load, and rejection of a blocked saved trail cell.
+Doors, defeat recovery, and destination travel use one checked transition
+operation. It validates the landing tile, clears temporary movement, regroups
+every active and inactive slot on Pip, starts the configured transition, and
+increments the event serial before movement resumes. Version-13 saves preserve
+each slot's exact cell and facing; older versions initialize a fully regrouped
+train at their restored player position. The field replay checks a 300-step
+route through narrow spaces, join/leave/rejoin ordering, 64 rapid door
+transitions, occupied respawn deferral, exact save/load, and rejection of a
+blocked saved trail cell.
 
 ## Environmental hazard policy
 
@@ -110,7 +112,7 @@ lists only known destinations, and never exposes an unknown name.
 An active `NOTICE` or `CHASE` field actor in the current area interrupts the
 fold. Eligibility and interruption are checked both when the menu opens and
 again when travel is confirmed, so a threat that appears while choosing cannot
-move the party. Successful travel uses the same checked relocation operation as
+move the party. Successful travel uses the same checked transition operation as
 doors and defeat recovery: it validates the landing, clears the mount, regroups
 all core and guest follower slots, starts a transition, and increments the
 event serial.
@@ -164,7 +166,20 @@ hazards, area starts, door destinations, another actor, or an active follower
 cell; Pip's cell is allowed only to begin a contact encounter. These invariants
 are checked both after simulation and during save decode. The seeded field
 replay visits every state, rejects reserved-cell and overlap corruption, and
-performs 128 safety steps in each of the four areas.
+performs 128 safety steps in each of the four areas. Its broader deterministic
+matrix runs 256 independent seeds for 131,072 field actions across all areas,
+party/guest compositions, low and outmatched levels, and normal or disrupted
+control. It checks 8,192 sampled positions for at least one legal field action,
+cycles every blocked actor home through repeated one-step spawn deferral, and
+requires eventual respawn after the obstruction clears.
+
+The same matrix performs 1,536 hard transitions through every authored door,
+defeat recovery, destination travel, area starts, and safe destinations with
+normal and reduced-motion timing. It validates follower regrouping, mount
+dismount, landing coordinates, one event-serial increment, and a settled
+transition. A total of 2,304 exact encode/decode/re-encode checks sample pending
+transitions and ordinary world simulation so a valid field state cannot acquire
+an overlap, stale encounter link, spawn loop, or partial landing across save.
 
 Contact uses the facing of the actor being approached. When the player enters
 an actor's cell while moving in the same direction the actor faces, the player

@@ -70,7 +70,9 @@ schema or scripting runtime.
   party at least three levels beyond every participant's flee threshold
   instantly resolves safe ordinary groups for the same bounded rewards;
   ambushes and boss, dangerous, status-critical, or condition-compromised
-  encounters always enter battle.
+  encounters always enter battle. A deterministic 256-seed field simulation
+  adds 131,072 movement actions, blocked-home respawn loops, no-trap probes,
+  mixed hard transitions, and exact save checks around this behavior.
 - Joined members and the active support guest occupy a readable party train.
   Every successful step advances the ordered trail through cells the leader
   safely traversed. Followers are nonblocking, field actors avoid their cells,
@@ -184,7 +186,9 @@ actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
-landing, and 512 transition-safety samples,
+landing, 512 transition-safety samples, and a 256-seed field fuzz matrix with
+131,072 actions, 1,536 door/recovery/travel transitions, 2,304 atomic save
+round-trips, blocked spawn deferrals, and 8,192 no-trap probes,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and

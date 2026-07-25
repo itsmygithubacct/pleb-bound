@@ -39,7 +39,12 @@ class ParityProfileTests(unittest.TestCase):
         second = VALIDATOR.validate_all()
         self.assertEqual(first, second)
         self.assertEqual(first["requirement_count"], 87)
-        self.assertEqual(sum(first["status_counts"].values()), 87)
+        self.assertEqual(first["implementation_phase"], 3)
+        self.assertEqual(
+            first["status_counts"],
+            {"DONE": 23, "PARTIAL": 29, "MISSING": 35},
+        )
+        self.assertEqual(first["evidence_links"], 187)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
