@@ -34,9 +34,13 @@
 #define GAME_V9_USED_BYTES (GAME_V8_USED_BYTES + 4u)
 #define GAME_V9_BYTES GAME_V4_BYTES
 #define GAME_FIELD_FIELDS_PER_ENEMY 6u
+#define GAME_V10_VERSION UINT32_C(10)
+#define GAME_V10_BYTES GAME_SAVE_BYTES
+#define GAME_V10_FIELD_ENEMY_COUNT 7
 #define GAME_V10_USED_BYTES \
     (GAME_V9_USED_BYTES + \
      PLEB_FIELD_ENEMY_SLOTS * GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
+#define GAME_V11_USED_BYTES (GAME_V10_USED_BYTES + 3u * 4u)
 #define GAME_FIELD_CELL_COUNT \
     ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
@@ -78,6 +82,18 @@
 #define GAME_REPLAY_INTERACTION_DISPEL UINT32_C(2)
 #define GAME_REPLAY_INTERACTION_COUNTER UINT32_C(4)
 #define GAME_REPLAY_INTERACTION_STATUS UINT32_C(8)
+#define GAME_REPLAY_JOIN_RANGE UINT32_C(1)
+#define GAME_REPLAY_JOIN_WALL UINT32_C(2)
+#define GAME_REPLAY_JOIN_CAP UINT32_C(4)
+#define GAME_REPLAY_JOIN_INCOMPATIBLE UINT32_C(8)
+#define GAME_REPLAY_JOIN_CLEANUP UINT32_C(16)
+#define GAME_REPLAY_INSTANT_ELIGIBLE UINT32_C(1)
+#define GAME_REPLAY_INSTANT_LOW_LEVEL UINT32_C(2)
+#define GAME_REPLAY_INSTANT_DANGEROUS UINT32_C(4)
+#define GAME_REPLAY_INSTANT_STATUS UINT32_C(8)
+#define GAME_REPLAY_INSTANT_BOSS UINT32_C(16)
+#define GAME_REPLAY_INSTANT_AMBUSH UINT32_C(32)
+#define GAME_REPLAY_INSTANT_REWARDS UINT32_C(64)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
@@ -99,6 +115,18 @@ static const char *const ROLE_TUTORIAL_PROMPTS[PLEB_PARTY_COUNT] = {
     "R DIAGNOSE: reveal HP, EVA, RES, immunity; lower Mood."
 };
 
+typedef struct field_encounter_plan {
+    int source_index;
+    int group_index;
+    int enemy_kinds[PLEB_ENEMY_SLOTS];
+    int enemy_count;
+    int cash_reward;
+    int xp_reward;
+    uint32_t actor_mask;
+    int actor_count;
+    bool instant_victory;
+} field_encounter_plan;
+
 static void maybe_surrender(game_state *game, int target);
 static void advance_action_order(game_state *game);
 static pleb_command choose_auto_command(game_state *game, int actor_index);
@@ -107,6 +135,12 @@ static game_event battle_command(game_state *game, pleb_command command,
 static bool replay_prepare_four(game_state *game, int group);
 static void initialize_field_enemies(game_state *game);
 static void clear_field_encounter(game_state *game);
+static game_event begin_composite_group(
+    game_state *game, int group_index, int scripted_object,
+    pleb_encounter_advantage advantage, const int *enemy_kinds,
+    int enemy_count, int cash_reward, int xp_reward);
+static game_event complete_instant_field_encounter(
+    game_state *game, const field_encounter_plan *plan);
 
 static void set_message(game_state *game, const char *message)
 {
@@ -648,6 +682,83 @@ static bool field_enemy_active(const pleb_field_enemy_state *field)
     return field && field->mode != PLEB_FIELD_DESPAWN;
 }
 
+static bool field_cells_visible(int area_index, int start_x, int start_y,
+                                int end_x, int end_y)
+{
+    int delta_x = start_x < end_x ? end_x - start_x : start_x - end_x;
+    int step_x = start_x < end_x ? 1 : -1;
+    int delta_y = start_y < end_y ? start_y - end_y : end_y - start_y;
+    int step_y = start_y < end_y ? 1 : -1;
+    int error = delta_x + delta_y;
+    int x = start_x;
+    int y = start_y;
+    for (;;) {
+        int doubled_error;
+        if (x == end_x && y == end_y) return true;
+        doubled_error = error * 2;
+        if (doubled_error >= delta_y) {
+            error += delta_y;
+            x += step_x;
+        }
+        if (doubled_error <= delta_x) {
+            error += delta_x;
+            y += step_y;
+        }
+        if (x == end_x && y == end_y) return true;
+        if (!tile_walkable_in_area(area_index, x, y) ||
+            field_cell_reserved(area_index, x, y))
+            return false;
+    }
+}
+
+static bool field_join_geometry(const game_state *game, int source_index,
+                                int candidate_index)
+{
+    const pleb_field_enemy_def *source = pleb_field_enemy(source_index);
+    const pleb_field_enemy_def *candidate = pleb_field_enemy(candidate_index);
+    const pleb_field_enemy_state *source_state;
+    const pleb_field_enemy_state *candidate_state;
+    if (!game || !source || !candidate || source_index == candidate_index ||
+        source->area != candidate->area)
+        return false;
+    source_state = &game->field_enemies[source_index];
+    candidate_state = &game->field_enemies[candidate_index];
+    return field_distance(
+               source_state->x, source_state->y,
+               candidate_state->x, candidate_state->y) <=
+               PLEB_FIELD_JOIN_RADIUS &&
+           field_cells_visible(
+               source->area, source_state->x, source_state->y,
+               candidate_state->x, candidate_state->y);
+}
+
+bool game_field_enemies_can_join(const game_state *game, int source_index,
+                                 int candidate_index)
+{
+    const pleb_field_enemy_def *source = pleb_field_enemy(source_index);
+    const pleb_field_enemy_def *candidate = pleb_field_enemy(candidate_index);
+    const pleb_group_def *source_group;
+    const pleb_group_def *candidate_group;
+    const pleb_field_enemy_state *source_state;
+    const pleb_field_enemy_state *candidate_state;
+    if (!game || !source || !candidate || source_index == candidate_index)
+        return false;
+    source_group = pleb_group(source->group);
+    candidate_group = pleb_group(candidate->group);
+    source_state = &game->field_enemies[source_index];
+    candidate_state = &game->field_enemies[candidate_index];
+    return source_group && candidate_group &&
+           source_group->enemy_count < PLEB_ENEMY_SLOTS &&
+           candidate_group->enemy_count > 0 &&
+           source_group->join_family && candidate_group->join_family &&
+           strcmp(source_group->join_family,
+                  candidate_group->join_family) == 0 &&
+           field_enemy_active(source_state) &&
+           field_enemy_active(candidate_state) &&
+           candidate_state->mode != PLEB_FIELD_FLEE &&
+           field_join_geometry(game, source_index, candidate_index);
+}
+
 static int field_enemy_at(const game_state *game, int area_index, int x, int y,
                           int except)
 {
@@ -760,6 +871,142 @@ static int maximum_party_level(const game_state *game)
     return level;
 }
 
+static bool party_safe_for_instant_victory(const game_state *game)
+{
+    bool joined = false;
+    int index;
+    if (!game) return false;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_party_member *member;
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == 0u)
+            continue;
+        joined = true;
+        member = &game->party[index];
+        if (game_member_vital_state(game, index) != PLEB_VITAL_READY ||
+            (member->condition != PLEB_CONDITION_NONE &&
+             member->condition != PLEB_CONDITION_INSPIRED))
+            return false;
+    }
+    return joined;
+}
+
+static bool group_allows_instant_victory(const pleb_group_def *group)
+{
+    return group && !group->boss && !group->dangerous &&
+           !group->status_critical;
+}
+
+bool game_field_instant_victory_eligible(
+    const game_state *game, int field_index,
+    pleb_encounter_advantage advantage)
+{
+    const pleb_field_enemy_def *field = pleb_field_enemy(field_index);
+    const pleb_group_def *group;
+    if (!game || !field || game->mode != GAME_MODE_WORLD ||
+        advantage < PLEB_ADVANTAGE_NORMAL ||
+        advantage >= PLEB_ADVANTAGE_COUNT ||
+        advantage == PLEB_ADVANTAGE_ENEMY ||
+        !field_enemy_active(&game->field_enemies[field_index]) ||
+        !party_safe_for_instant_victory(game))
+        return false;
+    group = pleb_group(field->group);
+    return group_allows_instant_victory(group) &&
+           maximum_party_level(game) >=
+               field->flee_level + PLEB_FIELD_INSTANT_LEVEL_MARGIN;
+}
+
+static int proportional_group_reward(int reward, int enemy_count)
+{
+    if (reward <= 0 || enemy_count <= 0) return 0;
+    return (reward + enemy_count - 1) / enemy_count;
+}
+
+static bool build_field_encounter_plan(
+    const game_state *game, int source_index,
+    pleb_encounter_advantage advantage, field_encounter_plan *plan)
+{
+    const pleb_field_enemy_def *source = pleb_field_enemy(source_index);
+    const pleb_group_def *source_group;
+    size_t index;
+    int enemy;
+    if (!game || !source || !plan) return false;
+    source_group = pleb_group(source->group);
+    if (!source_group || source_group->enemy_count < 1 ||
+        source_group->enemy_count > PLEB_ENEMY_SLOTS)
+        return false;
+    (void)memset(plan, 0, sizeof *plan);
+    for (enemy = 0; enemy < PLEB_ENEMY_SLOTS; ++enemy)
+        plan->enemy_kinds[enemy] = -1;
+    plan->source_index = source_index;
+    plan->group_index = source->group;
+    plan->enemy_count = source_group->enemy_count;
+    for (enemy = 0; enemy < source_group->enemy_count; ++enemy)
+        plan->enemy_kinds[enemy] = source_group->enemies[enemy];
+    plan->cash_reward = source_group->cash;
+    plan->xp_reward = source_group->xp;
+    plan->actor_mask =
+        UINT32_C(1) << (unsigned int)source_index;
+    plan->actor_count = 1;
+    plan->instant_victory =
+        game_field_instant_victory_eligible(
+            game, source_index, advantage);
+    for (index = 0u;
+         index < PLEB_FIELD_ENEMY_COUNT &&
+         plan->actor_count < PLEB_FIELD_ENCOUNTER_ACTOR_CAP &&
+         plan->enemy_count < PLEB_ENEMY_SLOTS;
+         ++index) {
+        const pleb_field_enemy_def *candidate;
+        const pleb_group_def *candidate_group;
+        int contribution;
+        if ((int)index == source_index ||
+            !game_field_enemies_can_join(
+                game, source_index, (int)index))
+            continue;
+        candidate = &PLEB_FIELD_ENEMIES[index];
+        candidate_group = pleb_group(candidate->group);
+        if (!candidate_group) return false;
+        contribution = candidate_group->enemies[0];
+        if (!pleb_enemy(contribution)) return false;
+        plan->enemy_kinds[plan->enemy_count++] = contribution;
+        plan->cash_reward = capped_add(
+            plan->cash_reward,
+            proportional_group_reward(
+                candidate_group->cash, candidate_group->enemy_count),
+            PLEB_MAX_CASH);
+        plan->xp_reward = capped_add(
+            plan->xp_reward,
+            proportional_group_reward(
+                candidate_group->xp, candidate_group->enemy_count),
+            PLEB_MAX_XP);
+        plan->actor_mask |=
+            UINT32_C(1) << (unsigned int)index;
+        plan->actor_count++;
+        if (!game_field_instant_victory_eligible(
+                game, (int)index, advantage))
+            plan->instant_victory = false;
+    }
+    return true;
+}
+
+static void despawn_field_encounter_actors(
+    game_state *game, const field_encounter_plan *plan)
+{
+    size_t index;
+    if (!game || !plan) return;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        pleb_field_enemy_state *field;
+        if ((plan->actor_mask &
+             (UINT32_C(1) << (unsigned int)index)) == 0u)
+            continue;
+        field = &game->field_enemies[index];
+        field->mode = PLEB_FIELD_DESPAWN;
+        field->wait_steps = 0;
+        field->respawn_steps =
+            PLEB_FIELD_ENEMIES[index].respawn_steps;
+    }
+}
+
 static void reset_field_enemy(game_state *game, int field_index)
 {
     const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
@@ -783,6 +1030,7 @@ static void initialize_field_enemies(game_state *game)
     for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index)
         reset_field_enemy(game, (int)index);
     game->field_encounter_enemy = -1;
+    game->field_encounter_mask = UINT32_C(0);
 }
 
 static void defer_legacy_field_spawn_conflicts(game_state *game)
@@ -803,7 +1051,11 @@ static void defer_legacy_field_spawn_conflicts(game_state *game)
 
 static void clear_field_encounter(game_state *game)
 {
-    if (game) game->field_encounter_enemy = -1;
+    if (!game) return;
+    game->field_encounter_enemy = -1;
+    game->field_encounter_mask = UINT32_C(0);
+    game->encounter_cash_reward = 0;
+    game->encounter_xp_reward = 0;
 }
 
 static pleb_encounter_advantage field_player_contact_advantage(
@@ -831,23 +1083,60 @@ static pleb_encounter_advantage field_enemy_contact_advantage(
 static game_event begin_field_encounter(
     game_state *game, int field_index, pleb_encounter_advantage advantage)
 {
-    const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
-    pleb_field_enemy_state previous;
+    field_encounter_plan plan;
+    game_state previous;
     game_event event;
-    if (!game || !definition || game->mode != GAME_MODE_WORLD)
+    size_t index;
+    int joined_index = -1;
+    if (!game || game->mode != GAME_MODE_WORLD ||
+        !build_field_encounter_plan(
+            game, field_index, advantage, &plan))
         return GAME_EVENT_NONE;
-    previous = game->field_enemies[field_index];
-    game->field_enemies[field_index].mode = PLEB_FIELD_DESPAWN;
-    game->field_enemies[field_index].wait_steps = 0;
-    game->field_enemies[field_index].respawn_steps =
-        definition->respawn_steps;
-    event = game_begin_group_with_advantage(
-        game, definition->group, -1, advantage);
+    previous = *game;
+    despawn_field_encounter_actors(game, &plan);
+    if (plan.instant_victory) {
+        event = complete_instant_field_encounter(game, &plan);
+        if (event != GAME_EVENT_INSTANT_VICTORY) *game = previous;
+        return event;
+    }
+    event = begin_composite_group(
+        game, plan.group_index, -1, advantage,
+        plan.enemy_kinds, plan.enemy_count,
+        plan.cash_reward, plan.xp_reward);
     if (event != GAME_EVENT_ENCOUNTER) {
-        game->field_enemies[field_index] = previous;
+        *game = previous;
         return event;
     }
     game->field_encounter_enemy = field_index;
+    game->field_encounter_mask = plan.actor_mask;
+    game->encounter_cash_reward = plan.cash_reward;
+    game->encounter_xp_reward = plan.xp_reward;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index)
+        if ((int)index != field_index &&
+            (plan.actor_mask &
+             (UINT32_C(1) << (unsigned int)index)) != 0u) {
+            joined_index = (int)index;
+            break;
+        }
+    if (joined_index >= 0) {
+        const pleb_group_def *joined_group = pleb_group(
+            PLEB_FIELD_ENEMIES[joined_index].group);
+        const pleb_enemy_def *joined_enemy =
+            joined_group && joined_group->enemy_count > 0 ?
+            pleb_enemy(joined_group->enemies[0]) : NULL;
+        const char *opening =
+            advantage == PLEB_ADVANTAGE_PARTY ? "PARTY OPENING" :
+            advantage == PLEB_ADVANTAGE_ENEMY ? "ENEMY AMBUSH" :
+                                                "EVEN OPENING";
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "ENEMY JOIN! %s joins the %s (%d complaints).",
+            joined_enemy ? joined_enemy->name : "A nearby grievance",
+            opening, game->enemy_count);
+        clear_battle_log(game);
+        push_battle_log(game);
+        return GAME_EVENT_ENEMY_JOIN;
+    }
     if (advantage == PLEB_ADVANTAGE_PARTY)
         return GAME_EVENT_PARTY_ADVANTAGE;
     if (advantage == PLEB_ADVANTAGE_ENEMY)
@@ -1498,23 +1787,21 @@ static void apply_script_completion(game_state *game)
     game->scripted_battle_object = -1;
 }
 
-static game_event complete_battle(game_state *game)
+static bool grant_encounter_rewards(
+    game_state *game, int base_cash, int base_xp, bool peaceful,
+    int *cash_awarded, int *xp_awarded)
 {
-    const pleb_group_def *group = pleb_group(game->encounter_group);
-    bool peaceful = true;
     bool leveled = false;
-    int index;
     int cash;
     int xp;
-    if (!group) return GAME_EVENT_NONE;
-    for (index = 0; index < game->enemy_count; ++index)
-        if (game->enemies[index].condition != PLEB_ENEMY_SURRENDERED)
-            peaceful = false;
-    cash = group->cash + game->story_stage * 2;
-    xp = group->xp + game->story_stage;
+    int index;
+    if (!game || base_cash < 0 || base_xp < 0) return false;
+    cash = capped_add(base_cash, game->story_stage * 2, PLEB_MAX_CASH);
+    xp = capped_add(base_xp, game->story_stage, PLEB_MAX_XP);
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         pleb_party_member *member = &game->party[index];
-        if ((game->joined_mask & (UINT32_C(1) << (unsigned int)index)) == 0u)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == 0u)
             continue;
         member->xp = capped_add(member->xp, xp, PLEB_MAX_XP);
         if (member->hp <= 0) member->hp = 1;
@@ -1529,6 +1816,57 @@ static game_event complete_battle(game_state *game)
     if ((game->event_serial & UINT32_C(1)) == 0u &&
         game->inventory[0] < 99)
         game->inventory[0]++;
+    if (cash_awarded) *cash_awarded = cash;
+    if (xp_awarded) *xp_awarded = xp;
+    return leveled;
+}
+
+static game_event complete_instant_field_encounter(
+    game_state *game, const field_encounter_plan *plan)
+{
+    bool leveled;
+    int cash;
+    int xp;
+    if (!game || !plan || game->mode != GAME_MODE_WORLD ||
+        !plan->instant_victory || plan->actor_mask == UINT32_C(0))
+        return GAME_EVENT_NONE;
+    leveled = grant_encounter_rewards(
+        game, plan->cash_reward, plan->xp_reward, false, &cash, &xp);
+    clear_field_encounter(game);
+    game->last_battle_outcome = PLEB_BATTLE_OUTCOME_VICTORY;
+    game->flash_ticks = game->reduced_motion ? 0 : 7;
+    game->transition_ticks = game->reduced_motion ? 0 : 5;
+    game->event_serial++;
+    if (leveled)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "INSTANT WIN! The complaints retreat. LEVEL UP; %d XP and $%d.",
+            xp, cash);
+    else
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "INSTANT WIN! The complaints retreat. The party earns %d XP and $%d.",
+            xp, cash);
+    return GAME_EVENT_INSTANT_VICTORY;
+}
+
+static game_event complete_battle(game_state *game)
+{
+    const pleb_group_def *group = pleb_group(game->encounter_group);
+    bool peaceful = true;
+    bool leveled;
+    int index;
+    int cash;
+    int xp;
+    if (!group || game->encounter_cash_reward < 0 ||
+        game->encounter_xp_reward < 0)
+        return GAME_EVENT_NONE;
+    for (index = 0; index < game->enemy_count; ++index)
+        if (game->enemies[index].condition != PLEB_ENEMY_SURRENDERED)
+            peaceful = false;
+    leveled = grant_encounter_rewards(
+        game, game->encounter_cash_reward, game->encounter_xp_reward,
+        peaceful, &cash, &xp);
     apply_script_completion(game);
     game->mode = game->campaign_complete ? GAME_MODE_COMPLETE : GAME_MODE_WORLD;
     game->enemy_count = 0;
@@ -2330,27 +2668,32 @@ void game_update(game_state *game)
     }
 }
 
-game_event game_begin_group_with_advantage(
+static game_event begin_composite_group(
     game_state *game, int group_index, int scripted_object,
-    pleb_encounter_advantage advantage)
+    pleb_encounter_advantage advantage, const int *enemy_kinds,
+    int enemy_count, int cash_reward, int xp_reward)
 {
     const pleb_group_def *group = pleb_group(group_index);
     int index;
-    if (!game || !group || game->mode == GAME_MODE_ENCOUNTER ||
+    if (!game || !group || !enemy_kinds ||
+        enemy_count < 1 || enemy_count > PLEB_ENEMY_SLOTS ||
+        cash_reward < 0 || cash_reward > PLEB_MAX_CASH ||
+        xp_reward < 0 || xp_reward > PLEB_MAX_XP ||
+        game->mode == GAME_MODE_ENCOUNTER ||
         !party_conscious(game) ||
         advantage < PLEB_ADVANTAGE_NORMAL ||
         advantage >= PLEB_ADVANTAGE_COUNT)
         return GAME_EVENT_NONE;
     clear_field_encounter(game);
-    game->enemy_count = group->enemy_count;
+    game->enemy_count = enemy_count;
     for (index = 0; index < PLEB_ENEMY_SLOTS; ++index) {
         pleb_enemy_state *enemy = &game->enemies[index];
         (void)memset(enemy, 0, sizeof *enemy);
-        if (index < group->enemy_count) {
-            const pleb_enemy_def *definition = pleb_enemy(group->enemies[index]);
+        if (index < enemy_count) {
+            const pleb_enemy_def *definition = pleb_enemy(enemy_kinds[index]);
             int scale = game->story_stage * 2;
             if (!definition) return GAME_EVENT_NONE;
-            enemy->kind = group->enemies[index];
+            enemy->kind = enemy_kinds[index];
             enemy->max_hp = definition->max_hp + scale;
             enemy->hp = enemy->max_hp;
             enemy->mood = minimum_int(PLEB_MAX_MOOD,
@@ -2359,6 +2702,8 @@ game_event game_begin_group_with_advantage(
         }
     }
     game->encounter_group = group_index;
+    game->encounter_cash_reward = cash_reward;
+    game->encounter_xp_reward = xp_reward;
     game->scripted_battle_object = scripted_object;
     game->target_enemy = first_active_enemy(game);
     game->battle_round = 1;
@@ -2395,6 +2740,17 @@ game_event game_begin_group_with_advantage(
     build_action_order(game);
     advance_action_order(game);
     return GAME_EVENT_ENCOUNTER;
+}
+
+game_event game_begin_group_with_advantage(
+    game_state *game, int group_index, int scripted_object,
+    pleb_encounter_advantage advantage)
+{
+    const pleb_group_def *group = pleb_group(group_index);
+    if (!group) return GAME_EVENT_NONE;
+    return begin_composite_group(
+        game, group_index, scripted_object, advantage,
+        group->enemies, group->enemy_count, group->cash, group->xp);
 }
 
 game_event game_begin_group(game_state *game, int group_index,
@@ -2461,7 +2817,8 @@ game_event game_move(game_state *game, int dx, int dy)
             game, field_index,
             field_player_contact_advantage(
                 &game->field_enemies[field_index], dx, dy));
-        if (game->mode != GAME_MODE_ENCOUNTER) {
+        if (game->mode != GAME_MODE_ENCOUNTER &&
+            encounter_event != GAME_EVENT_INSTANT_VICTORY) {
             game->player_x -= dx;
             game->player_y -= dy;
             game->steps--;
@@ -4020,6 +4377,105 @@ static bool unused_field_enemy_clear(
            field->wait_steps == 0 && field->respawn_steps == 0;
 }
 
+static bool encounter_metadata_valid(const game_state *game)
+{
+    const pleb_group_def *base_group;
+    int expected_kinds[PLEB_ENEMY_SLOTS] = {-1, -1, -1};
+    int expected_count;
+    int expected_cash;
+    int expected_xp;
+    int index;
+    int actor_count = 0;
+    uint32_t valid_field_mask =
+        PLEB_FIELD_ENEMY_COUNT >= 32u ?
+        UINT32_MAX :
+        (UINT32_C(1) << (unsigned int)PLEB_FIELD_ENEMY_COUNT) -
+            UINT32_C(1);
+    if (!game) return false;
+    if (game->mode != GAME_MODE_ENCOUNTER)
+        return game->field_encounter_enemy == -1 &&
+               game->field_encounter_mask == UINT32_C(0) &&
+               game->encounter_cash_reward == 0 &&
+               game->encounter_xp_reward == 0;
+    base_group = pleb_group(game->encounter_group);
+    if (!base_group || game->encounter_cash_reward < 0 ||
+        game->encounter_cash_reward > PLEB_MAX_CASH ||
+        game->encounter_xp_reward < 0 ||
+        game->encounter_xp_reward > PLEB_MAX_XP ||
+        (game->field_encounter_mask & ~valid_field_mask) != UINT32_C(0))
+        return false;
+    expected_count = base_group->enemy_count;
+    expected_cash = base_group->cash;
+    expected_xp = base_group->xp;
+    for (index = 0; index < expected_count; ++index)
+        expected_kinds[index] = base_group->enemies[index];
+    if (game->field_encounter_enemy < 0) {
+        return game->field_encounter_mask == UINT32_C(0) &&
+               game->encounter_cash_reward == expected_cash &&
+               game->encounter_xp_reward == expected_xp;
+    } else {
+        const pleb_field_enemy_def *source =
+            pleb_field_enemy(game->field_encounter_enemy);
+        uint32_t source_bit =
+            UINT32_C(1) <<
+            (unsigned int)game->field_encounter_enemy;
+        if (!source || source->group != game->encounter_group ||
+            game->scripted_battle_object >= 0 ||
+            (game->field_encounter_mask & source_bit) == UINT32_C(0))
+            return false;
+        for (index = 0;
+             (size_t)index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+            const pleb_field_enemy_def *candidate;
+            const pleb_group_def *candidate_group;
+            if ((game->field_encounter_mask &
+                 (UINT32_C(1) << (unsigned int)index)) == UINT32_C(0))
+                continue;
+            actor_count++;
+            if (game->field_enemies[index].mode !=
+                PLEB_FIELD_DESPAWN)
+                return false;
+            if (index == game->field_encounter_enemy) continue;
+            candidate = pleb_field_enemy(index);
+            candidate_group =
+                candidate ? pleb_group(candidate->group) : NULL;
+            if (!candidate || !candidate_group ||
+                expected_count >= PLEB_ENEMY_SLOTS ||
+                !base_group->join_family ||
+                !candidate_group->join_family ||
+                strcmp(base_group->join_family,
+                       candidate_group->join_family) != 0 ||
+                !field_join_geometry(
+                    game, game->field_encounter_enemy, index))
+                return false;
+            expected_kinds[expected_count++] =
+                candidate_group->enemies[0];
+            expected_cash = capped_add(
+                expected_cash,
+                proportional_group_reward(
+                    candidate_group->cash,
+                    candidate_group->enemy_count),
+                PLEB_MAX_CASH);
+            expected_xp = capped_add(
+                expected_xp,
+                proportional_group_reward(
+                    candidate_group->xp,
+                    candidate_group->enemy_count),
+                PLEB_MAX_XP);
+        }
+        if (actor_count < 1 ||
+            actor_count > PLEB_FIELD_ENCOUNTER_ACTOR_CAP)
+            return false;
+    }
+    if (game->enemy_count != expected_count ||
+        game->encounter_cash_reward != expected_cash ||
+        game->encounter_xp_reward != expected_xp)
+        return false;
+    for (index = 0; index < expected_count; ++index)
+        if (game->enemies[index].kind != expected_kinds[index])
+            return false;
+    return true;
+}
+
 bool game_validate(const game_state *game, char *error, size_t error_size)
 {
     const char *message = NULL;
@@ -4315,6 +4771,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                 message = "enemy state is invalid";
         }
     }
+    if (!message && !encounter_metadata_valid(game))
+        message = "encounter source or reward metadata is invalid";
     if (!message && game->campaign_complete &&
         (game->story_stage < 5 || game->mode != GAME_MODE_COMPLETE))
         message = "campaign ended before its final chapter";
@@ -4508,7 +4966,10 @@ size_t game_save_encode(const game_state *game,
         write_int(payload, &offset, field->respawn_steps);
     }
     write_int(payload, &offset, game->field_encounter_enemy);
-    return offset == GAME_V10_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    write_field(payload, &offset, game->field_encounter_mask);
+    write_int(payload, &offset, game->encounter_cash_reward);
+    write_int(payload, &offset, game->encounter_xp_reward);
+    return offset == GAME_V11_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -4544,6 +5005,16 @@ static void apply_v4_migration_defaults(game_state *restored)
     refresh_member_psi(restored, PLEB_ROLE_INVENTOR);
 }
 
+static void migrate_encounter_reward_defaults(game_state *restored)
+{
+    const pleb_group_def *group;
+    if (!restored || restored->mode != GAME_MODE_ENCOUNTER) return;
+    group = pleb_group(restored->encounter_group);
+    if (!group) return;
+    restored->encounter_cash_reward = group->cash;
+    restored->encounter_xp_reward = group->xp;
+}
+
 static bool decode_legacy(game_state *game, const uint8_t *payload,
                           size_t payload_size)
 {
@@ -4574,8 +5045,9 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     restored.rng = get_u32(payload + 36u);
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
+    migrate_encounter_reward_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 10.");
+    set_message(&restored, "Version-1 save migrated into campaign version 11.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -4662,8 +5134,9 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     restored.flash_ticks = 0;
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
+    migrate_encounter_reward_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 10.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 11.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -4788,6 +5261,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     if ((restored.joined_mask & ~UINT32_C(7)) != 0u) return false;
     apply_v4_migration_defaults(&restored);
     migrate_action_order(&restored);
+    migrate_encounter_reward_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
     if (offset > GAME_V3_BYTES) return false;
     for (padding = offset; padding < GAME_V3_BYTES; ++padding)
@@ -4817,7 +5291,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                           bool has_tactics_metadata,
                           bool has_defense_metadata,
                           bool has_tutorial_metadata,
-                          bool has_field_metadata)
+                          bool has_field_metadata,
+                          bool has_join_metadata)
 {
     game_state restored;
     size_t offset = 8u;
@@ -5033,11 +5508,43 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         if (!read_int(payload, payload_size, &offset,
                       &restored.field_encounter_enemy))
             return false;
+        if (expected_version == GAME_V10_VERSION) {
+            for (index = GAME_V10_FIELD_ENEMY_COUNT;
+                 (size_t)index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+                if (!unused_field_enemy_clear(
+                        &restored.field_enemies[index]))
+                    return false;
+                reset_field_enemy(&restored, index);
+            }
+        }
+    }
+    if (has_join_metadata) {
+        if (!read_u32(payload, payload_size, &offset,
+                      &restored.field_encounter_mask) ||
+            !read_int(payload, payload_size, &offset,
+                      &restored.encounter_cash_reward) ||
+            !read_int(payload, payload_size, &offset,
+                      &restored.encounter_xp_reward))
+            return false;
+    } else {
+        const pleb_group_def *group =
+            restored.mode == GAME_MODE_ENCOUNTER ?
+            pleb_group(restored.encounter_group) : NULL;
+        restored.field_encounter_mask =
+            restored.field_encounter_enemy >= 0 &&
+            (size_t)restored.field_encounter_enemy <
+                PLEB_FIELD_ENEMY_COUNT ?
+            UINT32_C(1) <<
+                (unsigned int)restored.field_encounter_enemy :
+            UINT32_C(0);
+        restored.encounter_cash_reward = group ? group->cash : 0;
+        restored.encounter_xp_reward = group ? group->xp : 0;
     }
     restored.quit = false;
     if (!has_field_metadata)
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_field_metadata ? GAME_V10_USED_BYTES :
+    if (offset != (has_join_metadata ? GAME_V11_USED_BYTES :
+                   has_field_metadata ? GAME_V10_USED_BYTES :
                    has_tutorial_metadata ? GAME_V9_USED_BYTES :
                    has_defense_metadata ? GAME_V8_USED_BYTES :
                    has_tactics_metadata ? GAME_V7_USED_BYTES :
@@ -5058,6 +5565,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else {
         set_message(&restored,
+                    has_join_metadata ?
+                    "Campaign version 11 restored with linked field groups." :
                     has_field_metadata ?
                     "Campaign version 10 restored with visible field enemies." :
                     has_tutorial_metadata ?
@@ -5081,7 +5590,7 @@ static bool decode_v4(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V4_VERSION, GAME_V4_BYTES,
-                         false, false, false, false, false, false);
+                         false, false, false, false, false, false, false);
 }
 
 static bool decode_v5(game_state *game, const uint8_t *payload,
@@ -5089,7 +5598,7 @@ static bool decode_v5(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V5_VERSION, GAME_V9_BYTES,
-                         true, false, false, false, false, false);
+                         true, false, false, false, false, false, false);
 }
 
 static bool decode_v6(game_state *game, const uint8_t *payload,
@@ -5097,7 +5606,7 @@ static bool decode_v6(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V6_VERSION, GAME_V9_BYTES,
-                         true, true, false, false, false, false);
+                         true, true, false, false, false, false, false);
 }
 
 static bool decode_v7(game_state *game, const uint8_t *payload,
@@ -5105,7 +5614,7 @@ static bool decode_v7(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V7_VERSION, GAME_V9_BYTES,
-                         true, true, true, false, false, false);
+                         true, true, true, false, false, false, false);
 }
 
 static bool decode_v8(game_state *game, const uint8_t *payload,
@@ -5113,7 +5622,7 @@ static bool decode_v8(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V8_VERSION, GAME_V9_BYTES,
-                         true, true, true, true, false, false);
+                         true, true, true, true, false, false, false);
 }
 
 static bool decode_v9(game_state *game, const uint8_t *payload,
@@ -5121,15 +5630,23 @@ static bool decode_v9(game_state *game, const uint8_t *payload,
 {
     return decode_modern(game, payload, payload_size,
                          GAME_V9_VERSION, GAME_V9_BYTES,
-                         true, true, true, true, true, false);
+                         true, true, true, true, true, false, false);
 }
 
 static bool decode_v10(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
+                         GAME_V10_VERSION, GAME_V10_BYTES,
+                         true, true, true, true, true, true, false);
+}
+
+static bool decode_v11(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
                          (uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES,
-                         true, true, true, true, true, true);
+                         true, true, true, true, true, true, true);
 }
 
 typedef struct save_decode_context {
@@ -5214,6 +5731,13 @@ static bool migrate_v10(kilixstate_reader *reader, void *context)
         decode_v10(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v11(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v11(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -5227,7 +5751,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V7_VERSION, GAME_V9_BYTES - 4u, false, migrate_v7},
         {GAME_V8_VERSION, GAME_V9_BYTES - 4u, false, migrate_v8},
         {GAME_V9_VERSION, GAME_V9_BYTES - 4u, false, migrate_v9},
-        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v10}
+        {GAME_V10_VERSION, GAME_V10_BYTES - 4u, false, migrate_v10},
+        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v11}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -5457,6 +5982,18 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         (UINT32_C(1) << PLEB_FIELD_MODE_COUNT) - UINT32_C(1);
     const uint32_t expected_advantages =
         (UINT32_C(1) << PLEB_ADVANTAGE_COUNT) - UINT32_C(1);
+    const uint32_t expected_joins =
+        GAME_REPLAY_JOIN_RANGE | GAME_REPLAY_JOIN_WALL |
+        GAME_REPLAY_JOIN_CAP | GAME_REPLAY_JOIN_INCOMPATIBLE |
+        GAME_REPLAY_JOIN_CLEANUP;
+    const uint32_t expected_instants =
+        GAME_REPLAY_INSTANT_ELIGIBLE |
+        GAME_REPLAY_INSTANT_LOW_LEVEL |
+        GAME_REPLAY_INSTANT_DANGEROUS |
+        GAME_REPLAY_INSTANT_STATUS |
+        GAME_REPLAY_INSTANT_BOSS |
+        GAME_REPLAY_INSTANT_AMBUSH |
+        GAME_REPLAY_INSTANT_REWARDS;
     pleb_field_replay_report result = {0};
     game_state game;
     game_state restored;
@@ -5464,6 +6001,9 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     int old_x;
     int old_y;
     int old_distance;
+    int old_cash;
+    int old_xp;
+    int old_item;
     int guard;
     game_event event;
     result.hash = UINT32_C(2166136261);
@@ -5566,8 +6106,11 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
         !game_save_decode(&restored, payload, sizeof payload) ||
         restored.field_encounter_enemy != 0 ||
+        restored.field_encounter_mask != UINT32_C(1) ||
         restored.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
         restored.encounter_advantage != PLEB_ADVANTAGE_PARTY ||
+        restored.encounter_cash_reward != PLEB_GROUPS[0].cash ||
+        restored.encounter_xp_reward != PLEB_GROUPS[0].xp ||
         game_save_encode(&restored, payload) != GAME_SAVE_BYTES)
         return fail_test(error, error_size,
                          "field encounter did not round-trip atomically");
@@ -5579,7 +6122,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     if (restored.field_enemies[0].mode != PLEB_FIELD_IDLE ||
         restored.field_enemies[0].x != PLEB_FIELD_ENEMIES[0].x ||
         restored.field_enemies[0].y != PLEB_FIELD_ENEMIES[0].y ||
-        restored.field_encounter_enemy != -1)
+        restored.field_encounter_enemy != -1 ||
+        restored.field_encounter_mask != UINT32_C(0) ||
+        restored.encounter_cash_reward != 0 ||
+        restored.encounter_xp_reward != 0)
         return fail_test(error, error_size,
                          "despawned field enemy did not safely respawn");
     result.respawns++;
@@ -5627,6 +6173,218 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     field_replay_record_contact(&result, &game);
 
     game_init(&game);
+    isolate_field_enemy(&game, 0);
+    reset_field_enemy(&game, 1);
+    set_field_replay_level(&game, 2);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[1].x = 13;
+    game.field_enemies[1].y = 3;
+    if (!game_field_enemies_can_join(&game, 0, 1) ||
+        game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN ||
+        game.mode != GAME_MODE_ENCOUNTER ||
+        game.enemy_count != PLEB_ENEMY_SLOTS ||
+        game.enemies[0].kind != PLEB_GROUPS[0].enemies[0] ||
+        game.enemies[1].kind != PLEB_GROUPS[0].enemies[1] ||
+        game.enemies[2].kind != PLEB_GROUPS[1].enemies[0] ||
+        game.field_encounter_enemy != 0 ||
+        game.field_encounter_mask != UINT32_C(3) ||
+        game.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
+        game.field_enemies[1].mode != PLEB_FIELD_DESPAWN ||
+        game.encounter_cash_reward !=
+            PLEB_GROUPS[0].cash +
+            proportional_group_reward(
+                PLEB_GROUPS[1].cash, PLEB_GROUPS[1].enemy_count) ||
+        game.encounter_xp_reward !=
+            PLEB_GROUPS[0].xp +
+            proportional_group_reward(
+                PLEB_GROUPS[1].xp, PLEB_GROUPS[1].enemy_count))
+        return fail_test(error, error_size,
+                         "compatible nearby field enemy did not join");
+    result.join_mask |= GAME_REPLAY_JOIN_RANGE;
+    result.joins++;
+    field_replay_record_contact(&result, &game);
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.field_encounter_mask != UINT32_C(3) ||
+        restored.enemy_count != PLEB_ENEMY_SLOTS ||
+        restored.encounter_cash_reward != game.encounter_cash_reward ||
+        restored.encounter_xp_reward != game.encounter_xp_reward)
+        return fail_test(error, error_size,
+                         "joined field encounter did not round-trip");
+    old_cash = restored.cash;
+    old_xp = restored.party[PLEB_ROLE_KID].xp;
+    old_item = restored.inventory[0];
+    for (guard = 0; guard < restored.enemy_count; ++guard) {
+        restored.enemies[guard].hp = 0;
+        restored.enemies[guard].condition = PLEB_ENEMY_NORMAL;
+    }
+    if (complete_battle(&restored) != GAME_EVENT_VICTORY ||
+        restored.mode != GAME_MODE_WORLD ||
+        restored.cash != old_cash + 23 ||
+        restored.party[PLEB_ROLE_KID].xp != old_xp + 24 ||
+        restored.inventory[0] != old_item + 1 ||
+        restored.field_encounter_enemy != -1 ||
+        restored.field_encounter_mask != UINT32_C(0) ||
+        restored.encounter_cash_reward != 0 ||
+        restored.encounter_xp_reward != 0 ||
+        restored.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
+        restored.field_enemies[1].mode != PLEB_FIELD_DESPAWN ||
+        !game_validate(&restored, error, error_size))
+        return fail_test(error, error_size,
+                         "joined field encounter cleanup or rewards failed");
+    result.join_mask |= GAME_REPLAY_JOIN_CLEANUP;
+
+    game_init(&game);
+    game.field_enemies[0].x = 17;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[1].x = 11;
+    game.field_enemies[1].y = 3;
+    if (field_distance(
+            game.field_enemies[0].x, game.field_enemies[0].y,
+            game.field_enemies[1].x, game.field_enemies[1].y) <=
+            PLEB_FIELD_JOIN_RADIUS ||
+        !field_cells_visible(
+            0, game.field_enemies[0].x, game.field_enemies[0].y,
+            game.field_enemies[1].x, game.field_enemies[1].y) ||
+        game_field_enemies_can_join(&game, 0, 1))
+        return fail_test(error, error_size,
+                         "out-of-range field enemy was allowed to join");
+    result.join_mask |= GAME_REPLAY_JOIN_RANGE;
+
+    game_init(&game);
+    game.field_enemies[0].x = 4;
+    game.field_enemies[0].y = 1;
+    game.field_enemies[1].x = 4;
+    game.field_enemies[1].y = 3;
+    if (field_distance(
+            game.field_enemies[0].x, game.field_enemies[0].y,
+            game.field_enemies[1].x, game.field_enemies[1].y) >
+            PLEB_FIELD_JOIN_RADIUS ||
+        field_cells_visible(
+            0, game.field_enemies[0].x, game.field_enemies[0].y,
+            game.field_enemies[1].x, game.field_enemies[1].y) ||
+        game_field_enemies_can_join(&game, 0, 1))
+        return fail_test(error, error_size,
+                         "wall did not block field enemy joining");
+    result.join_mask |= GAME_REPLAY_JOIN_WALL;
+
+    game_init(&game);
+    game.field_enemies[4].x = 13;
+    game.field_enemies[4].y = 9;
+    game.field_enemies[7].x = 17;
+    game.field_enemies[7].y = 9;
+    if (!field_join_geometry(&game, 4, 7) ||
+        strcmp(
+            PLEB_GROUPS[PLEB_FIELD_ENEMIES[4].group].join_family,
+            PLEB_GROUPS[PLEB_FIELD_ENEMIES[7].group].join_family) != 0 ||
+        PLEB_GROUPS[4].enemy_count != PLEB_ENEMY_SLOTS ||
+        game_field_enemies_can_join(&game, 4, 7))
+        return fail_test(error, error_size,
+                         "full encounter ignored the joining cap");
+    result.join_mask |= GAME_REPLAY_JOIN_CAP;
+
+    game_init(&game);
+    game.field_enemies[2].x = 5;
+    game.field_enemies[2].y = 5;
+    game.field_enemies[4].x = 9;
+    game.field_enemies[4].y = 5;
+    if (!field_join_geometry(&game, 2, 4) ||
+        strcmp(PLEB_GROUPS[2].join_family,
+               PLEB_GROUPS[4].join_family) == 0 ||
+        game_field_enemies_can_join(&game, 2, 4))
+        return fail_test(error, error_size,
+                         "incompatible field groups were allowed to join");
+    result.join_mask |= GAME_REPLAY_JOIN_INCOMPATIBLE;
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    set_field_replay_level(
+        &game, PLEB_FIELD_ENEMIES[0].flee_level +
+                   PLEB_FIELD_INSTANT_LEVEL_MARGIN - 1);
+    if (game_field_instant_victory_eligible(
+            &game, 0, PLEB_ADVANTAGE_NORMAL))
+        return fail_test(error, error_size,
+                         "underleveled party received instant victory");
+    result.instant_mask |= GAME_REPLAY_INSTANT_LOW_LEVEL;
+
+    set_field_replay_level(
+        &game, PLEB_FIELD_ENEMIES[0].flee_level +
+                   PLEB_FIELD_INSTANT_LEVEL_MARGIN);
+    if (!game_field_instant_victory_eligible(
+            &game, 0, PLEB_ADVANTAGE_NORMAL) ||
+        game_field_instant_victory_eligible(
+            &game, 0, PLEB_ADVANTAGE_ENEMY))
+        return fail_test(error, error_size,
+                         "instant victory level or ambush formula failed");
+    result.instant_mask |=
+        GAME_REPLAY_INSTANT_ELIGIBLE |
+        GAME_REPLAY_INSTANT_AMBUSH;
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    old_cash = game.cash;
+    old_xp = game.party[PLEB_ROLE_KID].xp;
+    old_item = game.inventory[0];
+    if (game_move(&game, 1, 0) !=
+            GAME_EVENT_INSTANT_VICTORY ||
+        game.mode != GAME_MODE_WORLD ||
+        game.player_x != 16 || game.player_y != 3 ||
+        game.steps != 1u ||
+        game.cash != old_cash + PLEB_GROUPS[0].cash ||
+        game.party[PLEB_ROLE_KID].xp !=
+            old_xp + PLEB_GROUPS[0].xp ||
+        game.inventory[0] != old_item + 1 ||
+        game.last_battle_outcome != PLEB_BATTLE_OUTCOME_VICTORY ||
+        game.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
+        game.field_encounter_enemy != -1 ||
+        game.field_encounter_mask != UINT32_C(0) ||
+        game.encounter_group != -1 ||
+        !game_validate(&game, error, error_size))
+        return fail_test(error, error_size,
+                         "instant field victory did not grant safe rewards");
+    result.instant_mask |= GAME_REPLAY_INSTANT_REWARDS;
+    result.instant_victories++;
+
+    game_init(&game);
+    set_field_replay_level(&game, PLEB_MAX_LEVEL);
+    if (game_field_instant_victory_eligible(
+            &game, 2, PLEB_ADVANTAGE_NORMAL))
+        return fail_test(error, error_size,
+                         "dangerous group received instant victory");
+    result.instant_mask |= GAME_REPLAY_INSTANT_DANGEROUS;
+    if (game_field_instant_victory_eligible(
+            &game, 1, PLEB_ADVANTAGE_NORMAL))
+        return fail_test(error, error_size,
+                         "status-critical group received instant victory");
+    result.instant_mask |= GAME_REPLAY_INSTANT_STATUS;
+    if (group_allows_instant_victory(pleb_group(5)))
+        return fail_test(error, error_size,
+                         "boss group received instant victory");
+    result.instant_mask |= GAME_REPLAY_INSTANT_BOSS;
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    reset_field_enemy(&game, 1);
+    set_field_replay_level(&game, PLEB_MAX_LEVEL);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[1].x = 13;
+    game.field_enemies[1].y = 3;
+    if (game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN ||
+        game.mode != GAME_MODE_ENCOUNTER ||
+        game.field_encounter_mask != UINT32_C(3))
+        return fail_test(error, error_size,
+                         "status-critical join did not block instant victory");
+    result.joins++;
+    (void)escape_battle(&game);
+
+    game_init(&game);
     game.field_enemies[0].x = PLEB_AREAS[0].start_x;
     game.field_enemies[0].y = PLEB_AREAS[0].start_y;
     if (game_validate(&game, NULL, 0u))
@@ -5647,6 +6405,22 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     if (game_validate(&game, NULL, 0u))
         return fail_test(error, error_size,
                          "inactive field encounter link was accepted");
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    reset_field_enemy(&game, 1);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[1].x = 13;
+    game.field_enemies[1].y = 3;
+    if (game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN)
+        return fail_test(error, error_size,
+                         "joined-link corruption setup failed");
+    game.field_encounter_mask = UINT32_C(1);
+    if (game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "partial joined encounter link was accepted");
     game_init(&game);
     game.field_enemies[0].x = 1;
     game.field_enemies[0].y = 10;
@@ -5688,7 +6462,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         restored.player_y != PLEB_FIELD_ENEMIES[0].y ||
         restored.field_enemies[0].mode != PLEB_FIELD_DESPAWN ||
         restored.field_enemies[0].respawn_steps != 1 ||
-        restored.field_encounter_enemy != -1)
+        restored.field_encounter_enemy != -1 ||
+        restored.field_encounter_mask != UINT32_C(0) ||
+        restored.encounter_cash_reward != 0 ||
+        restored.encounter_xp_reward != 0)
         return fail_test(error, error_size,
                          "legacy field-home overlap was not deferred");
 
@@ -5696,13 +6473,21 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         return false;
     result.hash = replay_hash_step(result.hash, result.behavior_mask);
     result.hash = replay_hash_step(result.hash, result.advantage_mask);
+    result.hash = replay_hash_step(result.hash, result.join_mask);
+    result.hash = replay_hash_step(result.hash, result.instant_mask);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.contacts);
+    result.hash = replay_hash_step(result.hash, (uint32_t)result.joins);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.instant_victories);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.respawns);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.safety_samples);
     if (result.behavior_mask != expected_behaviors ||
         result.advantage_mask != expected_advantages ||
-        result.contacts < 4 || result.respawns != 1 ||
+        result.join_mask != expected_joins ||
+        result.instant_mask != expected_instants ||
+        result.contacts < 5 || result.joins != 2 ||
+        result.instant_victories != 1 || result.respawns != 1 ||
         result.safety_samples != (int)(PLEB_AREA_COUNT * 128u))
         return fail_test(error, error_size,
                          "field replay coverage is incomplete");

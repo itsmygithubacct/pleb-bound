@@ -53,6 +53,9 @@ static game_audio_cue event_cue(game_event event)
     case GAME_EVENT_NOTICE: return GAME_AUDIO_NOTICE;
     case GAME_EVENT_PARTY_ADVANTAGE: return GAME_AUDIO_PARTY_ADVANTAGE;
     case GAME_EVENT_ENEMY_ADVANTAGE: return GAME_AUDIO_ENEMY_ADVANTAGE;
+    case GAME_EVENT_ENEMY_JOIN: return GAME_AUDIO_ENEMY_JOIN;
+    case GAME_EVENT_INSTANT_VICTORY:
+        return GAME_AUDIO_INSTANT_VICTORY;
     case GAME_EVENT_NONE:
     case GAME_EVENT_CONFIRM:
         return GAME_AUDIO_CONFIRM;
@@ -145,13 +148,14 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[52];
+    uint8_t suite_bytes[56];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
     size_t suite_offset = 0u;
     char formation_path[PATH_MAX];
     char field_path[PATH_MAX];
+    char join_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -174,6 +178,29 @@ static int render_test(const char *path)
     if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    game.player_x = 15;
+    game.player_y = 3;
+    game.field_enemies[0].x = 16;
+    game.field_enemies[0].y = 3;
+    game.field_enemies[1].x = 13;
+    game.field_enemies[1].y = 3;
+    if (game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(join_path, sizeof join_path,
+                           "%s.join.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof join_path ||
+        !sr_write_ppm(ki_td_soft_canvas(&renderer), join_path))
+        goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
@@ -391,7 +418,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=13 file=%s\n",
+                 "suite=%08x states=14 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -531,10 +558,11 @@ static int fixture_test(const char *directory)
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
-        "save-v9.hex"
+        "save-v9.hex", "save-v10.hex"
     };
     static const size_t sizes[] = {
-        40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u
+        40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
+        1024u
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
@@ -570,9 +598,18 @@ static int fixture_test(const char *directory)
                  (UINT32_C(1) << PLEB_ROLE_ODDBALL) :
                  UINT32_C(0)) ||
             game.field_encounter_enemy != -1 ||
-            game.field_enemies[0].x != PLEB_FIELD_ENEMIES[0].x ||
+            game.field_encounter_mask != UINT32_C(0) ||
+            game.encounter_cash_reward != 0 ||
+            game.encounter_xp_reward != 0 ||
+            game.field_enemies[0].x !=
+                (index >= 9u ? 16 : PLEB_FIELD_ENEMIES[0].x) ||
             game.field_enemies[0].y != PLEB_FIELD_ENEMIES[0].y ||
-            game.field_enemies[0].mode != PLEB_FIELD_IDLE ||
+            game.field_enemies[0].mode !=
+                (index >= 9u ? PLEB_FIELD_RETURN : PLEB_FIELD_IDLE) ||
+            game.field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].x !=
+                PLEB_FIELD_ENEMIES[PLEB_FIELD_ENEMY_SLOTS - 1].x ||
+            game.field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].y !=
+                PLEB_FIELD_ENEMIES[PLEB_FIELD_ENEMY_SLOTS - 1].y ||
             game.party[PLEB_ROLE_KID].physical_shield != 0 ||
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
@@ -586,7 +623,7 @@ static int fixture_test(const char *directory)
         }
     }
     (void)printf(
-        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8,9 target=%u\n",
+        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8,9,10 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -649,9 +686,12 @@ static int field_replay_test(void)
         return EXIT_FAILURE;
     }
     (void)printf(
-        "PASS field-replay behavior=%08x advantage=%08x contacts=%d "
+        "PASS field-replay behavior=%08x advantage=%08x join=%08x "
+        "instant=%08x contacts=%d joins=%d instant-wins=%d "
         "respawns=%d safety=%d hash=%08x\n",
-        report.behavior_mask, report.advantage_mask, report.contacts,
+        report.behavior_mask, report.advantage_mask,
+        report.join_mask, report.instant_mask, report.contacts,
+        report.joins, report.instant_victories,
         report.respawns, report.safety_samples, report.hash);
     return EXIT_SUCCESS;
 }

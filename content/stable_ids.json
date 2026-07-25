@@ -71,6 +71,16 @@
     "civic_mall",
     "moon_basement"
   ],
+  "field_enemies": [
+    "maple_meter",
+    "maple_pigeons",
+    "mall_patrol_west",
+    "mall_weather",
+    "mall_coupons",
+    "moon_weather",
+    "moon_coupons",
+    "mall_coupon_echo"
+  ],
   "cinematics": [
     "cin_dusk_arrival",
     "cin_raincheck_ledger",

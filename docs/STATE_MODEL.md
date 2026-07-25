@@ -35,7 +35,8 @@ unreachable homes, overlapping actors, blocked or object cells, area starts,
 door destinations, invalid radius ordering, and groups that are not available
 in their actor's area. Ordinary authored areas set their hidden step-encounter
 stride to zero, so their non-scripted encounters originate from visible actors.
-The shipped actor order is append-only because each v10 save slot addresses its
+The shipped actor order is append-only and mirrored by
+`content/stable_ids.json` because each v10-and-later save slot addresses its
 actor by that compiled order.
 
 One successful player step advances the field simulation once. Blocked
@@ -79,10 +80,32 @@ is even. These three outcomes enter the existing initiative policy and emit
 distinct color-independent text and audio cues.
 
 Encounter start first marks the source actor `DESPAWN`, assigns its cooldown,
-and stores a checked actor-to-battle link. If encounter construction fails, the
-actor state rolls back. Victory, surrender, escape, and defeat all clear the
-link while preserving the cooldown. Version-10 saves store actor position,
-facing, state, wait/cooldown timers, and the encounter link atomically.
+then considers compatible visible actors. A candidate must share the source
+group's authored join family, be no farther than five Manhattan cells away,
+have unobstructed tile sight, and not be fleeing. A source plus at most one
+candidate may participate, and the three-enemy battle cap is absolute. The
+source contributes its full authored group; the candidate contributes the
+single representative visible on the map and its rounded proportional share
+of group cash and XP. A code-native line and `+` markers expose a currently
+valid link before contact, while the battle header and log identify the join.
+
+All participating actors become `DESPAWN` together and are represented by a
+checked source index plus participant mask. If encounter construction fails,
+the complete game state rolls back. Victory, surrender, escape, and defeat all
+clear the links while preserving each cooldown. In-progress saves additionally
+store the exact composite cash/XP budget, and validation reconstructs the
+participant order, enemy kinds, and reward shares before accepting a load.
+
+Instant field victory is allowed only when every joined member is READY, no
+joined member has a negative condition, the opening is not an enemy ambush,
+and the strongest member is at least three levels above every participating
+actor's flee threshold. Every participating group must also be explicitly
+ordinary: boss, dangerous, and status-critical metadata each independently
+forbid instant resolution. Eligible contact never enters the battle mode,
+despawns the same actors, retains the successful player step, and applies the
+normal capped cash, XP, level, recovery, and drop reward path. The field replay
+checks the threshold, ambush exclusion, all three safety exclusions, exact
+rewards, and the absence of a battle scene.
 
 ## Battle sequence policy
 
@@ -287,23 +310,24 @@ full-shield status prevention, miss preservation, and two-hit PSI splitting.
 
 ## Save policy
 
-Version 10 is a canonical 1024-byte little-endian payload. It stores the full
+Version 11 is a canonical 1024-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
 presentation state, accessibility settings, transition state, an in-flight
 standard-attack pose, cinematic selection, and the four-member role-practice
 mask. It also stores every field actor's position, facing, behavior state,
-wait/cooldown timers, and the active field-encounter link. In-progress battle
-state additionally stores deterministic action tokens and scores, the current
-cursor, opening advantage, repeated run attempts, persistent Auto state,
-physical and ability shield strength/lifetime, counter strength/charges,
-reflection charges, and the last terminal battle outcome. Unused envelope
-bytes must be zero, so alternate or partially written encodings are rejected.
+wait/cooldown timers, active field-encounter source and participant mask, and
+the exact composite cash/XP reward budget. In-progress battle state
+additionally stores deterministic action tokens and scores, the current cursor,
+opening advantage, repeated run attempts, persistent Auto state, physical and
+ability shield strength/lifetime, counter strength/charges, reflection charges,
+and the last terminal battle outcome. Unused envelope bytes must be zero, so
+alternate or partially written encodings are rejected.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. Adding them therefore does not change the version-10 payload or any
+state. Adding them therefore does not change the version-11 payload or any
 legacy migration.
 
 The decoder dispatches only exact known layouts:
@@ -318,9 +342,13 @@ The decoder dispatches only exact known layouts:
 - v8: 768-byte battle state with shield, counter, and reflection state
 - v9: 768-byte campaign state with persistent role-practice progress
 - v10: 1024-byte campaign state with visible field-enemy state
+- v11: 1024-byte campaign state with joined-source masks and composite rewards
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
+V10 preserves its seven authored actor slots, initializes the appended eighth
+actor at its authored home, converts its optional single source index into a
+one-bit participant mask, and reconstructs the base group reward budget.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -335,9 +363,9 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 preserves its
-role-practice mask. Each v1-v9 legacy layout has a checked golden fixture in
-`tests/fixtures/`.
+Every v1-v8 save begins with all four role tutorials unseen; v9 and v10
+preserve their role-practice mask. Each v1-v10 legacy layout has a checked
+golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
 selections, unsafe cash or inventory values, inconsistent dialogue/battle/

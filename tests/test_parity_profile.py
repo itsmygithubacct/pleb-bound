@@ -41,6 +41,7 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["requirement_count"], 87)
         self.assertEqual(sum(first["status_counts"].values()), 87)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
+        self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
 
     def test_rejects_omitted_requirement(self) -> None:
         profile = deepcopy(self.profile)
@@ -78,6 +79,17 @@ class ParityProfileTests(unittest.TestCase):
             registry["party"][1], registry["party"][0]
         )
         with self.assertRaisesRegex(ValueError, "preserve.*order"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_field_actor_slots(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["field_enemies"][0], registry["field_enemies"][1] = (
+            registry["field_enemies"][1],
+            registry["field_enemies"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "field-enemy stable ids"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
             )

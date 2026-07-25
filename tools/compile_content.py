@@ -332,14 +332,18 @@ def validate(data: object) -> dict:
     for group in groups:
         context = f"group {identifier(group, 'group')}"
         members = group.get("enemies")
+        join_family = require_string(group, "join_family", context)
+        if not join_family.replace("_", "").isalnum():
+            fail(f"{context}.join_family must be an identifier")
         if not isinstance(members, list) or not 1 <= len(members) <= MAX_ENEMIES:
             fail(f"{context}.enemies must contain one to {MAX_ENEMIES} ids")
         if not all(is_integer(v) and 0 <= v < len(enemies) for v in members):
             fail(f"{context}.enemies contains an unknown enemy")
         bounded_integer(group, "cash", 0, MAX_CASH)
         bounded_integer(group, "xp", 0, MAX_CASH)
-        if not isinstance(group.get("boss", False), bool):
-            fail(f"{context}.boss must be boolean")
+        for field in ("boss", "dangerous", "status_critical"):
+            if not isinstance(group.get(field, False), bool):
+                fail(f"{context}.{field} must be boolean")
     for area in areas:
         if not all(0 <= value < len(groups) for value in area["encounter_groups"]):
             fail(f"area {area['id']} references an unknown group")
@@ -589,9 +593,22 @@ def emit(data: dict, source_bytes: bytes) -> str:
     for group in data["groups"]:
         members = list(group["enemies"]) + [-1] * (MAX_ENEMIES - len(group["enemies"]))
         lines.append("    {")
-        lines.append(f"        .id = {c_string(group['id'])}, .enemies = {{{', '.join(map(str, members))}}},")
+        lines.append(
+            f"        .id = {c_string(group['id'])}, "
+            f".join_family = {c_string(group['join_family'])},"
+        )
+        lines.append(f"        .enemies = {{{', '.join(map(str, members))}}},")
         lines.append(f"        .enemy_count = {len(group['enemies'])}, .cash = {group['cash']},")
-        lines.append(f"        .xp = {group['xp']}, .boss = {'true' if group.get('boss', False) else 'false'}")
+        lines.append(
+            f"        .xp = {group['xp']}, "
+            f".boss = {'true' if group.get('boss', False) else 'false'},"
+        )
+        lines.append(
+            f"        .dangerous = "
+            f"{'true' if group.get('dangerous', False) else 'false'}, "
+            f".status_critical = "
+            f"{'true' if group.get('status_critical', False) else 'false'}"
+        )
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_GROUP_COUNT = {len(data['groups'])}u;", ""])
 

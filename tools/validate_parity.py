@@ -46,6 +46,7 @@ REGISTRY_KEYS = {
     "milestones",
     "services",
     "destinations",
+    "field_enemies",
     "cinematics",
 }
 
@@ -103,6 +104,10 @@ def validate_registry(registry: object, campaign: object,
         campaign.get("areas"), "campaign areas"
     ):
         fail("destination stable ids do not match campaign area ids")
+    if registry["field_enemies"] != id_list(
+        campaign.get("field_enemies"), "campaign field enemies"
+    ):
+        fail("field-enemy stable ids do not match campaign actor ids")
     if not isinstance(cinematics, dict):
         fail("cinematic index root must be an object")
     if registry["cinematics"] != id_list(

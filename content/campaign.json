@@ -129,21 +129,22 @@
     {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 8, "defense": 6, "speed": 12, "accuracy": 92, "evasion": 8, "damage_variance": 3, "hits": 3, "status_resistance": 60, "psi_immunities": ["mood", "sleep"], "attack_kind": "ability", "dispel": "all", "timing": "double", "inflicts": "dizzy", "status_chance": 52, "surrender_threshold": 30}
   ],
   "groups": [
-    {"id": "curbside_fees", "enemies": [0, 3], "cash": 16, "xp": 16},
-    {"id": "pigeon_meeting", "enemies": [1, 1], "cash": 14, "xp": 15},
-    {"id": "mall_patrol", "enemies": [2, 4], "cash": 24, "xp": 26},
-    {"id": "weather_committee", "enemies": [5, 6], "cash": 28, "xp": 30},
-    {"id": "retail_nightmare", "enemies": [3, 1, 4], "cash": 30, "xp": 34},
-    {"id": "lunar_discipline", "enemies": [7, 5, 5], "cash": 60, "xp": 72, "boss": true}
+    {"id": "curbside_fees", "enemies": [0, 3], "cash": 16, "xp": 16, "join_family": "neighborhood", "dangerous": false, "status_critical": false},
+    {"id": "pigeon_meeting", "enemies": [1, 1], "cash": 14, "xp": 15, "join_family": "neighborhood", "dangerous": false, "status_critical": true},
+    {"id": "mall_patrol", "enemies": [2, 4], "cash": 24, "xp": 26, "join_family": "civic", "dangerous": true, "status_critical": false},
+    {"id": "weather_committee", "enemies": [5, 6], "cash": 28, "xp": 30, "join_family": "civic", "dangerous": false, "status_critical": true},
+    {"id": "retail_nightmare", "enemies": [3, 1, 4], "cash": 30, "xp": 34, "join_family": "retail", "dangerous": false, "status_critical": false},
+    {"id": "lunar_discipline", "enemies": [7, 5, 5], "cash": 60, "xp": 72, "boss": true, "join_family": "lunar", "dangerous": true, "status_critical": true}
   ],
   "field_enemies": [
     {"id": "maple_meter", "area": 0, "position": [17, 3], "group": 0, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 5, "respawn_steps": 8},
-    {"id": "maple_pigeons", "area": 0, "position": [6, 5], "group": 1, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 6, "respawn_steps": 9},
+    {"id": "maple_pigeons", "area": 0, "position": [12, 3], "group": 1, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 6, "respawn_steps": 9},
     {"id": "mall_patrol_west", "area": 2, "position": [5, 5], "group": 2, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 9, "respawn_steps": 10},
-    {"id": "mall_weather", "area": 2, "position": [17, 5], "group": 3, "patrol_radius": 3, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 12, "respawn_steps": 12},
+    {"id": "mall_weather", "area": 2, "position": [10, 5], "group": 3, "patrol_radius": 3, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 12, "respawn_steps": 12},
     {"id": "mall_coupons", "area": 2, "position": [13, 9], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 10, "respawn_steps": 10},
     {"id": "moon_weather", "area": 3, "position": [5, 3], "group": 3, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 12, "respawn_steps": 12},
-    {"id": "moon_coupons", "area": 3, "position": [14, 6], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 11, "respawn_steps": 11}
+    {"id": "moon_coupons", "area": 3, "position": [14, 6], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 11, "respawn_steps": 11},
+    {"id": "mall_coupon_echo", "area": 2, "position": [17, 9], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 3, "flee_level": 10, "respawn_steps": 10}
   ],
   "objects": [
     {"id": "beryl", "area": 0, "position": [5, 1], "kind": "npc", "script": "gift", "set_stage": 1, "flag": 0, "once": true, "reward_item": 0, "reward_cash": 4, "join_actor": 3, "dialogue": ["BERYL: The mailboxes have started voting.", "BERYL: Take this sandwich. Democracy is hungry. I am coming with you."]},

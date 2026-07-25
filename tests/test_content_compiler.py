@@ -29,6 +29,8 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
         self.assertIn("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[]", first)
+        self.assertIn('.join_family = "neighborhood"', first)
+        self.assertIn(".status_critical = true", first)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
@@ -213,7 +215,28 @@ class CampaignCompilerTests(unittest.TestCase):
     def test_rejects_too_few_field_enemies(self) -> None:
         data = deepcopy(self.data)
         data["field_enemies"].pop()
+        data["field_enemies"].pop()
         with self.assertRaisesRegex(ValueError, "requires 7 to 8"):
+            COMPILER.validate(data)
+
+    def test_rejects_too_many_field_enemies(self) -> None:
+        data = deepcopy(self.data)
+        extra = deepcopy(data["field_enemies"][0])
+        extra["id"] = "too_many"
+        data["field_enemies"].append(extra)
+        with self.assertRaisesRegex(ValueError, "requires 7 to 8"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_group_join_family(self) -> None:
+        data = deepcopy(self.data)
+        data["groups"][0]["join_family"] = "not a family"
+        with self.assertRaisesRegex(ValueError, "join_family"):
+            COMPILER.validate(data)
+
+    def test_rejects_non_boolean_instant_safety_flag(self) -> None:
+        data = deepcopy(self.data)
+        data["groups"][0]["dangerous"] = 1
+        with self.assertRaisesRegex(ValueError, "dangerous must be boolean"):
             COMPILER.validate(data)
 
     def test_rejects_field_enemy_on_transition(self) -> None:

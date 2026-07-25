@@ -213,6 +213,16 @@ bool pleb_content_validate(char *error, size_t error_size)
              ~valid_immunities) != 0u)
             message = "compiled enemy attack or immunity is invalid";
     }
+    for (index = 0u; !message && index < PLEB_GROUP_COUNT; ++index) {
+        const pleb_group_def *group = &PLEB_GROUPS[index];
+        if (!group->id || !group->join_family ||
+            group->join_family[0] == '\0' ||
+            group->enemy_count < 1 ||
+            group->enemy_count > PLEB_ENEMY_SLOTS ||
+            group->cash < 0 || group->cash > PLEB_MAX_CASH ||
+            group->xp < 0 || group->xp > PLEB_MAX_XP)
+            message = "compiled encounter group is invalid";
+    }
     for (index = 0u; !message && index < PLEB_FIELD_ENEMY_COUNT; ++index) {
         const pleb_field_enemy_def *field = &PLEB_FIELD_ENEMIES[index];
         const pleb_area_def *area = pleb_area(field->area);

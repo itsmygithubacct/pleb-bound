@@ -179,6 +179,7 @@ sanitize:
 		$(MAKE) test CC=clang CFLAGS="$(SANITIZE_CFLAGS)"
 
 release-gate:
+	$(MAKE) clean
 	$(MAKE) test
 	$(MAKE) test-fixtures
 	$(MAKE) test-shared
@@ -298,7 +299,7 @@ test-package: package
 		build/package-root/usr/bin/$(BIN) --selftest
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --audio-test | \
-		rg 'semantic-cues=23$$'
+		rg 'semantic-cues=25$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
@@ -313,7 +314,7 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --selftest
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
-		rg 'semantic-cues=23$$'
+		rg 'semantic-cues=25$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'

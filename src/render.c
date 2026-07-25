@@ -385,6 +385,40 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
     size_t index;
     if (game->mode == GAME_MODE_ENCOUNTER) return;
     for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        size_t candidate;
+        const pleb_field_enemy_def *left = &PLEB_FIELD_ENEMIES[index];
+        const pleb_field_enemy_state *left_state =
+            &game->field_enemies[index];
+        if (left->area != game->area ||
+            left_state->mode == PLEB_FIELD_DESPAWN)
+            continue;
+        for (candidate = index + 1u;
+             candidate < PLEB_FIELD_ENEMY_COUNT; ++candidate) {
+            const pleb_field_enemy_def *right =
+                &PLEB_FIELD_ENEMIES[candidate];
+            const pleb_field_enemy_state *right_state =
+                &game->field_enemies[candidate];
+            float left_x;
+            float left_y;
+            float right_x;
+            float right_y;
+            if (right->area != game->area ||
+                right_state->mode == PLEB_FIELD_DESPAWN ||
+                (!game_field_enemies_can_join(
+                     game, (int)index, (int)candidate) &&
+                 !game_field_enemies_can_join(
+                     game, (int)candidate, (int)index)))
+                continue;
+            left_x = MAP_X + (float)left_state->x * TILE_W + 6.5f;
+            left_y = MAP_Y + (float)left_state->y * TILE_H + 3.0f;
+            right_x = MAP_X + (float)right_state->x * TILE_W + 6.5f;
+            right_y = MAP_Y + (float)right_state->y * TILE_H + 3.0f;
+            ki_td_soft_line(
+                renderer, view, left_x, left_y, right_x, right_y,
+                1.0f, palette->accent, 0.42f);
+        }
+    }
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
         const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
         const pleb_field_enemy_state *field = &game->field_enemies[index];
         const pleb_group_def *group;
@@ -395,6 +429,7 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
         int facing_x = 0;
         int facing_y = 0;
         bool drawn;
+        bool join_link = false;
         const char *marker = NULL;
         uint32_t marker_color = palette->accent;
         if (definition->area != game->area ||
@@ -402,6 +437,19 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
             continue;
         group = pleb_group(definition->group);
         if (!group || group->enemy_count < 1) continue;
+        {
+            size_t candidate;
+            for (candidate = 0u;
+                 candidate < PLEB_FIELD_ENEMY_COUNT; ++candidate)
+                if (candidate != index &&
+                    (game_field_enemies_can_join(
+                         game, (int)index, (int)candidate) ||
+                     game_field_enemies_can_join(
+                         game, (int)candidate, (int)index))) {
+                    join_link = true;
+                    break;
+                }
+        }
         enemy_kind = group->enemies[0];
         px = MAP_X + (float)field->x * TILE_W;
         py = MAP_Y + (float)field->y * TILE_H;
@@ -451,6 +499,9 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
         if (marker)
             text_at(canvas, view, px + 4.0f, py - 9.0f,
                     marker, marker_color, 1);
+        if (join_link)
+            text_at(canvas, view, px + 9.0f, py - 8.0f,
+                    "+", palette->text, 1);
     }
 }
 
@@ -872,6 +923,20 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     if (game->auto_battle)
         text_at(canvas, ui_view, 218.0f, 35.0f,
                 "AUTO ON // X STOP", palette->accent, 1);
+    if (game->field_encounter_mask != UINT32_C(0)) {
+        int linked = 0;
+        uint32_t mask = game->field_encounter_mask;
+        while (mask != UINT32_C(0)) {
+            linked += (mask & UINT32_C(1)) != UINT32_C(0) ? 1 : 0;
+            mask >>= 1;
+        }
+        if (linked > 1) {
+            (void)snprintf(
+                label, sizeof label, "FIELD LINK x%d // +JOIN", linked);
+            text_at(canvas, ui_view, 178.0f, 96.0f,
+                    label, palette->accent, 1);
+        }
+    }
     {
         int score =
             game->action_order_cursor > 0 &&

@@ -57,13 +57,18 @@ schema or scripting runtime.
   dispel. Hostile turns visibly use each enemy's authored attack pose and
   trace the hit to the targeted party or guest card, which holds its authored
   hurt frame while rolling HP changes.
-- Seven authored field actors replace ordinary step-count encounters. They
+- Eight authored field actors replace ordinary step-count encounters. They
   idle, patrol, visibly notice, chase, flee from an outmatched party, return
   home, despawn for battle, and safely respawn. Seeded pathing keeps actors off
   objects, area starts, and door destinations. Entering an enemy from behind
   grants a party opening; an enemy reaching the party from behind causes an
   ambush; front and side contact remain even. Each result has distinct text,
-  animation, and sound.
+  animation, and sound. Compatible actors within five unobstructed cells show
+  a `+` link and can contribute their visible representative up to the
+  three-enemy battle cap. A fully ready party at least three levels beyond
+  every participant's flee threshold instantly resolves safe ordinary groups
+  for the same bounded rewards; ambushes and boss, dangerous, or
+  status-critical groups always enter battle.
 - A dedicated formation screen places each joined member in the Front or Back
   row. Front members keep full Bash damage but draw three shares of enemy
   attention; Back members draw one share, deal 75 percent Bash damage, and take
@@ -94,7 +99,7 @@ panel remain deterministic per-asset fallbacks if an installed image is
 missing or invalid. F2 toggles reduced motion, F3 toggles high contrast, and
 F4 widens timing windows. These settings are stored in the campaign save.
 
-The bundled sound bank maps 23 semantic runtime roles onto the approved
+The bundled sound bank maps 25 semantic runtime roles onto the approved
 `quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
 and the five cues that incorporate aggressively processed CC0 Foley. The full
 64-WAV source bank, manifest, and provenance ledger are included in release
@@ -147,15 +152,16 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-13 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-10 save storage, a seeded field replay covering all seven
-actor modes and all three contact openings, 512 transition-safety samples,
+14 mandatory asset-backed render-state goldens plus code-native fallback
+coverage, version-11 save storage, a seeded field replay covering all seven
+actor modes, all three contact openings, bounded group joining, safe instant
+victory, and 512 transition-safety samples,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption, runtime graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-9 migration fixtures,
+version-1 through version-10 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -169,20 +175,21 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 1024-byte version-10 payload. In addition to the
+Campaign saves use a fixed 1024-byte version-11 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
 battles, rolling HP, action queue, initiative scores, encounter advantage, run
 attempts, terminal battle outcome, cinematic state, movement presentation, and
 accessibility settings, it atomically stores every field actor's position,
-facing, behavior, timers, and active encounter link. The loader explicitly
-migrates the 768-byte version-9 role-practice state, version-8 defense state,
-version-7 tactics state, version-6 initiative state, version-5 battle state,
-and version-4 campaign, plus the 512-byte version-3 campaign, 160-byte
-version-2 party slice, and original 40-byte version-1 prototype. The bounded
-dispatcher selects each exact layout, and a golden fixture for every legacy
-version lives in `tests/fixtures/`.
+facing, behavior, timers, the complete participating-actor mask, and the
+composite cash/XP reward budget. The loader explicitly migrates the 1024-byte
+version-10 visible-enemy state, 768-byte version-9 role-practice state,
+version-8 defense state, version-7 tactics state, version-6 initiative state,
+version-5 battle state, and version-4 campaign, plus the 512-byte version-3
+campaign, 160-byte version-2 party slice, and original 40-byte version-1
+prototype. The bounded dispatcher selects each exact layout, and a golden
+fixture for every legacy version lives in `tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
 

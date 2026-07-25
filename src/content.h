@@ -138,11 +138,14 @@ typedef struct pleb_enemy_def {
 
 typedef struct pleb_group_def {
     const char *id;
+    const char *join_family;
     int enemies[PLEB_ENEMY_SLOTS];
     int enemy_count;
     int cash;
     int xp;
     bool boss;
+    bool dangerous;
+    bool status_critical;
 } pleb_group_def;
 
 typedef struct pleb_field_enemy_def {
