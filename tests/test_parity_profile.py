@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 77, "PARTIAL": 5, "MISSING": 5},
+            {"DONE": 78, "PARTIAL": 4, "MISSING": 5},
         )
-        self.assertEqual(first["evidence_links"], 710)
+        self.assertEqual(first["evidence_links"], 719)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -227,6 +227,27 @@ class ParityProfileTests(unittest.TestCase):
             "tools/validate_runtime_audio.py",
             "packaging/release-artifacts.json",
             "tests/test_release_artifacts.py",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, requirement["evidence"])
+
+    def test_render_performance_is_closed_with_blocking_evidence(self) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        requirement = requirements["PB-PROD-004"]
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "assets/graphics/manifest.json",
+            "src/render.c",
+            "src/performance.c",
+            "src/game.h",
+            "src/main.c",
+            "tests/test_render_noalloc.c",
+            "third_party/kilix-top-down-engine/src/soft.c",
             "docs/STATE_MODEL.md",
             "README.md",
             "Makefile",

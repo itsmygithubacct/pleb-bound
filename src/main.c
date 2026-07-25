@@ -51,6 +51,8 @@ _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
                "render-suite golden must be nonzero");
+_Static_assert(GAME_EXPECTED_RENDER_PERFORMANCE_CRC != 0u,
+               "render-performance golden must be nonzero");
 _Static_assert(PLEB_INPUT_EXPECTED_REPLAY_CRC != 0u,
                "input-replay golden must be nonzero");
 _Static_assert(PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC != 0u,
@@ -955,6 +957,45 @@ fail:
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
     return EXIT_FAILURE;
+}
+
+static int render_performance_test(bool enforce_timing)
+{
+    pleb_render_performance_report report;
+    char error[256];
+    if (!game_render_performance_test(
+            enforce_timing, NULL, &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr,
+            "FAIL render-performance: %s "
+            "(frames=%d average-us=%lld p95-us=%lld worst-us=%lld "
+            "hash=%08x)\n",
+            error, report.frames,
+            (long long)(report.average_ns / INT64_C(1000)),
+            (long long)(report.p95_ns / INT64_C(1000)),
+            (long long)(report.worst_ns / INT64_C(1000)),
+            report.hash);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS render-performance sizes=%08x scales=%08x classes=%08x "
+        "visuals=%08x access=%08x effects=%08x assets=%08x "
+        "frames=%d world=%d battle=%d interface=%d cinematics=%d "
+        "effect-frames=%d fallback=%d allocations=%zu "
+        "average-us=%lld p95-us=%lld worst-us=%lld budget-us=33333 "
+        "timing=%s hash=%08x\n",
+        report.size_mask, report.scale_mask, report.class_mask,
+        report.visual_mask, report.access_mask, report.effect_mask,
+        report.asset_mask, report.frames, report.world_frames,
+        report.battle_frames, report.interface_frames,
+        report.cinematic_frames, report.effect_frames,
+        report.fallback_frames, report.allocation_operations,
+        (long long)(report.average_ns / INT64_C(1000)),
+        (long long)(report.p95_ns / INT64_C(1000)),
+        (long long)(report.worst_ns / INT64_C(1000)),
+        enforce_timing ? "enforced" : "structural",
+        report.hash);
+    return EXIT_SUCCESS;
 }
 
 static bool configure_save_fixture(game_state *game)
@@ -2209,6 +2250,8 @@ static void usage(const char *program)
         "--save-test DIR | --slot-replay-test DIR | "
         "--input-replay-test DIR | "
         "--accessibility-replay-test DIR | "
+        "--render-performance-test | "
+        "--render-performance-structure-test | "
         "--fixture-test DIR | --audio-test | --audio-replay-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
@@ -2236,6 +2279,12 @@ int main(int argc, char **argv)
         return long_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--render-test") == 0)
         return render_test(argv[2]);
+    if (argc == 2 &&
+        strcmp(argv[1], "--render-performance-test") == 0)
+        return render_performance_test(true);
+    if (argc == 2 &&
+        strcmp(argv[1], "--render-performance-structure-test") == 0)
+        return render_performance_test(false);
     if (argc == 3 && strcmp(argv[1], "--save-test") == 0)
         return save_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--slot-replay-test") == 0)

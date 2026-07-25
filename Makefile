@@ -49,10 +49,12 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 
 BIN := pleb-bound
 SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
-	src/audio.c src/graphics.c src/profile.c src/save_slots.c src/input.c \
-	src/accessibility.c
+	src/performance.c src/audio.c src/graphics.c src/profile.c \
+	src/save_slots.c src/input.c src/accessibility.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
+RENDER_NOALLOC_BIN := build/test-render-noalloc
+RENDER_NOALLOC_OBJ := $(filter-out build/main.o,$(OBJ))
 CAMPAIGN_SOURCE := content/campaign.json
 STABLE_IDS := content/stable_ids.json
 PARITY_PROFILE := packaging/full-parity.json
@@ -78,6 +80,11 @@ RUNTIME_AUDIO_MANIFEST := assets/audio/runtime/showcase/manifest.json
 RUNTIME_AUDIO_VALIDATOR := tools/validate_runtime_audio.py
 MUSIC_LOOP_TOOL := tools/postprocess_music_loops.py
 GRAPHICS_MANIFEST := assets/graphics/manifest.json
+
+RENDER_PERFORMANCE_MODE := --render-performance-test
+ifneq ($(findstring -fsanitize,$(CFLAGS)),)
+RENDER_PERFORMANCE_MODE := --render-performance-structure-test
+endif
 
 all: $(BIN)
 
@@ -107,7 +114,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-slots test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-render-performance test-render-noalloc test-slots test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -117,6 +124,27 @@ test-headless: $(BIN) | build
 	./$(BIN) --save-test "$(abspath build/state-test)"
 	./$(BIN) --audio-test
 	./$(BIN) --graphics-test
+
+test-render-performance: $(BIN)
+	./$(BIN) $(RENDER_PERFORMANCE_MODE)
+
+$(RENDER_NOALLOC_BIN): tests/test_render_noalloc.c $(RENDER_NOALLOC_OBJ) \
+		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
+		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) | build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -o $@ tests/test_render_noalloc.c \
+		$(RENDER_NOALLOC_OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) \
+		$(KILIX_TD_LIBS) $(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) \
+		$(KILIX_GAME_KIT_LIB) $(LDLIBS) \
+		-Wl,--wrap=malloc -Wl,--wrap=calloc \
+		-Wl,--wrap=realloc -Wl,--wrap=free
+
+ifneq ($(findstring -fsanitize,$(CFLAGS)),)
+test-render-noalloc:
+	@echo "SKIP render-noalloc under sanitizer instrumentation"
+else
+test-render-noalloc: $(RENDER_NOALLOC_BIN)
+	./$(RENDER_NOALLOC_BIN)
+endif
 
 test-slots: $(BIN) | build
 	mkdir -p build/slot-test
@@ -426,6 +454,10 @@ release-smoke: $(BIN)
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" \
+		--render-performance-structure-test | \
+		rg 'sizes=00000007 scales=00000007 classes=000000ff'
 	test -r build/install-smoke/usr/share/pleb-bound/content/campaign.json
 	test -r build/install-smoke/usr/share/pleb-bound/content/stable_ids.json
 	test -r build/install-smoke/usr/share/pleb-bound/graphics/manifest.json
@@ -433,7 +465,8 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+.PHONY: all test test-headless test-render-performance test-render-noalloc \
+	test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts \

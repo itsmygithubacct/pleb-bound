@@ -68,6 +68,7 @@
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0x9ace1b4e)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
 #define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x51708eca)
+#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0x30689392)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -982,6 +983,35 @@ typedef struct pleb_audio_replay_report {
     uint32_t hash;
 } pleb_audio_replay_report;
 
+typedef struct pleb_render_allocation_probe {
+    void *context;
+    void (*set_active)(void *context, bool active);
+    size_t (*operation_count)(void *context);
+} pleb_render_allocation_probe;
+
+typedef struct pleb_render_performance_report {
+    uint32_t size_mask;
+    uint32_t scale_mask;
+    uint32_t class_mask;
+    uint32_t visual_mask;
+    uint32_t access_mask;
+    uint32_t effect_mask;
+    uint32_t asset_mask;
+    uint32_t hash;
+    int frames;
+    int world_frames;
+    int battle_frames;
+    int interface_frames;
+    int cinematic_frames;
+    int effect_frames;
+    int fallback_frames;
+    int timing_samples;
+    int64_t average_ns;
+    int64_t p95_ns;
+    int64_t worst_ns;
+    size_t allocation_operations;
+} pleb_render_performance_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
     pleb_audio_state state;
@@ -1201,5 +1231,10 @@ bool game_render_with_input(
     ki_td_soft_renderer *renderer, const game_state *game,
     const game_graphics *graphics,
     const struct pleb_input_system *input);
+bool game_render_performance_test(
+    bool enforce_timing,
+    const pleb_render_allocation_probe *allocation_probe,
+    pleb_render_performance_report *report,
+    char *error, size_t error_size);
 
 #endif

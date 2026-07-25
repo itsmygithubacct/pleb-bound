@@ -915,6 +915,44 @@ binding-editor states, plus the complete Accessibility page and a large-UI,
 flash-off, symbol-cue encounter. Its 91-state suite hash is `51708eca`; the
 representative encounter frame hash is `cedf300e`.
 
+## Presentation performance policy
+
+`--render-performance-test` constructs 183 hot frames after the graphics
+catalog and renderer are initialized. Its required coverage masks are:
+
+- framebuffer sizes `00000007`: 640 × 400, 960 × 540, and 1280 × 800;
+- UI scales `00000007`: standard, compact, and large;
+- presentation classes `000000ff`: world, battle, text, windows, transitions,
+  effects, cinematics, and the campaign frontend;
+- battle visuals `00ffffff`: every one of the 24 environment/motif profiles;
+- access combinations `0000000f`: standard, reduced motion, high contrast,
+  and reduced motion plus high contrast;
+- effect paths `000000ff`: world motion, enemy motion, attack animation,
+  encounter transition, camera movement, fade, pulse, and shake/flash;
+- asset paths `00000003`: complete packaged graphics and code-native
+  fallback.
+
+The individual frames include all 39 authored areas, all thirteen cinematic
+plates, gameplay modes, all three system overlays, all three campaign
+frontend screens, and representative animated and transition states. A
+deterministic sample of each finished framebuffer produces matrix hash
+`30689392`.
+
+Timing uses process CPU time around `game_render_with_input` or
+`game_render_save_system_with_input` only. Asset decoding, renderer resizing,
+and matrix hashing remain outside each measurement. The release-blocking
+limits are 25 ms average, 33.333 ms p95, and 66.666 ms worst frame, matching
+the runtime's 30 Hz presentation target while allowing one isolated outlier.
+Sanitizer builds run the identical structural matrix without enforcing
+uninstrumented timing. A separately linked allocator-interception executable
+runs all 183 frames and requires zero `malloc`, `calloc`, `realloc`, or `free`
+operations during every steady-state render call.
+
+The pinned top-down renderer accelerates nearest-neighbor image resizing when
+the fitted view scale is integral. It writes the same fixed-point blended
+pixels directly into the clipped canvas, preserving the renderer-library
+golden and Pleb-Bound's 91-state render hash while reducing hot-frame cost.
+
 ## Enemy behavior policy
 
 Six append-only behavior profiles own a target policy and Strike, Mend, and

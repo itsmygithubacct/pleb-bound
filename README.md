@@ -266,6 +266,17 @@ geometry, freezes its motion under reduced motion, and remains visible in high
 contrast. The render suite captures every profile rather than sampling one
 profile per backdrop.
 
+A blocking 183-frame hot-render matrix covers the minimum, reference, and
+maximum terminal framebuffers; all three UI scales; all 39 authored areas; all
+24 battle profiles in standard, reduced-motion, high-contrast, and combined
+modes; gameplay and frontend windows; all thirteen cinematics; eight
+motion/transition/effect paths; and packaged-asset plus code-native fallback
+rendering. CPU timing surrounds rendering only, excluding asset startup and
+golden hashing. The matrix enforces a 25 ms average and 33.333 ms p95 against
+the 30 Hz runtime cadence, permits no frame above 66.666 ms, and repeats under
+allocator interception with zero allocation operations. Its deterministic
+matrix hash is `30689392`.
+
 The bundled audio system loads 37 semantic cues: 25 one-shot roles selected
 from the 64-WAV `core/suburban` bank, four original looping themes, four
 nonlooping stings, and four synthesized environment ambience loops. World,
@@ -381,7 +392,9 @@ battle replay,
 91 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, controller prompts, the system menu, and the remapping grid,
-plus code-native fallback coverage, version-20 save storage,
+plus code-native fallback coverage, a 183-frame presentation-performance
+matrix over every battle visual and cinematic at golden hash `30689392`, and a
+zero-allocation replay of the same hot frames, version-20 save storage,
 a dedicated 39-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
 ten-part status-information audit,
@@ -627,12 +640,13 @@ optional stories, callbacks in every region, 60 enemies across 15 role
 families, 100 encounter groups, twelve boss/set pieces, and 24 battle-visual
 profiles. This scale dashboard is a content-capacity gate; the separate
 87-requirement parity profile continues to report unfinished usability,
-presentation-performance, localization, and release-soak work.
+localization, and release-soak work.
 
 ## Shared stack
 
-- `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer, and
-  transformed software-rendering primitives plus visible-cell culling.
+- `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer,
+  output-identical integer-scale image acceleration, transformed
+  software-rendering primitives, and visible-cell culling.
 - `kilix-world`: projection-independent grid rules and the top-down cell
   layout adapter used by movement and rendering.
 - `kilix-game-kit`: fixed-step clock plus pinned Kitty terminal/input,
