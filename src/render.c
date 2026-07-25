@@ -1325,7 +1325,7 @@ static void draw_formation(ki_td_soft_renderer *renderer,
             label, palette->text, 1);
     (void)snprintf(
         label, sizeof label,
-        "VIT%d INT%d LCK%d RES%d  CRIT%d%% HOLD%d%%",
+        "VIT%d INT%d LCK%d RES%d // %s // CRIT%d%% HOLD%d%%",
         game_member_stat(
             game, game->selected_party, PLEB_STAT_VITALITY),
         game_member_stat(
@@ -1333,6 +1333,8 @@ static void draw_formation(ki_td_soft_renderer *renderer,
         game_member_stat(
             game, game->selected_party, PLEB_STAT_LUCK),
         game_member_resistance(game, game->selected_party),
+        game_condition_name(
+            game->party[game->selected_party].condition),
         game_member_critical_chance(
             game, game->selected_party, 0),
         game_member_survival_chance(

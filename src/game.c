@@ -209,6 +209,17 @@
 #define GAME_REPLAY_POWER_SAVE UINT32_C(256)
 #define GAME_REPLAY_POWER_UI UINT32_C(512)
 #define GAME_REPLAY_POWER_ALL UINT32_C(1023)
+#define GAME_REPLAY_CONDITION_CATALOG UINT32_C(1)
+#define GAME_REPLAY_CONDITION_APPLY UINT32_C(2)
+#define GAME_REPLAY_CONDITION_RESIST UINT32_C(4)
+#define GAME_REPLAY_CONDITION_TICK UINT32_C(8)
+#define GAME_REPLAY_CONDITION_UI UINT32_C(16)
+#define GAME_REPLAY_CONDITION_BATTLE UINT32_C(32)
+#define GAME_REPLAY_CONDITION_FIELD UINT32_C(64)
+#define GAME_REPLAY_CONDITION_CURE UINT32_C(128)
+#define GAME_REPLAY_CONDITION_SAVE UINT32_C(256)
+#define GAME_REPLAY_CONDITION_VITAL UINT32_C(512)
+#define GAME_REPLAY_CONDITION_ALL UINT32_C(1023)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
@@ -480,18 +491,34 @@ const char *game_guest_name(pleb_guest_kind kind)
 
 const char *game_condition_name(pleb_condition condition)
 {
-    switch (condition) {
-    case PLEB_CONDITION_NONE: return "OK";
-    case PLEB_CONDITION_BLUE: return "BLUE";
-    case PLEB_CONDITION_STRANGE: return "STRANGE";
-    case PLEB_CONDITION_HOMESICK: return "HOMESICK";
-    case PLEB_CONDITION_DIZZY: return "DIZZY";
-    case PLEB_CONDITION_INSPIRED: return "INSPIRED";
-    case PLEB_CONDITION_NAUSEOUS: return "NAUSEOUS";
-    case PLEB_CONDITION_STUNNED: return "STUNNED";
-    case PLEB_CONDITION_COUNT: break;
-    }
-    return "?";
+    const pleb_condition_def *definition =
+        pleb_condition_definition(condition);
+    return definition ? definition->name : "?";
+}
+
+static bool condition_has_effect(
+    pleb_condition condition, pleb_condition_effect effect)
+{
+    const pleb_condition_def *definition =
+        pleb_condition_definition(condition);
+    return definition && definition->effect == effect;
+}
+
+static int condition_magnitude_for(
+    pleb_condition condition, pleb_condition_effect effect)
+{
+    const pleb_condition_def *definition =
+        pleb_condition_definition(condition);
+    return definition && definition->effect == effect ?
+           definition->magnitude : 0;
+}
+
+static bool condition_is_curable(pleb_condition condition)
+{
+    const pleb_condition_def *definition =
+        pleb_condition_definition(condition);
+    return definition &&
+           definition->cure != PLEB_CONDITION_CURE_NONE;
 }
 
 const char *game_enemy_condition_name(pleb_enemy_condition condition)
@@ -989,7 +1016,8 @@ int game_member_accuracy(const game_state *game, int party_index)
              game_member_stat(game, party_index, PLEB_STAT_LUCK) +
              member->bond / 2 +
              member_accuracy_bonus(member);
-    if (member->condition == PLEB_CONDITION_INSPIRED) result += 5;
+    result += condition_magnitude_for(
+        member->condition, PLEB_CONDITION_EFFECT_INSPIRE);
     return clamp_int(result, 25, 100);
 }
 
@@ -1008,7 +1036,8 @@ int game_member_evasion(const game_state *game, int party_index)
              game_member_stat(game, party_index, PLEB_STAT_SPEED) / 8 +
              definition->evasion_bias + member->bond / 2 +
              member_evasion_bonus(member);
-    if (member->condition == PLEB_CONDITION_INSPIRED) result += 5;
+    result += condition_magnitude_for(
+        member->condition, PLEB_CONDITION_EFFECT_INSPIRE);
     return clamp_int(result, 0, 75);
 }
 
@@ -1025,6 +1054,7 @@ int game_member_defense(const game_state *game, int party_index)
 int game_member_speed(const game_state *game, int party_index)
 {
     const pleb_party_member *member;
+    const pleb_condition_def *condition;
     int speed;
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
         return 0;
@@ -1032,7 +1062,11 @@ int game_member_speed(const game_state *game, int party_index)
     speed =
         game_member_stat(game, party_index, PLEB_STAT_SPEED) +
         member->bond / 2;
-    if (member->condition == PLEB_CONDITION_DIZZY) speed -= 6;
+    condition = pleb_condition_definition(member->condition);
+    if (condition &&
+        (condition->effect == PLEB_CONDITION_EFFECT_FIELD_CONTROL ||
+         condition->effect == PLEB_CONDITION_EFFECT_CHILL))
+        speed -= condition->magnitude;
     return maximum_int(1, speed);
 }
 
@@ -1047,7 +1081,8 @@ int game_member_resistance(const game_state *game, int party_index)
              game_member_stat(game, party_index, PLEB_STAT_RESISTANCE) +
              member->bond +
              member_resistance_bonus(member);
-    if (member->condition == PLEB_CONDITION_INSPIRED) result += 10;
+    result += condition_magnitude_for(
+        member->condition, PLEB_CONDITION_EFFECT_INSPIRE) * 2;
     return clamp_int(result, 0, 90);
 }
 
@@ -1092,11 +1127,11 @@ int game_member_xp_to_next(const game_state *game, int party_index)
 bool game_member_condition_immune(const game_state *game, int party_index,
                                   pleb_condition condition)
 {
+    const pleb_condition_def *definition =
+        pleb_condition_definition(condition);
     uint32_t bit;
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT ||
-        condition <= PLEB_CONDITION_NONE ||
-        condition >= PLEB_CONDITION_COUNT ||
-        condition == PLEB_CONDITION_INSPIRED)
+        !definition || !definition->resistible)
         return false;
     bit = UINT32_C(1) << (unsigned int)condition;
     return (member_condition_immunities(&game->party[party_index]) & bit) != 0u;
@@ -1337,9 +1372,8 @@ static bool movement_mode_eligible(
         return false;
     if (definition->kind == PLEB_MOVEMENT_KIND_MOUNT &&
         (game_member_vital_state(game, PLEB_ROLE_KID) != PLEB_VITAL_READY ||
-         (game->party[PLEB_ROLE_KID].condition != PLEB_CONDITION_NONE &&
-          game->party[PLEB_ROLE_KID].condition !=
-              PLEB_CONDITION_INSPIRED)))
+         condition_is_curable(
+             game->party[PLEB_ROLE_KID].condition)))
         return false;
     return true;
 }
@@ -1768,8 +1802,7 @@ static bool party_safe_for_instant_victory(const game_state *game)
         joined = true;
         member = &game->party[index];
         if (game_member_vital_state(game, index) != PLEB_VITAL_READY ||
-            (member->condition != PLEB_CONDITION_NONE &&
-             member->condition != PLEB_CONDITION_INSPIRED))
+            condition_is_curable(member->condition))
             return false;
     }
     return joined;
@@ -2520,7 +2553,11 @@ int game_standard_bash_damage(const game_state *game, int party_index,
              game_member_stat(game, party_index, PLEB_STAT_OFFENSE) +
              member_attack_bonus(member) + timing_grade * 4 -
              enemy->defense;
-    if (member->condition == PLEB_CONDITION_INSPIRED) damage += 4;
+    damage += maximum_int(
+        0,
+        condition_magnitude_for(
+            member->condition,
+            PLEB_CONDITION_EFFECT_INSPIRE) - 1);
     damage = maximum_int(1, damage);
     if (game->formation[party_index] == PLEB_FORMATION_BACK)
         damage = maximum_int(
@@ -2975,9 +3012,16 @@ static int action_token_priority(const game_state *game, int token)
     }
     if (party_token) {
         const pleb_party_member *member = &game->party[token];
-        if (member->condition == PLEB_CONDITION_INSPIRED) priority++;
-        else if (member->condition == PLEB_CONDITION_DIZZY) priority--;
-        else if (member->condition == PLEB_CONDITION_STUNNED) priority -= 2;
+        if (condition_has_effect(
+                member->condition, PLEB_CONDITION_EFFECT_INSPIRE))
+            priority++;
+        else if (condition_has_effect(
+                     member->condition,
+                     PLEB_CONDITION_EFFECT_FIELD_CONTROL))
+            priority--;
+        else if (condition_has_effect(
+                     member->condition, PLEB_CONDITION_EFFECT_STUN))
+            priority -= 2;
     } else {
         int enemy_index = token - PLEB_PARTY_COUNT;
         if (enemy_index < game->enemy_count &&
@@ -3104,7 +3148,10 @@ static int enemy_damage_against(const game_state *game,
         defense /= 2;
     damage = definition->attack + game->story_stage / 3 -
              defense;
-    if (member->condition == PLEB_CONDITION_INSPIRED) damage -= 2;
+    damage -=
+        condition_magnitude_for(
+            member->condition,
+            PLEB_CONDITION_EFFECT_INSPIRE) / 2;
     damage = maximum_int(1, damage);
     if (member->guarding)
         damage = maximum_int(1, (damage + 1) / 2);
@@ -3538,6 +3585,8 @@ static void finish_battle_round(game_state *game)
     guest_phase(game);
     for (party_index = 0; party_index < PLEB_PARTY_COUNT; ++party_index) {
         pleb_party_member *member = &game->party[party_index];
+        const pleb_condition_def *condition =
+            pleb_condition_definition(member->condition);
         member->guarding = false;
         if (member->ability_shield_rounds > 0) {
             member->ability_shield_rounds--;
@@ -3546,9 +3595,17 @@ static void finish_battle_round(game_state *game)
                 shield_expired = true;
             }
         }
-        if (member->condition == PLEB_CONDITION_NAUSEOUS)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)party_index)) != UINT32_C(0) &&
+            condition &&
+            (condition->ticks & PLEB_CONDITION_TICK_ROUND) !=
+                UINT32_C(0) &&
+            (condition->effect ==
+                 PLEB_CONDITION_EFFECT_DAMAGE_OVER_TIME ||
+             condition->effect == PLEB_CONDITION_EFFECT_CHILL))
             member->target_hp =
-                maximum_int(0, member->target_hp - 3);
+                maximum_int(
+                    0, member->target_hp - condition->magnitude);
     }
     if (!party_conscious(game)) {
         recover_party(game);
@@ -3583,8 +3640,9 @@ static void advance_action_order(game_state *game)
             if ((game->joined_mask &
                  (UINT32_C(1) << (unsigned int)token)) != 0u &&
                 game->party[token].hp > 0) {
-                if (game->party[token].condition ==
-                    PLEB_CONDITION_STUNNED) {
+                if (condition_has_effect(
+                        game->party[token].condition,
+                        PLEB_CONDITION_EFFECT_STUN)) {
                     game->party[token].condition = PLEB_CONDITION_NONE;
                     (void)snprintf(
                         game->message, sizeof game->message,
@@ -3868,7 +3926,9 @@ static bool adjust_field_movement(
 {
     int requested_x;
     if (!game || !dx || !dy ||
-        game->party[PLEB_ROLE_KID].condition != PLEB_CONDITION_DIZZY ||
+        !condition_has_effect(
+            game->party[PLEB_ROLE_KID].condition,
+            PLEB_CONDITION_EFFECT_FIELD_CONTROL) ||
         !(((*dx == -1 || *dx == 1) && *dy == 0) ||
           ((*dy == -1 || *dy == 1) && *dx == 0)))
         return false;
@@ -3904,11 +3964,13 @@ static game_event apply_field_hazard(
     game_state *game, const pleb_hazard_def *hazard)
 {
     int affected = 0;
+    int condition_affected = 0;
     int protected_count = 0;
     int amount = 0;
     int index;
     if (!game || !hazard) return GAME_EVENT_NONE;
-    if (hazard->effect == PLEB_HAZARD_DAMAGE) {
+    if (hazard->effect == PLEB_HAZARD_DAMAGE ||
+        hazard->effect == PLEB_HAZARD_DAMAGE_CONDITION) {
         for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
             pleb_party_member *member;
             int previous;
@@ -3928,6 +3990,13 @@ static game_event apply_field_hazard(
                 amount += previous - member->target_hp;
                 affected++;
             }
+            if (hazard->effect == PLEB_HAZARD_DAMAGE_CONDITION &&
+                !game_member_condition_immune(
+                    game, index, hazard->condition) &&
+                member->condition != hazard->condition) {
+                member->condition = hazard->condition;
+                condition_affected++;
+            }
         }
         if (game->guest.active) {
             int previous = game->guest.hp;
@@ -3944,12 +4013,22 @@ static game_event apply_field_hazard(
             }
         }
         game->flash_ticks = maximum_int(game->flash_ticks, 6);
-        (void)snprintf(
-            game->message, sizeof game->message,
-            "%s drains %d HP across %d traveler%s; %d protected.",
-            hazard->name, amount, affected,
-            affected == 1 ? "" : "s", protected_count);
-        return amount > 0 ? GAME_EVENT_HIT : GAME_EVENT_CONFIRM;
+        if (hazard->effect == PLEB_HAZARD_DAMAGE_CONDITION)
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s drains %d HP and leaves %d %s; %d protected.",
+                hazard->name, amount, condition_affected,
+                game_condition_name(hazard->condition),
+                protected_count);
+        else
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s drains %d HP across %d traveler%s; %d protected.",
+                hazard->name, amount, affected,
+                affected == 1 ? "" : "s", protected_count);
+        return amount > 0 ? GAME_EVENT_HIT :
+               condition_affected > 0 ? GAME_EVENT_STATUS :
+               GAME_EVENT_CONFIRM;
     }
     if (hazard->effect == PLEB_HAZARD_CONDITION) {
         for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
@@ -3984,8 +4063,7 @@ static game_event apply_field_hazard(
                  (UINT32_C(1) << (unsigned int)index)) == 0u)
                 continue;
             member = &game->party[index];
-            if (member->condition != PLEB_CONDITION_NONE &&
-                member->condition != PLEB_CONDITION_INSPIRED) {
+            if (condition_is_curable(member->condition)) {
                 member->condition = PLEB_CONDITION_NONE;
                 affected++;
             }
@@ -3997,6 +4075,47 @@ static game_event apply_field_hazard(
         return affected > 0 ? GAME_EVENT_HEAL : GAME_EVENT_CONFIRM;
     }
     return GAME_EVENT_NONE;
+}
+
+static game_event apply_field_condition_ticks(game_state *game)
+{
+    int affected = 0;
+    int amount = 0;
+    int index;
+    if (!game || game->steps == UINT32_C(0)) return GAME_EVENT_NONE;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member;
+        const pleb_condition_def *condition;
+        int previous;
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == 0u)
+            continue;
+        member = &game->party[index];
+        condition = pleb_condition_definition(member->condition);
+        if (!condition ||
+            (condition->contexts & PLEB_CONDITION_FIELD) == UINT32_C(0) ||
+            (condition->ticks & PLEB_CONDITION_TICK_STEP) == UINT32_C(0) ||
+            condition->effect != PLEB_CONDITION_EFFECT_CHILL ||
+            condition->period < 1 ||
+            game->steps % (uint32_t)condition->period != UINT32_C(0))
+            continue;
+        previous = member->target_hp;
+        if (previous > 1)
+            member->target_hp =
+                maximum_int(
+                    1, previous - condition->magnitude);
+        if (member->target_hp < previous) {
+            amount += previous - member->target_hp;
+            affected++;
+        }
+    }
+    if (amount <= 0) return GAME_EVENT_NONE;
+    game->flash_ticks = maximum_int(game->flash_ticks, 3);
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "CHILLED drains %d rolling HP across %d traveler%s.",
+        amount, affected, affected == 1 ? "" : "s");
+    return GAME_EVENT_HIT;
 }
 
 static game_event move_one_field_cell(game_state *game, int dx, int dy)
@@ -4011,6 +4130,7 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     char tile;
     game_event field_event;
     game_event hazard_event;
+    game_event condition_event;
     bool control_disrupted;
     bool transformed = false;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
@@ -4059,10 +4179,12 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     advance_followers(game, previous_x, previous_y);
     transformed =
         advance_item_transformations(game, true) > 0;
+    condition_event = apply_field_condition_ticks(game);
     tile = area->tiles[next_y][next_x];
     hazard = field_hazard_at(game->area, next_x, next_y);
     hazard_event = apply_field_hazard(game, hazard);
-    if (hazard_event == GAME_EVENT_NONE) {
+    if (hazard_event == GAME_EVENT_NONE &&
+        condition_event == GAME_EVENT_NONE) {
         if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O') {
             set_message(
                 game, "Something nearby seems interactable. Press Enter.");
@@ -4082,7 +4204,9 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
         game->steps % (uint32_t)area->encounter_stride == 0u)
         return game_begin_encounter(game);
     return hazard_event != GAME_EVENT_NONE ?
-           hazard_event : GAME_EVENT_CONFIRM;
+           hazard_event :
+           condition_event != GAME_EVENT_NONE ?
+           condition_event : GAME_EVENT_CONFIRM;
 }
 
 game_event game_move(game_state *game, int dx, int dy)
@@ -4132,27 +4256,84 @@ game_event game_move(game_state *game, int dx, int dy)
 static bool begin_actor_turn(game_state *game, int actor_index)
 {
     pleb_party_member *actor = &game->party[actor_index];
+    const pleb_condition_def *condition =
+        pleb_condition_definition(actor->condition);
     uint32_t roll;
-    if (actor->condition == PLEB_CONDITION_INSPIRED) return true;
+    if (!condition ||
+        condition->effect == PLEB_CONDITION_EFFECT_NONE ||
+        condition->effect == PLEB_CONDITION_EFFECT_INSPIRE)
+        return true;
     roll = next_random(game);
-    if ((actor->condition == PLEB_CONDITION_BLUE &&
-         roll % UINT32_C(4) == 0u) ||
-        (actor->condition == PLEB_CONDITION_HOMESICK &&
-         roll % UINT32_C(3) == 0u)) {
+    if (condition->effect == PLEB_CONDITION_EFFECT_HESITATE &&
+        roll % (uint32_t)condition->period == UINT32_C(0)) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s is %s and loses the thread.",
+            game_party_name(actor_index), condition->name);
+        push_battle_log(game);
+        advance_action_order(game);
+        return false;
+    }
+    if (condition->effect == PLEB_CONDITION_EFFECT_STRANGE &&
+        roll % (uint32_t)condition->period == UINT32_C(0)) {
+        actor->target_hp =
+            maximum_int(
+                0, actor->target_hp - condition->magnitude);
+        actor->condition = PLEB_CONDITION_NONE;
         (void)snprintf(game->message, sizeof game->message,
-                       "%s thinks about home and loses the turn.",
+                       "%s argues with an imaginary mailbox.",
                        game_party_name(actor_index));
         push_battle_log(game);
         advance_action_order(game);
         return false;
     }
-    if (actor->condition == PLEB_CONDITION_STRANGE &&
-        roll % UINT32_C(2) == 0u) {
-        actor->target_hp = maximum_int(0, actor->target_hp - 4);
-        actor->condition = PLEB_CONDITION_NONE;
-        (void)snprintf(game->message, sizeof game->message,
-                       "%s argues with an imaginary mailbox.",
-                       game_party_name(actor_index));
+    if (condition->effect == PLEB_CONDITION_EFFECT_SLEEP) {
+        if (roll % (uint32_t)condition->period == UINT32_C(0)) {
+            actor->condition = PLEB_CONDITION_NONE;
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s wakes from DROWSY and can act.",
+                game_party_name(actor_index));
+            push_battle_log(game);
+            return true;
+        }
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s is DROWSY and sleeps through the turn.",
+            game_party_name(actor_index));
+        push_battle_log(game);
+        advance_action_order(game);
+        return false;
+    }
+    if (condition->effect == PLEB_CONDITION_EFFECT_CONTROL) {
+        int target_index = conscious_target_by_roll(game, roll);
+        int index;
+        int damage;
+        if (target_index == actor_index)
+            for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+                if (index != actor_index &&
+                    (game->joined_mask &
+                     (UINT32_C(1) << (unsigned int)index)) != 0u &&
+                    game->party[index].hp > 0) {
+                    target_index = index;
+                    break;
+                }
+        if (target_index < 0) target_index = actor_index;
+        damage =
+            condition->magnitude +
+            game_member_stat(
+                game, actor_index, PLEB_STAT_OFFENSE) / 4 -
+            game_member_defense(game, target_index) / 8;
+        damage = maximum_int(1, damage);
+        game->party[target_index].target_hp =
+            maximum_int(
+                0,
+                game->party[target_index].target_hp - damage);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s is REROUTED into %s for %d rolling HP.",
+            game_party_name(actor_index),
+            game_party_name(target_index), damage);
         push_battle_log(game);
         advance_action_order(game);
         return false;
@@ -4273,7 +4454,7 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
                 member->pp +
                     item->heal_pp * modifier_percent / 100);
         if (item->cures_condition &&
-            next_condition != PLEB_CONDITION_NONE)
+            condition_is_curable(next_condition))
             next_condition = PLEB_CONDITION_NONE;
         useful =
             next_hp != member->target_hp ||
@@ -4679,7 +4860,8 @@ static int psi_technique_bonus(const game_state *game, int party_index,
             game_member_stat(game, party_index, PLEB_STAT_LUCK) / 4 +
             member->bond / 2 +
             member_accuracy_bonus(member) + grade * 4;
-    if (member->condition == PLEB_CONDITION_INSPIRED) bonus += 5;
+    bonus += condition_magnitude_for(
+        member->condition, PLEB_CONDITION_EFFECT_INSPIRE);
     return bonus;
 }
 
@@ -4823,7 +5005,8 @@ static psi_application_result apply_psi_detailed(
             if (member->target_hp != old_target) result.affected++;
         } else if (power->effect == PLEB_PSI_CURE) {
             pleb_condition old_condition = member->condition;
-            member->condition = PLEB_CONDITION_NONE;
+            if (condition_is_curable(member->condition))
+                member->condition = PLEB_CONDITION_NONE;
             if (member->condition != old_condition) result.affected++;
         } else if (power->effect == PLEB_PSI_INSPIRE) {
             pleb_condition old_condition = member->condition;
@@ -5207,7 +5390,8 @@ static bool auto_psi_is_useful(const game_state *game,
             if ((game->joined_mask &
                  (UINT32_C(1) << (unsigned int)index)) != 0u &&
                 game->party[index].hp > 0 &&
-                game->party[index].condition != PLEB_CONDITION_NONE)
+                condition_is_curable(
+                    game->party[index].condition))
                 return true;
         return false;
     }
@@ -5418,7 +5602,10 @@ static game_event battle_command(game_state *game, pleb_command command,
     }
     if (!begin_actor_turn(game, actor_index)) return GAME_EVENT_STATUS;
     grade = game_timing_grade(game);
-    if (actor->condition == PLEB_CONDITION_DIZZY && grade > 0) grade--;
+    if (condition_has_effect(
+            actor->condition, PLEB_CONDITION_EFFECT_FIELD_CONTROL) &&
+        grade > 0)
+        grade--;
     game->timing_grade = grade;
     if (command == PLEB_COMMAND_PSI) {
         const pleb_psi_def *power = pleb_psi(game->selected_psi[actor_index]);
@@ -5526,7 +5713,8 @@ static game_event battle_command(game_state *game, pleb_command command,
         game->target_enemy = first_active_enemy(game);
     update_timing_pattern(game);
     game->flash_ticks = game->reduced_motion ? 0 : (grade == 2 ? 7 : 4);
-    if (actor->condition == PLEB_CONDITION_INSPIRED)
+    if (condition_has_effect(
+            actor->condition, PLEB_CONDITION_EFFECT_INSPIRE))
         actor->condition = PLEB_CONDITION_NONE;
     advance_action_order(game);
     return event;
@@ -5997,8 +6185,10 @@ static game_event service_storage(game_state *game)
 
 static bool condition_is_unusual(pleb_condition condition)
 {
-    return condition == PLEB_CONDITION_STRANGE ||
-           condition == PLEB_CONDITION_DIZZY;
+    const pleb_condition_def *definition =
+        pleb_condition_definition(condition);
+    return definition &&
+           definition->cure == PLEB_CONDITION_CURE_SPECIALIST;
 }
 
 static bool member_needs_care(
@@ -6011,23 +6201,27 @@ static bool member_needs_care(
     return member->hp < member->max_hp ||
            member->target_hp < member->max_hp ||
            member->pp < member->max_pp ||
-           (member->condition != PLEB_CONDITION_NONE &&
-            member->condition != PLEB_CONDITION_INSPIRED);
+           condition_is_curable(member->condition);
 }
 
 static void apply_member_care(
     pleb_party_member *member, bool specialist)
 {
+    const pleb_condition_def *condition;
     if (!member) return;
+    condition = pleb_condition_definition(member->condition);
     if (specialist) {
-        member->condition = PLEB_CONDITION_NONE;
+        if (condition &&
+            condition->cure == PLEB_CONDITION_CURE_SPECIALIST)
+            member->condition = PLEB_CONDITION_NONE;
         member->hp = maximum_int(1, member->hp);
         member->target_hp = maximum_int(1, member->target_hp);
     } else {
         member->hp = member->max_hp;
         member->target_hp = member->max_hp;
         member->pp = member->max_pp;
-        if (member->condition != PLEB_CONDITION_INSPIRED)
+        if (condition &&
+            condition->cure == PLEB_CONDITION_CURE_ORDINARY)
             member->condition = PLEB_CONDITION_NONE;
     }
     member->guarding = false;
@@ -6052,7 +6246,7 @@ static game_event service_care(game_state *game)
         set_message(
             game,
             specialist ?
-            "SPECIALIST // cures STRANGE or DIZZY // 1 treats one, 2 treats all." :
+            "SPECIALIST // STRANGE, DIZZY, REROUTED, CHILLED // 1 one, 2 all." :
             "CLINIC // revives, restores HP/PP, cures ordinary conditions // 1 one, 2 all.");
         return GAME_EVENT_CONFIRM;
     }
@@ -10711,7 +10905,8 @@ static bool field_hazard_replay_test(
     int index;
     int step;
     if (!report || !damage || !condition || !cure ||
-        damage->effect != PLEB_HAZARD_DAMAGE ||
+        damage->effect != PLEB_HAZARD_DAMAGE_CONDITION ||
+        damage->condition != PLEB_CONDITION_CHILLED ||
         condition->effect != PLEB_HAZARD_CONDITION ||
         condition->condition != PLEB_CONDITION_DIZZY ||
         cure->effect != PLEB_HAZARD_CURE ||
@@ -10734,9 +10929,10 @@ static bool field_hazard_replay_test(
     report->hazard_activations++;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index)
         if (game.party[index].target_hp !=
-            game.party[index].max_hp - damage->power)
+                game.party[index].max_hp - damage->power ||
+            game.party[index].condition != PLEB_CONDITION_CHILLED)
             return fail_test(error, error_size,
-                             "field damage did not reach every core member");
+                             "freezer runoff missed damage or CHILLED");
     if (game.guest.hp != game.guest.max_hp - damage->power ||
         !follower_train_valid(&game) ||
         !game_validate(&game, NULL, 0u))
@@ -10747,8 +10943,10 @@ static bool field_hazard_replay_test(
     if (game_move(&game, -1, 0) == GAME_EVENT_ERROR)
         return fail_test(error, error_size,
                          "party could not leave a field hazard");
-    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         game.party[index].target_hp = game.party[index].max_hp;
+        game.party[index].condition = PLEB_CONDITION_NONE;
+    }
     game.guest.hp = game.guest.max_hp;
     game.party[PLEB_ROLE_KID].body = damage->protection_item;
     if (game_move(&game, 1, 0) != GAME_EVENT_HIT ||
@@ -10760,17 +10958,23 @@ static bool field_hazard_replay_test(
     report->hazard_activations++;
     for (index = 1; index < PLEB_PARTY_COUNT; ++index)
         if (game.party[index].target_hp !=
-            game.party[index].max_hp - damage->power)
+                game.party[index].max_hp - damage->power ||
+            game.party[index].condition != PLEB_CONDITION_CHILLED)
             return fail_test(error, error_size,
                              "hazard protection leaked to another member");
+    if (game.party[PLEB_ROLE_KID].condition != PLEB_CONDITION_NONE)
+        return fail_test(error, error_size,
+                         "Raincoat failed to block CHILLED");
     report->hazard_mask |= GAME_REPLAY_HAZARD_PROTECTION;
 
     if (game_move(&game, -1, 0) == GAME_EVENT_ERROR)
         return fail_test(error, error_size,
                          "protected party could not leave a hazard");
     game.party[PLEB_ROLE_KID].body = -1;
-    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         game.party[index].target_hp = 2;
+        game.party[index].condition = PLEB_CONDITION_NONE;
+    }
     game.guest.hp = 2;
     if (game_move(&game, 1, 0) != GAME_EVENT_HIT ||
         game.guest.hp != 1 ||
@@ -15722,6 +15926,7 @@ static bool resistance_replay_test(
     int base_resistance;
     int chance;
     int applied = 0;
+    int original_enemy_kind;
     int successes = 0;
     int roll;
 
@@ -15793,6 +15998,8 @@ static bool resistance_replay_test(
     pip->head = -1;
     pip->charm = -1;
     pip->condition = PLEB_CONDITION_NONE;
+    original_enemy_kind = game.enemies[1].kind;
+    game.enemies[1].kind = 1;
     definition = pleb_enemy(game.enemies[1].kind);
     if (!definition)
         return fail_test(error, error_size,
@@ -15829,6 +16036,7 @@ static bool resistance_replay_test(
         !battle_log_contains(&game, "IMMUNE (equipment)"))
         return fail_test(error, error_size,
                          "equipment immunity did not bypass probability");
+    game.enemies[1].kind = original_enemy_kind;
 
     sleep = pleb_psi(7);
     if (!sleep || sleep->effect != PLEB_PSI_SLEEP)
@@ -16273,7 +16481,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
         &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "rolling HP") ||
         !battle_log_contains(&game, "APPLIED") ||
-        pip->condition != PLEB_CONDITION_HOMESICK)
+        pip->condition != definition->inflicts)
         return fail_test(error, error_size,
                          "battle log omitted rolling damage or status cause");
 
@@ -16824,6 +17032,704 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     return true;
 }
 
+static uint32_t condition_replay_seed(int period, uint32_t remainder)
+{
+    uint32_t seed;
+    if (period < 1 || remainder >= (uint32_t)period) return UINT32_C(0);
+    for (seed = UINT32_C(1); seed < UINT32_C(100000); ++seed) {
+        game_state probe = {0};
+        probe.rng = seed;
+        if (next_random(&probe) % (uint32_t)period == remainder)
+            return seed;
+    }
+    return UINT32_C(0);
+}
+
+static int condition_tick_count(uint32_t ticks)
+{
+    int count = 0;
+    while (ticks != UINT32_C(0)) {
+        count += (int)(ticks & UINT32_C(1));
+        ticks >>= 1;
+    }
+    return count;
+}
+
+bool game_condition_replay_test(
+    pleb_condition_replay_report *report,
+    char *error, size_t error_size)
+{
+    pleb_condition_replay_report result = {0};
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t roundtrip[GAME_SAVE_BYTES];
+    uint32_t adverse_mask =
+        ((UINT32_C(1) << (unsigned int)PLEB_CONDITION_COUNT) -
+         UINT32_C(1)) &
+        ~(UINT32_C(1) << PLEB_CONDITION_NONE) &
+        ~(UINT32_C(1) << PLEB_CONDITION_INSPIRED);
+    uint32_t applied_mask = UINT32_C(0);
+    game_state game;
+    game_state restored;
+    int battle_contexts = 0;
+    int field_contexts = 0;
+    int index;
+
+    result.hash = UINT32_C(2166136261);
+    if (PLEB_CONDITION_DATA_COUNT !=
+            (size_t)PLEB_CONDITION_COUNT ||
+        PLEB_CONDITION_COUNT >= 32 ||
+        !pleb_content_validate(NULL, 0u))
+        return fail_test(
+            error, error_size,
+            "condition catalog does not match the runtime ABI");
+
+    for (index = PLEB_CONDITION_NONE;
+         index < PLEB_CONDITION_COUNT;
+         ++index) {
+        pleb_condition condition = (pleb_condition)index;
+        const pleb_condition_def *definition =
+            pleb_condition_definition(condition);
+        pleb_party_member *member;
+        if (!definition ||
+            definition != &PLEB_CONDITIONS[index] ||
+            !definition->id || !definition->name ||
+            !definition->description ||
+            strcmp(game_condition_name(condition), definition->name) != 0)
+            return fail_test(
+                error, error_size,
+                "condition UI or stable catalog lookup failed");
+        result.conditions++;
+        result.ui_samples++;
+        result.tick_samples +=
+            condition_tick_count(definition->ticks);
+        if ((definition->contexts & PLEB_CONDITION_BATTLE) !=
+            UINT32_C(0))
+            battle_contexts++;
+        if ((definition->contexts & PLEB_CONDITION_FIELD) !=
+            UINT32_C(0))
+            field_contexts++;
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)index |
+            definition->contexts << 8 |
+            definition->ticks << 12 |
+            (uint32_t)definition->effect << 20 |
+            (uint32_t)definition->cure << 28);
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)definition->magnitude |
+            (uint32_t)definition->period << 8 |
+            (definition->resistible ? UINT32_C(1) : UINT32_C(0))
+                << 16);
+
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].condition = condition;
+        if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+            !game_save_decode(&restored, payload, sizeof payload) ||
+            restored.party[PLEB_ROLE_KID].condition != condition ||
+            game_save_encode(&restored, roundtrip) != GAME_SAVE_BYTES ||
+            memcmp(payload, roundtrip, sizeof payload) != 0)
+            return fail_test(
+                error, error_size,
+                "condition ordinal failed exact save/load");
+        result.roundtrips++;
+        result.hash = replay_hash_step(
+            result.hash,
+            kilixstate_crc32(payload, sizeof payload));
+
+        member = &game.party[PLEB_ROLE_KID];
+        if (definition->cure == PLEB_CONDITION_CURE_ORDINARY) {
+            apply_member_care(member, true);
+            if (member->condition != condition)
+                return fail_test(
+                    error, error_size,
+                    "specialist care consumed an ordinary condition");
+            apply_member_care(member, false);
+            if (member->condition != PLEB_CONDITION_NONE)
+                return fail_test(
+                    error, error_size,
+                    "ordinary care missed its condition");
+            result.cure_samples++;
+        } else if (
+            definition->cure == PLEB_CONDITION_CURE_SPECIALIST) {
+            apply_member_care(member, false);
+            if (member->condition != condition)
+                return fail_test(
+                    error, error_size,
+                    "ordinary care consumed a specialist condition");
+            apply_member_care(member, true);
+            if (member->condition != PLEB_CONDITION_NONE)
+                return fail_test(
+                    error, error_size,
+                    "specialist care missed its condition");
+            result.cure_samples++;
+        } else {
+            apply_member_care(member, false);
+            apply_member_care(member, true);
+            if (member->condition != condition)
+                return fail_test(
+                    error, error_size,
+                    "care removed a neutral or beneficial state");
+        }
+    }
+    if (result.conditions != PLEB_CONDITION_COUNT ||
+        result.ui_samples != PLEB_CONDITION_COUNT ||
+        result.tick_samples != 12 ||
+        battle_contexts != 10 ||
+        field_contexts != 2 ||
+        result.cure_samples != 9 ||
+        result.roundtrips != PLEB_CONDITION_COUNT)
+        return fail_test(
+            error, error_size,
+            "condition catalog lifecycle columns are incomplete");
+    result.coverage_mask |=
+        GAME_REPLAY_CONDITION_CATALOG |
+        GAME_REPLAY_CONDITION_UI |
+        GAME_REPLAY_CONDITION_CURE |
+        GAME_REPLAY_CONDITION_SAVE;
+
+    for (index = 0; (size_t)index < PLEB_ENEMY_COUNT; ++index) {
+        const pleb_enemy_def *definition = pleb_enemy(index);
+        enemy_attack_result attack;
+        uint32_t bit;
+        pleb_party_member *member;
+        if (!definition)
+            return fail_test(
+                error, error_size,
+                "enemy condition application source is invalid");
+        if (definition->inflicts == PLEB_CONDITION_NONE)
+            continue;
+        if (definition->inflicts < PLEB_CONDITION_NONE ||
+            definition->inflicts >= PLEB_CONDITION_COUNT ||
+            definition->inflicts == PLEB_CONDITION_INSPIRED)
+            return fail_test(
+                error, error_size,
+                "enemy condition application source is invalid");
+        bit =
+            UINT32_C(1) << (unsigned int)definition->inflicts;
+        if ((applied_mask & bit) != UINT32_C(0))
+            continue;
+        applied_mask |= bit;
+        game_init(&game);
+        game.mode = GAME_MODE_ENCOUNTER;
+        game.enemy_count = 1;
+        game.enemies[0].kind = index;
+        game.enemies[0].max_hp = definition->max_hp;
+        game.enemies[0].hp = definition->max_hp;
+        game.enemies[0].mood = definition->mood;
+        game.enemies[0].condition = PLEB_ENEMY_NORMAL;
+        member = &game.party[PLEB_ROLE_KID];
+        member->weapon = -1;
+        member->body = -1;
+        member->head = -1;
+        member->charm = -1;
+        member->condition = PLEB_CONDITION_NONE;
+        attack = resolve_enemy_hit(
+            &game, 0, PLEB_ROLE_KID,
+            UINT32_C(0), UINT32_C(0),
+            UINT32_C(0), UINT32_C(99));
+        if (!attack.status_attempted ||
+            !attack.status_applied ||
+            member->condition != definition->inflicts)
+            return fail_test(
+                error, error_size,
+                "enemy failed its authored condition application");
+        result.apply_samples++;
+        member->target_hp = member->max_hp;
+        member->condition = PLEB_CONDITION_NONE;
+        attack = resolve_enemy_hit(
+            &game, 0, PLEB_ROLE_KID,
+            UINT32_C(0), UINT32_C(0),
+            UINT32_C(99), UINT32_C(99));
+        if (!attack.status_attempted ||
+            !attack.status_resisted ||
+            attack.status_applied ||
+            member->condition != PLEB_CONDITION_NONE)
+            return fail_test(
+                error, error_size,
+                "condition probability resistance boundary failed");
+        result.resist_samples++;
+        result.hash = replay_hash_step(
+            result.hash,
+            bit | (uint32_t)attack.status_chance << 16);
+    }
+    {
+        const pleb_hazard_def *hazard = pleb_hazard_for_tile('!');
+        if (!hazard ||
+            hazard->effect != PLEB_HAZARD_DAMAGE_CONDITION ||
+            hazard->condition != PLEB_CONDITION_CHILLED)
+            return fail_test(
+                error, error_size,
+                "CHILLED has no combined field-hazard source");
+        game_init(&game);
+        if (apply_field_hazard(&game, hazard) != GAME_EVENT_HIT ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_CHILLED)
+            return fail_test(
+                error, error_size,
+                "freezer runoff failed to apply CHILLED");
+        result.apply_samples++;
+        applied_mask |=
+            UINT32_C(1) << PLEB_CONDITION_CHILLED;
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].body = hazard->protection_item;
+        if (apply_field_hazard(&game, hazard) != GAME_EVENT_HIT ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_NONE ||
+            game.party[PLEB_ROLE_KID].target_hp !=
+                game.party[PLEB_ROLE_KID].max_hp)
+            return fail_test(
+                error, error_size,
+                "Raincoat failed the CHILLED immunity boundary");
+        result.resist_samples++;
+    }
+    {
+        int inspire =
+            replay_psi_with_effect(
+                PLEB_ROLE_KID, PLEB_PSI_INSPIRE);
+        psi_application_result application;
+        if (inspire < 0 || !replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "INSPIRED application fixture is unavailable");
+        game.active_member = PLEB_ROLE_KID;
+        application = apply_psi_detailed(
+            &game, pleb_psi(inspire),
+            PLEB_ROLE_KID, game.target_enemy, 0);
+        if (application.affected != PLEB_PARTY_COUNT)
+            return fail_test(
+                error, error_size,
+                "INSPIRED did not apply to every authored target");
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            if (game.party[index].condition !=
+                PLEB_CONDITION_INSPIRED)
+                return fail_test(
+                    error, error_size,
+                    "INSPIRED application missed a party member");
+        result.apply_samples++;
+        applied_mask |=
+            UINT32_C(1) << PLEB_CONDITION_INSPIRED;
+    }
+    if ((applied_mask & adverse_mask) != adverse_mask ||
+        result.apply_samples != 10 ||
+        result.resist_samples != 9)
+        return fail_test(
+            error, error_size,
+            "condition apply/resist source matrix is incomplete");
+    result.coverage_mask |=
+        GAME_REPLAY_CONDITION_APPLY |
+        GAME_REPLAY_CONDITION_RESIST;
+
+    {
+        static const pleb_condition hesitation_conditions[2] = {
+            PLEB_CONDITION_BLUE,
+            PLEB_CONDITION_HOMESICK
+        };
+        for (index = 0; index < 2; ++index) {
+            const pleb_condition_def *definition =
+                pleb_condition_definition(
+                    hesitation_conditions[index]);
+            uint32_t seed =
+                definition ?
+                condition_replay_seed(
+                    definition->period, UINT32_C(0)) :
+                UINT32_C(0);
+            game_init(&game);
+            game.party[PLEB_ROLE_KID].condition =
+                hesitation_conditions[index];
+            game.rng = seed;
+            if (seed == UINT32_C(0) ||
+                begin_actor_turn(&game, PLEB_ROLE_KID) ||
+                game.party[PLEB_ROLE_KID].condition !=
+                    hesitation_conditions[index])
+                return fail_test(
+                    error, error_size,
+                    "hesitation condition failed its turn tick");
+            result.battle_samples++;
+        }
+    }
+    {
+        const pleb_condition_def *definition =
+            pleb_condition_definition(PLEB_CONDITION_STRANGE);
+        int before;
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_STRANGE;
+        before = game.party[PLEB_ROLE_KID].target_hp;
+        game.rng = definition ?
+            condition_replay_seed(
+                definition->period, UINT32_C(0)) :
+            UINT32_C(0);
+        if (game.rng == UINT32_C(0) ||
+            begin_actor_turn(&game, PLEB_ROLE_KID) ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_NONE ||
+            game.party[PLEB_ROLE_KID].target_hp !=
+                before - definition->magnitude)
+            return fail_test(
+                error, error_size,
+                "STRANGE failed its damage-and-clear turn");
+        result.battle_samples++;
+    }
+    {
+        int dx = 1;
+        int dy = 0;
+        game_event event;
+        if (!replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "DIZZY battle fixture is unavailable");
+        game.transition_ticks = 0;
+        game.active_member = PLEB_ROLE_KID;
+        game.target_enemy = 0;
+        game.enemies[0].max_hp = 500;
+        game.enemies[0].hp = 500;
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_DIZZY;
+        for (game.tick = UINT32_C(0);
+             game.tick < UINT32_C(72) &&
+             game_timing_grade(&game) != 2;
+             ++game.tick)
+            ;
+        event = battle_command(
+            &game, PLEB_COMMAND_BASH, false);
+        if (event == GAME_EVENT_NONE ||
+            event == GAME_EVENT_ERROR ||
+            game.timing_grade != 1 ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_DIZZY)
+            return fail_test(
+                error, error_size,
+                "DIZZY failed its battle timing effect");
+        result.battle_samples++;
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_DIZZY;
+        if (!adjust_field_movement(&game, &dx, &dy) ||
+            dx != 0 || dy != 1)
+            return fail_test(
+                error, error_size,
+                "DIZZY failed its field-control tick");
+        result.field_samples++;
+    }
+    {
+        game_event event;
+        if (!replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "INSPIRED action fixture is unavailable");
+        game.transition_ticks = 0;
+        game.active_member = PLEB_ROLE_KID;
+        game.target_enemy = 0;
+        game.enemies[0].max_hp = 500;
+        game.enemies[0].hp = 500;
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_INSPIRED;
+        event = battle_command(
+            &game, PLEB_COMMAND_BASH, false);
+        if (event == GAME_EVENT_NONE ||
+            event == GAME_EVENT_ERROR ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_NONE)
+            return fail_test(
+                error, error_size,
+                "INSPIRED did not expire after one action");
+        result.battle_samples++;
+    }
+    {
+        const pleb_condition_def *definition =
+            pleb_condition_definition(PLEB_CONDITION_NAUSEOUS);
+        int before;
+        game_init(&game);
+        game.mode = GAME_MODE_ENCOUNTER;
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_NAUSEOUS;
+        game.party[PLEB_ROLE_PAL].condition =
+            PLEB_CONDITION_NAUSEOUS;
+        game.joined_mask &=
+            ~(UINT32_C(1) << PLEB_ROLE_PAL);
+        before = game.party[PLEB_ROLE_KID].target_hp;
+        finish_battle_round(&game);
+        if (!definition ||
+            game.party[PLEB_ROLE_KID].target_hp !=
+                before - definition->magnitude ||
+            game.party[PLEB_ROLE_PAL].target_hp !=
+                game.party[PLEB_ROLE_PAL].max_hp)
+            return fail_test(
+                error, error_size,
+                "NAUSEOUS failed its joined-only round tick");
+        result.battle_samples++;
+    }
+    {
+        game_init(&game);
+        game.mode = GAME_MODE_ENCOUNTER;
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_STUNNED;
+        reset_action_order(&game);
+        game.action_order[0] = PLEB_ROLE_KID;
+        game.action_order[1] = PLEB_ROLE_PAL;
+        game.action_order_count = 2;
+        game.action_order_cursor = 0;
+        advance_action_order(&game);
+        if (game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_NONE ||
+            game.active_member != PLEB_ROLE_PAL)
+            return fail_test(
+                error, error_size,
+                "STUNNED did not skip and clear exactly once");
+        result.battle_samples++;
+    }
+    {
+        const pleb_condition_def *definition =
+            pleb_condition_definition(PLEB_CONDITION_DROWSY);
+        uint32_t sleep_seed =
+            definition ?
+            condition_replay_seed(
+                definition->period, UINT32_C(1)) :
+            UINT32_C(0);
+        uint32_t wake_seed =
+            definition ?
+            condition_replay_seed(
+                definition->period, UINT32_C(0)) :
+            UINT32_C(0);
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_DROWSY;
+        game.rng = sleep_seed;
+        if (sleep_seed == UINT32_C(0) ||
+            begin_actor_turn(&game, PLEB_ROLE_KID) ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_DROWSY)
+            return fail_test(
+                error, error_size,
+                "DROWSY did not retain sleep on its blocked turn");
+        game.rng = wake_seed;
+        if (wake_seed == UINT32_C(0) ||
+            !begin_actor_turn(&game, PLEB_ROLE_KID) ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_NONE)
+            return fail_test(
+                error, error_size,
+                "DROWSY did not wake on its exact boundary");
+        result.battle_samples++;
+    }
+    {
+        int before = 0;
+        int after = 0;
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_REROUTED;
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            before += game.party[index].target_hp;
+        game.rng = UINT32_C(1);
+        if (begin_actor_turn(&game, PLEB_ROLE_KID))
+            return fail_test(
+                error, error_size,
+                "REROUTED returned manual control");
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+            after += game.party[index].target_hp;
+        if (after >= before ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_REROUTED)
+            return fail_test(
+                error, error_size,
+                "REROUTED failed its hostile-control effect");
+        result.battle_samples++;
+    }
+    {
+        const pleb_condition_def *definition =
+            pleb_condition_definition(PLEB_CONDITION_CHILLED);
+        int before;
+        game_init(&game);
+        game.mode = GAME_MODE_ENCOUNTER;
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_CHILLED;
+        before = game.party[PLEB_ROLE_KID].target_hp;
+        finish_battle_round(&game);
+        if (!definition ||
+            game.party[PLEB_ROLE_KID].target_hp !=
+                before - definition->magnitude)
+            return fail_test(
+                error, error_size,
+                "CHILLED failed its battle-round tick");
+        result.battle_samples++;
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_CHILLED;
+        game.steps = (uint32_t)definition->period;
+        before = game.party[PLEB_ROLE_KID].target_hp;
+        if (apply_field_condition_ticks(&game) != GAME_EVENT_HIT ||
+            game.party[PLEB_ROLE_KID].target_hp !=
+                before - definition->magnitude)
+            return fail_test(
+                error, error_size,
+                "CHILLED failed its field-step tick");
+        result.field_samples++;
+    }
+    if (result.tick_samples != 12 ||
+        result.battle_samples != 10 ||
+        result.field_samples != 2)
+        return fail_test(
+            error, error_size,
+            "condition tick/context behavior matrix is incomplete");
+    result.coverage_mask |=
+        GAME_REPLAY_CONDITION_TICK |
+        GAME_REPLAY_CONDITION_BATTLE |
+        GAME_REPLAY_CONDITION_FIELD;
+
+    {
+        int revive;
+        int before_enemy;
+        game_init(&game);
+        game.party[PLEB_ROLE_KID].hp = 1;
+        game.party[PLEB_ROLE_KID].target_hp = 0;
+        if (game_member_vital_state(
+                &game, PLEB_ROLE_KID) != PLEB_VITAL_MORTAL)
+            return fail_test(
+                error, error_size,
+                "rolling HP did not expose the MORTAL boundary");
+        game_update(&game);
+        game_update(&game);
+        if (game_member_vital_state(
+                &game, PLEB_ROLE_KID) !=
+            PLEB_VITAL_UNCONSCIOUS)
+            return fail_test(
+                error, error_size,
+                "rolling HP did not tick into unconsciousness");
+        result.apply_samples++;
+        result.tick_samples++;
+        result.vital_samples += 2;
+
+        if (strcmp(
+                game_vital_state_name(PLEB_VITAL_UNCONSCIOUS),
+                "UNCONSCIOUS") != 0)
+            return fail_test(
+                error, error_size,
+                "unconscious UI label is unavailable");
+        result.ui_samples++;
+        result.vital_samples++;
+
+        if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+            !game_save_decode(&restored, payload, sizeof payload) ||
+            game_member_vital_state(
+                &restored, PLEB_ROLE_KID) !=
+                PLEB_VITAL_UNCONSCIOUS)
+            return fail_test(
+                error, error_size,
+                "unconscious state failed save/load");
+        result.roundtrips++;
+        result.vital_samples++;
+
+        if (!replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "unconscious battle fixture is unavailable");
+        game.transition_ticks = 0;
+        game.active_member = PLEB_ROLE_KID;
+        game.target_enemy = 0;
+        game.party[PLEB_ROLE_KID].hp = 0;
+        game.party[PLEB_ROLE_KID].target_hp = 0;
+        before_enemy = game.enemies[0].hp;
+        if (battle_command(
+                &game, PLEB_COMMAND_BASH, false) !=
+                GAME_EVENT_NONE ||
+            game.enemies[0].hp != before_enemy)
+            return fail_test(
+                error, error_size,
+                "unconscious actor retained a battle action");
+        result.battle_samples++;
+        result.vital_samples++;
+
+        game_init(&game);
+        game.story_stage = 2;
+        game.group_inventory[6] = 1;
+        game.party[PLEB_ROLE_KID].hp = 0;
+        game.party[PLEB_ROLE_KID].target_hp = 0;
+        if (movement_mode_eligible(
+                &game, PLEB_MOVEMENT_PARCEL_SCOOTER))
+            return fail_test(
+                error, error_size,
+                "unconscious leader retained field movement");
+        result.field_samples++;
+        result.vital_samples++;
+
+        revive =
+            replay_psi_with_effect(
+                PLEB_ROLE_PAL, PLEB_PSI_REVIVE);
+        if (revive < 0 || !replay_prepare_four(&game, 0))
+            return fail_test(
+                error, error_size,
+                "unconscious cure fixture is unavailable");
+        game.active_member = PLEB_ROLE_PAL;
+        game.party[PLEB_ROLE_KID].hp = 0;
+        game.party[PLEB_ROLE_KID].target_hp = 0;
+        if (apply_psi(
+                &game, pleb_psi(revive),
+                PLEB_ROLE_KID, game.target_enemy, 0) != 1 ||
+            game_member_vital_state(
+                &game, PLEB_ROLE_KID) != PLEB_VITAL_READY)
+            return fail_test(
+                error, error_size,
+                "revival failed to cure unconsciousness");
+        result.cure_samples++;
+        result.vital_samples++;
+    }
+    result.coverage_mask |= GAME_REPLAY_CONDITION_VITAL;
+
+    result.hash = replay_hash_step(
+        result.hash, result.coverage_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.conditions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.apply_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.resist_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.tick_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.ui_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.battle_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.field_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.cure_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.vital_samples);
+    if (result.coverage_mask != GAME_REPLAY_CONDITION_ALL ||
+        result.conditions != PLEB_CONDITION_COUNT ||
+        result.apply_samples != 11 ||
+        result.resist_samples != 9 ||
+        result.tick_samples != 13 ||
+        result.ui_samples != 12 ||
+        result.battle_samples != 11 ||
+        result.field_samples != 3 ||
+        result.cure_samples != 10 ||
+        result.roundtrips != 12 ||
+        result.vital_samples != 7 ||
+        result.hash != GAME_EXPECTED_CONDITION_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "condition replay mismatch mask=%08" PRIx32
+                " conditions=%d apply=%d resist=%d ticks=%d ui=%d "
+                "battle=%d field=%d cures=%d saves=%d vital=%d "
+                "hash=%08" PRIx32,
+                result.coverage_mask, result.conditions,
+                result.apply_samples, result.resist_samples,
+                result.tick_samples, result.ui_samples,
+                result.battle_samples, result.field_samples,
+                result.cure_samples, result.roundtrips,
+                result.vital_samples, result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
 bool game_genre_selftest(char *error, size_t error_size)
 {
     game_state game;
@@ -17220,7 +18126,8 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_inventory_replay_test(NULL, error, error_size) ||
         !game_service_replay_test(NULL, error, error_size) ||
         !game_progression_replay_test(NULL, error, error_size) ||
-        !game_power_replay_test(NULL, error, error_size))
+        !game_power_replay_test(NULL, error, error_size) ||
+        !game_condition_replay_test(NULL, error, error_size))
         return false;
     if (error && error_size) error[0] = '\0';
     return true;

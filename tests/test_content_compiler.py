@@ -29,6 +29,10 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("const pleb_progression_def PLEB_PROGRESSION", first)
         self.assertIn("const pleb_member_def PLEB_MEMBERS[]", first)
+        self.assertIn("const pleb_condition_def PLEB_CONDITIONS[]", first)
+        self.assertIn("const size_t PLEB_CONDITION_DATA_COUNT = 11u", first)
+        self.assertIn(".effect = PLEB_CONDITION_EFFECT_CONTROL", first)
+        self.assertIn(".effect = PLEB_HAZARD_DAMAGE_CONDITION", first)
         self.assertIn(".unconscious_xp_percent = 50", first)
         self.assertIn(".catch_up_xp_percent = 150", first)
         self.assertIn('.id = "pip", .name = "PIP"', first)
@@ -307,9 +311,8 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_accepts_stunned_condition(self) -> None:
         data = deepcopy(self.data)
-        data["enemies"][0]["inflicts"] = "stunned"
         validated = COMPILER.validate(data)
-        self.assertEqual(validated["enemies"][0]["inflicts"], "stunned")
+        self.assertEqual(validated["enemies"][7]["inflicts"], "stunned")
 
     def test_accepts_enemy_psi_immunity(self) -> None:
         data = deepcopy(self.data)
@@ -337,7 +340,8 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         validated = COMPILER.validate(data)
         self.assertEqual(
-            validated["items"][4]["condition_immunities"], ["blue"]
+            validated["items"][4]["condition_immunities"],
+            ["blue", "chilled"],
         )
         self.assertEqual(validated["psi"][9]["hits"], 2)
         self.assertEqual(validated["enemies"][5]["dispel"], "ability")
@@ -468,7 +472,53 @@ class CampaignCompilerTests(unittest.TestCase):
     def test_rejects_invalid_hazard_damage(self) -> None:
         data = deepcopy(self.data)
         data["hazards"][0]["power"] = 0
-        with self.assertRaisesRegex(ValueError, "damage metadata"):
+        with self.assertRaisesRegex(ValueError, "damage-condition metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_reordered_condition_abi(self) -> None:
+        data = deepcopy(self.data)
+        data["conditions"][1], data["conditions"][2] = (
+            data["conditions"][2], data["conditions"][1]
+        )
+        with self.assertRaisesRegex(ValueError, "append-only runtime order"):
+            COMPILER.validate(data)
+
+    def test_rejects_condition_without_tick(self) -> None:
+        data = deepcopy(self.data)
+        data["conditions"][6]["ticks"] = []
+        with self.assertRaisesRegex(ValueError, "lifecycle metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_condition_with_wrong_cure_class(self) -> None:
+        data = deepcopy(self.data)
+        data["conditions"][8]["cure"] = "none"
+        with self.assertRaisesRegex(ValueError, "lifecycle metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_condition_without_apply_source(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][5]["inflicts"] = "blue"
+        with self.assertRaisesRegex(ValueError, "authored apply source"):
+            COMPILER.validate(data)
+
+    def test_rejects_enemy_condition_without_battle_context(self) -> None:
+        data = deepcopy(self.data)
+        data["conditions"][8]["contexts"] = ["field"]
+        data["conditions"][8]["ticks"] = ["step"]
+        with self.assertRaisesRegex(ValueError, "battle condition source"):
+            COMPILER.validate(data)
+
+    def test_rejects_zero_chance_condition_source(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][0]["status_chance"] = 0
+        with self.assertRaisesRegex(ValueError, "battle condition source"):
+            COMPILER.validate(data)
+
+    def test_rejects_hazard_condition_without_field_context(self) -> None:
+        data = deepcopy(self.data)
+        data["conditions"][10]["contexts"] = ["battle"]
+        data["conditions"][10]["ticks"] = ["round"]
+        with self.assertRaisesRegex(ValueError, "field condition source"):
             COMPILER.validate(data)
 
     def test_rejects_invalid_hazard_condition(self) -> None:

@@ -24,6 +24,8 @@ _Static_assert(GAME_EXPECTED_PROGRESSION_REPLAY_CRC != 0u,
                "progression-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_POWER_REPLAY_CRC != 0u,
                "power-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_CONDITION_REPLAY_CRC != 0u,
+               "condition-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -375,6 +377,8 @@ static int render_test(const char *path)
     game.role_tutorial_mask =
         (UINT32_C(1) << PLEB_ROLE_KID) |
         (UINT32_C(1) << PLEB_ROLE_ODDBALL);
+    game.party[PLEB_ROLE_KID].condition =
+        PLEB_CONDITION_CHILLED;
     if (game_toggle_formation(&game) != GAME_EVENT_CONFIRM ||
         !game_render(&renderer, &game, &graphics))
         goto fail;
@@ -1092,6 +1096,29 @@ static int power_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int condition_replay_test(void)
+{
+    pleb_condition_replay_report report;
+    char error[256];
+    if (!game_condition_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL condition-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS condition-replay coverage=%08x conditions=%d "
+        "apply=%d resist=%d ticks=%d ui=%d battle=%d field=%d "
+        "cures=%d saves=%d vital=%d hash=%08x\n",
+        report.coverage_mask, report.conditions,
+        report.apply_samples, report.resist_samples,
+        report.tick_samples, report.ui_samples,
+        report.battle_samples, report.field_samples,
+        report.cure_samples, report.roundtrips,
+        report.vital_samples, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1323,6 +1350,7 @@ static void usage(const char *program)
         "--inventory-replay-test | --service-replay-test | "
         "--progression-replay-test | "
         "--power-replay-test | "
+        "--condition-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1356,6 +1384,8 @@ int main(int argc, char **argv)
         return progression_replay_test();
     if (argc == 2 && strcmp(argv[1], "--power-replay-test") == 0)
         return power_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--condition-replay-test") == 0)
+        return condition_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

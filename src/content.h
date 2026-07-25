@@ -177,8 +177,55 @@ typedef enum pleb_hazard_effect {
     PLEB_HAZARD_DAMAGE = 0,
     PLEB_HAZARD_CONDITION,
     PLEB_HAZARD_CURE,
+    PLEB_HAZARD_DAMAGE_CONDITION,
     PLEB_HAZARD_EFFECT_COUNT
 } pleb_hazard_effect;
+
+typedef enum pleb_condition_context {
+    PLEB_CONDITION_BATTLE = UINT32_C(1) << 0,
+    PLEB_CONDITION_FIELD = UINT32_C(1) << 1
+} pleb_condition_context;
+
+typedef enum pleb_condition_tick {
+    PLEB_CONDITION_TICK_TURN = UINT32_C(1) << 0,
+    PLEB_CONDITION_TICK_ROUND = UINT32_C(1) << 1,
+    PLEB_CONDITION_TICK_STEP = UINT32_C(1) << 2,
+    PLEB_CONDITION_TICK_ACTION = UINT32_C(1) << 3
+} pleb_condition_tick;
+
+typedef enum pleb_condition_effect {
+    PLEB_CONDITION_EFFECT_NONE = 0,
+    PLEB_CONDITION_EFFECT_HESITATE,
+    PLEB_CONDITION_EFFECT_STRANGE,
+    PLEB_CONDITION_EFFECT_FIELD_CONTROL,
+    PLEB_CONDITION_EFFECT_INSPIRE,
+    PLEB_CONDITION_EFFECT_DAMAGE_OVER_TIME,
+    PLEB_CONDITION_EFFECT_STUN,
+    PLEB_CONDITION_EFFECT_SLEEP,
+    PLEB_CONDITION_EFFECT_CONTROL,
+    PLEB_CONDITION_EFFECT_CHILL,
+    PLEB_CONDITION_EFFECT_COUNT
+} pleb_condition_effect;
+
+typedef enum pleb_condition_cure {
+    PLEB_CONDITION_CURE_NONE = 0,
+    PLEB_CONDITION_CURE_ORDINARY,
+    PLEB_CONDITION_CURE_SPECIALIST,
+    PLEB_CONDITION_CURE_COUNT
+} pleb_condition_cure;
+
+typedef struct pleb_condition_def {
+    const char *id;
+    const char *name;
+    const char *description;
+    uint32_t contexts;
+    uint32_t ticks;
+    pleb_condition_effect effect;
+    pleb_condition_cure cure;
+    bool resistible;
+    int magnitude;
+    int period;
+} pleb_condition_def;
 
 typedef struct pleb_area_def {
     const char *id;
@@ -358,6 +405,8 @@ extern const size_t PLEB_AREA_COUNT;
 extern const pleb_progression_def PLEB_PROGRESSION;
 extern const pleb_member_def PLEB_MEMBERS[];
 extern const size_t PLEB_MEMBER_COUNT;
+extern const pleb_condition_def PLEB_CONDITIONS[];
+extern const size_t PLEB_CONDITION_DATA_COUNT;
 extern const pleb_item_def PLEB_ITEMS[];
 extern const size_t PLEB_ITEM_COUNT;
 extern const pleb_psi_def PLEB_PSI[];
@@ -378,6 +427,8 @@ extern const uint32_t PLEB_CONTENT_CRC;
 
 const pleb_area_def *pleb_area(int index);
 const pleb_member_def *pleb_member(int index);
+const pleb_condition_def *pleb_condition_definition(
+    pleb_condition condition);
 int pleb_growth_value(const pleb_growth_curve *curve, int level);
 int pleb_xp_for_level(int level);
 const pleb_item_def *pleb_item(int index);

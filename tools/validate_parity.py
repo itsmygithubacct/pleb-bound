@@ -106,6 +106,10 @@ def validate_registry(registry: object, campaign: object,
         fail("ability stable ids do not match campaign psi ids")
     if registry["goods"] != id_list(campaign.get("items"), "campaign items"):
         fail("goods stable ids do not match campaign item ids")
+    if registry["conditions"] != id_list(
+        campaign.get("conditions"), "campaign conditions"
+    ):
+        fail("condition stable ids do not match campaign condition ids")
     if registry["destinations"] != id_list(
         campaign.get("areas"), "campaign areas"
     ):

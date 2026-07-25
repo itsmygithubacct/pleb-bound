@@ -21,6 +21,14 @@ const pleb_member_def *pleb_member(int index)
            &PLEB_MEMBERS[index] : NULL;
 }
 
+const pleb_condition_def *pleb_condition_definition(
+    pleb_condition condition)
+{
+    return condition >= PLEB_CONDITION_NONE &&
+           (size_t)condition < PLEB_CONDITION_DATA_COUNT ?
+           &PLEB_CONDITIONS[condition] : NULL;
+}
+
 int pleb_growth_value(const pleb_growth_curve *curve, int level)
 {
     int64_t denominator;
@@ -188,6 +196,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     size_t index;
     uint32_t represented_families = UINT32_C(0);
     uint32_t represented_policies = UINT32_C(0);
+    uint32_t condition_sources = UINT32_C(0);
     int power_categories[PLEB_POWER_CATEGORY_COUNT] = {0};
     int power_owners[PLEB_PARTY_COUNT] = {0};
     bool four_tier_power_family = false;
@@ -200,9 +209,55 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
         PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
+        PLEB_CONDITION_DATA_COUNT != (size_t)PLEB_CONDITION_COUNT ||
         PLEB_HAZARD_COUNT < 3u ||
         PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
+    for (index = 0u;
+         !message && index < PLEB_CONDITION_DATA_COUNT;
+         ++index) {
+        const pleb_condition_def *condition = &PLEB_CONDITIONS[index];
+        uint32_t valid_contexts =
+            PLEB_CONDITION_BATTLE | PLEB_CONDITION_FIELD;
+        uint32_t valid_ticks =
+            PLEB_CONDITION_TICK_TURN |
+            PLEB_CONDITION_TICK_ROUND |
+            PLEB_CONDITION_TICK_STEP |
+            PLEB_CONDITION_TICK_ACTION;
+        bool neutral = index == (size_t)PLEB_CONDITION_NONE;
+        bool beneficial = index == (size_t)PLEB_CONDITION_INSPIRED;
+        if (!condition->id || !condition->name ||
+            !condition->description ||
+            (condition->contexts & ~valid_contexts) != UINT32_C(0) ||
+            (condition->ticks & ~valid_ticks) != UINT32_C(0) ||
+            condition->effect < PLEB_CONDITION_EFFECT_NONE ||
+            condition->effect >= PLEB_CONDITION_EFFECT_COUNT ||
+            condition->cure < PLEB_CONDITION_CURE_NONE ||
+            condition->cure >= PLEB_CONDITION_CURE_COUNT ||
+            condition->magnitude < 0 || condition->magnitude > 99 ||
+            condition->period < 0 || condition->period > 99 ||
+            (neutral &&
+             (condition->contexts != UINT32_C(0) ||
+              condition->ticks != UINT32_C(0) ||
+              condition->effect != PLEB_CONDITION_EFFECT_NONE ||
+              condition->cure != PLEB_CONDITION_CURE_NONE ||
+              condition->resistible ||
+              condition->magnitude != 0 ||
+              condition->period != 0)) ||
+            (beneficial &&
+             (condition->effect != PLEB_CONDITION_EFFECT_INSPIRE ||
+              condition->cure != PLEB_CONDITION_CURE_NONE ||
+              condition->resistible)) ||
+            (!neutral && !beneficial &&
+             (condition->contexts == UINT32_C(0) ||
+              condition->ticks == UINT32_C(0) ||
+              condition->effect == PLEB_CONDITION_EFFECT_NONE ||
+              condition->effect == PLEB_CONDITION_EFFECT_INSPIRE ||
+              condition->cure == PLEB_CONDITION_CURE_NONE ||
+              !condition->resistible ||
+              condition->period < 1)))
+            message = "compiled condition lifecycle metadata is invalid";
+    }
     if (!message &&
         (PLEB_PROGRESSION.xp.base < 1 ||
          PLEB_PROGRESSION.xp.gain < 1 ||
@@ -519,6 +574,8 @@ bool pleb_content_validate(char *error, size_t error_size)
     }
     for (index = 0u; !message && index < PLEB_HAZARD_COUNT; ++index) {
         const pleb_hazard_def *hazard = &PLEB_HAZARDS[index];
+        const pleb_condition_def *condition =
+            pleb_condition_definition(hazard->condition);
         const pleb_item_def *protection =
             pleb_item(hazard->protection_item);
         size_t other;
@@ -539,10 +596,20 @@ bool pleb_content_validate(char *error, size_t error_size)
             (hazard->effect == PLEB_HAZARD_DAMAGE &&
              (hazard->power < 1 ||
               hazard->condition != PLEB_CONDITION_NONE)) ||
+            (hazard->effect == PLEB_HAZARD_DAMAGE_CONDITION &&
+             (hazard->power < 1 ||
+              hazard->condition == PLEB_CONDITION_NONE ||
+              hazard->condition == PLEB_CONDITION_INSPIRED ||
+              !condition || !condition->resistible ||
+              (condition->contexts & PLEB_CONDITION_FIELD) ==
+                  UINT32_C(0))) ||
             (hazard->effect == PLEB_HAZARD_CONDITION &&
              (hazard->power != 0 ||
               hazard->condition == PLEB_CONDITION_NONE ||
-              hazard->condition == PLEB_CONDITION_INSPIRED)) ||
+              hazard->condition == PLEB_CONDITION_INSPIRED ||
+              !condition || !condition->resistible ||
+              (condition->contexts & PLEB_CONDITION_FIELD) ==
+                  UINT32_C(0))) ||
             (hazard->effect == PLEB_HAZARD_CURE &&
              (hazard->power != 0 ||
               hazard->condition != PLEB_CONDITION_NONE)))
@@ -563,6 +630,14 @@ bool pleb_content_validate(char *error, size_t error_size)
         }
         if (!message && !used)
             message = "compiled field hazard is not placed";
+        if (!message &&
+            (hazard->effect == PLEB_HAZARD_CONDITION ||
+             hazard->effect == PLEB_HAZARD_DAMAGE_CONDITION)) {
+            uint32_t bit =
+                UINT32_C(1) <<
+                (unsigned int)hazard->condition;
+            condition_sources |= bit;
+        }
     }
     for (index = 0u; !message && index < PLEB_PSI_COUNT; ++index) {
         const pleb_psi_def *power = &PLEB_PSI[index];
@@ -730,30 +805,62 @@ bool pleb_content_validate(char *error, size_t error_size)
     if (!message && !four_tier_power_family)
         message = "compiled four-tier PSI family is missing";
     for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index) {
+        const pleb_enemy_def *enemy = &PLEB_ENEMIES[index];
+        const pleb_condition_def *condition =
+            pleb_condition_definition(enemy->inflicts);
+        bool has_condition =
+            enemy->inflicts != PLEB_CONDITION_NONE;
         uint32_t valid_immunities =
             (UINT32_C(1) << PLEB_PSI_DAMAGE) |
             (UINT32_C(1) << PLEB_PSI_MOOD) |
             (UINT32_C(1) << PLEB_PSI_SLEEP);
-        if (PLEB_ENEMIES[index].speed < 1 ||
-            PLEB_ENEMIES[index].accuracy < 1 ||
-            PLEB_ENEMIES[index].accuracy > 100 ||
-            PLEB_ENEMIES[index].evasion < 0 ||
-            PLEB_ENEMIES[index].evasion > 95 ||
-            PLEB_ENEMIES[index].damage_variance < 0 ||
-            PLEB_ENEMIES[index].damage_variance > 6 ||
-            PLEB_ENEMIES[index].hits < 1 ||
-            PLEB_ENEMIES[index].hits > 3 ||
-            PLEB_ENEMIES[index].status_chance < 0 ||
-            PLEB_ENEMIES[index].status_chance > 95 ||
-            PLEB_ENEMIES[index].status_resistance < 0 ||
-            PLEB_ENEMIES[index].status_resistance > 95 ||
-            PLEB_ENEMIES[index].attack_kind < PLEB_ATTACK_PHYSICAL ||
-            PLEB_ENEMIES[index].attack_kind >= PLEB_ATTACK_KIND_COUNT ||
-            PLEB_ENEMIES[index].dispel < PLEB_DISPEL_NONE ||
-            PLEB_ENEMIES[index].dispel >= PLEB_DISPEL_KIND_COUNT ||
-            (PLEB_ENEMIES[index].psi_immunities &
+        if (enemy->speed < 1 ||
+            enemy->accuracy < 1 ||
+            enemy->accuracy > 100 ||
+            enemy->evasion < 0 ||
+            enemy->evasion > 95 ||
+            enemy->damage_variance < 0 ||
+            enemy->damage_variance > 6 ||
+            enemy->hits < 1 ||
+            enemy->hits > 3 ||
+            enemy->status_chance < 0 ||
+            enemy->status_chance > 95 ||
+            enemy->status_resistance < 0 ||
+            enemy->status_resistance > 95 ||
+            enemy->attack_kind < PLEB_ATTACK_PHYSICAL ||
+            enemy->attack_kind >= PLEB_ATTACK_KIND_COUNT ||
+            enemy->dispel < PLEB_DISPEL_NONE ||
+            enemy->dispel >= PLEB_DISPEL_KIND_COUNT ||
+            enemy->inflicts < PLEB_CONDITION_NONE ||
+            enemy->inflicts >= PLEB_CONDITION_COUNT ||
+            (has_condition &&
+             (!condition || !condition->resistible ||
+              (condition->contexts & PLEB_CONDITION_BATTLE) ==
+                  UINT32_C(0) ||
+              enemy->status_chance < 1)) ||
+            (!has_condition && enemy->status_chance != 0) ||
+            (enemy->psi_immunities &
              ~valid_immunities) != 0u)
             message = "compiled enemy attack or immunity is invalid";
+        if (!message && has_condition) {
+            uint32_t bit =
+                UINT32_C(1) <<
+                (unsigned int)enemy->inflicts;
+            condition_sources |= bit;
+        }
+    }
+    if (!message) {
+        uint32_t expected_condition_sources =
+            ((UINT32_C(1) <<
+              (unsigned int)PLEB_CONDITION_COUNT) -
+             UINT32_C(1)) &
+            ~(UINT32_C(1) <<
+              (unsigned int)PLEB_CONDITION_NONE) &
+            ~(UINT32_C(1) <<
+              (unsigned int)PLEB_CONDITION_INSPIRED);
+        if (condition_sources != expected_condition_sources)
+            message =
+                "compiled condition application sources are incomplete";
     }
     for (index = 0u; !message && index < PLEB_GROUP_COUNT; ++index) {
         const pleb_group_def *group = &PLEB_GROUPS[index];

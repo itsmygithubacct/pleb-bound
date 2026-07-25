@@ -41,15 +41,16 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1a3a2b49)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xf154e5a5)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x02a29381)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1e08538d)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8e11e59e)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x8a312987)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x45549321)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x99cbbf07)
+#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x2f2215b3)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xa12c8f9f)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xdcf13056)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -278,6 +279,9 @@ typedef enum pleb_condition {
     PLEB_CONDITION_INSPIRED,
     PLEB_CONDITION_NAUSEOUS,
     PLEB_CONDITION_STUNNED,
+    PLEB_CONDITION_DROWSY,
+    PLEB_CONDITION_REROUTED,
+    PLEB_CONDITION_CHILLED,
     PLEB_CONDITION_COUNT
 } pleb_condition;
 
@@ -588,6 +592,21 @@ typedef struct pleb_power_replay_report {
     int roundtrips;
 } pleb_power_replay_report;
 
+typedef struct pleb_condition_replay_report {
+    uint32_t coverage_mask;
+    uint32_t hash;
+    int conditions;
+    int apply_samples;
+    int resist_samples;
+    int tick_samples;
+    int ui_samples;
+    int battle_samples;
+    int field_samples;
+    int cure_samples;
+    int roundtrips;
+    int vital_samples;
+} pleb_condition_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -701,6 +720,9 @@ bool game_progression_replay_test(
     char *error, size_t error_size);
 bool game_power_replay_test(
     pleb_power_replay_report *report,
+    char *error, size_t error_size);
+bool game_condition_replay_test(
+    pleb_condition_replay_report *report,
     char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

@@ -11,7 +11,8 @@ encounter resolutions and is implemented on the shared Kilix top-down stack.
 `content/campaign.json` is the single source of truth for four maps, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
 walkable environmental hazards, safe destinations, movement modes, items, PSI
-abilities, member identities and growth curves, XP policy, enemies, groups,
+abilities, persistent-condition lifecycles, member identities and growth
+curves, XP policy, enemies, groups,
 dialogue, NPCs, doors, phone/checkpoints, stores, banking, storage, clinics,
 hints, companion scenes, surreal props, bosses, and the ending.
 `tools/compile_content.py` strictly validates cross-references, dimensions, and
@@ -26,8 +27,9 @@ schema or scripting runtime.
 ## RPG systems
 
 - Pip, Mo, Dot, and Beryl retain rolling HP, PP, level, experience, equipment,
-  bonds, learned PSI, and personality conditions including Blue, Strange,
-  Homesick, Dizzy, Inspired, Nauseous, and one-turn Stunned. Beryl joins through
+  bonds, learned PSI, and authored conditions including Blue, Strange,
+  Homesick, Dizzy, Inspired, Nauseous, one-turn Stunned, Drowsy sleep,
+  hostile-control Rerouted, and field/battle Chilled. Beryl joins through
   the authored introduction; join, leave, rejoin, and temporary support-guest
   state survive battle and save/load without resetting absent members.
 - Each core member has a distinct authored 20-level curve for Offense, Defense,
@@ -76,7 +78,8 @@ schema or scripting runtime.
   objective help. Three successful remote calls are available between paid
   rests, while failed calls consume neither money nor allowance.
 - Ordinary clinic care revives joined members, restores HP/PP, and clears
-  ordinary conditions. A separate specialist clears Strange and Dizzy states.
+  ordinary conditions. A separate specialist clears Strange, Dizzy, Rerouted,
+  and Chilled states.
   Both support one-patient and whole-party transactions with prices checked
   before any state changes. Four authored objective hints follow campaign
   progress without exposing later stages.
@@ -133,8 +136,10 @@ schema or scripting runtime.
   one checked operation that regroups everyone on the destination. The exact
   train survives save/load instead of being reconstructed mid-route.
 - Three color-independent floor symbols expose authored environmental hazards.
-  Freezer Runoff drains HP across the traveling party but cannot reduce
-  anyone below one HP; an equipped Raincoat protects its wearer. The Coupon
+  Freezer Runoff drains HP across the traveling party, applies Chilled to core
+  members, and cannot reduce anyone below one HP; an equipped Raincoat protects
+  its wearer. Chilled drains two rolling HP every fourth field step and each
+  battle round. The Coupon
   Carousel applies DIZZY, rotates requested movement clockwise, and disables
   unsafe instant victories; carrying the Moon Laundry Token prevents it. A
   nearby Courtesy Reset Mat clears negative conditions on contact, so disrupted
@@ -260,7 +265,10 @@ boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
 dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
-an exact transient-menu v17 round trip; a
+an exact transient-menu v17 round trip; a dedicated condition replay covering
+all 11 stable records plus unconsciousness, 11 application paths, nine
+resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
+boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
 151-operation inventory replay covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once

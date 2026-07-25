@@ -160,12 +160,43 @@ CONDITIONS = {
     "inspired": "PLEB_CONDITION_INSPIRED",
     "nauseous": "PLEB_CONDITION_NAUSEOUS",
     "stunned": "PLEB_CONDITION_STUNNED",
+    "drowsy": "PLEB_CONDITION_DROWSY",
+    "rerouted": "PLEB_CONDITION_REROUTED",
+    "chilled": "PLEB_CONDITION_CHILLED",
+}
+CONDITION_CONTEXTS = {
+    "battle": "PLEB_CONDITION_BATTLE",
+    "field": "PLEB_CONDITION_FIELD",
+}
+CONDITION_TICKS = {
+    "turn": "PLEB_CONDITION_TICK_TURN",
+    "round": "PLEB_CONDITION_TICK_ROUND",
+    "step": "PLEB_CONDITION_TICK_STEP",
+    "action": "PLEB_CONDITION_TICK_ACTION",
+}
+CONDITION_EFFECTS = {
+    "none": "PLEB_CONDITION_EFFECT_NONE",
+    "hesitate": "PLEB_CONDITION_EFFECT_HESITATE",
+    "strange": "PLEB_CONDITION_EFFECT_STRANGE",
+    "field_control": "PLEB_CONDITION_EFFECT_FIELD_CONTROL",
+    "inspire": "PLEB_CONDITION_EFFECT_INSPIRE",
+    "damage_over_time": "PLEB_CONDITION_EFFECT_DAMAGE_OVER_TIME",
+    "stun": "PLEB_CONDITION_EFFECT_STUN",
+    "sleep": "PLEB_CONDITION_EFFECT_SLEEP",
+    "control": "PLEB_CONDITION_EFFECT_CONTROL",
+    "chill": "PLEB_CONDITION_EFFECT_CHILL",
+}
+CONDITION_CURES = {
+    "none": "PLEB_CONDITION_CURE_NONE",
+    "ordinary": "PLEB_CONDITION_CURE_ORDINARY",
+    "specialist": "PLEB_CONDITION_CURE_SPECIALIST",
 }
 EQUIPMENT_IMMUNITIES = set(CONDITIONS) - {"none", "inspired"}
 HAZARD_EFFECTS = {
     "damage": "PLEB_HAZARD_DAMAGE",
     "condition": "PLEB_HAZARD_CONDITION",
     "cure": "PLEB_HAZARD_CURE",
+    "damage_condition": "PLEB_HAZARD_DAMAGE_CONDITION",
 }
 MOVEMENT_KINDS = {
     "walk": "PLEB_MOVEMENT_KIND_WALK",
@@ -302,6 +333,7 @@ def validate(data: object) -> dict:
     required = {
         "schema_version",
         "progression",
+        "conditions",
         "members",
         "areas",
         "items",
@@ -351,6 +383,102 @@ def validate(data: object) -> dict:
         if required_xp <= previous_xp or required_xp > MAX_CASH:
             fail("progression.xp_curve must increase safely at every level")
         previous_xp = required_xp
+
+    conditions = data["conditions"]
+    if len(conditions) != len(CONDITIONS):
+        fail(f"campaign must define exactly {len(CONDITIONS)} conditions")
+    if [condition["id"] for condition in conditions] != list(CONDITIONS):
+        fail("conditions must preserve the append-only runtime order")
+    represented_condition_effects: set[str] = set()
+    required_condition_keys = {
+        "id",
+        "name",
+        "description",
+        "contexts",
+        "ticks",
+        "effect",
+        "cure",
+        "resistible",
+        "magnitude",
+        "period",
+    }
+    for condition in conditions:
+        condition_id = identifier(condition, "condition")
+        context = f"condition {condition_id}"
+        if set(condition) != required_condition_keys:
+            fail(f"{context} keys do not match the condition schema")
+        require_string(condition, "name", context)
+        require_string(condition, "description", context)
+        contexts = condition.get("contexts")
+        ticks = condition.get("ticks")
+        effect = condition.get("effect")
+        cure = condition.get("cure")
+        resistible = condition.get("resistible")
+        if (
+            not isinstance(contexts, list)
+            or any(value not in CONDITION_CONTEXTS for value in contexts)
+            or len(contexts) != len(set(contexts))
+        ):
+            fail(f"{context}.contexts is invalid")
+        if (
+            not isinstance(ticks, list)
+            or any(value not in CONDITION_TICKS for value in ticks)
+            or len(ticks) != len(set(ticks))
+        ):
+            fail(f"{context}.ticks is invalid")
+        if effect not in CONDITION_EFFECTS or cure not in CONDITION_CURES:
+            fail(f"{context} effect or cure is invalid")
+        if not isinstance(resistible, bool):
+            fail(f"{context}.resistible must be boolean")
+        magnitude = bounded_integer(condition, "magnitude", 0, 99)
+        period = bounded_integer(condition, "period", 0, 99)
+        represented_condition_effects.add(effect)
+        context_set = set(contexts)
+        tick_set = set(ticks)
+        if condition_id == "none":
+            if (
+                contexts
+                or ticks
+                or effect != "none"
+                or cure != "none"
+                or resistible
+                or magnitude != 0
+                or period != 0
+            ):
+                fail("condition none metadata is invalid")
+            continue
+        if condition_id == "inspired":
+            if (
+                context_set != {"battle"}
+                or tick_set != {"action"}
+                or effect != "inspire"
+                or cure != "none"
+                or resistible
+                or magnitude < 1
+                or period != 1
+            ):
+                fail("condition inspired metadata is invalid")
+            continue
+        if (
+            not contexts
+            or not ticks
+            or effect in {"none", "inspire"}
+            or cure == "none"
+            or not resistible
+            or period < 1
+        ):
+            fail(f"{context} adverse lifecycle metadata is incomplete")
+        if "step" in tick_set and "field" not in context_set:
+            fail(f"{context} step ticks require a field context")
+        if tick_set & {"turn", "round", "action"} and (
+            "battle" not in context_set
+        ):
+            fail(f"{context} battle ticks require a battle context")
+    if represented_condition_effects != set(CONDITION_EFFECTS):
+        fail("conditions must represent every persistent effect family")
+    condition_definitions = {
+        condition["id"]: condition for condition in conditions
+    }
 
     members = data["members"]
     if len(members) != PARTY_COUNT:
@@ -764,11 +892,19 @@ def validate(data: object) -> dict:
         if effect == "damage":
             if power < 1 or condition != "none":
                 fail(f"{context} damage metadata is invalid")
+        elif effect == "damage_condition":
+            if power < 1 or condition in {"none", "inspired"}:
+                fail(f"{context} damage-condition metadata is invalid")
         elif effect == "condition":
             if power != 0 or condition in {"none", "inspired"}:
                 fail(f"{context} condition metadata is invalid")
         elif power != 0 or condition != "none":
             fail(f"{context} cure metadata is invalid")
+        if (
+            effect in {"condition", "damage_condition"}
+            and "field" not in condition_definitions[condition]["contexts"]
+        ):
+            fail(f"{context} field condition source lacks field context")
         if protection_item is not None:
             if not isinstance(protection_item, str) or protection_item not in item_ids:
                 fail(f"{context}.protection_item is unknown")
@@ -787,7 +923,8 @@ def validate(data: object) -> dict:
     for area in areas:
         area_tiles = set("".join(area["map"]))
         has_condition = any(
-            tile in area_tiles and hazard["effect"] == "condition"
+            tile in area_tiles
+            and hazard["effect"] in {"condition", "damage_condition"}
             for tile, hazard in hazard_tiles.items()
         )
         has_cure = any(
@@ -1000,9 +1137,10 @@ def validate(data: object) -> dict:
         context = f"enemy {identifier(enemy, 'enemy')}"
         require_string(enemy, "name", context)
         immunities = enemy.get("psi_immunities", [])
+        inflicts = enemy.get("inflicts", "none")
         if (
             enemy.get("timing") not in TIMING
-            or enemy.get("inflicts", "none") not in CONDITIONS
+            or inflicts not in CONDITIONS
             or enemy.get("attack_kind", "physical") not in ATTACK_KINDS
             or enemy.get("dispel", "none") not in DISPEL_KINDS
         ):
@@ -1027,9 +1165,31 @@ def validate(data: object) -> dict:
         bounded_integer(enemy, "evasion", 0, 95)
         bounded_integer(enemy, "damage_variance", 0, 6)
         bounded_integer(enemy, "hits", 1, 3)
-        bounded_integer(enemy, "status_chance", 0, 95)
+        status_chance = bounded_integer(enemy, "status_chance", 0, 95)
         bounded_integer(enemy, "status_resistance", 0, 95)
         bounded_integer(enemy, "surrender_threshold", 0, mood)
+        if inflicts == "none":
+            if status_chance != 0:
+                fail(f"{context} has status chance without a condition")
+        elif (
+            inflicts == "inspired"
+            or "battle" not in condition_definitions[inflicts]["contexts"]
+            or not condition_definitions[inflicts]["resistible"]
+            or status_chance < 1
+        ):
+            fail(f"{context} battle condition source metadata is invalid")
+    applied_conditions = {
+        enemy.get("inflicts", "none")
+        for enemy in enemies
+        if enemy.get("inflicts", "none") != "none"
+    } | {
+        hazard.get("condition", "none")
+        for hazard in hazards
+        if hazard.get("condition", "none") != "none"
+    }
+    required_applied_conditions = set(CONDITIONS) - {"none", "inspired"}
+    if applied_conditions != required_applied_conditions:
+        fail("every adverse condition needs an authored apply source")
 
     groups = data["groups"]
     for group in groups:
@@ -1388,6 +1548,42 @@ def emit(data: dict, source_bytes: bytes) -> str:
     lines.extend([
         "};",
         f"const size_t PLEB_MEMBER_COUNT = {len(data['members'])}u;",
+        "",
+    ])
+    lines.append("const pleb_condition_def PLEB_CONDITIONS[] = {")
+    for condition in data["conditions"]:
+        context_mask = " | ".join(
+            CONDITION_CONTEXTS[value] for value in condition["contexts"]
+        ) or "UINT32_C(0)"
+        tick_mask = " | ".join(
+            CONDITION_TICKS[value] for value in condition["ticks"]
+        ) or "UINT32_C(0)"
+        lines.append("    {")
+        lines.append(
+            f"        .id = {c_string(condition['id'])}, "
+            f".name = {c_string(condition['name'])},"
+        )
+        lines.append(
+            f"        .description = {c_string(condition['description'])},"
+        )
+        lines.append(
+            f"        .contexts = {context_mask}, .ticks = {tick_mask},"
+        )
+        lines.append(
+            f"        .effect = {CONDITION_EFFECTS[condition['effect']]}, "
+            f".cure = {CONDITION_CURES[condition['cure']]},"
+        )
+        lines.append(
+            f"        .resistible = "
+            f"{'true' if condition['resistible'] else 'false'}, "
+            f".magnitude = {condition['magnitude']}, "
+            f".period = {condition['period']}"
+        )
+        lines.append("    },")
+    lines.extend([
+        "};",
+        f"const size_t PLEB_CONDITION_DATA_COUNT = "
+        f"{len(data['conditions'])}u;",
         "",
     ])
     areas = data["areas"]

@@ -42,12 +42,13 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 4)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 46, "PARTIAL": 22, "MISSING": 19},
+            {"DONE": 47, "PARTIAL": 21, "MISSING": 19},
         )
-        self.assertEqual(first["evidence_links"], 429)
+        self.assertEqual(first["evidence_links"], 442)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
         self.assertEqual(first["stable_id_counts"]["goods"], 15)
+        self.assertEqual(first["stable_id_counts"]["conditions"], 11)
         self.assertEqual(first["stable_id_counts"]["services"], 9)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
@@ -79,6 +80,16 @@ class ParityProfileTests(unittest.TestCase):
             registry["abilities"][1], registry["abilities"][0]
         )
         with self.assertRaisesRegex(ValueError, "do not match campaign psi"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_condition_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["conditions"][1], registry["conditions"][2] = (
+            registry["conditions"][2], registry["conditions"][1]
+        )
+        with self.assertRaisesRegex(ValueError, "condition stable ids"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
             )

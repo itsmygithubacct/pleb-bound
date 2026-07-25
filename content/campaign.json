@@ -7,6 +7,19 @@
     "catch_up_level_gap": 2,
     "catch_up_xp_percent": 150
   },
+  "conditions": [
+    {"id": "none", "name": "OK", "description": "No persistent condition.", "contexts": [], "ticks": [], "effect": "none", "cure": "none", "resistible": false, "magnitude": 0, "period": 0},
+    {"id": "blue", "name": "BLUE", "description": "A low mood may interrupt a battle turn.", "contexts": ["battle"], "ticks": ["turn"], "effect": "hesitate", "cure": "ordinary", "resistible": true, "magnitude": 0, "period": 4},
+    {"id": "strange", "name": "STRANGE", "description": "An imaginary argument costs rolling HP and one turn.", "contexts": ["battle"], "ticks": ["turn"], "effect": "strange", "cure": "specialist", "resistible": true, "magnitude": 4, "period": 2},
+    {"id": "homesick", "name": "HOMESICK", "description": "Thoughts of home may interrupt a battle turn.", "contexts": ["battle"], "ticks": ["turn"], "effect": "hesitate", "cure": "ordinary", "resistible": true, "magnitude": 0, "period": 3},
+    {"id": "dizzy", "name": "DIZZY", "description": "Turns field controls clockwise and spoils battle timing.", "contexts": ["battle", "field"], "ticks": ["step", "action"], "effect": "field_control", "cure": "specialist", "resistible": true, "magnitude": 6, "period": 1},
+    {"id": "inspired", "name": "INSPIRED", "description": "Improves technique and resistance until the next action.", "contexts": ["battle"], "ticks": ["action"], "effect": "inspire", "cure": "none", "resistible": false, "magnitude": 5, "period": 1},
+    {"id": "nauseous", "name": "NAUSEOUS", "description": "A persistent sickness drains rolling HP each round.", "contexts": ["battle"], "ticks": ["round"], "effect": "damage_over_time", "cure": "ordinary", "resistible": true, "magnitude": 3, "period": 1},
+    {"id": "stunned", "name": "STUNNED", "description": "Skips one battle turn and then clears itself.", "contexts": ["battle"], "ticks": ["turn"], "effect": "stun", "cure": "ordinary", "resistible": true, "magnitude": 0, "period": 1},
+    {"id": "drowsy", "name": "DROWSY", "description": "Sleep blocks battle turns until the sleeper wakes.", "contexts": ["battle"], "ticks": ["turn"], "effect": "sleep", "cure": "ordinary", "resistible": true, "magnitude": 0, "period": 3},
+    {"id": "rerouted", "name": "REROUTED", "description": "A hostile signal redirects a turn toward an ally.", "contexts": ["battle"], "ticks": ["turn"], "effect": "control", "cure": "specialist", "resistible": true, "magnitude": 4, "period": 1},
+    {"id": "chilled", "name": "CHILLED", "description": "Freezer runoff slows battle turns and drains rolling HP while traveling.", "contexts": ["battle", "field"], "ticks": ["round", "step"], "effect": "chill", "cure": "specialist", "resistible": true, "magnitude": 2, "period": 4}
+  ],
   "members": [
     {
       "id": "pip",
@@ -201,7 +214,7 @@
     {"id": "moon_token_fold", "name": "Moon-Token Fold", "kind": "travel", "steps_per_input": 0, "required_stage": 4, "required_item": "moon_token", "areas": [0, 1, 2, 3]}
   ],
   "hazards": [
-    {"id": "freezer_runoff", "name": "Freezer Runoff", "tile": "!", "effect": "damage", "power": 6, "protection_item": "raincoat"},
+    {"id": "freezer_runoff", "name": "Freezer Runoff", "tile": "!", "effect": "damage_condition", "power": 6, "condition": "chilled", "protection_item": "raincoat"},
     {"id": "coupon_carousel", "name": "Coupon Carousel", "tile": "?", "effect": "condition", "condition": "dizzy", "protection_item": "moon_token"},
     {"id": "courtesy_mat", "name": "Courtesy Reset Mat", "tile": "+", "effect": "cure"}
   ],
@@ -210,7 +223,7 @@
     {"id": "fizzy_juice", "name": "Fizzy Juice", "description": "Restores 18 PP; contains an ambitious amount of fizz.", "kind": "consumable", "family": "recovery", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 7, "heal_pp": 18},
     {"id": "smelling_socks", "name": "Smelling Socks", "description": "Cures personality trouble by replacing it with a smell.", "kind": "consumable", "family": "recovery", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 5, "cures_condition": true},
     {"id": "bent_bat", "name": "Bent Bat", "description": "Power +6, Accuracy +7. The bend keeps the sweet spot honest.", "kind": "weapon", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 18, "power": 6, "accuracy": 7, "eligible_members": [0, 1, 2, 3]},
-    {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; blocks BLUE and freezer runoff.", "kind": "body", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue"], "eligible_members": [0, 1, 2, 3]},
+    {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; blocks BLUE and CHILLED.", "kind": "body", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue", "chilled"], "eligible_members": [0, 1, 2, 3]},
     {"id": "friendship_pin", "name": "Friendship Pin", "description": "Power/Defense +1, Accuracy +2, Evasion +3, Resist +8; blocks HOMESICK.", "kind": "charm", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 24, "power": 1, "defense": 1, "accuracy": 2, "evasion": 3, "resistance": 8, "condition_immunities": ["homesick"], "eligible_members": [0, 1, 2, 3]},
     {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Unlocks the borrowed Parcel Scooter on Maple Loop.", "kind": "key", "family": "key", "policies": ["delivery_restricted"], "price": 0},
     {"id": "moon_token", "name": "Moon Laundry Token", "description": "Steadies coupon carousels and folds late-game travel routes.", "kind": "key", "family": "key", "policies": ["delivery_restricted"], "price": 0},
@@ -262,9 +275,9 @@
     {"id": "mall_cop", "name": "Cosmic Mall Cop", "max_hp": 76, "mood": 90, "attack": 14, "defense": 4, "speed": 8, "accuracy": 86, "evasion": 4, "damage_variance": 2, "hits": 1, "status_resistance": 35, "dispel": "physical", "timing": "double", "inflicts": "dizzy", "status_chance": 45, "surrender_threshold": 25},
     {"id": "hostile_coupon", "name": "Hostile Coupon", "max_hp": 28, "mood": 46, "attack": 4, "defense": 0, "speed": 16, "accuracy": 80, "evasion": 14, "damage_variance": 2, "hits": 2, "status_resistance": 5, "timing": "center", "inflicts": "nauseous", "status_chance": 30, "surrender_threshold": 16},
     {"id": "roomba", "name": "Exhausted Roomba", "max_hp": 48, "mood": 62, "attack": 10, "defense": 3, "speed": 7, "accuracy": 76, "evasion": 1, "damage_variance": 3, "hits": 1, "status_resistance": 15, "timing": "bounce", "inflicts": "strange", "status_chance": 28, "surrender_threshold": 24},
-    {"id": "cloud", "name": "Unlicensed Cloud", "max_hp": 54, "mood": 72, "attack": 7, "defense": 2, "speed": 10, "accuracy": 84, "evasion": 7, "damage_variance": 2, "hits": 2, "status_resistance": 25, "attack_kind": "ability", "dispel": "ability", "timing": "double", "inflicts": "blue", "status_chance": 35, "surrender_threshold": 20},
-    {"id": "watch_lawn", "name": "Neighborhood Watch Lawn", "max_hp": 66, "mood": 80, "attack": 13, "defense": 5, "speed": 5, "accuracy": 81, "evasion": 0, "damage_variance": 1, "hits": 1, "status_resistance": 30, "timing": "center", "inflicts": "homesick", "status_chance": 38, "surrender_threshold": 26},
-    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 8, "defense": 6, "speed": 12, "accuracy": 92, "evasion": 8, "damage_variance": 3, "hits": 3, "status_resistance": 60, "psi_immunities": ["mood", "sleep"], "attack_kind": "ability", "dispel": "all", "timing": "double", "inflicts": "dizzy", "status_chance": 52, "surrender_threshold": 30}
+    {"id": "cloud", "name": "Unlicensed Cloud", "max_hp": 54, "mood": 72, "attack": 7, "defense": 2, "speed": 10, "accuracy": 84, "evasion": 7, "damage_variance": 2, "hits": 2, "status_resistance": 25, "attack_kind": "ability", "dispel": "ability", "timing": "double", "inflicts": "drowsy", "status_chance": 35, "surrender_threshold": 20},
+    {"id": "watch_lawn", "name": "Neighborhood Watch Lawn", "max_hp": 66, "mood": 80, "attack": 13, "defense": 5, "speed": 5, "accuracy": 81, "evasion": 0, "damage_variance": 1, "hits": 1, "status_resistance": 30, "timing": "center", "inflicts": "rerouted", "status_chance": 38, "surrender_threshold": 26},
+    {"id": "moon_principal", "name": "Vice Principal of the Moon", "max_hp": 138, "mood": 120, "attack": 8, "defense": 6, "speed": 12, "accuracy": 92, "evasion": 8, "damage_variance": 3, "hits": 3, "status_resistance": 60, "psi_immunities": ["mood", "sleep"], "attack_kind": "ability", "dispel": "all", "timing": "double", "inflicts": "stunned", "status_chance": 52, "surrender_threshold": 30}
   ],
   "groups": [
     {"id": "curbside_fees", "enemies": [0, 3], "cash": 16, "xp": 16, "join_family": "neighborhood", "dangerous": false, "status_critical": false},
@@ -314,7 +327,7 @@
     {"id": "hint_lantern", "area": 0, "position": [17, 1], "kind": "service", "script": "service", "service_id": "objective_hint", "hints": ["The lantern points toward Beryl and Maple Loop's voting mailboxes.", "The hydrant's ballot and the Corner Mart hide the next useful paperwork.", "The Civic Mall wants Mo's cousin found before its corridor can be challenged.", "The lunar basement's principal guards the last spin cycle; settle that complaint."], "dialogue": ["The Objective Lantern promises directions without pretending to be destiny."]},
     {"id": "neighborhood_atm", "area": 1, "position": [5, 4], "kind": "service", "script": "service", "service_id": "neighborhood_bank", "dialogue": ["ATM: Cash and bank balances are separate. Battle deposits can be routed here."]},
     {"id": "parcel_counter", "area": 1, "position": [16, 4], "kind": "service", "script": "service", "service_id": "parcel_storage", "dialogue": ["PARCEL CLERK: Eight storage stacks, no keys, and no hazardous beepers."]},
-    {"id": "condition_clinic", "area": 2, "position": [16, 3], "kind": "service", "script": "service", "service_id": "condition_clinic", "service_price": 8, "dialogue": ["NURSE: Eight dollars revives one friend and clears ordinary conditions.", "NURSE: STRANGE and DIZZY require the lunar specialist."]},
-    {"id": "lunar_specialist", "area": 3, "position": [10, 4], "kind": "service", "script": "service", "service_id": "specialist_care", "service_price": 14, "dialogue": ["SPECIALIST: Fourteen dollars treats STRANGE or DIZZY without flattening anyone's personality."]}
+    {"id": "condition_clinic", "area": 2, "position": [16, 3], "kind": "service", "script": "service", "service_id": "condition_clinic", "service_price": 8, "dialogue": ["NURSE: Eight dollars revives one friend and clears ordinary conditions.", "NURSE: STRANGE, DIZZY, REROUTED, and CHILLED require the lunar specialist."]},
+    {"id": "lunar_specialist", "area": 3, "position": [10, 4], "kind": "service", "script": "service", "service_id": "specialist_care", "service_price": 14, "dialogue": ["SPECIALIST: Fourteen dollars treats STRANGE, DIZZY, REROUTED, or CHILLED without flattening anyone's personality."]}
   ]
 }

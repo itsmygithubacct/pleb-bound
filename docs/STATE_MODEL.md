@@ -26,6 +26,52 @@ recovery runs. Victory or surrender stabilizes any still-MORTAL joined member
 to a target of one HP before returning to the world. The headless battle replay
 covers rescue, failure, multi-hit, healing-cap, and battle-end boundaries.
 
+## Persistent condition policy
+
+`content/campaign.json` authors the append-only condition catalog in the same
+order as the serialized runtime enum and `content/stable_ids.json`. Every
+record supplies a UI name and description, battle/field context mask, turn,
+round, step, or action tick mask, effect family, ordinary/specialist cure
+class, resistance policy, magnitude, and period. The compiler rejects reordered
+IDs, incomplete lifecycle columns, invalid tick/context combinations, and any
+adverse condition without an enemy or hazard application source. None and
+Inspired are the only nonadverse records.
+
+The adverse effects are:
+
+- Blue and Homesick may consume a battle turn at their authored one-in-four
+  and one-in-three periods.
+- Strange consumes a matching turn, removes four rolling HP, and clears.
+- Dizzy subtracts six Speed, lowers timing by one grade, rotates field control
+  clockwise, and remains an instant-victory and mount safety condition.
+- Nauseous removes three rolling HP at every battle-round boundary.
+- Stunned skips exactly one ordered turn token and then clears.
+- Drowsy blocks turns until its one-in-three wake boundary succeeds.
+- Rerouted consumes the actor's turn and redirects an Offense-based hit toward
+  another conscious party member when one is available.
+- Chilled subtracts two Speed and two rolling HP each battle round; in the
+  field it removes two rolling HP every fourth successful step with a one-HP
+  floor.
+
+Enemy application uses
+`clamp(authored chance - member Resistance, 0, 95)`. Exact equipment immunity
+bypasses that roll. Freezer Runoff is the field source for Chilled; an equipped
+Raincoat blocks both its six damage and Chilled application for that wearer.
+Smelling Socks, Homeward Hug, Weather Break, the Courtesy Reset Mat, and paid
+care use the same curable-state policy and do not remove Inspired. Ordinary
+care handles Blue, Homesick, Nauseous, Stunned, and Drowsy. Specialist care
+handles Strange, Dizzy, Rerouted, and Chilled.
+
+Unconsciousness remains a rolling-HP vital state rather than a condition enum:
+it has its own UI label, action and field-movement exclusions, save boundary,
+and revival path. Appending Drowsy, Rerouted, and Chilled therefore preserves
+all earlier condition ordinals and requires no save-version change.
+
+The deterministic condition replay covers all 11 catalog records plus
+unconsciousness: 11 application paths, nine resistance/immunity paths, 13 tick
+paths, 12 UI boundaries, 12 exact save/load boundaries, 11 battle fixtures,
+three field fixtures, and ten cures. Its golden hash is `2f2215b3`.
+
 ## Follower train policy
 
 The world party has five ordered trail slots: Pip is the leader, the other
@@ -68,10 +114,12 @@ reachable cure tile in any area that applies a walking condition. Authored
 objects and visible field enemies cannot occupy hazard cells.
 
 Freezer Runoff subtracts six from each unprotected joined member's rolling
-`target_hp` and from the active guest's HP. The effect clamps its own damage at
-one HP and therefore cannot cause an unavoidable walking defeat. A Raincoat
-must be equipped by a core member to protect that wearer; equipment protection
-does not leak to companions or a guest.
+`target_hp`, applies Chilled to unprotected core members, and subtracts six
+from the active guest's HP. The effect clamps its own damage at one HP and
+therefore cannot cause an unavoidable walking defeat. Chilled continues at two
+rolling HP every fourth successful field step and each battle round. A
+Raincoat must be equipped by a core member to protect that wearer from both
+runoff effects; equipment protection does not leak to companions or a guest.
 
 The Coupon Carousel applies DIZZY to every unprotected joined core member.
 While Pip is DIZZY, each requested cardinal movement vector rotates clockwise
@@ -254,7 +302,7 @@ The visible stats have these direct mechanical responsibilities:
 Maximum HP is `hp_base + hp_per_vitality × Vitality`; maximum PP is
 `pp_base + pp_per_intellect × Intellect`. Defense is the Defense stat plus all
 equipped Defense. Speed is the Speed stat plus half Bond rounded down, with
-Dizzy subtracting six and a minimum of one. Accuracy is
+Dizzy subtracting six, Chilled subtracting two, and a minimum of one. Accuracy is
 `clamp(75 + Luck + floor(Bond / 2) + equipment Accuracy, 25, 100)`.
 Evasion is
 `clamp(floor(Luck / 2) + floor(Speed / 8) + evasion bias +
@@ -316,7 +364,7 @@ learned field record, P cycles conscious casters, and Left/Right selects a
 legal conscious ally, an unconscious revival target, or a known destination as
 appropriate. The menu exposes caster PP, category, tier, exact cost, target,
 and effect text. Sidewalk Patch raises rolling target HP, Weather Break clears
-the joined party's ordinary conditions, Revival Receipt restores a downed
+the joined party's adverse conditions, Revival Receipt restores a downed
 member at one displayed HP with a positive rolling target, Curb Recall returns
 the whole party to its checkpoint, and Visited Route Fold uses the same checked
 known-destination landing operation as other travel.
@@ -662,12 +710,12 @@ the allowance and records its location.
 
 Ordinary clinic care restores current and target HP, restores PP, revives
 joined members, and clears ordinary negative conditions while preserving
-Inspired. Strange and Dizzy are explicitly refused there and handled by a
-separate specialist, which clears the unusual condition and guarantees at
-least one current and target HP. Either desk treats one selected member or all
-joined members needing that care; the complete per-patient price is checked
-before any treatment. A successful clinic transaction also records its
-location as the checkpoint.
+Inspired. Strange, Dizzy, Rerouted, and Chilled are explicitly refused there
+and handled by a separate specialist, which clears the unusual condition and
+guarantees at least one current and target HP. Either desk treats one selected
+member or all joined members needing that care; the complete per-patient price
+is checked before any treatment. A successful clinic transaction also records
+its location as the checkpoint.
 
 The objective service maps saved story progress into four authored hint bands:
 stage zero, stages one through two, stage three, and stage four or later. It
