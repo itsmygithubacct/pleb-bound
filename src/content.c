@@ -160,13 +160,26 @@ bool pleb_content_validate(char *error, size_t error_size)
     }
     for (index = 0u; !message && index < PLEB_ITEM_COUNT; ++index) {
         const pleb_item_def *item = &PLEB_ITEMS[index];
+        bool equipment =
+            item->kind >= PLEB_ITEM_WEAPON &&
+            item->kind <= PLEB_ITEM_CHARM;
+        uint32_t valid_members =
+            (UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1);
         uint32_t valid_condition_immunities =
             ((UINT32_C(1) << PLEB_CONDITION_COUNT) - UINT32_C(1)) &
             ~(UINT32_C(1) << PLEB_CONDITION_NONE) &
             ~(UINT32_C(1) << PLEB_CONDITION_INSPIRED);
-        if (item->accuracy < 0 || item->accuracy > 100 ||
+        if (item->kind < PLEB_ITEM_CONSUMABLE ||
+            item->kind > PLEB_ITEM_KEY ||
+            item->accuracy < 0 || item->accuracy > 100 ||
             item->evasion < 0 || item->evasion > 95 ||
             item->resistance < 0 || item->resistance > 95 ||
+            item->icon_row < 0 || item->icon_row >= 4 ||
+            item->icon_column < 0 || item->icon_column >= 8 ||
+            (item->eligible_members & ~valid_members) != 0u ||
+            (equipment ?
+                 item->eligible_members == UINT32_C(0) :
+                 item->eligible_members != UINT32_C(0)) ||
             (item->condition_immunities &
              ~valid_condition_immunities) != 0u)
             message = "compiled equipment combat metadata is invalid";

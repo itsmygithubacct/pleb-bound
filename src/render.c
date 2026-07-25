@@ -1052,8 +1052,9 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     }
     if (item)
         (void)draw_atlas_cell(renderer, ui_view, graphics,
-                              GAME_GRAPHICS_ITEMS_EFFECTS, 0,
-                              game->selected_item, 290.0f, 147.0f,
+                              GAME_GRAPHICS_ITEMS_EFFECTS,
+                              item->icon_row, item->icon_column,
+                              290.0f, 147.0f,
                               11, 13, 1.0f);
     if (game->transition_ticks > 0) {
         float width = 286.0f * (float)game->transition_ticks / 12.0f;
@@ -1079,6 +1080,7 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     };
     kilix_ui_focus focus;
     kilix_ui_inventory_item items[PLEB_INVENTORY_COUNT];
+    char details[PLEB_INVENTORY_COUNT][128];
     char heading[96];
     int index;
     kilix_ui_style style =
@@ -1089,18 +1091,57 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                           game->high_contrast ? 0.18f : 0.32f);
     for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
         const pleb_item_def *item = pleb_item(index);
+        pleb_equipment_preview preview;
         int quantity = game_inventory_quantity(
             game, game->inventory_owner, index);
+        bool equipment = game_equipment_preview(
+            game, game->inventory_owner, index, &preview);
         bool enabled =
             game->inventory_verb == PLEB_INVENTORY_HELP ||
             (quantity > 0 &&
              (game->inventory_verb == PLEB_INVENTORY_USE ||
               (item && item->kind != PLEB_ITEM_KEY)));
+        if (equipment && game->inventory_verb == PLEB_INVENTORY_USE)
+            enabled = quantity > 0 && preview.eligible &&
+                      preview.return_fits;
+        if (equipment && index == game->selected_item) {
+            const char *availability =
+                !preview.eligible ? "BLOCK" :
+                !preview.owned ? "EMPTY" :
+                !preview.return_fits ? "FULL" : "OK";
+            const char *immunity_delta = "";
+            uint32_t added_immunities =
+                preview.immunities_after & ~preview.immunities_before;
+            uint32_t removed_immunities =
+                preview.immunities_before & ~preview.immunities_after;
+            if (added_immunities != UINT32_C(0) &&
+                removed_immunities != UINT32_C(0))
+                immunity_delta = " I~";
+            else if (added_immunities != UINT32_C(0))
+                immunity_delta = " I+";
+            else if (removed_immunities != UINT32_C(0))
+                immunity_delta = " I-";
+            (void)snprintf(
+                details[index], sizeof details[index],
+                "%.1s %s P%+d D%+d A%+d E%+d R%+d%s",
+                game_equipment_slot_name(preview.slot), availability,
+                preview.attack_after - preview.attack_before,
+                preview.defense_after - preview.defense_before,
+                preview.accuracy_after - preview.accuracy_before,
+                preview.evasion_after - preview.evasion_before,
+                preview.resistance_after - preview.resistance_before,
+                immunity_delta);
+        } else {
+            (void)snprintf(
+                details[index], sizeof details[index], "%s",
+                item ? item->description : "Unknown item.");
+        }
         items[index] = (kilix_ui_inventory_item){
             item ? item->name : "?",
-            item ? item->description : "Unknown item.",
+            details[index],
             quantity,
             member->weapon == index || member->body == index ||
+                member->head == index ||
                 member->charm == index,
             enabled
         };
@@ -1131,6 +1172,15 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
         renderer, view, 25.0f, 35.0f, 270.0f, 11.0f,
         palette->panel, game->high_contrast ? 1.0f : 0.88f);
     text_at(canvas, view, 30.0f, 37.0f, heading, palette->accent, 1);
+    {
+        const pleb_item_def *selected = pleb_item(game->selected_item);
+        if (selected)
+            (void)draw_atlas_cell(
+                renderer, view, graphics,
+                GAME_GRAPHICS_ITEMS_EFFECTS,
+                selected->icon_row, selected->icon_column,
+                278.0f, 34.0f, 14, 14, 1.0f);
+    }
     kilix_ui_draw_inventory(renderer, view, (ki_td_rect){18, 48, 284, 114},
                             &style, NULL, &focus,
                             items, PLEB_INVENTORY_COUNT);

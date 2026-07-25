@@ -19,7 +19,7 @@ MAX_DIALOGUE = 4
 MAX_ENEMIES = 3
 MIN_FIELD_ENEMIES = 7
 MAX_FIELD_ENEMIES = 8
-EXPECTED_ITEMS = 8
+EXPECTED_ITEMS = 10
 MIN_ENEMIES = 8
 MIN_GROUPS = 6
 MIN_OBJECTS = 12
@@ -39,9 +39,11 @@ ITEM_KINDS = {
     "consumable": "PLEB_ITEM_CONSUMABLE",
     "weapon": "PLEB_ITEM_WEAPON",
     "body": "PLEB_ITEM_BODY",
+    "head": "PLEB_ITEM_HEAD",
     "charm": "PLEB_ITEM_CHARM",
     "key": "PLEB_ITEM_KEY",
 }
+EQUIPMENT_KINDS = {"weapon", "body", "head", "charm"}
 PSI_EFFECTS = {
     "damage": "PLEB_PSI_DAMAGE",
     "heal": "PLEB_PSI_HEAL",
@@ -256,11 +258,12 @@ def validate(data: object) -> dict:
     items = data["items"]
     if len(items) != EXPECTED_ITEMS:
         fail(f"campaign must define exactly {EXPECTED_ITEMS} inventory items")
-    for item in items:
+    for item_index, item in enumerate(items):
         context = f"item {identifier(item, 'item')}"
         require_string(item, "name", context)
         require_string(item, "description", context)
-        if item.get("kind") not in ITEM_KINDS:
+        kind = item.get("kind")
+        if kind not in ITEM_KINDS:
             fail(f"{context}.kind is invalid")
         bounded_integer(item, "price", 0, MAX_CASH)
         for field in ("power", "defense", "heal_hp", "heal_pp"):
@@ -281,6 +284,27 @@ def validate(data: object) -> dict:
             fail(f"{context}.condition_immunities is invalid")
         if not isinstance(item.get("cures_condition", False), bool):
             fail(f"{context}.cures_condition must be boolean")
+        eligible_members = item.get("eligible_members", [])
+        if kind in EQUIPMENT_KINDS:
+            if (
+                not isinstance(eligible_members, list)
+                or not eligible_members
+                or any(
+                    not is_integer(member)
+                    or member < 0
+                    or member >= 4
+                    for member in eligible_members
+                )
+                or len(eligible_members) != len(set(eligible_members))
+            ):
+                fail(f"{context}.eligible_members is invalid")
+        elif "eligible_members" in item:
+            fail(f"{context}.eligible_members is only valid for equipment")
+        bounded_integer(item, "icon_row", 0, 3)
+        bounded_integer(
+            item, "icon_column", 0, 7,
+            item_index if item_index < 8 else -1,
+        )
 
     item_ids = {
         item["id"]: index
@@ -732,12 +756,15 @@ def emit(data: dict, source_bytes: bytes) -> str:
     lines.extend(["};", f"const size_t PLEB_AREA_COUNT = {len(areas)}u;", ""])
 
     lines.append("const pleb_item_def PLEB_ITEMS[] = {")
-    for item in data["items"]:
+    for item_index, item in enumerate(data["items"]):
         immunity_terms = [
             f"(UINT32_C(1) << {CONDITIONS[condition]})"
             for condition in item.get("condition_immunities", [])
         ]
         immunity_mask = " | ".join(immunity_terms) or "UINT32_C(0)"
+        eligible_mask = sum(
+            1 << member for member in item.get("eligible_members", [])
+        )
         lines.append("    {")
         lines.append(f"        .id = {c_string(item['id'])}, .name = {c_string(item['name'])},")
         lines.append(f"        .description = {c_string(item['description'])},")
@@ -745,6 +772,12 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .power = {integer(item, 'power')}, .defense = {integer(item, 'defense')},")
         lines.append(f"        .accuracy = {integer(item, 'accuracy')}, .evasion = {integer(item, 'evasion')},")
         lines.append(f"        .resistance = {integer(item, 'resistance')}, .condition_immunities = {immunity_mask},")
+        lines.append(
+            f"        .eligible_members = UINT32_C(0x{eligible_mask:08x}), "
+            f".icon_row = {integer(item, 'icon_row')}, "
+            f".icon_column = "
+            f"{integer(item, 'icon_column', item_index)},"
+        )
         lines.append(f"        .heal_hp = {integer(item, 'heal_hp')}, .heal_pp = {integer(item, 'heal_pp')},")
         lines.append(f"        .cures_condition = {'true' if item.get('cures_condition', False) else 'false'}")
         lines.append("    },")

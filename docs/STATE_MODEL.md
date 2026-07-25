@@ -441,24 +441,34 @@ field and lets the active battle member use only their own carried
 consumables. Give transfers one unit only after recipient capacity succeeds.
 Drop removes one ordinary unit. Help is non-mutating and remains available for
 an empty slot. Give and Drop reject shared keys without changing their count.
+Keyboard mappings and deterministic input fixtures both enter these operations
+through the same mode-aware abstract control path.
 
-Weapon, body, and charm equipment is owned outside carried capacity. Equipping
-removes one carried copy and returns the replaced piece to the same member.
-The operation rolls back both counts and equipment if the returned piece would
-need an unavailable stack. Story gifts, purchases, and encounter drops choose
-a joined recipient with room; mandatory one-shot rewards validate capacity
-before applying their story transition.
+Weapon, body, head, and charm equipment is owned outside carried capacity.
+Every equipment record declares a nonempty set of eligible members. The menu
+disables an ineligible or capacity-blocked choice and previews the resulting
+Power, Defense, Accuracy, Evasion, Resistance, and condition-immunity deltas.
+Equipping removes one carried copy and returns the replaced piece to the same
+member. The operation rolls back both counts and equipment if the returned
+piece would need an unavailable stack. Character-arc gifts prefer their
+authored actor when that member has room; other gifts, purchases, and encounter
+drops choose a joined recipient with room. Mandatory one-shot rewards validate
+capacity before applying their story transition.
 
-The deterministic inventory replay performs 62 checked operations. It fills
-every member to the four-stack limit, tests existing-stack and 99-count
-boundaries, successful and rejected transfers, every verb, transactional
-equipment, protected keys, leave/rejoin/knockout retention, a byte-exact v14
-round trip, legacy distribution, and corrupt ownership, selection, capacity,
-and padding rejection.
+The deterministic inventory replay performs 89 checked operations across 13
+coverage families. It fills every member to the four-stack limit, tests
+existing-stack and 99-count boundaries, successful and rejected transfers,
+every verb, transactional equipment, protected keys, leave/rejoin/knockout
+retention, and legacy distribution. Twenty-four abstract controller inputs
+cover successful Use, Give, Drop, Help, and Equip, cancellation, a full
+recipient, and forbidden key dropping. Six compare fixtures cover all four
+equipment slots, member restrictions, immunity/Resistance effects, and full
+replacement rollback. One byte-exact v15 round trip plus seven codec samples
+check canonical sparse encoding and malformed-state rejection.
 
 ## Save policy
 
-Version 14 is a canonical 1024-byte little-endian payload. It stores the full
+Version 15 is a canonical 1024-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -473,15 +483,22 @@ state additionally stores
 deterministic action tokens and scores, the current cursor, opening advantage,
 repeated run attempts, persistent Auto state, physical and ability shield
 strength/lifetime, counter strength/charges, reflection charges, and the last
-terminal battle outcome. The former eight-count shared-goods region now stores
-only group-good counts. Thirty-two compact bytes append every member/good
-personal count, followed by one byte each for inventory owner, recipient, and
-verb. The canonical state uses 1,019 bytes; the final five envelope bytes must
-be zero, so alternate or partially written encodings are rejected.
+terminal battle outcome.
+
+Version 15 reuses the former 32-byte group-goods region as 16 canonical sparse
+`(item ID + 1, count)` pairs. Four later per-member regions each store exactly
+four such pairs, preserving the four-distinct-stack rule while removing the
+version-14 catalog-size ceiling. Pairs are sorted by item ID, followed only by
+zero pairs, and must match the item's personal/group ownership class. One byte
+packs the two-bit inventory owner, two-bit recipient, and two-bit verb. Two
+more bytes store one four-bit head-kind ordinal per member; the unchanged base
+member records continue to store weapon, body, and charm. The canonical state
+uses 1,019 bytes; the final five envelope bytes must be zero, so alternate or
+partially written encodings are rejected.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. They consume no version-14 inventory metadata and require no legacy
+state. They consume no additional version-15 metadata and require no legacy
 migration.
 
 The decoder dispatches only exact known layouts:
@@ -500,6 +517,7 @@ The decoder dispatches only exact known layouts:
 - v12: 1024-byte campaign state with an ordered follower train
 - v13: 1024-byte campaign state with movement mode and destination discovery
 - v14: 1024-byte campaign state with bounded personal and protected group goods
+- v15: 1024-byte campaign state with sparse goods and head equipment
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -513,8 +531,11 @@ the restored story stage plus current area, and select that area.
 V1 has no serialized goods and retains the initial personal loadout. V2 restores
 its serialized sandwich count to Pip. V3 through v13 convert every legacy
 shared key count to group goods and distribute each non-key stack losslessly in
-stable member order, using no more than four distinct stacks per member. All
-legacy versions select a joined menu owner, the next joined recipient, and Use.
+stable member order, using no more than four distinct stacks per member. V14
+preserves its exact eight-item group and per-member counts plus menu state. V1
+through v14 initialize every head slot empty; v15 is the first layout to store
+head equipment. V1 through v13 select a joined menu owner, the next joined
+recipient, and Use.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -529,8 +550,8 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v13
-preserve their role-practice mask. Each v1-v13 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v14
+preserve their role-practice mask. Each v1-v14 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
@@ -540,6 +561,9 @@ cinematic states, nonzero padding, and malformed guest state. A failed load
 does not replace the caller's live game state. It also rejects an ineligible
 active mount, an empty or out-of-range discovery mask, an unknown selected
 destination, and a travel menu whose token, threat, or return state is invalid.
+Version 15 additionally rejects sparse gaps, duplicate or descending item IDs,
+mismatched empty pairs, reserved packed-menu bits, invalid head ordinals, and
+equipment that violates its slot or member eligibility.
 
 Standard-attack presentation uses a canonical inactive state of zero remaining
 ticks and actor/target `-1`. An active pose lasts at most 12 fixed updates and

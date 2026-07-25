@@ -14,6 +14,7 @@ typedef enum pleb_item_kind {
     PLEB_ITEM_CONSUMABLE = 0,
     PLEB_ITEM_WEAPON,
     PLEB_ITEM_BODY,
+    PLEB_ITEM_HEAD,
     PLEB_ITEM_CHARM,
     PLEB_ITEM_KEY
 } pleb_item_kind;
@@ -104,6 +105,9 @@ typedef struct pleb_item_def {
     int heal_hp;
     int heal_pp;
     uint32_t condition_immunities;
+    uint32_t eligible_members;
+    int icon_row;
+    int icon_column;
     bool cures_condition;
 } pleb_item_def;
 

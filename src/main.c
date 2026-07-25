@@ -429,8 +429,9 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
-    game.personal_inventory[PLEB_ROLE_KID][3] = 1;
-    game.selected_item = 3;
+    game.personal_inventory[PLEB_ROLE_ODDBALL][8] = 1;
+    game.selected_party = PLEB_ROLE_ODDBALL;
+    game.selected_item = 8;
     (void)game_toggle_inventory(&game);
     if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
@@ -568,10 +569,12 @@ static bool configure_save_fixture(game_state *game)
     game->steps = 42u;
     game->personal_inventory[PLEB_ROLE_KID][0] = 6;
     game->personal_inventory[PLEB_ROLE_PAL][5] = 1;
+    game->personal_inventory[PLEB_ROLE_INVENTOR][8] = 2;
     game->party[PLEB_ROLE_PAL].hp = 61;
     game->party[PLEB_ROLE_PAL].target_hp = 54;
     game->party[PLEB_ROLE_PAL].pp = 11;
     game->party[PLEB_ROLE_PAL].charm = 5;
+    game->party[PLEB_ROLE_ODDBALL].head = 8;
     game->party[PLEB_ROLE_INVENTOR].xp = 17;
     game->guest.hp = 39;
     game->guest.assists = 3u;
@@ -688,11 +691,11 @@ static int fixture_test(const char *directory)
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
-        "save-v13.hex"
+        "save-v13.hex", "save-v14.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u, 1024u, 1024u
+        1024u, 1024u, 1024u, 1024u, 1024u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -750,14 +753,18 @@ static int fixture_test(const char *directory)
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
             game.party[PLEB_ROLE_INVENTOR].reflect_hits != 0 ||
+            game.party[PLEB_ROLE_KID].head != -1 ||
+            game.party[PLEB_ROLE_PAL].head != -1 ||
+            game.party[PLEB_ROLE_ODDBALL].head != -1 ||
+            game.party[PLEB_ROLE_INVENTOR].head != -1 ||
             game.movement_mode !=
-                (index == 12u ?
+                (index >= 12u ?
                  PLEB_MOVEMENT_PARCEL_SCOOTER :
                  PLEB_MOVEMENT_WALK) ||
             game.known_destinations !=
-                (index == 12u ? UINT32_C(7) :
+                (index >= 12u ? UINT32_C(7) :
                  index >= 3u ? UINT32_C(15) : UINT32_C(7)) ||
-            game.selected_destination != (index == 12u ? 2 : 0) ||
+            game.selected_destination != (index >= 12u ? 2 : 0) ||
             (index > 0u &&
              (game.active_member != (index >= 3u ? 0 : 1) ||
               game_inventory_quantity(
@@ -765,6 +772,13 @@ static int fixture_test(const char *directory)
             (index == 12u &&
              (game_inventory_quantity(
                   &game, PLEB_ROLE_KID, 5) != 1 ||
+              game.group_inventory[6] != 1 ||
+              game.inventory_owner != PLEB_ROLE_KID ||
+              game.inventory_target != PLEB_ROLE_PAL ||
+              game.inventory_verb != PLEB_INVENTORY_USE)) ||
+            (index == 13u &&
+             (game_inventory_quantity(
+                  &game, PLEB_ROLE_PAL, 5) != 1 ||
               game.group_inventory[6] != 1 ||
               game.inventory_owner != PLEB_ROLE_KID ||
               game.inventory_target != PLEB_ROLE_PAL ||
@@ -790,7 +804,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13 target=%u\n",
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -885,9 +899,12 @@ static int inventory_replay_test(void)
     }
     (void)printf(
         "PASS inventory-replay coverage=%08x operations=%d "
-        "capacity=%d roundtrips=%d hash=%08x\n",
+        "capacity=%d roundtrips=%d controller=%d previews=%d "
+        "codec=%d hash=%08x\n",
         report.coverage_mask, report.operations,
-        report.capacity_samples, report.roundtrips, report.hash);
+        report.capacity_samples, report.roundtrips,
+        report.controller_steps, report.preview_samples,
+        report.codec_samples, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -896,22 +913,6 @@ static void set_status(game_state *game, const char *prefix,
 {
     (void)snprintf(game->message, sizeof game->message, "%s: %s",
                    prefix, kilixstate_result_name(result));
-}
-
-static game_event directional_input(game_state *game, int dx, int dy)
-{
-    if (game->mode == GAME_MODE_INVENTORY)
-        return game_menu_move(game, dx, dy);
-    if (game->mode == GAME_MODE_FORMATION)
-        return game_formation_move(game, dx, dy);
-    if (game->mode == GAME_MODE_TRAVEL)
-        return game_travel_move(game, dy != 0 ? dy : dx);
-    if (game->mode == GAME_MODE_ENCOUNTER) {
-        if (dx != 0) return game_target_next(game, dx);
-        if (dy != 0) return game_cycle_psi(game, dy);
-        return GAME_EVENT_NONE;
-    }
-    return game_move(game, dx, dy);
 }
 
 static void handle_key(const kittykb_event *event, game_state *game,
@@ -945,28 +946,24 @@ static void handle_key(const kittykb_event *event, game_state *game,
         else result = GAME_EVENT_CONFIRM;
     } else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
                kittykb_event_matches_key(event, '1'))
-        result = game_inventory_select_verb(
-            game, PLEB_INVENTORY_USE);
+        result = game_apply_control(game, PLEB_CONTROL_USE);
     else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
              kittykb_event_matches_key(event, '2'))
-        result = game_inventory_select_verb(
-            game, PLEB_INVENTORY_GIVE);
+        result = game_apply_control(game, PLEB_CONTROL_GIVE);
     else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
              kittykb_event_matches_key(event, '3'))
-        result = game_inventory_select_verb(
-            game, PLEB_INVENTORY_DROP);
+        result = game_apply_control(game, PLEB_CONTROL_DROP);
     else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
              kittykb_event_matches_key(event, '4'))
-        result = game_inventory_select_verb(
-            game, PLEB_INVENTORY_HELP);
+        result = game_apply_control(game, PLEB_CONTROL_HELP);
     else if (event->key == KITTYKB_KEY_LEFT || event_letter(event, 'a'))
-        result = directional_input(game, -1, 0);
+        result = game_apply_control(game, PLEB_CONTROL_LEFT);
     else if (event->key == KITTYKB_KEY_RIGHT || event_letter(event, 'd'))
-        result = directional_input(game, 1, 0);
+        result = game_apply_control(game, PLEB_CONTROL_RIGHT);
     else if (event->key == KITTYKB_KEY_UP || event_letter(event, 'w'))
-        result = directional_input(game, 0, -1);
+        result = game_apply_control(game, PLEB_CONTROL_UP);
     else if (event->key == KITTYKB_KEY_DOWN || event_letter(event, 's'))
-        result = directional_input(game, 0, 1);
+        result = game_apply_control(game, PLEB_CONTROL_DOWN);
     else if (!repeat && kittykb_event_matches_key(event, '1'))
         result = game_standard_attack(game);
     else if (!repeat && kittykb_event_matches_key(event, '2'))
@@ -984,7 +981,7 @@ static void handle_key(const kittykb_event *event, game_state *game,
     else if (!repeat && event_letter(event, 'p'))
         result = game_cycle_psi(game, 1);
     else if (!repeat && event_letter(event, 'i'))
-        result = game_toggle_inventory(game);
+        result = game_apply_control(game, PLEB_CONTROL_INVENTORY);
     else if (!repeat && event_letter(event, 'f'))
         result = game_toggle_formation(game);
     else if (!repeat && event_letter(event, 'm'))
@@ -993,11 +990,11 @@ static void handle_key(const kittykb_event *event, game_state *game,
         result = game_toggle_travel(game);
     else if (!repeat && (event->key == KITTYKB_KEY_ENTER ||
                          kittykb_event_matches_key(event, ' ')))
-        result = game_action(game);
+        result = game_apply_control(game, PLEB_CONTROL_CONFIRM);
     else if (!repeat && event_letter(event, 'b'))
         result = game_begin_encounter(game);
     else if (!repeat && event->key == KITTYKB_KEY_ESCAPE)
-        result = game_back(game);
+        result = game_apply_control(game, PLEB_CONTROL_CANCEL);
     if (result == GAME_EVENT_PHONE) {
         kilixstate_result saved;
         play_event(audio, result);

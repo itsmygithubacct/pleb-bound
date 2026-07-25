@@ -37,6 +37,9 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn("const pleb_hazard_def PLEB_HAZARDS[]", first)
         self.assertIn("const size_t PLEB_HAZARD_COUNT = 3u", first)
+        self.assertIn(".kind = PLEB_ITEM_HEAD", first)
+        self.assertIn(".eligible_members = UINT32_C(0x0000000c)", first)
+        self.assertIn(".icon_row = 2, .icon_column = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
         self.assertIn(".status_critical = true", first)
 
@@ -233,6 +236,32 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["items"][4]["condition_immunities"] = ["inspired"]
         with self.assertRaisesRegex(ValueError, "condition_immunities"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_equipment_eligibility(self) -> None:
+        data = deepcopy(self.data)
+        del data["items"][3]["eligible_members"]
+        with self.assertRaisesRegex(ValueError, "eligible_members is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_duplicate_equipment_eligibility(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][8]["eligible_members"] = [2, 2]
+        with self.assertRaisesRegex(ValueError, "eligible_members is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_non_equipment_eligibility(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][0]["eligible_members"] = [0]
+        with self.assertRaisesRegex(
+            ValueError, "only valid for equipment"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_item_icon(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][8]["icon_column"] = 8
+        with self.assertRaisesRegex(ValueError, "icon_column must be between"):
             COMPILER.validate(data)
 
     def test_rejects_duplicate_hazard_tile(self) -> None:

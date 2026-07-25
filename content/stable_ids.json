@@ -33,7 +33,9 @@
     "raincoat",
     "friendship_pin",
     "bus_pass",
-    "moon_token"
+    "moon_token",
+    "forecast_cap",
+    "courtesy_crown"
   ],
   "conditions": [
     "none",

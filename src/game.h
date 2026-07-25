@@ -15,7 +15,7 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 14u
+#define GAME_SAVE_VERSION 15u
 #define GAME_SAVE_BYTES 1024u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define PLEB_PARTY_COUNT 4
@@ -28,7 +28,7 @@
 #define PLEB_FIELD_ENCOUNTER_ACTOR_CAP 2
 #define PLEB_FIELD_INSTANT_LEVEL_MARGIN 3
 #define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
-#define PLEB_INVENTORY_COUNT 8
+#define PLEB_INVENTORY_COUNT 10
 #define PLEB_PERSONAL_INVENTORY_SLOTS 4
 #define PLEB_ITEM_STACK_LIMIT 99
 #define PLEB_MAX_MOOD 140
@@ -39,12 +39,12 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xdd2def3c)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd8fc6b18)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xa54f422b)
-#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xfee9bb76)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x5a74ba5c)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xa84376aa)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xd00cbfc3)
+#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0x6bc2336a)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x3aebb324)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x608cae74)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -212,6 +212,30 @@ typedef enum pleb_inventory_verb {
     PLEB_INVENTORY_VERB_COUNT
 } pleb_inventory_verb;
 
+typedef enum pleb_equipment_slot {
+    PLEB_EQUIPMENT_NONE = -1,
+    PLEB_EQUIPMENT_WEAPON = 0,
+    PLEB_EQUIPMENT_BODY,
+    PLEB_EQUIPMENT_HEAD,
+    PLEB_EQUIPMENT_CHARM,
+    PLEB_EQUIPMENT_SLOT_COUNT
+} pleb_equipment_slot;
+
+typedef enum pleb_control {
+    PLEB_CONTROL_LEFT = 0,
+    PLEB_CONTROL_RIGHT,
+    PLEB_CONTROL_UP,
+    PLEB_CONTROL_DOWN,
+    PLEB_CONTROL_CONFIRM,
+    PLEB_CONTROL_CANCEL,
+    PLEB_CONTROL_INVENTORY,
+    PLEB_CONTROL_USE,
+    PLEB_CONTROL_GIVE,
+    PLEB_CONTROL_DROP,
+    PLEB_CONTROL_HELP,
+    PLEB_CONTROL_COUNT
+} pleb_control;
+
 typedef enum pleb_guest_kind {
     PLEB_GUEST_NONE = -1,
     PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER = 0,
@@ -272,6 +296,7 @@ typedef struct pleb_party_member {
     uint32_t learned_psi;
     int weapon;
     int body;
+    int head;
     int charm;
     int bond;
     int physical_shield;
@@ -282,6 +307,26 @@ typedef struct pleb_party_member {
     int counter_hits;
     int reflect_hits;
 } pleb_party_member;
+
+typedef struct pleb_equipment_preview {
+    pleb_equipment_slot slot;
+    int equipped_item;
+    bool owned;
+    bool eligible;
+    bool return_fits;
+    int attack_before;
+    int attack_after;
+    int defense_before;
+    int defense_after;
+    int accuracy_before;
+    int accuracy_after;
+    int evasion_before;
+    int evasion_after;
+    int resistance_before;
+    int resistance_after;
+    uint32_t immunities_before;
+    uint32_t immunities_after;
+} pleb_equipment_preview;
 
 typedef struct pleb_enemy_state {
     int kind;
@@ -446,6 +491,9 @@ typedef struct pleb_inventory_replay_report {
     int operations;
     int capacity_samples;
     int roundtrips;
+    int controller_steps;
+    int preview_samples;
+    int codec_samples;
 } pleb_inventory_replay_report;
 
 typedef struct game_audio {
@@ -491,6 +539,9 @@ bool game_field_instant_victory_eligible(
 bool game_destination_known(const game_state *game, int destination);
 int game_inventory_quantity(const game_state *game, int owner, int item);
 int game_inventory_used_slots(const game_state *game, int owner);
+const char *game_equipment_slot_name(pleb_equipment_slot slot);
+bool game_equipment_preview(const game_state *game, int owner, int item,
+                            pleb_equipment_preview *preview);
 
 void game_init(game_state *game);
 void game_update(game_state *game);
@@ -511,6 +562,7 @@ game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
 game_event game_inventory_select_verb(
     game_state *game, pleb_inventory_verb verb);
+game_event game_apply_control(game_state *game, pleb_control control);
 game_event game_toggle_movement_mode(game_state *game);
 game_event game_toggle_travel(game_state *game);
 game_event game_travel_move(game_state *game, int direction);
