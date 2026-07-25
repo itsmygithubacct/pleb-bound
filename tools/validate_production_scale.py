@@ -176,6 +176,30 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         and obj.get("script") == "arc"
         and isinstance(obj.get("area"), int)
     }
+    service_objects = [
+        obj for obj in objects
+        if isinstance(obj, dict)
+        and obj.get("script") in SERVICE_SCRIPTS
+    ]
+    store_objects = [
+        obj for obj in service_objects
+        if obj.get("script") == "shop"
+    ]
+    stocked_goods = {
+        entry.get("item")
+        for obj in store_objects
+        for entry in obj.get("stock", [])
+        if isinstance(entry, dict)
+        and isinstance(entry.get("item"), str)
+    }
+    sellable_goods = {
+        item.get("id")
+        for item in items
+        if isinstance(item, dict)
+        and isinstance(item.get("id"), str)
+        and isinstance(item.get("policies"), list)
+        and "sellable" in item["policies"]
+    }
     counts = {
         "core_party_members": len(value["members"]),
         "major_regions": len(areas),
@@ -195,11 +219,7 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
             for item in items
         ),
         "ability_records": len(value["psi"]),
-        "stores_service_inventories": sum(
-            isinstance(obj, dict)
-            and obj.get("script") in SERVICE_SCRIPTS
-            for obj in objects
-        ),
+        "stores_service_inventories": len(service_objects),
         "npc_object_interactions": len(objects),
         "optional_side_stories": sum(
             isinstance(obj, dict) and obj.get("script") == "arc"
@@ -237,6 +257,13 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
             and isinstance(groups[field["group"]].get("id"), str)
         }),
         "callback_regions": sorted(arc_regions),
+        "service_regions": sorted({
+            obj["area"] for obj in service_objects
+            if isinstance(obj.get("area"), int)
+        }),
+        "store_count": len(store_objects),
+        "sellable_good_count": len(sellable_goods),
+        "stocked_good_count": len(stocked_goods),
     }
     return counts, coverage
 

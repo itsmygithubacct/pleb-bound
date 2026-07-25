@@ -67,6 +67,8 @@ class CampaignCompilerTests(unittest.TestCase):
             ".family = PLEB_ITEM_FAMILY_MODIFIER", first
         )
         self.assertIn("PLEB_ITEM_DELIVERY_RESTRICTED", first)
+        self.assertIn("const size_t PLEB_ITEM_COUNT = 80u", first)
+        self.assertIn("const size_t PLEB_OBJECT_COUNT = 99u", first)
         self.assertIn(".transform_steps = 6", first)
         self.assertIn(".repair_threshold = 12", first)
         self.assertIn(".script = PLEB_SCRIPT_REST", first)
@@ -632,6 +634,19 @@ class CampaignCompilerTests(unittest.TestCase):
             cashier["stock"][0]["buy_price"] + 1
         )
         with self.assertRaisesRegex(ValueError, "refund exceeds"):
+            COMPILER.validate(data)
+
+    def test_rejects_sellable_good_without_store_stock(self) -> None:
+        data = deepcopy(self.data)
+        for obj in data["objects"]:
+            if "stock" in obj:
+                obj["stock"] = [
+                    entry for entry in obj["stock"]
+                    if entry["item"] != "listening_pin"
+                ]
+        with self.assertRaisesRegex(
+            ValueError, "sellable goods.*listening_pin"
+        ):
             COMPILER.validate(data)
 
     def test_rejects_stale_hint_ladder(self) -> None:

@@ -43,20 +43,25 @@ class ProductionScaleTests(unittest.TestCase):
         self.assertEqual(first["counts"]["enemy_records"], 24)
         self.assertEqual(first["counts"]["bosses_setpieces"], 4)
         self.assertEqual(first["counts"]["encounter_groups"], 24)
-        self.assertEqual(first["counts"]["goods"], 15)
-        self.assertEqual(first["counts"]["equipment"], 5)
+        self.assertEqual(first["counts"]["goods"], 80)
+        self.assertEqual(first["counts"]["equipment"], 48)
         self.assertEqual(first["counts"]["ability_records"], 32)
         self.assertEqual(
-            first["counts"]["stores_service_inventories"], 9
+            first["counts"]["stores_service_inventories"], 25
         )
         self.assertEqual(
-            first["counts"]["npc_object_interactions"], 83
+            first["counts"]["npc_object_interactions"], 99
         )
         self.assertEqual(first["counts"]["optional_side_stories"], 20)
         self.assertEqual(first["counts"]["regional_callbacks"], 12)
         self.assertEqual(first["counts"]["battle_visual_profiles"], 4)
         self.assertEqual(first["deficits"]["major_regions"], 0)
         self.assertEqual(first["deficits"]["ability_records"], 0)
+        self.assertEqual(first["deficits"]["goods"], 0)
+        self.assertEqual(first["deficits"]["equipment"], 0)
+        self.assertEqual(
+            first["deficits"]["stores_service_inventories"], 0
+        )
         self.assertEqual(first["deficits"]["optional_side_stories"], 0)
         self.assertEqual(first["deficits"]["regional_callbacks"], 0)
         self.assertEqual(
@@ -88,6 +93,12 @@ class ProductionScaleTests(unittest.TestCase):
         self.assertEqual(
             first["coverage"]["callback_regions"], list(range(12))
         )
+        self.assertEqual(
+            first["coverage"]["service_regions"], list(range(12))
+        )
+        self.assertEqual(first["coverage"]["store_count"], 11)
+        self.assertEqual(first["coverage"]["sellable_good_count"], 78)
+        self.assertEqual(first["coverage"]["stocked_good_count"], 78)
 
     def test_rejects_reordered_target_contract(self) -> None:
         targets = deepcopy(self.targets)

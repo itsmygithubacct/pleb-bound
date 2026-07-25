@@ -1238,9 +1238,13 @@ static int service_replay_test(void)
     }
     (void)printf(
         "PASS service-replay coverage=%08x operations=%d "
+        "catalog=%d/%d points=%d/%d stock=%d/%d "
         "stores=%d banks=%d storage=%d treatments=%d hints=%d "
         "remote=%d defeats=%d roundtrips=%d cycles=%d hash=%08x\n",
         report.coverage_mask, report.operations,
+        report.catalog_items, report.equipment_items,
+        report.store_points, report.service_points,
+        report.stocked_goods, report.catalog_transactions,
         report.store_transactions, report.bank_transactions,
         report.storage_transfers, report.treatments,
         report.hints, report.remote_calls, report.defeats,

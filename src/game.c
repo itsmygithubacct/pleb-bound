@@ -14635,13 +14635,15 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     int bread = pleb_item_index("pocket_bread");
     int broken = pleb_item_index("busted_beeper");
     int repaired = pleb_item_index("courtesy_beeper");
+    int final_head = pleb_item_index("listening_crown");
     int rest_object = pleb_object_index("receipt_motel");
     int owner;
     int item;
 
     result.hash = UINT32_C(0x811c9dc5);
     if (mustard < 0 || dough < 0 || bread < 0 ||
-        broken < 0 || repaired < 0 || rest_object < 0)
+        broken < 0 || repaired < 0 || final_head < 0 ||
+        rest_object < 0)
         return fail_test(error, error_size,
                          "item lifecycle stable ids are missing");
     game_init(&game);
@@ -15148,7 +15150,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     game.rest_count = UINT32_C(7);
     game.group_inventory[6] = 3;
     game.group_inventory[7] = 1;
-    game.party[PLEB_ROLE_KID].head = 9;
+    game.party[PLEB_ROLE_KID].head = final_head;
     game.party[PLEB_ROLE_PAL].head = 9;
     game.party[PLEB_ROLE_ODDBALL].head = 8;
     game.party[PLEB_ROLE_INVENTOR].head = 8;
@@ -15180,7 +15182,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
         restored.rest_count != UINT32_C(7) ||
         restored.group_inventory[6] != 3 ||
         restored.group_inventory[7] != 1 ||
-        restored.party[PLEB_ROLE_KID].head != 9 ||
+        restored.party[PLEB_ROLE_KID].head != final_head ||
         restored.party[PLEB_ROLE_PAL].head != 9 ||
         restored.party[PLEB_ROLE_ODDBALL].head != 8 ||
         restored.party[PLEB_ROLE_INVENTOR].head != 8 ||
@@ -15208,7 +15210,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
         (uint8_t)((roundtrip[
             GAME_V13_USED_BYTES +
             GAME_V15_PERSONAL_BYTES + 1u] &
-            UINT8_C(0xf0)) | UINT8_C(0x03));
+            UINT8_C(0xf0)) | UINT8_C(0x0f));
     if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
         return fail_test(error, error_size,
                          "decoder accepted an unknown head ordinal");
@@ -15352,7 +15354,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
         return fail_test(error, error_size,
                          "controller could not arm a food modifier");
     result.controller_steps += 3;
-    for (item = 0; item < 5; ++item) {
+    for (item = mustard; item < PLEB_INVENTORY_COUNT; ++item) {
         if (game_apply_control(
                 &game, PLEB_CONTROL_DOWN) != GAME_EVENT_CONFIRM)
             return fail_test(error, error_size,
@@ -15782,10 +15784,10 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     result.hash = replay_hash_step(
         result.hash, (uint32_t)PLEB_INVENTORY_COUNT);
     if (result.coverage_mask != GAME_REPLAY_INVENTORY_ALL ||
-        result.operations != 151 ||
+        result.operations != PLEB_INVENTORY_COUNT * 2 + 121 ||
         result.capacity_samples != PLEB_PARTY_COUNT * 3 ||
         result.roundtrips != 2 ||
-        result.controller_steps != 34 ||
+        result.controller_steps != PLEB_INVENTORY_COUNT + 19 ||
         result.preview_samples != 6 ||
         result.codec_samples != 12 ||
         result.modifier_samples != 10 ||
@@ -15854,6 +15856,9 @@ bool game_service_replay_test(pleb_service_replay_report *report,
     int dough = pleb_item_index("pocket_dough");
     int bread = pleb_item_index("pocket_bread");
     int broken = pleb_item_index("busted_beeper");
+    bool stocked[PLEB_INVENTORY_COUNT] = {false};
+    int sellable_goods = 0;
+    int object_index;
     int index;
     int before;
 
@@ -15866,6 +15871,107 @@ bool game_service_replay_test(pleb_service_replay_report *report,
         return fail_test(
             error, error_size,
             "service replay stable ids are incomplete");
+
+    for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
+        const pleb_item_def *item = pleb_item(index);
+        if (!item)
+            return fail_test(
+                error, error_size,
+                "service replay found a missing catalog item");
+        result.catalog_items++;
+        if (item->kind >= PLEB_ITEM_WEAPON &&
+            item->kind <= PLEB_ITEM_CHARM)
+            result.equipment_items++;
+        if ((item->policies & PLEB_ITEM_SELLABLE) != UINT32_C(0))
+            sellable_goods++;
+    }
+    for (object_index = 0;
+         (size_t)object_index < PLEB_OBJECT_COUNT;
+         ++object_index) {
+        const pleb_object_def *object = pleb_object(object_index);
+        if (!object) continue;
+        if (object->script == PLEB_SCRIPT_SHOP ||
+            object->script == PLEB_SCRIPT_REST ||
+            object->script == PLEB_SCRIPT_SERVICE)
+            result.service_points++;
+        if (object->service != PLEB_SERVICE_STORE) continue;
+        result.store_points++;
+        for (index = 0; index < object->stock_count; ++index) {
+            const pleb_store_entry *entry = &object->stock[index];
+            const pleb_item_def *item = pleb_item(entry->item);
+            if (!item ||
+                (item->policies & PLEB_ITEM_SELLABLE) == UINT32_C(0))
+                return fail_test(
+                    error, error_size,
+                    "regional store contains unavailable goods");
+            if (!stocked[entry->item]) {
+                stocked[entry->item] = true;
+                result.stocked_goods++;
+            }
+            game_init(&game);
+            (void)memset(
+                game.personal_inventory, 0,
+                sizeof game.personal_inventory);
+            (void)memset(game.item_age, 0, sizeof game.item_age);
+            (void)memset(
+                game.repair_progress, 0,
+                sizeof game.repair_progress);
+            game.cash = PLEB_MAX_CASH;
+            if (!interact_object_for_test(&game, object_index) ||
+                game.mode != GAME_MODE_SERVICE ||
+                game.service_object != object_index)
+                return fail_test(
+                    error, error_size,
+                    "regional store could not open through interaction");
+            game.service_cursor = index;
+            game.service_action = PLEB_SERVICE_PRIMARY;
+            before = game.cash;
+            if (service_store(&game) != GAME_EVENT_ITEM ||
+                game.personal_inventory[
+                    PLEB_ROLE_KID][entry->item] != 1 ||
+                game.cash != before - entry->buy_price)
+                return fail_test(
+                    error, error_size,
+                    "regional stock purchase did not reach inventory");
+            game.service_action = PLEB_SERVICE_SECONDARY;
+            if (service_store(&game) != GAME_EVENT_ITEM ||
+                game.personal_inventory[
+                    PLEB_ROLE_KID][entry->item] != 0 ||
+                game.cash != before - entry->buy_price +
+                             entry->sell_price)
+                return fail_test(
+                    error, error_size,
+                    "regional stock refund did not preserve friction");
+            result.catalog_transactions += 2;
+            result.operations += 2;
+            result.hash = replay_hash_step(
+                result.hash, (uint32_t)(unsigned int)entry->item);
+            result.hash = replay_hash_step(
+                result.hash,
+                (uint32_t)(unsigned int)entry->buy_price);
+            result.hash = replay_hash_step(
+                result.hash,
+                (uint32_t)(unsigned int)entry->sell_price);
+        }
+    }
+    for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
+        const pleb_item_def *item = pleb_item(index);
+        if (item &&
+            (item->policies & PLEB_ITEM_SELLABLE) != UINT32_C(0) &&
+            !stocked[index])
+            return fail_test(
+                error, error_size,
+                "sellable catalog item has no regional stock");
+    }
+    if (result.catalog_items != 80 ||
+        result.equipment_items != 48 ||
+        result.service_points != 25 ||
+        result.store_points != 11 ||
+        result.stocked_goods != sellable_goods ||
+        result.catalog_transactions != 160)
+        return fail_test(
+            error, error_size,
+            "regional goods or service production count drifted");
 
     game_init(&game);
     (void)memset(
@@ -16523,6 +16629,18 @@ bool game_service_replay_test(pleb_service_replay_report *report,
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.operations);
     result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.catalog_items);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.equipment_items);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.service_points);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.store_points);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.stocked_goods);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.catalog_transactions);
+    result.hash = replay_hash_step(
         result.hash,
         (uint32_t)result.store_transactions);
     result.hash = replay_hash_step(
@@ -16546,6 +16664,12 @@ bool game_service_replay_test(pleb_service_replay_report *report,
     result.hash = replay_hash_step(
         result.hash, (uint32_t)game.cash);
     if (result.coverage_mask != GAME_REPLAY_SERVICE_ALL ||
+        result.catalog_items != 80 ||
+        result.equipment_items != 48 ||
+        result.service_points != 25 ||
+        result.store_points != 11 ||
+        result.stocked_goods != 78 ||
+        result.catalog_transactions != 160 ||
         result.store_transactions != 3 ||
         result.bank_transactions != 4 ||
         result.storage_transfers != 4 ||
@@ -16560,10 +16684,14 @@ bool game_service_replay_test(pleb_service_replay_report *report,
             (void)snprintf(
                 error, error_size,
                 "service replay mismatch mask=%08" PRIx32
-                " ops=%d store=%d bank=%d storage=%d care=%d "
+                " ops=%d catalog=%d/%d points=%d/%d stock=%d/%d "
+                "store=%d bank=%d storage=%d care=%d "
                 "hints=%d remote=%d defeats=%d saves=%d cycles=%d "
                 "hash=%08" PRIx32,
                 result.coverage_mask, result.operations,
+                result.catalog_items, result.equipment_items,
+                result.store_points, result.service_points,
+                result.stocked_goods, result.catalog_transactions,
                 result.store_transactions,
                 result.bank_transactions,
                 result.storage_transfers, result.treatments,

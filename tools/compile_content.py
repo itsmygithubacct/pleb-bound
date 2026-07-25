@@ -27,7 +27,7 @@ MAX_CAMPAIGN_VARIABLES = 8
 MAX_ENEMIES = 3
 MIN_FIELD_ENEMIES = 24
 MAX_FIELD_ENEMIES = 24
-EXPECTED_ITEMS = 15
+EXPECTED_ITEMS = 80
 MIN_ENEMIES = 8
 MIN_GROUPS = 6
 MIN_OBJECTS = 12
@@ -1234,10 +1234,12 @@ def validate(data: object) -> dict:
                 fail(f"{context}.eligible_members is invalid")
         elif "eligible_members" in item:
             fail(f"{context}.eligible_members is only valid for equipment")
-        bounded_integer(item, "icon_row", 0, 3)
+        default_icon = item_index % 32
         bounded_integer(
-            item, "icon_column", 0, 7,
-            item_index if item_index < 8 else -1,
+            item, "icon_row", 0, 3, default_icon // 8
+        )
+        bounded_integer(
+            item, "icon_column", 0, 7, default_icon % 8
         )
         accepted_modifier = item.get("accepted_modifier", "none")
         modifier_kind = item.get("modifier_kind", "none")
@@ -1997,6 +1999,7 @@ def validate(data: object) -> dict:
     flags: set[int] = set()
     positions: set[tuple[int, int, int]] = set()
     arc_regions: set[int] = set()
+    stocked_item_ids: set[str] = set()
     arc_count = 0
     for obj in objects:
         context = f"object {identifier(obj, 'object')}"
@@ -2125,6 +2128,7 @@ def validate(data: object) -> dict:
                 )
                 if sell_price > buy_price:
                     fail(f"{context}.stock refund exceeds purchase price")
+            stocked_item_ids.update(stock_ids)
         elif script == "phone":
             if (
                 kind != "phone"
@@ -2188,6 +2192,16 @@ def validate(data: object) -> dict:
             fail(f"{context}.hints is only valid for hint services")
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
+    sellable_item_ids = {
+        item["id"] for item in items
+        if "sellable" in item["policies"]
+    }
+    if stocked_item_ids != sellable_item_ids:
+        missing = sorted(sellable_item_ids - stocked_item_ids)
+        fail(
+            "sellable goods need authored store stock: "
+            + ", ".join(missing)
+        )
     if (
         arc_count != EXPECTED_REGIONAL_ARCS
         or arc_regions != set(range(len(areas)))
@@ -2479,6 +2493,7 @@ def emit(data: dict, source_bytes: bytes) -> str:
 
     lines.append("const pleb_item_def PLEB_ITEMS[] = {")
     for item_index, item in enumerate(data["items"]):
+        default_icon = item_index % 32
         immunity_terms = [
             f"(UINT32_C(1) << {CONDITIONS[condition]})"
             for condition in item.get("condition_immunities", [])
@@ -2511,9 +2526,10 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .resistance = {integer(item, 'resistance')}, .condition_immunities = {immunity_mask},")
         lines.append(
             f"        .eligible_members = UINT32_C(0x{eligible_mask:08x}), "
-            f".icon_row = {integer(item, 'icon_row')}, "
+            f".icon_row = "
+            f"{integer(item, 'icon_row', default_icon // 8)}, "
             f".icon_column = "
-            f"{integer(item, 'icon_column', item_index)},"
+            f"{integer(item, 'icon_column', default_icon % 8)},"
         )
         lines.append(f"        .heal_hp = {integer(item, 'heal_hp')}, .heal_pp = {integer(item, 'heal_pp')},")
         lines.append(

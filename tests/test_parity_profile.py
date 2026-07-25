@@ -48,7 +48,7 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
-        self.assertEqual(first["stable_id_counts"]["goods"], 15)
+        self.assertEqual(first["stable_id_counts"]["goods"], 80)
         self.assertEqual(first["stable_id_counts"]["conditions"], 11)
         self.assertEqual(first["stable_id_counts"]["milestones"], 8)
         self.assertEqual(first["stable_id_counts"]["campaign_flags"], 9)

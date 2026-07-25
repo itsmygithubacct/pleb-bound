@@ -60,8 +60,10 @@ schema or scripting runtime.
   behind the current leader receive a 150-percent catch-up multiplier. These
   policies compose deterministically, absent members receive no XP, and
   level-20 members retain the canonical `XP MAX` state.
-- Fifteen goods cover healing, PP, condition cures, weapon/body/head/charm
-  equipment, plot keys, food modifiers, timed food, and repairable gadgets.
+- Eighty goods cover healing, PP, condition cures, plot keys, food modifiers,
+  timed food, repairable gadgets, and 48 pieces of weapon/body/head/charm
+  equipment. The ordered catalog retains stable IDs while its 32-cell icon
+  atlas is reused deterministically.
   Every good explicitly declares field use, battle use, consumption, reuse,
   selling, dropping, and delivery restriction policy. Each member owns at most
   four distinct carried
@@ -79,8 +81,10 @@ schema or scripting runtime.
   an unavailable stack. Beryl advances bounded repair progress on a Busted
   Beeper during paid rests. The Receipt Motel restores joined HP, rolling HP,
   PP, and conditions while advancing item and event state in one transaction.
-- Three stores expose distinct authored inventories, purchase prices, and
-  posted refunds. Purchases, sales, and buy-and-equip operations are
+- Eleven regional stores expose 80 authored stock entries, covering all 78
+  sellable goods, with purchase prices and posted refunds. Together with rest
+  and specialist desks, 25 authored service points cover all twelve regions.
+  Purchases, sales, and buy-and-equip operations are
   transactional across cash, personal capacity, equipment eligibility, and
   replacement space. The service screen keeps equipment comparisons visible
   before commitment.
@@ -352,15 +356,16 @@ steps, and a reloaded final save; a dedicated side-story replay covering all
 repeat interactions, and an exact v20 round trip; a dedicated enemy-behavior
 replay covering all six profiles, five target policies, Strike/Mend/Rally, all
 24 enemy phase records, all four defeat effects, a one-time reinforcement, UI
-metadata, and an exact reinforced-battle save round trip; and a 151-operation
+metadata, and an exact reinforced-battle save round trip; and a 281-operation
 inventory replay covering all four members, capacity pressure, every goods
 verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once
 step/battle/rest transformations, bounded repair and lodging transactions,
-all explicit item-policy families, 34 shared-control inputs, six
+all explicit item-policy families, 99 shared-control inputs, six
 equipment-preview fixtures, two exact save round trips, and twelve
-malformed-codec probes; a 658-operation service replay covering three store
-inventories, bank transfers and battle-income routing, storage and paid
+malformed-codec probes; an 818-operation service replay covering all 80 catalog
+goods, 48 equipment records, 11 stores, 25 service points, all 78 sellable
+goods, bank transfers and battle-income routing, storage and paid
 delivery, ordinary and specialist care, four progressive hints, limited remote
 calls, six campaign-phase defeats, three service-state codec boundaries, and
 256 economy-friction cycles; a controller-only save-slot replay covering all
@@ -494,11 +499,12 @@ runtime content and writes a deterministic evidence summary under `build/`.
 `packaging/production-scale.json` separately freezes the original production
 minimums; its checked dashboard reports every current count and deficit and
 supports a stricter completion mode without treating a foundation as finished
-content. Six of sixteen minima now pass: four core members, twelve regions,
-eight milestones, 32 abilities, 20 optional stories, and callbacks in every
-region. The current encounter batch contributes 24 enemies, 24 groups, eight
-role families, four boss/set pieces, and complete profile/action/target/defeat
-coverage while the remaining scale deficits stay explicit.
+content. Nine of sixteen minima now pass: four core members, twelve regions,
+eight milestones, 80 goods, 48 equipment records, 32 abilities, 25 service
+points, 20 optional stories, and callbacks in every region. The current
+encounter catalog contributes 24 enemies, 24 groups, eight role families, four
+boss/set pieces, and complete profile/action/target/defeat coverage while the
+remaining scale deficits stay explicit.
 
 ## Shared stack
 

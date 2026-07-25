@@ -266,7 +266,7 @@ The same replay approaches each of the sixteen appended actors from a checked
 walkable cell, enters its authored group, and performs an exact in-battle v20
 encode/decode/re-encode. Its regional actor mask is `00ffff00`; together with
 the original prefix, this proves runtime contact and persistence for all 24
-stable actors. The complete field replay hash is `a80f6f2a`.
+stable actors. The complete field replay hash is `cfb386fb`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -636,7 +636,7 @@ serialized flag.
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
 bits, all 24 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `adbe43a6`. The condition
+reinforced-battle round trip. Its golden hash is `f354853b`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -683,7 +683,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `972c5bdb`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `a2cb122c`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -752,7 +752,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `2949e5ce`. These rules derive from existing campaign
+Its checked hash is `b6ba8467`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -837,19 +837,28 @@ operation is validated as one state transition; insufficient funds or invalid
 state changes none of those values. The authored object reaches this same path
 after its dialogue.
 
-The deterministic inventory replay performs 151 checked operations across 18
+The stable catalog contains 80 goods: 48 equipment records and 32 consumable,
+key, modifier, transforming, or gadget records. All four equipment kinds are
+represented, every sellable item is regionally stocked, and the 32-cell icon
+atlas is assigned by catalog index when an item omits an explicit icon. Stable
+item indices are append-only. Sparse one-byte save IDs admit the expanded
+catalog without changing the version-20 envelope, while the four-bit head
+ordinal is checked against the highest authored head record.
+
+The deterministic inventory replay performs 281 checked operations across 18
 coverage families. It fills every member to the four-stack limit, tests
 existing-stack and 99-count boundaries, successful and rejected transfers,
 every verb, transactional equipment, protected keys, leave/rejoin/knockout
 retention, legacy distribution, all modifier preference boundaries,
 step/battle/rest transformations, progress/chance/capacity repair boundaries,
-every explicit policy family, and atomic lodging. Thirty-four abstract
+every explicit policy family, and atomic lodging. Ninety-nine abstract
 controller inputs cover successful Use, Give, Drop, Help, Equip, modifier
 arming and depletion, cancellation, a full recipient, and forbidden key
 dropping. Six compare fixtures cover all four equipment slots, member
 restrictions, immunity/Resistance effects, and full replacement rollback. Two
 byte-exact v20 round trips plus twelve codec samples check canonical sparse and
-lifecycle encoding and malformed-state rejection.
+lifecycle encoding and malformed-state rejection. Its checked hash is
+`26c17609`.
 
 ## Economy and service policy
 
@@ -864,6 +873,10 @@ silently discards a partial transfer.
 Store stock is authored per service object as an ordered list of item,
 purchase-price, and refund-price records. The compiler requires unique stock,
 sellable goods, positive prices, and a refund no greater than purchase price.
+Eleven stores provide 80 stock entries across the catalog's 78 sellable goods;
+the compiler rejects any sellable good absent from regional stock. Shops,
+lodging, and specialist desks total 25 service points and appear across all
+twelve regions.
 Buying selects a joined recipient and is rejected before payment if that
 member cannot accept the stack. Selling succeeds only for configured,
 policy-approved goods actually carried by the selected member. Buy-and-equip
@@ -913,11 +926,14 @@ preserved. The transition uses the same checked regrouping operation as doors
 and destination travel. A six-stage replay verifies this policy from story
 stage zero through five.
 
-The service replay covers all nine required groups in 658 operations: three
-store inventories, four bank scenarios, four storage scenarios, four care
-scenarios, four hint stages, three successful remote calls plus failure and
-refresh boundaries, six defeat stages, three exact/corrupt save boundaries,
-and 256 buy/refund economy cycles with periodic bank and storage transfers.
+The service replay covers all nine required groups in 818 operations. It
+enumerates 80 goods, 48 equipment records, 11 stores, 25 service points, and
+78 unique sellable goods, then buys and refunds all 80 authored stock entries.
+It also checks three focused store scenarios, four bank scenarios, four
+storage scenarios, four care scenarios, four hint stages, three successful
+remote calls plus failure and refresh boundaries, six defeat stages, three
+exact/corrupt save boundaries, and 256 buy/refund economy cycles with periodic
+bank and storage transfers. Its checked hash is `e34f2114`.
 
 ## Campaign VM and milestone policy
 
@@ -984,7 +1000,7 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`adf3a896`.
+`ca27cbab`.
 
 ## Optional arc and callback policy
 
@@ -1015,7 +1031,7 @@ The deterministic side-story replay completes all 20 arcs, covers region mask
 `00000fff` and callback mask `0000001f`, routes all five contexts through 100
 field-input repeat interactions, and performs one byte-exact v20
 save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
-is `6e51a2cc`.
+is `4e953e37`.
 
 ## Save policy
 
