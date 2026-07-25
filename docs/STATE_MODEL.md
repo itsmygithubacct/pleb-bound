@@ -43,9 +43,25 @@ customized authored dialogue. Its golden hash is `8f323e90`.
 ## Rolling HP timing
 
 Damage and recovery change `target_hp` immediately. Displayed `hp` moves one
-point toward that target every two fixed simulation updates. The roll continues
-during world updates, battle commands, messages, transitions, and enemy phases;
-render frame rate does not control it.
+point toward that target every two fixed simulation updates. Each update is
+classified before its presentation timers count down. Overlapping battle
+presentation uses the stable precedence `TRANSITION > ENEMY > ANIMATION >
+MESSAGE > COMMAND`:
+
+| Phase | Entry condition | Rolling policy |
+|---|---|---|
+| `OUTSIDE` | Any nonbattle mode | Advance |
+| `TRANSITION` | A battle transition is active | Advance |
+| `ENEMY` | An enemy attack presentation is active | Advance |
+| `ANIMATION` | A party standard-attack presentation is active | Advance |
+| `MESSAGE` | A battle message/flash hold is active | Advance |
+| `COMMAND` | Encounter or role-command selection with no higher phase | Advance |
+
+The policy deliberately has no paused battle phase: opening holds, command and
+role selection, messages, party animation, and enemy presentation all keep the
+same two-update cadence. Reduced motion may shorten or omit presentation
+phases, but it does not change the cadence. Rendering never advances the clock,
+so render frame rate does not control HP.
 
 A member remains conscious and selectable while displayed HP is above zero,
 even when target HP has reached zero. Recovery can raise the target during this
@@ -57,8 +73,12 @@ member before the counter reaches zero.
 Once displayed HP reaches zero, that member is `UNCONSCIOUS` and is skipped by
 turn and target selection. If no joined core member remains conscious, defeat
 recovery runs. Victory or surrender stabilizes any still-MORTAL joined member
-to a target of one HP before returning to the world. The headless battle replay
-covers rescue, failure, multi-hit, healing-cap, and battle-end boundaries.
+to a target of one HP before returning to the world. The dedicated rolling-HP
+replay checks all six policy phases, the role-command submenu, phase
+precedence, the two-update cadence, heal-before-zero rescue, failure,
+multi-hit, healing-cap, and battle-end boundaries. It records phase mask
+`0000003f`, boundary mask `000000ff`, seven phase/roll samples, five mortal
+samples, and golden hash `249742ad`.
 
 ## Persistent condition policy
 

@@ -102,7 +102,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-slots test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-slots test-rolling test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -116,6 +116,9 @@ test-headless: $(BIN) | build
 test-slots: $(BIN) | build
 	mkdir -p build/slot-test
 	./$(BIN) --slot-replay-test "$(abspath build/slot-test)"
+
+test-rolling: $(BIN)
+	./$(BIN) --rolling-hp-replay-test
 
 test-long: $(BIN)
 	./$(BIN) --long-test 12000
@@ -395,7 +398,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+.PHONY: all test test-headless test-rolling test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts \

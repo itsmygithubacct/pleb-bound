@@ -18,6 +18,8 @@ _Static_assert(GAME_EXPECTED_SELFTEST_CRC != 0u,
                "selftest golden must be nonzero");
 _Static_assert(GAME_EXPECTED_LONGTEST_CRC != 0u,
                "long-test golden must be nonzero");
+_Static_assert(GAME_EXPECTED_ROLLING_HP_REPLAY_CRC != 0u,
+               "rolling-HP replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_FIELD_REPLAY_CRC != 0u,
                "field-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_INVENTORY_REPLAY_CRC != 0u,
@@ -1220,6 +1222,23 @@ static int battle_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int rolling_hp_replay_test(void)
+{
+    pleb_rolling_hp_replay_report report;
+    char error[160];
+    if (!game_rolling_hp_replay_test(&report, error, sizeof error)) {
+        (void)fprintf(stderr, "FAIL rolling-HP-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS rolling-HP-replay phases=%08x boundaries=%08x "
+        "samples=%d rolls=%d mortal=%d hash=%08x\n",
+        report.phase_mask, report.boundary_mask,
+        report.phase_samples, report.roll_steps,
+        report.mortal_samples, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static int field_replay_test(void)
 {
     pleb_field_replay_report report;
@@ -1934,7 +1953,8 @@ static void usage(const char *program)
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --slot-replay-test DIR | "
         "--fixture-test DIR | --audio-test | "
-        "--graphics-test | --battle-replay-test | --field-replay-test | "
+        "--graphics-test | --rolling-hp-replay-test | "
+        "--battle-replay-test | --field-replay-test | "
         "--inventory-replay-test | --service-replay-test | "
         "--progression-replay-test | "
         "--power-replay-test | "
@@ -1968,6 +1988,8 @@ int main(int argc, char **argv)
         return audio_test();
     if (argc == 2 && strcmp(argv[1], "--graphics-test") == 0)
         return graphics_test();
+    if (argc == 2 && strcmp(argv[1], "--rolling-hp-replay-test") == 0)
+        return rolling_hp_replay_test();
     if (argc == 2 && strcmp(argv[1], "--battle-replay-test") == 0)
         return battle_replay_test();
     if (argc == 2 && strcmp(argv[1], "--field-replay-test") == 0)

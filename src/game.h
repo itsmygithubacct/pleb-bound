@@ -46,9 +46,11 @@
 #define PLEB_BATTLE_LOG_LINES 3
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
+#define PLEB_ROLLING_HP_TICKS_PER_POINT UINT32_C(2)
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x8f3a6fa9)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8dd8d3ee)
+#define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
 #define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xe8e20ab2)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0x26c17609)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
@@ -206,6 +208,16 @@ typedef enum pleb_vital_state {
     PLEB_VITAL_MORTAL,
     PLEB_VITAL_UNCONSCIOUS
 } pleb_vital_state;
+
+typedef enum pleb_rolling_hp_phase {
+    PLEB_ROLLING_HP_OUTSIDE_BATTLE = 0,
+    PLEB_ROLLING_HP_COMMAND,
+    PLEB_ROLLING_HP_MESSAGE,
+    PLEB_ROLLING_HP_ANIMATION,
+    PLEB_ROLLING_HP_ENEMY,
+    PLEB_ROLLING_HP_TRANSITION,
+    PLEB_ROLLING_HP_PHASE_COUNT
+} pleb_rolling_hp_phase;
 
 typedef enum pleb_battle_outcome {
     PLEB_BATTLE_OUTCOME_NONE = 0,
@@ -540,6 +552,15 @@ typedef struct pleb_battle_replay_report {
     int auto_interrupts;
 } pleb_battle_replay_report;
 
+typedef struct pleb_rolling_hp_replay_report {
+    uint32_t phase_mask;
+    uint32_t boundary_mask;
+    uint32_t hash;
+    int phase_samples;
+    int roll_steps;
+    int mortal_samples;
+} pleb_rolling_hp_replay_report;
+
 typedef struct pleb_field_replay_report {
     uint32_t behavior_mask;
     uint32_t advantage_mask;
@@ -799,6 +820,16 @@ typedef struct pleb_enemy_ai_replay_report {
 #define GAME_REPLAY_BALANCE_UI UINT32_C(512)
 #define GAME_REPLAY_BALANCE_ALL UINT32_C(1023)
 
+#define GAME_REPLAY_ROLLING_CADENCE UINT32_C(1)
+#define GAME_REPLAY_ROLLING_PRECEDENCE UINT32_C(2)
+#define GAME_REPLAY_ROLLING_ROLE_MENU UINT32_C(4)
+#define GAME_REPLAY_ROLLING_RESCUE UINT32_C(8)
+#define GAME_REPLAY_ROLLING_MULTI_HIT UINT32_C(16)
+#define GAME_REPLAY_ROLLING_FAILURE UINT32_C(32)
+#define GAME_REPLAY_ROLLING_HEAL_CAP UINT32_C(64)
+#define GAME_REPLAY_ROLLING_BATTLE_END UINT32_C(128)
+#define GAME_REPLAY_ROLLING_ALL UINT32_C(255)
+
 #define GAME_TELEMETRY_ENCOUNTER_APPROACH UINT32_C(1)
 #define GAME_TELEMETRY_ROLLING_RESCUE UINT32_C(2)
 #define GAME_TELEMETRY_RESOURCES UINT32_C(4)
@@ -860,6 +891,7 @@ const char *game_condition_name(pleb_condition condition);
 const char *game_enemy_condition_name(pleb_enemy_condition condition);
 const char *game_target_mode_name(pleb_target_mode mode);
 const char *game_vital_state_name(pleb_vital_state state);
+const char *game_rolling_hp_phase_name(pleb_rolling_hp_phase phase);
 const char *game_encounter_advantage_name(pleb_encounter_advantage advantage);
 const char *game_field_enemy_mode_name(pleb_field_enemy_mode mode);
 const char *game_formation_name(pleb_formation_row row);
@@ -870,6 +902,8 @@ const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
 pleb_vital_state game_member_vital_state(const game_state *game,
                                          int party_index);
+pleb_rolling_hp_phase game_rolling_hp_phase(const game_state *game);
+bool game_rolling_hp_phase_advances(pleb_rolling_hp_phase phase);
 int game_escape_chance(const game_state *game);
 int game_timing_grade(const game_state *game);
 int game_standard_bash_damage(const game_state *game, int party_index,
@@ -950,6 +984,9 @@ bool game_long_campaign_test(uint32_t ticks, uint32_t *hash,
                              char *error, size_t error_size);
 bool game_battle_replay_test(pleb_battle_replay_report *report,
                              char *error, size_t error_size);
+bool game_rolling_hp_replay_test(
+    pleb_rolling_hp_replay_report *report,
+    char *error, size_t error_size);
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size);
 bool game_inventory_replay_test(pleb_inventory_replay_report *report,

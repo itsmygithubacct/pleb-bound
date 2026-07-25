@@ -331,7 +331,11 @@ make release-gate
 ```
 
 `make test` covers genre mechanics, the complete authored campaign path, a
-12,000-tick deterministic simulation, a checked four-member battle replay,
+12,000-tick deterministic simulation, a dedicated rolling-HP replay covering
+all six fixed-update phases, phase precedence, the role-command submenu,
+two-update cadence, heal-before-zero rescue, failure, multi-hit, healing cap,
+and battle-end stabilization at golden hash `249742ad`, a checked four-member
+battle replay,
 86 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, plus code-native fallback coverage, version-20 save storage,
