@@ -128,6 +128,12 @@ const pleb_enemy_def *pleb_enemy(int index)
            &PLEB_ENEMIES[index] : NULL;
 }
 
+const pleb_battle_visual_def *pleb_battle_visual(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_BATTLE_VISUAL_COUNT ?
+           &PLEB_BATTLE_VISUALS[index] : NULL;
+}
+
 const pleb_group_def *pleb_group(int index)
 {
     return index >= 0 && (size_t)index < PLEB_GROUP_COUNT ?
@@ -138,6 +144,28 @@ const pleb_field_enemy_def *pleb_field_enemy(int index)
 {
     return index >= 0 && (size_t)index < PLEB_FIELD_ENEMY_COUNT ?
            &PLEB_FIELD_ENEMIES[index] : NULL;
+}
+
+int pleb_field_enemy_group(int index, int story_stage)
+{
+    const pleb_field_enemy_def *field = pleb_field_enemy(index);
+    int slot;
+    if (!field || field->group_count < 1 ||
+        field->group_count > PLEB_FIELD_GROUP_POOL_LIMIT)
+        return -1;
+    if (story_stage < 0) story_stage = 0;
+    slot = story_stage % field->group_count;
+    return field->groups[slot];
+}
+
+bool pleb_field_enemy_offers_group(int index, int group_index)
+{
+    const pleb_field_enemy_def *field = pleb_field_enemy(index);
+    int slot;
+    if (!field) return false;
+    for (slot = 0; slot < field->group_count; ++slot)
+        if (field->groups[slot] == group_index) return true;
+    return false;
 }
 
 const pleb_movement_mode_def *pleb_movement_mode_definition(int index)
@@ -278,6 +306,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t represented_enemy_actions = UINT32_C(0);
     uint32_t represented_defeat_effects = UINT32_C(0);
     uint32_t used_enemy_ai_profiles = UINT32_C(0);
+    uint32_t used_battle_visuals = UINT32_C(0);
     uint32_t arc_region_mask = UINT32_C(0);
     uint32_t major_region_mask = UINT32_C(0);
     size_t major_region_count = 0u;
@@ -299,6 +328,8 @@ bool pleb_content_validate(char *error, size_t error_size)
             (size_t)PLEB_ENEMY_TARGET_POLICY_COUNT ||
         PLEB_ENEMY_AI_PROFILE_COUNT > 32u ||
         PLEB_ENEMY_COUNT < 8u ||
+        PLEB_BATTLE_VISUAL_COUNT == 0u ||
+        PLEB_BATTLE_VISUAL_COUNT > 32u ||
         PLEB_GROUP_COUNT < 6u ||
         PLEB_FIELD_ENEMY_COUNT != PLEB_FIELD_ENEMY_SLOTS ||
         PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
@@ -1189,6 +1220,37 @@ bool pleb_content_validate(char *error, size_t error_size)
             message =
                 "compiled condition application sources are incomplete";
     }
+    {
+        uint32_t environment_mask = UINT32_C(0);
+        uint32_t motif_mask = UINT32_C(0);
+        for (index = 0u;
+             !message && index < PLEB_BATTLE_VISUAL_COUNT; ++index) {
+            const pleb_battle_visual_def *visual =
+                &PLEB_BATTLE_VISUALS[index];
+            if (!visual->id || !visual->name ||
+                visual->environment < PLEB_ENVIRONMENT_NEIGHBORHOOD ||
+                visual->environment >= PLEB_ENVIRONMENT_PROFILE_COUNT ||
+                visual->motif < PLEB_BATTLE_MOTIF_RINGS ||
+                visual->motif >= PLEB_BATTLE_MOTIF_COUNT)
+                message = "compiled battle visual profile is invalid";
+            else {
+                environment_mask |=
+                    UINT32_C(1) << (unsigned int)visual->environment;
+                motif_mask |=
+                    UINT32_C(1) << (unsigned int)visual->motif;
+            }
+        }
+        if (!message &&
+            (environment_mask !=
+                 (UINT32_C(1) <<
+                  (unsigned int)PLEB_ENVIRONMENT_PROFILE_COUNT) -
+                     UINT32_C(1) ||
+             motif_mask !=
+                 (UINT32_C(1) <<
+                  (unsigned int)PLEB_BATTLE_MOTIF_COUNT) -
+                     UINT32_C(1)))
+            message = "compiled battle visual coverage is incomplete";
+    }
     for (index = 0u; !message && index < PLEB_GROUP_COUNT; ++index) {
         const pleb_group_def *group = &PLEB_GROUPS[index];
         if (!group->id || !group->join_family ||
@@ -1197,6 +1259,7 @@ bool pleb_content_validate(char *error, size_t error_size)
             group->enemy_count > PLEB_ENEMY_SLOTS ||
             group->cash < 0 || group->cash > PLEB_MAX_CASH ||
             group->xp < 0 || group->xp > PLEB_MAX_XP ||
+            !pleb_battle_visual(group->visual_profile) ||
             ((group->reinforcement_enemy < 0) !=
              (group->reinforcement_round == 0)) ||
             (group->reinforcement_enemy >= 0 &&
@@ -1205,12 +1268,27 @@ bool pleb_content_validate(char *error, size_t error_size)
               group->reinforcement_round < 2 ||
               group->reinforcement_round > 20)))
             message = "compiled encounter group is invalid";
+        else
+            used_battle_visuals |=
+                UINT32_C(1) <<
+                (unsigned int)group->visual_profile;
     }
+    if (!message &&
+        used_battle_visuals !=
+            (PLEB_BATTLE_VISUAL_COUNT == 32u ?
+             UINT32_MAX :
+             (UINT32_C(1) <<
+              (unsigned int)PLEB_BATTLE_VISUAL_COUNT) -
+                 UINT32_C(1)))
+        message = "compiled battle visual profile is unused";
     for (index = 0u; !message && index < PLEB_FIELD_ENEMY_COUNT; ++index) {
         const pleb_field_enemy_def *field = &PLEB_FIELD_ENEMIES[index];
         const pleb_area_def *area = pleb_area(field->area);
-        const pleb_group_def *group = pleb_group(field->group);
-        if (!area || !group || group->boss || field->x < 0 ||
+        int group_index;
+        int slot;
+        if (!area || field->group_count < 1 ||
+            field->group_count > PLEB_FIELD_GROUP_POOL_LIMIT ||
+            field->x < 0 ||
             field->x >= GAME_WORLD_COLUMNS || field->y < 0 ||
             field->y >= GAME_WORLD_ROWS ||
             area->tiles[field->y][field->x] != '.' ||
@@ -1222,17 +1300,35 @@ bool pleb_content_validate(char *error, size_t error_size)
             field->flee_level < 1 || field->flee_level > PLEB_MAX_LEVEL ||
             field->respawn_steps < 1 || field->respawn_steps > 99)
             message = "compiled field enemy is invalid";
+        for (slot = 0; !message && slot < field->group_count; ++slot) {
+            const pleb_group_def *group;
+            int other;
+            group_index = field->groups[slot];
+            group = pleb_group(group_index);
+            if (!group || group->boss)
+                message = "compiled field enemy group pool is invalid";
+            for (other = 0; !message && other < slot; ++other)
+                if (field->groups[other] == group_index)
+                    message =
+                        "compiled field enemy group pool has a duplicate";
+        }
     }
     for (index = 0u; !message && index < PLEB_GROUP_COUNT; ++index) {
         bool represented = false;
         size_t field_index;
         if (PLEB_GROUPS[index].boss) continue;
         for (field_index = 0u;
-             field_index < PLEB_FIELD_ENEMY_COUNT; ++field_index)
-            if (PLEB_FIELD_ENEMIES[field_index].group == (int)index) {
-                represented = true;
-                break;
-            }
+             field_index < PLEB_FIELD_ENEMY_COUNT; ++field_index) {
+            int slot;
+            const pleb_field_enemy_def *field =
+                &PLEB_FIELD_ENEMIES[field_index];
+            for (slot = 0; slot < field->group_count; ++slot)
+                if (field->groups[slot] == (int)index) {
+                    represented = true;
+                    break;
+                }
+            if (represented) break;
+        }
         if (!represented)
             message =
                 "compiled ordinary encounter lacks a visible field actor";
@@ -1395,6 +1491,21 @@ bool pleb_content_validate(char *error, size_t error_size)
         (arc_count != 20 ||
          arc_region_mask != major_region_mask))
         message = "compiled regional arc coverage is incomplete";
+    for (index = 0u; !message && index < PLEB_GROUP_COUNT; ++index) {
+        bool represented = false;
+        size_t object_index;
+        if (!PLEB_GROUPS[index].boss) continue;
+        for (object_index = 0u;
+             object_index < PLEB_OBJECT_COUNT; ++object_index)
+            if (PLEB_OBJECTS[object_index].script == PLEB_SCRIPT_BOSS &&
+                PLEB_OBJECTS[object_index].encounter_group ==
+                    (int)index) {
+                represented = true;
+                break;
+            }
+        if (!represented)
+            message = "compiled boss group lacks a world encounter";
+    }
     {
         uint32_t valid_milestones =
             (UINT32_C(1) <<

@@ -89,10 +89,19 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn(".target = PLEB_ENEMY_TARGET_HIGHEST_PP", first)
         self.assertIn(".defeat_effect = PLEB_ENEMY_DEFEAT_FORTIFY", first)
-        self.assertIn("const size_t PLEB_ENEMY_COUNT = 24u", first)
-        self.assertIn("const size_t PLEB_GROUP_COUNT = 24u", first)
+        self.assertIn("const size_t PLEB_ENEMY_COUNT = 60u", first)
+        self.assertIn(
+            "const pleb_battle_visual_def PLEB_BATTLE_VISUALS[]",
+            first,
+        )
+        self.assertIn(
+            "const size_t PLEB_BATTLE_VISUAL_COUNT = 24u", first
+        )
+        self.assertIn(".motif = PLEB_BATTLE_MOTIF_SIGNAL", first)
+        self.assertIn("const size_t PLEB_GROUP_COUNT = 100u", first)
         self.assertIn(".reinforcement_enemy = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
+        self.assertIn(".groups = {0, 24, 25, 26}", first)
         self.assertIn(".status_critical = true", first)
         self.assertIn("const size_t PLEB_PSI_COUNT = 32u", first)
         self.assertIn(".category = PLEB_POWER_TELEPORT", first)
@@ -861,8 +870,20 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_unknown_field_enemy_group(self) -> None:
         data = deepcopy(self.data)
-        data["field_enemies"][0]["group"] = 999
+        data["field_enemies"][0]["groups"][0] = 999
         with self.assertRaisesRegex(ValueError, "unknown group"):
+            COMPILER.validate(data)
+
+    def test_rejects_oversized_field_enemy_group_pool(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["groups"].append(27)
+        with self.assertRaisesRegex(ValueError, "one to 4 unique"):
+            COMPILER.validate(data)
+
+    def test_rejects_duplicate_field_enemy_group_pool_entry(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["groups"][1] = 0
+        with self.assertRaisesRegex(ValueError, "one to 4 unique"):
             COMPILER.validate(data)
 
     def test_rejects_too_few_field_enemies(self) -> None:
@@ -881,10 +902,24 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_catalog_only_ordinary_group(self) -> None:
         data = deepcopy(self.data)
-        data["field_enemies"][0]["group"] = 1
+        data["field_enemies"][0]["groups"][0] = 1
         with self.assertRaisesRegex(
             ValueError, "ordinary encounter group.*visible field actor"
         ):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_battle_visual_profile(self) -> None:
+        data = deepcopy(self.data)
+        data["groups"][0]["visual_profile"] = "blank_screen"
+        with self.assertRaisesRegex(ValueError, "visual_profile"):
+            COMPILER.validate(data)
+
+    def test_rejects_unreferenced_boss_group(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][242]["script"] = "dialogue"
+        data["objects"][242]["kind"] = "npc"
+        data["objects"][242].pop("encounter_group")
+        with self.assertRaisesRegex(ValueError, "boss groups need"):
             COMPILER.validate(data)
 
     def test_rejects_invalid_group_join_family(self) -> None:

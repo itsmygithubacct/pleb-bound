@@ -9,6 +9,7 @@
 
 #define PLEB_MAX_AREAS 64
 #define PLEB_MAX_AREA_GROUPS 5
+#define PLEB_FIELD_GROUP_POOL_LIMIT 4
 #define PLEB_MAX_DIALOGUE_LINES 4
 #define PLEB_MAX_STORE_STOCK 8
 #define PLEB_MAX_SERVICE_HINTS 4
@@ -308,6 +309,23 @@ typedef enum pleb_environment_profile {
     PLEB_ENVIRONMENT_PROFILE_COUNT
 } pleb_environment_profile;
 
+typedef enum pleb_battle_motif {
+    PLEB_BATTLE_MOTIF_RINGS = 0,
+    PLEB_BATTLE_MOTIF_RAILS,
+    PLEB_BATTLE_MOTIF_FORMS,
+    PLEB_BATTLE_MOTIF_WEATHER,
+    PLEB_BATTLE_MOTIF_SIGNAL,
+    PLEB_BATTLE_MOTIF_TIDE,
+    PLEB_BATTLE_MOTIF_COUNT
+} pleb_battle_motif;
+
+typedef struct pleb_battle_visual_def {
+    const char *id;
+    const char *name;
+    pleb_environment_profile environment;
+    pleb_battle_motif motif;
+} pleb_battle_visual_def;
+
 typedef struct pleb_area_def {
     const char *id;
     const char *name;
@@ -428,6 +446,7 @@ typedef struct pleb_group_def {
     bool boss;
     bool dangerous;
     bool status_critical;
+    int visual_profile;
     int reinforcement_enemy;
     int reinforcement_round;
 } pleb_group_def;
@@ -437,7 +456,8 @@ typedef struct pleb_field_enemy_def {
     int area;
     int x;
     int y;
-    int group;
+    int groups[PLEB_FIELD_GROUP_POOL_LIMIT];
+    int group_count;
     int patrol_radius;
     int notice_radius;
     int leash_radius;
@@ -594,6 +614,8 @@ extern const pleb_enemy_ai_def PLEB_ENEMY_AI_PROFILES[];
 extern const size_t PLEB_ENEMY_AI_PROFILE_COUNT;
 extern const pleb_enemy_def PLEB_ENEMIES[];
 extern const size_t PLEB_ENEMY_COUNT;
+extern const pleb_battle_visual_def PLEB_BATTLE_VISUALS[];
+extern const size_t PLEB_BATTLE_VISUAL_COUNT;
 extern const pleb_group_def PLEB_GROUPS[];
 extern const size_t PLEB_GROUP_COUNT;
 extern const pleb_field_enemy_def PLEB_FIELD_ENEMIES[];
@@ -630,8 +652,11 @@ int pleb_item_index(const char *id);
 const pleb_psi_def *pleb_psi(int index);
 const pleb_enemy_ai_def *pleb_enemy_ai_profile(int index);
 const pleb_enemy_def *pleb_enemy(int index);
+const pleb_battle_visual_def *pleb_battle_visual(int index);
 const pleb_group_def *pleb_group(int index);
 const pleb_field_enemy_def *pleb_field_enemy(int index);
+int pleb_field_enemy_group(int index, int story_stage);
+bool pleb_field_enemy_offers_group(int index, int group_index);
 const pleb_movement_mode_def *pleb_movement_mode_definition(int index);
 const pleb_hazard_def *pleb_hazard_for_tile(char tile);
 const pleb_object_def *pleb_object(int index);

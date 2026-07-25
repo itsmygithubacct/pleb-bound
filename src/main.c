@@ -171,7 +171,8 @@ static int render_test(const char *path)
     game_graphics graphics = {0};
     game_state game;
     pleb_save_system saves;
-    uint8_t suite_bytes[(PLEB_MAX_AREAS + 23) * 4];
+    uint8_t suite_bytes[
+        (PLEB_MAX_AREAS + 23 + PLEB_BATTLE_VISUAL_COUNT) * 4];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -195,7 +196,9 @@ static int render_test(const char *path)
     int path_length;
     int advantage;
     int area_index;
+    int group_index;
     int member;
+    int visual_index;
     if (!path || !ki_td_soft_renderer_init(&renderer, 960, 540))
         return EXIT_FAILURE;
     if (!game_graphics_init(&graphics)) {
@@ -478,6 +481,36 @@ static int render_test(const char *path)
                 (pleb_encounter_advantage)advantage) !=
             GAME_EVENT_ENCOUNTER ||
             !game_render(&renderer, &game, &graphics))
+            goto fail;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        hash = kilixstate_crc32(rgba, renderer.rgba_size);
+        suite_bytes[suite_offset++] = (uint8_t)hash;
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    }
+
+    for (visual_index = 0;
+         (size_t)visual_index < PLEB_BATTLE_VISUAL_COUNT;
+         ++visual_index) {
+        group_index = -1;
+        for (member = 0;
+             (size_t)member < PLEB_GROUP_COUNT; ++member)
+            if (PLEB_GROUPS[member].visual_profile == visual_index) {
+                group_index = member;
+                break;
+            }
+        game_init(&game);
+        (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+        game.story_stage = visual_index % 21;
+        if (group_index < 0 ||
+            game_begin_group(&game, group_index, -1) !=
+                GAME_EVENT_ENCOUNTER)
+            goto fail;
+        game.transition_ticks = 0;
+        game.tick =
+            (uint32_t)(unsigned int)(visual_index * 19 + 7);
+        if (!game_render(&renderer, &game, &graphics))
             goto fail;
         rgba = ki_td_soft_pack_rgba(&renderer);
         hash = kilixstate_crc32(rgba, renderer.rgba_size);
@@ -780,7 +813,8 @@ static int render_test(const char *path)
                  "suite=%08x states=%zu file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash,
-                 PLEB_AREA_COUNT + 23u, path);
+                 PLEB_AREA_COUNT + 23u + PLEB_BATTLE_VISUAL_COUNT,
+                 path);
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
     return EXIT_SUCCESS;
@@ -1202,7 +1236,9 @@ static int field_replay_test(void)
         "fuzz-seeds=%d fuzz-actions=%d fuzz-transitions=%d "
         "fuzz-respawns=%d fuzz-roundtrips=%d spawn-deferrals=%d "
         "trap-checks=%d regional-roundtrips=%d "
-        "interiors=%d roundtrips=%d interactions=%d hash=%08x\n",
+        "pooled-groups=%d pool-slots=%d "
+        "interiors=%d roundtrips=%d interactions=%d battles=%d "
+        "hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
         report.hazard_mask, report.movement_mask,
@@ -1215,8 +1251,10 @@ static int field_replay_test(void)
         report.fuzz_transitions, report.fuzz_respawns,
         report.fuzz_roundtrips, report.spawn_deferrals,
         report.trap_checks, report.regional_roundtrips,
+        report.pooled_groups, report.field_group_slots,
         report.public_interiors, report.interior_roundtrips,
-        report.interior_interactions, report.hash);
+        report.interior_interactions, report.interior_battles,
+        report.hash);
     return EXIT_SUCCESS;
 }
 

@@ -58,8 +58,11 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["services"], 9)
         self.assertEqual(first["stable_id_counts"]["destinations"], 12)
         self.assertEqual(first["stable_id_counts"]["enemy_ai_profiles"], 6)
-        self.assertEqual(first["stable_id_counts"]["enemies"], 24)
-        self.assertEqual(first["stable_id_counts"]["encounter_groups"], 24)
+        self.assertEqual(first["stable_id_counts"]["enemies"], 60)
+        self.assertEqual(
+            first["stable_id_counts"]["battle_visual_profiles"], 24
+        )
+        self.assertEqual(first["stable_id_counts"]["encounter_groups"], 100)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 24)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
         self.assertEqual(first["stable_id_counts"]["movement_modes"], 3)
@@ -192,6 +195,20 @@ class ParityProfileTests(unittest.TestCase):
             registry["encounter_groups"][0],
         )
         with self.assertRaisesRegex(ValueError, "encounter-group stable ids"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_battle_visual_profile_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        (
+            registry["battle_visual_profiles"][0],
+            registry["battle_visual_profiles"][1],
+        ) = (
+            registry["battle_visual_profiles"][1],
+            registry["battle_visual_profiles"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "battle-visual stable ids"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
             )

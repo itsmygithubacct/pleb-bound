@@ -226,18 +226,23 @@ interruptions, exact menu/mount save-load, and corrupt movement metadata.
 
 ## Field encounter policy
 
-Field enemies are authored records with stable area, home cell, encounter
-group, patrol radius, notice radius, leash radius, movement pace, flee level,
-and respawn delay. The content compiler rejects unknown or boss groups,
-unreachable homes, overlapping actors, blocked or object cells, area starts,
-door destinations, invalid radius ordering, and groups that are not available
-in their actor's area. It also requires every non-boss group to have a visible
-representative. The 24 shipped actors therefore expose all 21 non-boss groups
-across the seven regions that author ordinary encounters. Those areas keep
-their hidden step-encounter stride at zero, so non-scripted encounters
-originate from visible actors. The shipped actor order is append-only and
-mirrored by `content/stable_ids.json`: the original eight occupy the fixed v10
-prefix, and the sixteen later-region actors occupy the v19 extension.
+Field enemies are authored records with stable area, home cell, a pool of one
+to four encounter groups, patrol radius, notice radius, leash radius, movement
+pace, flee level, and respawn delay. Story stage selects the pool entry with a
+bounded modulo operation, so every actor remains deterministic without adding
+saved selection state. The content compiler rejects unknown or boss groups,
+duplicate or oversized pools, unreachable homes, overlapping actors, blocked
+or object cells, area starts, door destinations, invalid radius ordering, and
+boss groups in any pool. It also requires the union of every pool to represent
+every ordinary group. The 24 shipped actors therefore expose all 89 ordinary
+groups through 92 pool slots in the seven field-active regions. Ordinary area
+encounter strides stay at zero, so non-scripted encounters originate from
+visible actors. The shipped actor order is
+append-only and mirrored by `content/stable_ids.json`: the original eight
+occupy the fixed v10 prefix, and the sixteen later-region actors occupy the v19
+extension. Existing saves retain the same 24 actor-state records and active
+battle layout; active saves made before pooled selection accept their original
+source and joined groups when those groups remain in the actor pools.
 
 One successful player step advances the field simulation once. Blocked
 movement, menus, dialogue, and render updates do not advance it. Actors outside
@@ -275,10 +280,12 @@ cycles every blocked actor home through repeated one-step spawn deferral, and
 requires eventual respawn after the obstruction clears.
 
 The same replay approaches each of the sixteen appended actors from a checked
-walkable cell, enters its authored group, and performs an exact in-battle v20
-encode/decode/re-encode. Its regional actor mask is `00ffff00`; together with
-the original prefix, this proves runtime contact and persistence for all 24
-stable actors. The complete field replay hash is `cfb386fb`.
+walkable cell, enters its selected group, and performs an exact in-battle v20
+encode/decode/re-encode. It separately selects every one of the 92 pool slots,
+proves all 89 ordinary groups reachable, and resolves eight optional interior
+set-piece battles. Its regional actor mask is `00ffff00`; together with the
+original prefix, this proves runtime contact and persistence for all 24 stable
+actors. The complete field replay hash is `e8e20ab2`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -612,6 +619,28 @@ protected recipients, attack-class mismatch, surrender, role-gadget
 availability, persistence, save/load, paced continuation, and both explicit
 and selection-driven interruption.
 
+## Battle visual profile policy
+
+Every encounter group names one append-only battle-visual profile. The catalog
+contains the complete Cartesian product of four packaged environment backdrops
+(`neighborhood`, `civic`, `mercantile`, and `uncanny`) and six original motif
+layers (`rings`, `rails`, `forms`, `weather`, `signal`, and `tide`). Stable
+profile IDs live in `content/stable_ids.json`; the compiler rejects an unknown,
+duplicate, unused, or incomplete profile and runtime validation repeats the
+index and coverage checks.
+
+The packaged PNG backdrop is selected by the profile rather than by the
+current area. A deterministic code-native layer then draws the profile's motif
+with distinct geometry, so profile identity does not depend on color alone.
+Reduced motion freezes animated offsets without removing the motif, and high
+contrast keeps the same shape vocabulary with access-safe colors. Missing or
+invalid packaged graphics continue through the existing deterministic
+fallback.
+
+The render suite captures all 24 profiles in addition to every authored area,
+menus, VM cinematic, ending, and postgame states. Its 86-state suite hash is
+`89e7eb8f`; the representative encounter frame hash is `cedf300e`.
+
 ## Enemy behavior policy
 
 Six append-only behavior profiles own a target policy and Strike, Mend, and
@@ -647,8 +676,8 @@ serialized flag.
 
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
-bits, all 24 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `f354853b`. The condition
+bits, all 60 enemy phase records, one reinforcement, UI names, and one exact
+reinforced-battle round trip. Its golden hash is `323b5e6b`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -695,7 +724,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `a2cb122c`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `758c76b9`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -764,7 +793,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `b6ba8467`. These rules derive from existing campaign
+Its checked hash is `f0285040`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -1012,7 +1041,7 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`ca27cbab`.
+`95836b94`.
 
 ## Optional arc and callback policy
 
@@ -1043,7 +1072,7 @@ The deterministic side-story replay completes all 20 arcs, covers region mask
 `00000fff` and callback mask `0000001f`, routes all five contexts through 100
 field-input repeat interactions, and performs one byte-exact v20
 save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
-is `4e953e37`.
+is `edd7232e`.
 
 ## Save policy
 

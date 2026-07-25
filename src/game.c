@@ -1940,8 +1940,10 @@ bool game_field_enemies_can_join(const game_state *game, int source_index,
     const pleb_field_enemy_state *candidate_state;
     if (!game || !source || !candidate || source_index == candidate_index)
         return false;
-    source_group = pleb_group(source->group);
-    candidate_group = pleb_group(candidate->group);
+    source_group = pleb_group(
+        pleb_field_enemy_group(source_index, game->story_stage));
+    candidate_group = pleb_group(
+        pleb_field_enemy_group(candidate_index, game->story_stage));
     source_state = &game->field_enemies[source_index];
     candidate_state = &game->field_enemies[candidate_index];
     return source_group && candidate_group &&
@@ -2110,7 +2112,8 @@ bool game_field_instant_victory_eligible(
         !field_enemy_active(&game->field_enemies[field_index]) ||
         !party_safe_for_instant_victory(game))
         return false;
-    group = pleb_group(field->group);
+    group = pleb_group(
+        pleb_field_enemy_group(field_index, game->story_stage));
     return group_allows_instant_victory(group) &&
            maximum_party_level(game) >=
                field->flee_level + PLEB_FIELD_INSTANT_LEVEL_MARGIN;
@@ -2130,8 +2133,11 @@ static bool build_field_encounter_plan(
     const pleb_group_def *source_group;
     size_t index;
     int enemy;
+    int source_group_index;
     if (!game || !source || !plan) return false;
-    source_group = pleb_group(source->group);
+    source_group_index =
+        pleb_field_enemy_group(source_index, game->story_stage);
+    source_group = pleb_group(source_group_index);
     if (!source_group || source_group->enemy_count < 1 ||
         source_group->enemy_count > PLEB_ENEMY_SLOTS)
         return false;
@@ -2139,7 +2145,7 @@ static bool build_field_encounter_plan(
     for (enemy = 0; enemy < PLEB_ENEMY_SLOTS; ++enemy)
         plan->enemy_kinds[enemy] = -1;
     plan->source_index = source_index;
-    plan->group_index = source->group;
+    plan->group_index = source_group_index;
     plan->enemy_count = source_group->enemy_count;
     for (enemy = 0; enemy < source_group->enemy_count; ++enemy)
         plan->enemy_kinds[enemy] = source_group->enemies[enemy];
@@ -2156,15 +2162,14 @@ static bool build_field_encounter_plan(
          plan->actor_count < PLEB_FIELD_ENCOUNTER_ACTOR_CAP &&
          plan->enemy_count < PLEB_ENEMY_SLOTS;
          ++index) {
-        const pleb_field_enemy_def *candidate;
         const pleb_group_def *candidate_group;
         int contribution;
         if ((int)index == source_index ||
             !game_field_enemies_can_join(
                 game, source_index, (int)index))
             continue;
-        candidate = &PLEB_FIELD_ENEMIES[index];
-        candidate_group = pleb_group(candidate->group);
+        candidate_group = pleb_group(
+            pleb_field_enemy_group((int)index, game->story_stage));
         if (!candidate_group) return false;
         contribution = candidate_group->enemies[0];
         if (!pleb_enemy(contribution)) return false;
@@ -2320,7 +2325,7 @@ static game_event begin_field_encounter(
         }
     if (joined_index >= 0) {
         const pleb_group_def *joined_group = pleb_group(
-            PLEB_FIELD_ENEMIES[joined_index].group);
+            pleb_field_enemy_group(joined_index, game->story_stage));
         const pleb_enemy_def *joined_enemy =
             joined_group && joined_group->enemy_count > 0 ?
             pleb_enemy(joined_group->enemies[0]) : NULL;
@@ -2490,7 +2495,9 @@ static game_event advance_field_enemies(game_state *game)
                         game->message, sizeof game->message,
                         "%s notices the party and decides elsewhere is safer.",
                         pleb_enemy(
-                            PLEB_GROUPS[definition->group].enemies[0])->name);
+                            PLEB_GROUPS[pleb_field_enemy_group(
+                                (int)index, game->story_stage)]
+                                .enemies[0])->name);
             } else {
                 field->mode = PLEB_FIELD_NOTICE;
                 if (notice_event == GAME_EVENT_NONE)
@@ -2498,7 +2505,9 @@ static game_event advance_field_enemies(game_state *game)
                         game->message, sizeof game->message,
                         "%s notices the party!",
                         pleb_enemy(
-                            PLEB_GROUPS[definition->group].enemies[0])->name);
+                            PLEB_GROUPS[pleb_field_enemy_group(
+                                (int)index, game->story_stage)]
+                                .enemies[0])->name);
             }
             notice_event = GAME_EVENT_NOTICE;
             continue;
@@ -9654,14 +9663,18 @@ static bool encounter_metadata_valid(const game_state *game)
         uint32_t source_bit =
             UINT32_C(1) <<
             (unsigned int)game->field_encounter_enemy;
-        if (!source || source->group != game->encounter_group ||
+        if (!source ||
+            !pleb_field_enemy_offers_group(
+                game->field_encounter_enemy,
+                game->encounter_group) ||
             game->scripted_battle_object >= 0 ||
             (game->field_encounter_mask & source_bit) == UINT32_C(0))
             return false;
         for (index = 0;
              (size_t)index < PLEB_FIELD_ENEMY_COUNT; ++index) {
             const pleb_field_enemy_def *candidate;
-            const pleb_group_def *candidate_group;
+            const pleb_group_def *candidate_group = NULL;
+            int slot;
             if ((game->field_encounter_mask &
                  (UINT32_C(1) << (unsigned int)index)) == UINT32_C(0))
                 continue;
@@ -9671,17 +9684,41 @@ static bool encounter_metadata_valid(const game_state *game)
                 return false;
             if (index == game->field_encounter_enemy) continue;
             candidate = pleb_field_enemy(index);
-            candidate_group =
-                candidate ? pleb_group(candidate->group) : NULL;
-            if (!candidate || !candidate_group ||
+            if (!candidate ||
                 expected_count >= PLEB_ENEMY_SLOTS ||
+                expected_count >= game->enemy_count ||
                 !base_group->join_family ||
-                !candidate_group->join_family ||
-                strcmp(base_group->join_family,
-                       candidate_group->join_family) != 0 ||
                 !field_join_geometry(
                     game, game->field_encounter_enemy, index))
                 return false;
+            for (slot = 0; slot < candidate->group_count; ++slot) {
+                const pleb_group_def *offered =
+                    pleb_group(candidate->groups[slot]);
+                if (offered && offered->enemy_count > 0 &&
+                    offered->join_family &&
+                    strcmp(base_group->join_family,
+                           offered->join_family) == 0 &&
+                    game->enemies[expected_count].kind ==
+                        offered->enemies[0] &&
+                    game->encounter_cash_reward ==
+                        capped_add(
+                            expected_cash,
+                            proportional_group_reward(
+                                offered->cash,
+                                offered->enemy_count),
+                            PLEB_MAX_CASH) &&
+                    game->encounter_xp_reward ==
+                        capped_add(
+                            expected_xp,
+                            proportional_group_reward(
+                                offered->xp,
+                                offered->enemy_count),
+                            PLEB_MAX_XP)) {
+                    candidate_group = offered;
+                    break;
+                }
+            }
+            if (!candidate_group) return false;
             expected_kinds[expected_count++] =
                 candidate_group->enemies[0];
             expected_cash = capped_add(
@@ -9823,7 +9860,9 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         if (!mode_is_battle(game->mode) || !definition ||
             game->field_enemies[game->field_encounter_enemy].mode !=
                 PLEB_FIELD_DESPAWN ||
-            game->encounter_group != definition->group)
+            !pleb_field_enemy_offers_group(
+                game->field_encounter_enemy,
+                game->encounter_group))
             message = "field encounter link is inconsistent";
     }
     if (!message && !mode_is_battle(game->mode) &&
@@ -13915,6 +13954,7 @@ static bool field_regional_actor_replay(
         int dx = 0;
         int dy = 0;
         bool staged = false;
+        game_event contact;
         game_init(&game);
         isolate_field_enemy(&game, (int)field_index);
         for (direction = 0; direction < 4; ++direction) {
@@ -13947,27 +13987,39 @@ static bool field_regional_actor_replay(
         game.field_enemies[field_index].facing =
             field_facing_from_step(
                 game.field_enemies[field_index].facing, -dx, -dy);
-        if (game_move(&game, dx, dy) == GAME_EVENT_ERROR ||
+        contact = game_move(&game, dx, dy);
+        if (contact == GAME_EVENT_ERROR ||
             game.mode != GAME_MODE_ENCOUNTER ||
             game.field_encounter_enemy != (int)field_index ||
             game.field_encounter_mask != source_bit ||
-            game.encounter_group != definition->group ||
+            game.encounter_group != pleb_field_enemy_group(
+                (int)field_index, game.story_stage) ||
             game.field_enemies[field_index].mode !=
                 PLEB_FIELD_DESPAWN ||
             game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
             !game_save_decode(&restored, payload, sizeof payload) ||
             restored.field_encounter_enemy != (int)field_index ||
             restored.field_encounter_mask != source_bit ||
-            restored.encounter_group != definition->group ||
+            restored.encounter_group != pleb_field_enemy_group(
+                (int)field_index, restored.story_stage) ||
             memcmp(
                 restored.field_enemies, game.field_enemies,
                 sizeof game.field_enemies) != 0 ||
             game_save_encode(&restored, roundtrip) !=
                 GAME_SAVE_BYTES ||
-            memcmp(payload, roundtrip, sizeof payload) != 0)
-            return fail_test(
-                error, error_size,
-                "regional field contact or v19 round-trip failed");
+            memcmp(payload, roundtrip, sizeof payload) != 0) {
+            if (error && error_size)
+                (void)snprintf(
+                    error, error_size,
+                    "regional field actor %s contact=%d mode=%d "
+                    "area=%d group=%d expected=%d mask=%08" PRIx32,
+                    definition->id, contact, game.mode, game.area,
+                    game.encounter_group,
+                    pleb_field_enemy_group(
+                        (int)field_index, game.story_stage),
+                    game.field_encounter_mask);
+            return false;
+        }
         report->regional_actor_mask |= source_bit;
         report->regional_roundtrips++;
         report->hash = replay_hash_step(
@@ -13975,9 +14027,64 @@ static bool field_regional_actor_replay(
             UINT32_C(0xe5000000) |
             (uint32_t)(unsigned int)field_index << 8 |
             (uint32_t)(unsigned int)definition->area << 4 |
-            (uint32_t)(unsigned int)definition->group);
+            (uint32_t)(unsigned int)pleb_field_enemy_group(
+                (int)field_index, game.story_stage));
     }
     return true;
+}
+
+static bool field_group_pool_replay(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    bool represented[PLEB_GROUP_COUNT];
+    size_t field_index;
+    size_t group_index;
+    int ordinary_groups = 0;
+    if (!report || PLEB_GROUP_COUNT == 0u) return false;
+    (void)memset(represented, 0, sizeof represented);
+    for (field_index = 0u;
+         field_index < PLEB_FIELD_ENEMY_COUNT; ++field_index) {
+        const pleb_field_enemy_def *field =
+            &PLEB_FIELD_ENEMIES[field_index];
+        int slot;
+        for (slot = 0; slot < field->group_count; ++slot) {
+            int selected = pleb_field_enemy_group(
+                (int)field_index, slot);
+            const pleb_group_def *group = pleb_group(selected);
+            if (selected != field->groups[slot] || !group ||
+                group->boss) {
+                if (error && error_size)
+                    (void)snprintf(
+                        error, error_size,
+                        "field actor %s pool slot %d is invalid",
+                        field->id, slot);
+                return false;
+            }
+            represented[selected] = true;
+            report->field_group_slots++;
+            report->hash = replay_hash_step(
+                report->hash,
+                UINT32_C(0xe6000000) |
+                (uint32_t)(unsigned int)field_index << 12 |
+                (uint32_t)(unsigned int)slot << 8 |
+                (uint32_t)(unsigned int)selected);
+        }
+    }
+    for (group_index = 0u;
+         group_index < PLEB_GROUP_COUNT; ++group_index) {
+        if (PLEB_GROUPS[group_index].boss) continue;
+        ordinary_groups++;
+        if (!represented[group_index]) {
+            if (error && error_size)
+                (void)snprintf(
+                    error, error_size,
+                    "ordinary group %s is absent from field pools",
+                    PLEB_GROUPS[group_index].id);
+            return false;
+        }
+        report->pooled_groups++;
+    }
+    return report->pooled_groups == ordinary_groups;
 }
 
 static bool field_interior_replay(
@@ -14072,11 +14179,15 @@ static bool field_interior_replay(
                 continue;
             if (!interact_object_for_test(
                     &game, (int)object_index) ||
+                (game.mode == GAME_MODE_ENCOUNTER &&
+                 !settle_test_battle(&game)) ||
                 game.mode != GAME_MODE_WORLD ||
                 game.area != (int)area_index)
                 return fail_test(
                     error, error_size,
                     "public interior interaction did not resolve");
+            if (object->script == PLEB_SCRIPT_BOSS)
+                report->interior_battles++;
             report->interior_interactions++;
         }
 
@@ -14168,6 +14279,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         GAME_REPLAY_MOVEMENT_SAVE;
     pleb_field_replay_report result = {0};
     game_state game;
+    game_state legacy;
     game_state restored;
     uint8_t payload[GAME_SAVE_BYTES];
     int old_x;
@@ -14386,6 +14498,18 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         restored.encounter_xp_reward != game.encounter_xp_reward)
         return fail_test(error, error_size,
                          "joined field encounter did not round-trip");
+    legacy = game;
+    legacy.story_stage = 1;
+    if (!game_validate(&legacy, error, error_size) ||
+        game_save_encode(&legacy, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&legacy, payload, sizeof payload) ||
+        legacy.story_stage != 1 ||
+        legacy.encounter_group != 0 ||
+        legacy.enemies[PLEB_ENEMY_SLOTS - 1].kind !=
+            PLEB_GROUPS[1].enemies[0])
+        return fail_test(
+            error, error_size,
+            "pre-pool joined field encounter did not remain loadable");
     old_cash = restored.cash;
     old_xp = restored.party[PLEB_ROLE_KID].xp;
     old_item = game_inventory_quantity(
@@ -14452,8 +14576,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     game.field_enemies[7].y = 9;
     if (!field_join_geometry(&game, 4, 7) ||
         strcmp(
-            PLEB_GROUPS[PLEB_FIELD_ENEMIES[4].group].join_family,
-            PLEB_GROUPS[PLEB_FIELD_ENEMIES[7].group].join_family) != 0 ||
+            PLEB_GROUPS[pleb_field_enemy_group(4, game.story_stage)]
+                .join_family,
+            PLEB_GROUPS[pleb_field_enemy_group(7, game.story_stage)]
+                .join_family) != 0 ||
         PLEB_GROUPS[4].enemy_count != PLEB_ENEMY_SLOTS ||
         game_field_enemies_can_join(&game, 4, 7))
         return fail_test(error, error_size,
@@ -14688,6 +14814,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     if (!follower_replay_test(&result, error, error_size) ||
         !field_hazard_replay_test(&result, error, error_size) ||
         !field_movement_replay_test(&result, error, error_size) ||
+        !field_group_pool_replay(&result, error, error_size) ||
         !field_regional_actor_replay(&result, error, error_size) ||
         !field_interior_replay(&result, error, error_size) ||
         !field_replay_safety(&result, error, error_size) ||
@@ -14735,11 +14862,17 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.regional_roundtrips);
     result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.field_group_slots);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.pooled_groups);
+    result.hash = replay_hash_step(
         result.hash, (uint32_t)result.public_interiors);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.interior_roundtrips);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.interior_interactions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.interior_battles);
     if (result.behavior_mask != expected_behaviors ||
         result.advantage_mask != expected_advantages ||
         result.join_mask != expected_joins ||
@@ -14773,9 +14906,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.regional_roundtrips !=
             (int)(PLEB_FIELD_ENEMY_COUNT -
                   GAME_LEGACY_FIELD_ENEMY_SLOTS) ||
+        result.field_group_slots != 92 ||
+        result.pooled_groups != 89 ||
         result.public_interiors != 30 ||
         result.interior_roundtrips != 27 ||
         result.interior_interactions != 201 ||
+        result.interior_battles != 8 ||
         result.trap_checks !=
             FIELD_FUZZ_SEED_COUNT *
                 ((FIELD_FUZZ_ACTIONS_PER_SEED +
@@ -14789,7 +14925,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 " contacts=%d joins=%d instant=%d followers=%d/%d "
                 "hazards=%d travel=%d respawns=%d fuzz=%d/%d/%d "
                 "deferrals=%d traps=%d regional=%08" PRIx32 "/%d "
-                "interiors=%d/%d/%d",
+                "pools=%d/%d interiors=%d/%d/%d battles=%d",
                 result.hash, result.contacts, result.joins,
                 result.instant_victories, result.follower_steps,
                 result.follower_transitions, result.hazard_activations,
@@ -14798,9 +14934,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 result.spawn_deferrals, result.trap_checks,
                 result.regional_actor_mask,
                 result.regional_roundtrips,
+                result.pooled_groups,
+                result.field_group_slots,
                 result.public_interiors,
                 result.interior_roundtrips,
-                result.interior_interactions);
+                result.interior_interactions,
+                result.interior_battles);
         return false;
     }
     if (report) *report = result;

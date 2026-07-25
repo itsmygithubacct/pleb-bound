@@ -32,17 +32,17 @@ class ProductionScaleTests(unittest.TestCase):
         first = VALIDATOR.validate_all()
         second = VALIDATOR.validate_all()
         self.assertEqual(first, second)
-        self.assertFalse(first["complete"])
+        self.assertTrue(first["complete"])
         self.assertEqual(first["counts"]["core_party_members"], 4)
         self.assertEqual(first["counts"]["major_regions"], 12)
         self.assertEqual(
             first["counts"]["reusable_public_interiors"], 30
         )
         self.assertEqual(first["counts"]["major_milestones"], 8)
-        self.assertEqual(first["counts"]["enemy_role_families"], 8)
-        self.assertEqual(first["counts"]["enemy_records"], 24)
-        self.assertEqual(first["counts"]["bosses_setpieces"], 4)
-        self.assertEqual(first["counts"]["encounter_groups"], 24)
+        self.assertEqual(first["counts"]["enemy_role_families"], 15)
+        self.assertEqual(first["counts"]["enemy_records"], 60)
+        self.assertEqual(first["counts"]["bosses_setpieces"], 12)
+        self.assertEqual(first["counts"]["encounter_groups"], 100)
         self.assertEqual(first["counts"]["goods"], 80)
         self.assertEqual(first["counts"]["equipment"], 48)
         self.assertEqual(first["counts"]["ability_records"], 32)
@@ -54,7 +54,8 @@ class ProductionScaleTests(unittest.TestCase):
         )
         self.assertEqual(first["counts"]["optional_side_stories"], 20)
         self.assertEqual(first["counts"]["regional_callbacks"], 12)
-        self.assertEqual(first["counts"]["battle_visual_profiles"], 4)
+        self.assertEqual(first["counts"]["battle_visual_profiles"], 24)
+        self.assertTrue(all(value == 0 for value in first["deficits"].values()))
         self.assertEqual(first["deficits"]["major_regions"], 0)
         self.assertEqual(
             first["deficits"]["reusable_public_interiors"], 0
@@ -79,6 +80,17 @@ class ProductionScaleTests(unittest.TestCase):
             VALIDATOR.ENVIRONMENTS,
         )
         self.assertEqual(
+            set(first["coverage"]["battle_visual_environments"]),
+            VALIDATOR.ENVIRONMENTS,
+        )
+        self.assertEqual(
+            set(first["coverage"]["battle_visual_motifs"]),
+            VALIDATOR.BATTLE_MOTIFS,
+        )
+        self.assertEqual(
+            len(first["coverage"]["battle_visual_profiles"]), 24
+        )
+        self.assertEqual(
             set(first["coverage"]["enemy_ai_actions"]),
             set(VALIDATOR.ENEMY_ACTION_WEIGHTS),
         )
@@ -91,10 +103,10 @@ class ProductionScaleTests(unittest.TestCase):
             VALIDATOR.ENEMY_DEFEAT_EFFECTS,
         )
         self.assertEqual(len(first["coverage"]["enemy_ai_profiles"]), 6)
-        self.assertEqual(len(first["coverage"]["reinforcement_groups"]), 8)
+        self.assertEqual(len(first["coverage"]["reinforcement_groups"]), 29)
         self.assertEqual(first["coverage"]["field_actor_count"], 24)
         self.assertEqual(
-            len(first["coverage"]["visible_encounter_groups"]), 21
+            len(first["coverage"]["visible_encounter_groups"]), 89
         )
         self.assertEqual(
             first["coverage"]["callback_regions"], list(range(12))

@@ -27,6 +27,7 @@ EXPECTED_REGIONAL_ARCS = 20
 MAX_CAMPAIGN_FLAGS = 64
 MAX_CAMPAIGN_VARIABLES = 8
 MAX_ENEMIES = 3
+MAX_FIELD_GROUPS = 4
 MIN_FIELD_ENEMIES = 24
 MAX_FIELD_ENEMIES = 24
 EXPECTED_ITEMS = 80
@@ -65,6 +66,14 @@ ENVIRONMENT_PROFILES = {
     "mercantile": "PLEB_ENVIRONMENT_MERCANTILE",
     "civic": "PLEB_ENVIRONMENT_CIVIC",
     "uncanny": "PLEB_ENVIRONMENT_UNCANNY",
+}
+BATTLE_MOTIFS = {
+    "rings": "PLEB_BATTLE_MOTIF_RINGS",
+    "rails": "PLEB_BATTLE_MOTIF_RAILS",
+    "forms": "PLEB_BATTLE_MOTIF_FORMS",
+    "weather": "PLEB_BATTLE_MOTIF_WEATHER",
+    "signal": "PLEB_BATTLE_MOTIF_SIGNAL",
+    "tide": "PLEB_BATTLE_MOTIF_TIDE",
 }
 
 CAMPAIGN_OPCODES = {
@@ -903,6 +912,7 @@ def validate(data: object) -> dict:
         "psi",
         "enemy_ai_profiles",
         "enemies",
+        "battle_visual_profiles",
         "groups",
         "field_enemies",
         "movement_modes",
@@ -2005,13 +2015,46 @@ def validate(data: object) -> dict:
     if applied_conditions != required_applied_conditions:
         fail("every adverse condition needs an authored apply source")
 
+    battle_visual_profiles = data["battle_visual_profiles"]
+    battle_visual_ids = {
+        profile["id"]: index
+        for index, profile in enumerate(battle_visual_profiles)
+    }
+    represented_visual_environments: set[str] = set()
+    represented_visual_motifs: set[str] = set()
+    for profile in battle_visual_profiles:
+        context = (
+            f"battle visual profile "
+            f"{identifier(profile, 'battle visual profile')}"
+        )
+        if set(profile) != {"id", "name", "environment", "motif"}:
+            fail(f"{context} keys do not match the visual schema")
+        require_string(profile, "name", context)
+        environment = profile.get("environment")
+        motif = profile.get("motif")
+        if environment not in ENVIRONMENT_PROFILES:
+            fail(f"{context}.environment is invalid")
+        if motif not in BATTLE_MOTIFS:
+            fail(f"{context}.motif is invalid")
+        represented_visual_environments.add(environment)
+        represented_visual_motifs.add(motif)
+    if represented_visual_environments != set(ENVIRONMENT_PROFILES):
+        fail("battle visuals must cover every environment profile")
+    if represented_visual_motifs != set(BATTLE_MOTIFS):
+        fail("battle visuals must cover every motif")
+
     groups = data["groups"]
+    used_battle_visuals: set[str] = set()
     for group in groups:
         context = f"group {identifier(group, 'group')}"
         members = group.get("enemies")
         join_family = require_string(group, "join_family", context)
+        visual_profile = group.get("visual_profile")
         if not join_family.replace("_", "").isalnum():
             fail(f"{context}.join_family must be an identifier")
+        if visual_profile not in battle_visual_ids:
+            fail(f"{context}.visual_profile is invalid")
+        used_battle_visuals.add(visual_profile)
         if not isinstance(members, list) or not 1 <= len(members) <= MAX_ENEMIES:
             fail(f"{context}.enemies must contain one to {MAX_ENEMIES} ids")
         if not all(
@@ -2037,6 +2080,8 @@ def validate(data: object) -> dict:
                 fail(
                     f"{context} cannot reinforce a full opening group"
                 )
+    if used_battle_visuals != set(battle_visual_ids):
+        fail("every battle visual profile needs an authored encounter")
     for area in areas:
         if not all(0 <= value < len(groups) for value in area["encounter_groups"]):
             fail(f"area {area['id']} references an unknown group")
@@ -2238,6 +2283,22 @@ def validate(data: object) -> dict:
             fail(f"{context}.hints is only valid for hint services")
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
+    referenced_boss_groups = {
+        obj["encounter_group"]
+        for obj in objects
+        if obj.get("script") == "boss"
+    }
+    unreferenced_boss_groups = {
+        group["id"]
+        for index, group in enumerate(groups)
+        if group.get("boss", False)
+        and index not in referenced_boss_groups
+    }
+    if unreferenced_boss_groups:
+        fail(
+            "boss groups need authored world encounters: "
+            + ", ".join(sorted(unreferenced_boss_groups))
+        )
     sellable_item_ids = {
         item["id"] for item in items
         if "sellable" in item["policies"]
@@ -2340,7 +2401,7 @@ def validate(data: object) -> dict:
             f"field enemy {identifier(field_enemy, 'field enemy')}"
         )
         area_index = integer(field_enemy, "area", -1)
-        group_index = integer(field_enemy, "group", -1)
+        group_indices = field_enemy.get("groups")
         position = field_enemy.get("position")
         if area_index < 0 or area_index >= len(areas):
             fail(f"{context}.area is invalid")
@@ -2362,13 +2423,22 @@ def validate(data: object) -> dict:
         if location in reserved_positions:
             fail(f"{context}.position is reserved for an object or transition")
         field_positions.add(location)
-        if group_index < 0 or group_index >= len(groups):
-            fail(f"{context}.group references an unknown group")
-        if groups[group_index].get("boss", False):
-            fail(f"{context}.group cannot reference a boss")
-        if group_index not in areas[area_index]["encounter_groups"]:
-            fail(f"{context}.group is not authored for its area")
-        field_group_indices.add(group_index)
+        if (
+            not isinstance(group_indices, list)
+            or not 1 <= len(group_indices) <= MAX_FIELD_GROUPS
+            or any(not is_integer(value) for value in group_indices)
+            or len(group_indices) != len(set(group_indices))
+        ):
+            fail(
+                f"{context}.groups must contain one to "
+                f"{MAX_FIELD_GROUPS} unique group indices"
+            )
+        for group_index in group_indices:
+            if group_index < 0 or group_index >= len(groups):
+                fail(f"{context}.groups references an unknown group")
+            if groups[group_index].get("boss", False):
+                fail(f"{context}.groups cannot reference a boss")
+            field_group_indices.add(group_index)
         patrol_radius = bounded_integer(
             field_enemy, "patrol_radius", 1, COLUMNS + ROWS
         )
@@ -2765,6 +2835,32 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_ENEMY_COUNT = {len(data['enemies'])}u;", ""])
 
+    battle_visual_ids = {
+        profile["id"]: index
+        for index, profile in enumerate(data["battle_visual_profiles"])
+    }
+    lines.append(
+        "const pleb_battle_visual_def PLEB_BATTLE_VISUALS[] = {"
+    )
+    for profile in data["battle_visual_profiles"]:
+        lines.append("    {")
+        lines.append(
+            f"        .id = {c_string(profile['id'])}, "
+            f".name = {c_string(profile['name'])},"
+        )
+        lines.append(
+            f"        .environment = "
+            f"{ENVIRONMENT_PROFILES[profile['environment']]}, "
+            f".motif = {BATTLE_MOTIFS[profile['motif']]}"
+        )
+        lines.append("    },")
+    lines.extend([
+        "};",
+        f"const size_t PLEB_BATTLE_VISUAL_COUNT = "
+        f"{len(data['battle_visual_profiles'])}u;",
+        "",
+    ])
+
     enemy_ids = {
         enemy["id"]: index
         for index, enemy in enumerate(data["enemies"])
@@ -2801,6 +2897,10 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"{'true' if group.get('status_critical', False) else 'false'},"
         )
         lines.append(
+            f"        .visual_profile = "
+            f"{battle_visual_ids[group['visual_profile']]},"
+        )
+        lines.append(
             f"        .reinforcement_enemy = {reinforcement_enemy}, "
             f".reinforcement_round = {reinforcement_round}"
         )
@@ -2809,6 +2909,9 @@ def emit(data: dict, source_bytes: bytes) -> str:
 
     lines.append("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[] = {")
     for field_enemy in data["field_enemies"]:
+        groups = list(field_enemy["groups"]) + [-1] * (
+            MAX_FIELD_GROUPS - len(field_enemy["groups"])
+        )
         lines.append("    {")
         lines.append(
             f"        .id = {c_string(field_enemy['id'])}, "
@@ -2816,8 +2919,11 @@ def emit(data: dict, source_bytes: bytes) -> str:
         )
         lines.append(
             f"        .x = {field_enemy['position'][0]}, "
-            f".y = {field_enemy['position'][1]}, "
-            f".group = {field_enemy['group']},"
+            f".y = {field_enemy['position'][1]},"
+        )
+        lines.append(
+            f"        .groups = {{{', '.join(map(str, groups))}}}, "
+            f".group_count = {len(field_enemy['groups'])},"
         )
         lines.append(
             f"        .patrol_radius = {field_enemy['patrol_radius']}, "

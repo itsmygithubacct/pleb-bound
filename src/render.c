@@ -505,7 +505,8 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
         if (definition->area != game->area ||
             field->mode == PLEB_FIELD_DESPAWN)
             continue;
-        group = pleb_group(definition->group);
+        group = pleb_group(
+            pleb_field_enemy_group((int)index, game->story_stage));
         if (!group || group->enemy_count < 1) continue;
         {
             size_t candidate;
@@ -984,6 +985,106 @@ static void draw_timing_meter(ki_td_soft_renderer *renderer,
             palette->text, 1);
 }
 
+static void draw_battle_motif(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const pleb_battle_visual_def *visual,
+    const render_palette *palette)
+{
+    float phase;
+    float alpha;
+    int index;
+    if (!renderer || !view || !game || !visual || !palette) return;
+    phase = game->reduced_motion ? 0.0f :
+            (float)(game->tick % UINT32_C(24)) * 0.5f;
+    alpha = game->high_contrast ? 0.42f : 0.25f;
+    switch (visual->motif) {
+    case PLEB_BATTLE_MOTIF_RINGS:
+        for (index = 0; index < 5; ++index) {
+            float radius = 10.0f + (float)index * 11.0f + phase * 0.2f;
+            ki_td_soft_fill_ellipse(
+                renderer, view, 160.0f, 95.0f, radius, radius * 0.42f,
+                (index & 1) != 0 ? palette->accent : palette->text,
+                alpha * 0.34f);
+        }
+        break;
+    case PLEB_BATTLE_MOTIF_RAILS:
+        for (index = 0; index < 7; ++index) {
+            float y = 45.0f + (float)index * 17.0f + phase * 0.15f;
+            ki_td_soft_line(
+                renderer, view, 20.0f, y, 300.0f, y - 20.0f,
+                (index & 1) != 0 ? 2.0f : 1.0f,
+                (index & 1) != 0 ? palette->accent : palette->text,
+                alpha);
+        }
+        break;
+    case PLEB_BATTLE_MOTIF_FORMS:
+        for (index = 0; index < 6; ++index) {
+            float x = 28.0f + (float)index * 48.0f;
+            float y = 47.0f + (float)((index * 13) % 38);
+            ki_td_soft_fill_rect(
+                renderer, view, x, y, 31.0f, 20.0f,
+                palette->text, alpha * 0.32f);
+            ki_td_soft_line(
+                renderer, view, x + 4.0f, y + 6.0f,
+                x + 25.0f, y + 6.0f, 1.0f,
+                palette->accent, alpha);
+            ki_td_soft_line(
+                renderer, view, x + 4.0f, y + 12.0f,
+                x + 20.0f, y + 12.0f, 1.0f,
+                palette->accent, alpha);
+        }
+        break;
+    case PLEB_BATTLE_MOTIF_WEATHER:
+        for (index = 0; index < 12; ++index) {
+            float x = 22.0f + (float)index * 25.0f + phase * 0.25f;
+            float y = 42.0f + (float)((index * 19) % 74);
+            ki_td_soft_line(
+                renderer, view, x, y, x - 8.0f, y + 18.0f,
+                (index % 3) == 0 ? 2.0f : 1.0f,
+                (index % 3) == 0 ? palette->accent : palette->text,
+                alpha);
+        }
+        break;
+    case PLEB_BATTLE_MOTIF_SIGNAL:
+        ki_td_soft_line(
+            renderer, view, 160.0f, 55.0f, 160.0f, 145.0f,
+            2.0f, palette->accent, alpha);
+        for (index = 0; index < 5; ++index) {
+            float span = 22.0f + (float)index * 22.0f + phase * 0.2f;
+            ki_td_soft_line(
+                renderer, view, 160.0f, 87.0f,
+                160.0f - span, 50.0f + (float)index * 8.0f,
+                1.0f, palette->text, alpha);
+            ki_td_soft_line(
+                renderer, view, 160.0f, 87.0f,
+                160.0f + span, 50.0f + (float)index * 8.0f,
+                1.0f, palette->text, alpha);
+        }
+        break;
+    case PLEB_BATTLE_MOTIF_TIDE:
+        for (index = 0; index < 6; ++index) {
+            float y = 51.0f + (float)index * 18.0f;
+            int segment;
+            for (segment = 0; segment < 9; ++segment) {
+                float x = 20.0f + (float)segment * 34.0f + phase * 0.2f;
+                float crest = ((segment + index) & 1) != 0 ? 6.0f : -6.0f;
+                ki_td_soft_line(
+                    renderer, view, x, y, x + 17.0f, y + crest,
+                    1.0f, (index & 1) != 0 ?
+                    palette->accent : palette->text, alpha);
+                ki_td_soft_line(
+                    renderer, view, x + 17.0f, y + crest,
+                    x + 34.0f, y, 1.0f,
+                    (index & 1) != 0 ?
+                    palette->accent : palette->text, alpha);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void draw_encounter(ki_td_soft_renderer *renderer,
                            const ki_td_view *world_view,
                            const ki_td_view *ui_view,
@@ -995,8 +1096,12 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     const pleb_enemy_state *target = &game->enemies[game->target_enemy];
     const pleb_enemy_def *definition = pleb_enemy(target->kind);
     const pleb_item_def *item = pleb_item(game->selected_item);
+    const pleb_group_def *encounter = pleb_group(game->encounter_group);
+    const pleb_battle_visual_def *visual = encounter ?
+        pleb_battle_visual(encounter->visual_profile) : NULL;
     ki_td_rgba8 backdrop = game_graphics_backdrop(
-        graphics, area_environment(game->area));
+        graphics, visual ? (int)visual->environment :
+        area_environment(game->area));
     char label[128];
     int index;
     bool backdrop_drawn = ki_td_rgba8_is_valid(&backdrop);
@@ -1007,6 +1112,8 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     ki_td_soft_fill_rect(renderer, world_view, 13.0f, 33.0f,
                          294.0f, 129.0f, palette->panel,
                          backdrop_drawn ? 0.68f : 0.99f);
+    draw_battle_motif(
+        renderer, world_view, game, visual, palette);
     {
         int slot = 0;
         for (index = 0; index < PLEB_PARTY_COUNT; ++index) {

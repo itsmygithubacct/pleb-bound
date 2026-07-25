@@ -33,6 +33,7 @@ TARGET_IDS = (
 )
 AREA_KINDS = {"town", "road", "interior", "dungeon", "special"}
 ENVIRONMENTS = {"neighborhood", "mercantile", "civic", "uncanny"}
+BATTLE_MOTIFS = {"rings", "rails", "forms", "weather", "signal", "tide"}
 EQUIPMENT_KINDS = {"weapon", "body", "head", "charm"}
 SERVICE_SCRIPTS = {"shop", "rest", "service"}
 ENEMY_TARGET_POLICIES = {
@@ -101,7 +102,8 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         fail("campaign root must be an object")
     required = {
         "members", "areas", "enemies", "groups", "items", "psi",
-        "objects", "field_enemies", "enemy_ai_profiles", "campaign",
+        "objects", "field_enemies", "enemy_ai_profiles",
+        "battle_visual_profiles", "campaign",
     }
     if not required.issubset(value):
         fail("campaign omits a production-scale catalog")
@@ -119,6 +121,7 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
     groups = value["groups"]
     items = value["items"]
     enemy_ai_profiles = value["enemy_ai_profiles"]
+    battle_visual_profiles = value["battle_visual_profiles"]
     field_enemies = value["field_enemies"]
     kinds = {
         area.get("kind") for area in areas
@@ -132,6 +135,21 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         ENVIRONMENTS
     ):
         fail("campaign contains an unknown area production profile")
+    battle_visual_environments = {
+        profile.get("environment")
+        for profile in battle_visual_profiles
+        if isinstance(profile, dict)
+    }
+    battle_motifs = {
+        profile.get("motif")
+        for profile in battle_visual_profiles
+        if isinstance(profile, dict)
+    }
+    if (
+        not battle_visual_environments.issubset(ENVIRONMENTS)
+        or not battle_motifs.issubset(BATTLE_MOTIFS)
+    ):
+        fail("campaign contains an unknown battle visual profile")
     enemy_targets = {
         profile.get("target") for profile in enemy_ai_profiles
         if isinstance(profile, dict)
@@ -262,11 +280,20 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
             for obj in objects
         ),
         "regional_callbacks": len(arc_regions),
-        "battle_visual_profiles": len(environments),
+        "battle_visual_profiles": len(battle_visual_profiles),
     }
     coverage = {
         "area_kinds": sorted(kinds),
         "environment_profiles": sorted(environments),
+        "battle_visual_environments": sorted(
+            battle_visual_environments
+        ),
+        "battle_visual_motifs": sorted(battle_motifs),
+        "battle_visual_profiles": sorted(
+            profile["id"] for profile in battle_visual_profiles
+            if isinstance(profile, dict)
+            and isinstance(profile.get("id"), str)
+        ),
         "enemy_ai_actions": sorted(enemy_actions),
         "enemy_ai_profiles": sorted(
             profile["id"] for profile in enemy_ai_profiles
@@ -284,13 +311,15 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         ),
         "field_actor_count": len(field_enemies),
         "visible_encounter_groups": sorted({
-            groups[field["group"]]["id"]
+            groups[group_index]["id"]
             for field in field_enemies
             if isinstance(field, dict)
-            and isinstance(field.get("group"), int)
-            and 0 <= field["group"] < len(groups)
-            and isinstance(groups[field["group"]], dict)
-            and isinstance(groups[field["group"]].get("id"), str)
+            and isinstance(field.get("groups"), list)
+            for group_index in field["groups"]
+            if isinstance(group_index, int)
+            and 0 <= group_index < len(groups)
+            and isinstance(groups[group_index], dict)
+            and isinstance(groups[group_index].get("id"), str)
         }),
         "callback_regions": sorted(arc_regions),
         "service_regions": sorted({
