@@ -35,12 +35,14 @@
 #define GAME_V9_USED_BYTES (GAME_V8_USED_BYTES + 4u)
 #define GAME_V9_BYTES GAME_V4_BYTES
 #define GAME_FIELD_FIELDS_PER_ENEMY 6u
+#define GAME_LEGACY_FIELD_ENEMY_SLOTS 8u
 #define GAME_V10_VERSION UINT32_C(10)
 #define GAME_V10_BYTES 1024u
 #define GAME_V10_FIELD_ENEMY_COUNT 7
 #define GAME_V10_USED_BYTES \
     (GAME_V9_USED_BYTES + \
-     PLEB_FIELD_ENEMY_SLOTS * GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
+     GAME_LEGACY_FIELD_ENEMY_SLOTS * \
+         GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
 #define GAME_V11_VERSION UINT32_C(11)
 #define GAME_V11_BYTES 1024u
 #define GAME_V11_USED_BYTES (GAME_V10_USED_BYTES + 3u * 4u)
@@ -87,6 +89,11 @@
     (GAME_V17_USED_BYTES + \
      GAME_CAMPAIGN_VARIABLE_SLOTS * 4u + \
      GAME_V18_CAMPAIGN_FIELDS * 4u)
+#define GAME_V19_VERSION UINT32_C(19)
+#define GAME_V19_USED_BYTES \
+    (GAME_V18_USED_BYTES + \
+     (PLEB_FIELD_ENEMY_SLOTS - GAME_LEGACY_FIELD_ENEMY_SLOTS) * \
+         GAME_FIELD_FIELDS_PER_ENEMY * 4u)
 #define GAME_MODERN_PARTY_OFFSET 192u
 #define GAME_MODERN_MEMBER_BYTES 52u
 #define GAME_MODERN_MEMBER_XP_OFFSET 16u
@@ -237,14 +244,20 @@
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
-    (uint32_t)GAME_SAVE_VERSION == GAME_V18_VERSION,
-    "current save version must match the v18 codec");
+    (uint32_t)GAME_SAVE_VERSION == GAME_V19_VERSION,
+    "current save version must match the v19 codec");
 _Static_assert(
     GAME_V17_USED_BYTES <= GAME_SAVE_BYTES,
     "v17 save metadata must fit the fixed save payload");
 _Static_assert(
     GAME_V18_USED_BYTES <= GAME_SAVE_BYTES,
     "v18 save metadata must fit the fixed save payload");
+_Static_assert(
+    GAME_V19_USED_BYTES <= GAME_SAVE_BYTES,
+    "v19 save metadata must fit the fixed save payload");
+_Static_assert(
+    PLEB_FIELD_ENEMY_SLOTS == 24,
+    "v19 field actor count is part of the frozen save layout");
 _Static_assert(
     GAME_CAMPAIGN_VARIABLE_SLOTS == PLEB_CAMPAIGN_VARIABLE_LIMIT,
     "campaign variable save slots must match the content ABI");
@@ -10370,7 +10383,8 @@ size_t game_save_encode(const game_state *game,
         write_int(payload, &offset, member->reflect_hits);
     }
     write_field(payload, &offset, game->role_tutorial_mask);
-    for (index = 0; index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+    for (index = 0;
+         (size_t)index < GAME_LEGACY_FIELD_ENEMY_SLOTS; ++index) {
         const pleb_field_enemy_state *field = &game->field_enemies[index];
         write_int(payload, &offset, field->x);
         write_int(payload, &offset, field->y);
@@ -10489,7 +10503,17 @@ size_t game_save_encode(const game_state *game,
     write_int(payload, &offset, game->campaign_camera_ticks);
     write_int(payload, &offset, game->campaign_effect);
     write_int(payload, &offset, game->campaign_effect_ticks);
-    return offset == GAME_V18_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    for (index = (int)GAME_LEGACY_FIELD_ENEMY_SLOTS;
+         index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        write_int(payload, &offset, field->x);
+        write_int(payload, &offset, field->y);
+        write_int(payload, &offset, (int)field->facing);
+        write_int(payload, &offset, (int)field->mode);
+        write_int(payload, &offset, field->wait_steps);
+        write_int(payload, &offset, field->respawn_steps);
+    }
+    return offset == GAME_V19_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -10657,7 +10681,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     migrate_movement_defaults(&restored);
     migrate_campaign_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 18.");
+    set_message(&restored, "Version-1 save migrated into campaign version 19.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -10755,7 +10779,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 18.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 19.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -10941,6 +10965,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         expected_version >= GAME_V17_VERSION;
     bool has_campaign_metadata =
         expected_version >= GAME_V18_VERSION;
+    bool has_extended_field_metadata =
+        expected_version >= GAME_V19_VERSION;
     if (!game || !payload ||
         payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
@@ -11154,7 +11180,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                   &restored.role_tutorial_mask))
         return false;
     if (has_field_metadata) {
-        for (index = 0; index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+        for (index = 0;
+             (size_t)index < GAME_LEGACY_FIELD_ENEMY_SLOTS; ++index) {
             pleb_field_enemy_state *field = &restored.field_enemies[index];
             if (!read_int(payload, payload_size, &offset, &field->x) ||
                 !read_int(payload, payload_size, &offset, &field->y) ||
@@ -11172,9 +11199,14 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         if (!read_int(payload, payload_size, &offset,
                       &restored.field_encounter_enemy))
             return false;
+        if (!has_extended_field_metadata &&
+            restored.field_encounter_enemy >=
+                (int)GAME_LEGACY_FIELD_ENEMY_SLOTS)
+            return false;
         if (expected_version == GAME_V10_VERSION) {
             for (index = GAME_V10_FIELD_ENEMY_COUNT;
-                 (size_t)index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+                 (size_t)index < GAME_LEGACY_FIELD_ENEMY_SLOTS;
+                 ++index) {
                 if (!unused_field_enemy_clear(
                         &restored.field_enemies[index]))
                     return false;
@@ -11189,6 +11221,12 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                       &restored.encounter_cash_reward) ||
             !read_int(payload, payload_size, &offset,
                       &restored.encounter_xp_reward))
+            return false;
+        if (!has_extended_field_metadata &&
+            (restored.field_encounter_mask &
+             ~((UINT32_C(1) <<
+                (unsigned int)GAME_LEGACY_FIELD_ENEMY_SLOTS) -
+               UINT32_C(1))) != UINT32_C(0))
             return false;
     } else {
         const pleb_group_def *group =
@@ -11479,10 +11517,49 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
     } else {
         migrate_campaign_defaults(&restored);
     }
+    if (has_extended_field_metadata) {
+        for (index = (int)GAME_LEGACY_FIELD_ENEMY_SLOTS;
+             index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
+            pleb_field_enemy_state *field =
+                &restored.field_enemies[index];
+            if (!read_int(payload, payload_size, &offset, &field->x) ||
+                !read_int(payload, payload_size, &offset, &field->y) ||
+                !read_int(payload, payload_size, &offset, &value))
+                return false;
+            field->facing = (game_player_facing)value;
+            if (!read_int(payload, payload_size, &offset, &value) ||
+                !read_int(
+                    payload, payload_size, &offset,
+                    &field->wait_steps) ||
+                !read_int(
+                    payload, payload_size, &offset,
+                    &field->respawn_steps))
+                return false;
+            field->mode = (pleb_field_enemy_mode)value;
+        }
+    }
     restored.quit = false;
-    if (!has_field_metadata)
+    if (!has_field_metadata) {
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_campaign_metadata ?
+    } else if (!has_extended_field_metadata) {
+        for (index = (int)GAME_LEGACY_FIELD_ENEMY_SLOTS;
+             (size_t)index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+            const pleb_field_enemy_def *definition =
+                &PLEB_FIELD_ENEMIES[index];
+            pleb_field_enemy_state *field =
+                &restored.field_enemies[index];
+            if (definition->area != restored.area ||
+                field->x != restored.player_x ||
+                field->y != restored.player_y)
+                continue;
+            field->mode = PLEB_FIELD_DESPAWN;
+            field->wait_steps = 0;
+            field->respawn_steps = 1;
+        }
+    }
+    if (offset != (has_extended_field_metadata ?
+                       GAME_V19_USED_BYTES :
+                   has_campaign_metadata ?
                        GAME_V18_USED_BYTES :
                    has_service_metadata ?
                        GAME_V17_USED_BYTES :
@@ -11573,6 +11650,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             "Service desk restored with no transaction repeated.");
     } else {
         set_message(&restored,
+                    has_extended_field_metadata ?
+                    "Campaign version 19 restored with regional field actors." :
                     has_campaign_metadata ?
                     "Campaign version 18 restored at an exact event boundary." :
                     has_service_metadata ?
@@ -11742,6 +11821,15 @@ static bool decode_v18(game_state *game, const uint8_t *payload,
                          true, true, true, true);
 }
 
+static bool decode_v19(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V19_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true, true, true);
+}
+
 typedef struct save_decode_context {
     game_state *game;
     const uint8_t *payload;
@@ -11880,6 +11968,13 @@ static bool migrate_v18(kilixstate_reader *reader, void *context)
         decode_v18(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v19(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v19(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -11901,7 +11996,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V15_VERSION, GAME_V15_BYTES - 4u, false, migrate_v15},
         {GAME_V16_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v16},
         {GAME_V17_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v17},
-        {GAME_V18_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v18}
+        {GAME_V18_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v18},
+        {GAME_V19_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v19}
     };
     save_decode_context context = {game, payload, payload_size};
     kilixstate_codec_result result;
@@ -12073,12 +12169,21 @@ static bool walk_to_cell_for_test(
         current_y -= dy[direction];
     }
     while (length > 0) {
-        int direction = path[--length];
+        int direction = path[length - 1];
+        int old_x = game->player_x;
+        int old_y = game->player_y;
         game_event event = game_move(
             game, dx[direction], dy[direction]);
-        if (event == GAME_EVENT_ERROR ||
-            game->mode != GAME_MODE_WORLD)
+        if (event == GAME_EVENT_ERROR)
             return false;
+        if (game->mode == GAME_MODE_ENCOUNTER &&
+            !settle_test_battle(game))
+            return false;
+        if (game->mode != GAME_MODE_WORLD)
+            return false;
+        if (game->player_x == old_x && game->player_y == old_y)
+            continue;
+        length--;
         if (steps) (*steps)++;
     }
     return game->player_x == x && game->player_y == y;
@@ -12392,7 +12497,7 @@ enum {
     FIELD_FUZZ_TRANSITION_INTERVAL = 97,
     FIELD_FUZZ_ROUNDTRIP_INTERVAL = 64,
     FIELD_FUZZ_TRAP_INTERVAL = 16,
-    FIELD_FUZZ_EXPECTED_DEFERRALS = 37
+    FIELD_FUZZ_EXPECTED_DEFERRALS = 118
 };
 
 static uint32_t field_fuzz_random(uint32_t *state)
@@ -13496,6 +13601,93 @@ static bool field_movement_replay_test(
     return true;
 }
 
+static bool field_regional_actor_replay(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    static const int directions[4][2] = {
+        {1, 0}, {-1, 0}, {0, 1}, {0, -1}
+    };
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t roundtrip[GAME_SAVE_BYTES];
+    size_t field_index;
+    if (!report) return false;
+    for (field_index = GAME_LEGACY_FIELD_ENEMY_SLOTS;
+         field_index < PLEB_FIELD_ENEMY_COUNT; ++field_index) {
+        const pleb_field_enemy_def *definition =
+            &PLEB_FIELD_ENEMIES[field_index];
+        game_state game;
+        game_state restored;
+        uint32_t source_bit =
+            UINT32_C(1) << (unsigned int)field_index;
+        int direction;
+        int dx = 0;
+        int dy = 0;
+        bool staged = false;
+        game_init(&game);
+        isolate_field_enemy(&game, (int)field_index);
+        for (direction = 0; direction < 4; ++direction) {
+            int candidate_x =
+                definition->x - directions[direction][0];
+            int candidate_y =
+                definition->y - directions[direction][1];
+            if (!tile_walkable_for_game(
+                    &game, definition->area,
+                    candidate_x, candidate_y) ||
+                field_hazard_at(
+                    definition->area,
+                    candidate_x, candidate_y) ||
+                field_cell_reserved(
+                    definition->area,
+                    candidate_x, candidate_y) ||
+                !relocate_party(
+                    &game, definition->area,
+                    candidate_x, candidate_y))
+                continue;
+            dx = directions[direction][0];
+            dy = directions[direction][1];
+            staged = true;
+            break;
+        }
+        if (!staged || !game_validate(&game, error, error_size))
+            return fail_test(
+                error, error_size,
+                "regional field actor has no safe contact approach");
+        game.field_enemies[field_index].facing =
+            field_facing_from_step(
+                game.field_enemies[field_index].facing, -dx, -dy);
+        if (game_move(&game, dx, dy) == GAME_EVENT_ERROR ||
+            game.mode != GAME_MODE_ENCOUNTER ||
+            game.field_encounter_enemy != (int)field_index ||
+            game.field_encounter_mask != source_bit ||
+            game.encounter_group != definition->group ||
+            game.field_enemies[field_index].mode !=
+                PLEB_FIELD_DESPAWN ||
+            game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+            !game_save_decode(&restored, payload, sizeof payload) ||
+            restored.field_encounter_enemy != (int)field_index ||
+            restored.field_encounter_mask != source_bit ||
+            restored.encounter_group != definition->group ||
+            memcmp(
+                restored.field_enemies, game.field_enemies,
+                sizeof game.field_enemies) != 0 ||
+            game_save_encode(&restored, roundtrip) !=
+                GAME_SAVE_BYTES ||
+            memcmp(payload, roundtrip, sizeof payload) != 0)
+            return fail_test(
+                error, error_size,
+                "regional field contact or v19 round-trip failed");
+        report->regional_actor_mask |= source_bit;
+        report->regional_roundtrips++;
+        report->hash = replay_hash_step(
+            report->hash,
+            UINT32_C(0xe5000000) |
+            (uint32_t)(unsigned int)field_index << 8 |
+            (uint32_t)(unsigned int)definition->area << 4 |
+            (uint32_t)(unsigned int)definition->group);
+    }
+    return true;
+}
+
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size)
 {
@@ -13515,6 +13707,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         GAME_REPLAY_INSTANT_BOSS |
         GAME_REPLAY_INSTANT_AMBUSH |
         GAME_REPLAY_INSTANT_REWARDS;
+    const uint32_t expected_regional_actors =
+        ((UINT32_C(1) << (unsigned int)PLEB_FIELD_ENEMY_COUNT) -
+         UINT32_C(1)) &
+        ~((UINT32_C(1) <<
+           (unsigned int)GAME_LEGACY_FIELD_ENEMY_SLOTS) -
+          UINT32_C(1));
     const uint32_t expected_followers =
         GAME_REPLAY_FOLLOWER_TRAIN |
         GAME_REPLAY_FOLLOWER_NARROW |
@@ -14018,9 +14216,50 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         return fail_test(error, error_size,
                          "legacy field-home overlap was not deferred");
 
+    game_init(&game);
+    if (!relocate_party(
+            &game,
+            PLEB_FIELD_ENEMIES[GAME_LEGACY_FIELD_ENEMY_SLOTS].area,
+            PLEB_FIELD_ENEMIES[GAME_LEGACY_FIELD_ENEMY_SLOTS].x,
+            PLEB_FIELD_ENEMIES[GAME_LEGACY_FIELD_ENEMY_SLOTS].y))
+        return fail_test(
+            error, error_size,
+            "v18 regional actor migration could not stage its landing");
+    game.field_enemies[GAME_LEGACY_FIELD_ENEMY_SLOTS].mode =
+        PLEB_FIELD_DESPAWN;
+    game.field_enemies[GAME_LEGACY_FIELD_ENEMY_SLOTS].respawn_steps = 1;
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(
+            error, error_size,
+            "v18 regional actor migration could not encode its prefix");
+    put_u32(payload + 4u, GAME_V18_VERSION);
+    (void)memset(
+        payload + GAME_V18_USED_BYTES, 0,
+        GAME_SAVE_BYTES - GAME_V18_USED_BYTES);
+    if (!game_save_decode(&restored, payload, sizeof payload) ||
+        restored.field_enemies[
+            GAME_LEGACY_FIELD_ENEMY_SLOTS].mode !=
+            PLEB_FIELD_DESPAWN ||
+        restored.field_enemies[
+            GAME_LEGACY_FIELD_ENEMY_SLOTS].respawn_steps != 1)
+        return fail_test(
+            error, error_size,
+            "v18 regional actor home overlap was not deferred");
+    put_u32(
+        payload + GAME_V10_USED_BYTES,
+        UINT32_C(1) <<
+            (unsigned int)GAME_LEGACY_FIELD_ENEMY_SLOTS);
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(
+            error, error_size,
+            "v18 accepted a participant outside its actor prefix");
+    result.hash = replay_hash_step(
+        result.hash, UINT32_C(0xe4180008));
+
     if (!follower_replay_test(&result, error, error_size) ||
         !field_hazard_replay_test(&result, error, error_size) ||
         !field_movement_replay_test(&result, error, error_size) ||
+        !field_regional_actor_replay(&result, error, error_size) ||
         !field_replay_safety(&result, error, error_size) ||
         !field_spawn_loop_fuzz(&result, error, error_size) ||
         !field_transition_fuzz(&result, error, error_size) ||
@@ -14033,6 +14272,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.follower_mask);
     result.hash = replay_hash_step(result.hash, result.hazard_mask);
     result.hash = replay_hash_step(result.hash, result.movement_mask);
+    result.hash = replay_hash_step(
+        result.hash, result.regional_actor_mask);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.contacts);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.joins);
     result.hash = replay_hash_step(
@@ -14061,6 +14302,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.hash, (uint32_t)result.spawn_deferrals);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.trap_checks);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.regional_roundtrips);
     if (result.behavior_mask != expected_behaviors ||
         result.advantage_mask != expected_advantages ||
         result.join_mask != expected_joins ||
@@ -14068,6 +14311,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.follower_mask != expected_followers ||
         result.hazard_mask != expected_hazards ||
         result.movement_mask != expected_movement ||
+        result.regional_actor_mask != expected_regional_actors ||
         result.contacts < 5 || result.joins != 2 ||
         result.instant_victories != 1 || result.respawns != 1 ||
         result.follower_steps < 128 ||
@@ -14090,6 +14334,9 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 (FIELD_FUZZ_ACTIONS_PER_SEED /
                  FIELD_FUZZ_ROUNDTRIP_INTERVAL) ||
         result.spawn_deferrals != FIELD_FUZZ_EXPECTED_DEFERRALS ||
+        result.regional_roundtrips !=
+            (int)(PLEB_FIELD_ENEMY_COUNT -
+                  GAME_LEGACY_FIELD_ENEMY_SLOTS) ||
         result.trap_checks !=
             FIELD_FUZZ_SEED_COUNT *
                 ((FIELD_FUZZ_ACTIONS_PER_SEED +
@@ -14101,12 +14348,16 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 error, error_size,
                 "field replay mismatch hash=%08" PRIx32
                 " contacts=%d joins=%d instant=%d followers=%d/%d "
-                "hazards=%d travel=%d respawns=%d fuzz=%d/%d/%d",
+                "hazards=%d travel=%d respawns=%d fuzz=%d/%d/%d "
+                "deferrals=%d traps=%d regional=%08" PRIx32 "/%d",
                 result.hash, result.contacts, result.joins,
                 result.instant_victories, result.follower_steps,
                 result.follower_transitions, result.hazard_activations,
                 result.travels, result.respawns, result.fuzz_actions,
-                result.fuzz_roundtrips, result.fuzz_respawns);
+                result.fuzz_roundtrips, result.fuzz_respawns,
+                result.spawn_deferrals, result.trap_checks,
+                result.regional_actor_mask,
+                result.regional_roundtrips);
         return false;
     }
     if (report) *report = result;

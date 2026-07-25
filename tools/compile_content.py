@@ -14,7 +14,7 @@ import zlib
 
 ROWS = 12
 COLUMNS = 20
-MAX_AREA_GROUPS = 4
+MAX_AREA_GROUPS = 5
 MIN_AREAS = 12
 MAX_DIALOGUE = 4
 MAX_STORE_STOCK = 8
@@ -24,8 +24,8 @@ EXPECTED_CAMPAIGN_MILESTONES = 8
 MAX_CAMPAIGN_FLAGS = 64
 MAX_CAMPAIGN_VARIABLES = 8
 MAX_ENEMIES = 3
-MIN_FIELD_ENEMIES = 7
-MAX_FIELD_ENEMIES = 8
+MIN_FIELD_ENEMIES = 24
+MAX_FIELD_ENEMIES = 24
 EXPECTED_ITEMS = 15
 MIN_ENEMIES = 8
 MIN_GROUPS = 6
@@ -2163,6 +2163,7 @@ def validate(data: object) -> dict:
             f"{MAX_FIELD_ENEMIES} field enemies"
         )
     field_positions: set[tuple[int, int, int]] = set()
+    field_group_indices: set[int] = set()
     reserved_positions = set(positions)
     reserved_positions.update(
         (area_index, area["start"][0], area["start"][1])
@@ -2210,6 +2211,7 @@ def validate(data: object) -> dict:
             fail(f"{context}.group cannot reference a boss")
         if group_index not in areas[area_index]["encounter_groups"]:
             fail(f"{context}.group is not authored for its area")
+        field_group_indices.add(group_index)
         patrol_radius = bounded_integer(
             field_enemy, "patrol_radius", 1, COLUMNS + ROWS
         )
@@ -2224,6 +2226,15 @@ def validate(data: object) -> dict:
         bounded_integer(field_enemy, "pace", 1, 8)
         bounded_integer(field_enemy, "flee_level", 1, MAX_LEVEL)
         bounded_integer(field_enemy, "respawn_steps", 1, 99)
+    ordinary_group_indices = {
+        group_index
+        for group_index, group in enumerate(groups)
+        if not group.get("boss", False)
+    }
+    if field_group_indices != ordinary_group_indices:
+        fail(
+            "every ordinary encounter group must have a visible field actor"
+        )
 
     for area_index, area in enumerate(areas):
         reachable = {tuple(area["start"])}

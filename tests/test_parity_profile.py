@@ -44,7 +44,7 @@ class ParityProfileTests(unittest.TestCase):
             first["status_counts"],
             {"DONE": 64, "PARTIAL": 10, "MISSING": 13},
         )
-        self.assertEqual(first["evidence_links"], 600)
+        self.assertEqual(first["evidence_links"], 603)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -60,7 +60,7 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["enemy_ai_profiles"], 6)
         self.assertEqual(first["stable_id_counts"]["enemies"], 24)
         self.assertEqual(first["stable_id_counts"]["encounter_groups"], 24)
-        self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
+        self.assertEqual(first["stable_id_counts"]["field_enemies"], 24)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
         self.assertEqual(first["stable_id_counts"]["movement_modes"], 3)
 

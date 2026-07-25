@@ -79,6 +79,10 @@ class ProductionScaleTests(unittest.TestCase):
         )
         self.assertEqual(len(first["coverage"]["enemy_ai_profiles"]), 6)
         self.assertEqual(len(first["coverage"]["reinforcement_groups"]), 8)
+        self.assertEqual(first["coverage"]["field_actor_count"], 24)
+        self.assertEqual(
+            len(first["coverage"]["visible_encounter_groups"]), 21
+        )
 
     def test_rejects_reordered_target_contract(self) -> None:
         targets = deepcopy(self.targets)

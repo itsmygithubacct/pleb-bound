@@ -786,8 +786,7 @@ class CampaignCompilerTests(unittest.TestCase):
     def test_rejects_too_few_field_enemies(self) -> None:
         data = deepcopy(self.data)
         data["field_enemies"].pop()
-        data["field_enemies"].pop()
-        with self.assertRaisesRegex(ValueError, "requires 7 to 8"):
+        with self.assertRaisesRegex(ValueError, "requires 24 to 24"):
             COMPILER.validate(data)
 
     def test_rejects_too_many_field_enemies(self) -> None:
@@ -795,7 +794,15 @@ class CampaignCompilerTests(unittest.TestCase):
         extra = deepcopy(data["field_enemies"][0])
         extra["id"] = "too_many"
         data["field_enemies"].append(extra)
-        with self.assertRaisesRegex(ValueError, "requires 7 to 8"):
+        with self.assertRaisesRegex(ValueError, "requires 24 to 24"):
+            COMPILER.validate(data)
+
+    def test_rejects_catalog_only_ordinary_group(self) -> None:
+        data = deepcopy(self.data)
+        data["field_enemies"][0]["group"] = 1
+        with self.assertRaisesRegex(
+            ValueError, "ordinary encounter group.*visible field actor"
+        ):
             COMPILER.validate(data)
 
     def test_rejects_invalid_group_join_family(self) -> None:

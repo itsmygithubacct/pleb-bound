@@ -293,8 +293,8 @@ bool pleb_content_validate(char *error, size_t error_size)
             (size_t)PLEB_ENEMY_TARGET_POLICY_COUNT ||
         PLEB_ENEMY_AI_PROFILE_COUNT > 32u ||
         PLEB_ENEMY_COUNT < 8u ||
-        PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
-        PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
+        PLEB_GROUP_COUNT < 6u ||
+        PLEB_FIELD_ENEMY_COUNT != PLEB_FIELD_ENEMY_SLOTS ||
         PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
         PLEB_CONDITION_DATA_COUNT != (size_t)PLEB_CONDITION_COUNT ||
         PLEB_HAZARD_COUNT < 3u ||
@@ -1187,6 +1187,20 @@ bool pleb_content_validate(char *error, size_t error_size)
             field->flee_level < 1 || field->flee_level > PLEB_MAX_LEVEL ||
             field->respawn_steps < 1 || field->respawn_steps > 99)
             message = "compiled field enemy is invalid";
+    }
+    for (index = 0u; !message && index < PLEB_GROUP_COUNT; ++index) {
+        bool represented = false;
+        size_t field_index;
+        if (PLEB_GROUPS[index].boss) continue;
+        for (field_index = 0u;
+             field_index < PLEB_FIELD_ENEMY_COUNT; ++field_index)
+            if (PLEB_FIELD_ENEMIES[field_index].group == (int)index) {
+                represented = true;
+                break;
+            }
+        if (!represented)
+            message =
+                "compiled ordinary encounter lacks a visible field actor";
     }
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];

@@ -743,6 +743,13 @@ static bool configure_save_fixture(game_state *game)
     game->field_enemies[0].mode = PLEB_FIELD_RETURN;
     game->field_enemies[1].mode = PLEB_FIELD_DESPAWN;
     game->field_enemies[1].respawn_steps = 4;
+    game->field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].x =
+        PLEB_FIELD_ENEMIES[PLEB_FIELD_ENEMY_SLOTS - 1].x + 1;
+    game->field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].facing =
+        GAME_PLAYER_LEFT;
+    game->field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].mode =
+        PLEB_FIELD_RETURN;
+    game->field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].wait_steps = 2;
     game->group_inventory[
         PLEB_MOVEMENT_MODES[
             PLEB_MOVEMENT_PARCEL_SCOOTER].required_item] = 1;
@@ -855,11 +862,12 @@ static int fixture_test(const char *directory)
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
         "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex",
-        "save-v17.hex"
+        "save-v17.hex", "save-v18.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u, 2048u
+        1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u, 2048u,
+        2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -1015,7 +1023,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 "
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18 "
         "target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
@@ -1081,15 +1089,17 @@ static int field_replay_test(void)
     (void)printf(
         "PASS field-replay behavior=%08x advantage=%08x join=%08x "
         "instant=%08x followers=%08x hazards=%08x movement=%08x "
+        "regional=%08x "
         "contacts=%d joins=%d "
         "instant-wins=%d follower-steps=%d transitions=%d respawns=%d "
         "hazard-activations=%d travels=%d safety=%d "
         "fuzz-seeds=%d fuzz-actions=%d fuzz-transitions=%d "
         "fuzz-respawns=%d fuzz-roundtrips=%d spawn-deferrals=%d "
-        "trap-checks=%d hash=%08x\n",
+        "trap-checks=%d regional-roundtrips=%d hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
         report.hazard_mask, report.movement_mask,
+        report.regional_actor_mask,
         report.contacts, report.joins, report.instant_victories,
         report.follower_steps, report.follower_transitions,
         report.respawns, report.hazard_activations,
@@ -1097,7 +1107,7 @@ static int field_replay_test(void)
         report.fuzz_seeds, report.fuzz_actions,
         report.fuzz_transitions, report.fuzz_respawns,
         report.fuzz_roundtrips, report.spawn_deferrals,
-        report.trap_checks, report.hash);
+        report.trap_checks, report.regional_roundtrips, report.hash);
     return EXIT_SUCCESS;
 }
 

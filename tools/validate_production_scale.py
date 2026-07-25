@@ -101,7 +101,7 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         fail("campaign root must be an object")
     required = {
         "members", "areas", "enemies", "groups", "items", "psi",
-        "objects", "enemy_ai_profiles", "campaign",
+        "objects", "field_enemies", "enemy_ai_profiles", "campaign",
     }
     if not required.issubset(value):
         fail("campaign omits a production-scale catalog")
@@ -119,6 +119,7 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
     groups = value["groups"]
     items = value["items"]
     enemy_ai_profiles = value["enemy_ai_profiles"]
+    field_enemies = value["field_enemies"]
     kinds = {
         area.get("kind") for area in areas
         if isinstance(area, dict)
@@ -225,6 +226,16 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
             and isinstance(group.get("id"), str)
             and isinstance(group.get("reinforcement"), dict)
         ),
+        "field_actor_count": len(field_enemies),
+        "visible_encounter_groups": sorted({
+            groups[field["group"]]["id"]
+            for field in field_enemies
+            if isinstance(field, dict)
+            and isinstance(field.get("group"), int)
+            and 0 <= field["group"] < len(groups)
+            and isinstance(groups[field["group"]], dict)
+            and isinstance(groups[field["group"]].get("id"), str)
+        }),
         "callback_regions": sorted(arc_regions),
     }
     return counts, coverage

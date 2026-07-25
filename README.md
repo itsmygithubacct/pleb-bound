@@ -128,7 +128,9 @@ schema or scripting runtime.
   dispel. Hostile turns visibly use each enemy's authored attack pose and
   trace the hit to the targeted party or guest card, which holds its authored
   hurt frame while rolling HP changes.
-- Eight authored field actors replace ordinary step-count encounters. They
+- Twenty-four authored field actors replace ordinary step-count encounters.
+  They expose all 21 non-boss encounter groups across Maple Loop, the Civic
+  Mall, the Moon Basement, Dusk, Raincheck, the Glasshouse, and Dead Air. They
   idle, patrol, visibly notice, chase, flee from an outmatched party, return
   home, despawn for battle, and safely respawn. Seeded pathing keeps actors off
   objects, area starts, door destinations, followers, and environmental
@@ -288,10 +290,11 @@ make release-gate
 12,000-tick deterministic simulation, a checked four-member battle replay,
 33 mandatory asset-backed render-state goldens, including all twelve regions
 and a VM-triggered
-illustrated scene, plus code-native fallback coverage, version-18 save storage,
+illustrated scene, plus code-native fallback coverage, version-19 save storage,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
-victory, a 300-step follower stress route, 64 rapid follower transitions, and
+victory, all sixteen appended regional actors and their exact in-battle v19
+round trips, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
 landing, 1,536 transition-safety samples, and a 256-seed field fuzz matrix with
@@ -303,11 +306,11 @@ ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption; a dedicated progression replay covering 100 level samples,
 640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
 boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
-800 exhaustive Nerve lethal-survival samples, and an exact v18 round trip; a
+800 exhaustive Nerve lethal-survival samples, and an exact v19 round trip; a
 dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
-an exact transient-menu v18 round trip; a dedicated condition replay covering
+an exact transient-menu v19 round trip; a dedicated condition replay covering
 all 11 stable records plus unconsciousness, 12 application paths, ten
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
@@ -342,7 +345,7 @@ calls, six campaign-phase defeats, three service-state codec boundaries, and
 256 economy-friction cycles; runtime
 graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-17 migration fixtures,
+version-1 through version-18 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -356,7 +359,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 2048-byte version-18 payload. In addition to the
+Campaign saves use a fixed 2048-byte version-19 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -375,7 +378,7 @@ without a dense catalog-sized payload.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
-at tier one. Persistent New/Practiced progress remains part of v18, and a
+at tier one. Persistent New/Practiced progress remains part of v19, and a
 decode/re-encode produces identical bytes.
 
 Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
@@ -405,6 +408,15 @@ except that an already-completed legacy save receives the complete milestone
 mask so its ending remains concluded; the frozen v17 fixture proves the
 boundary.
 
+Version 19 preserves the complete 1,251-byte version-18 prefix and appends
+sixteen field-actor records for the later regions. Each record stores position,
+facing, behavior, wait steps, and respawn steps in the same six-field form as
+the original eight actors. The canonical state uses 1,635 bytes and requires
+the remaining 413 envelope bytes to be zero. Version 1 through version 18
+initialize these appended actors at their authored homes; if a restored player
+already occupies one of those homes, that actor receives a one-step deferred
+respawn. The frozen v18 fixture proves the prefix boundary.
+
 Member growth curves, derived combat stats, reward percentages, and Nerve
 probabilities are immutable authored rules. Existing level, XP, bond,
 equipment, condition, HP, and PP fields reproduce them after load, so this
@@ -412,7 +424,8 @@ earlier progression milestone required no save-layout change.
 The curves preserve or raise every prior v17 HP/PP ceiling, and loading a
 prior level-20 surplus canonicalizes it to the documented `XP MAX` state.
 
-The loader explicitly migrates the exact 2048-byte version-17 service state,
+The loader explicitly migrates the exact 2048-byte version-18 campaign state,
+version-17 service state,
 version-16 lifecycle state,
 1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,
 version-13 movement state,

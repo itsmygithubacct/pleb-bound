@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PLEB_MAX_AREA_GROUPS 4
+#define PLEB_MAX_AREA_GROUPS 5
 #define PLEB_MAX_DIALOGUE_LINES 4
 #define PLEB_MAX_STORE_STOCK 8
 #define PLEB_MAX_SERVICE_HINTS 4

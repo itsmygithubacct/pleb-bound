@@ -408,7 +408,7 @@
       "destination": [3, 9],
       "destination_unlock_stage": 6,
       "encounter_stride": 0,
-      "encounter_groups": [6, 7, 8, 9],
+      "encounter_groups": [6, 7, 8, 9, 11],
       "map": [
         "####################",
         "#.D....N......P....#",
@@ -736,7 +736,23 @@
     {"id": "mall_coupons", "area": 2, "position": [13, 9], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 10, "respawn_steps": 10},
     {"id": "moon_weather", "area": 3, "position": [5, 3], "group": 3, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 12, "respawn_steps": 12},
     {"id": "moon_coupons", "area": 3, "position": [14, 6], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 11, "respawn_steps": 11},
-    {"id": "mall_coupon_echo", "area": 2, "position": [17, 9], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 3, "flee_level": 10, "respawn_steps": 10}
+    {"id": "mall_coupon_echo", "area": 2, "position": [17, 9], "group": 4, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 3, "flee_level": 10, "respawn_steps": 10},
+    {"id": "dusk_platform_whispers", "area": 4, "position": [4, 5], "group": 6, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 13, "respawn_steps": 12},
+    {"id": "dusk_missed_connection", "area": 4, "position": [9, 5], "group": 7, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 14, "respawn_steps": 13},
+    {"id": "dusk_fare_dispute", "area": 4, "position": [14, 5], "group": 8, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 15, "respawn_steps": 14},
+    {"id": "dusk_queue_after_dark", "area": 4, "position": [5, 9], "group": 9, "patrol_radius": 3, "notice_radius": 5, "leash_radius": 10, "pace": 3, "flee_level": 15, "respawn_steps": 14},
+    {"id": "dusk_schedule_swarm", "area": 4, "position": [15, 9], "group": 11, "patrol_radius": 2, "notice_radius": 6, "leash_radius": 10, "pace": 4, "flee_level": 16, "respawn_steps": 15},
+    {"id": "raincheck_chore_overflow", "area": 5, "position": [4, 3], "group": 12, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 15, "respawn_steps": 13},
+    {"id": "raincheck_borrowed_weather", "area": 5, "position": [9, 3], "group": 13, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 16, "respawn_steps": 14},
+    {"id": "raincheck_boundary_meeting", "area": 5, "position": [4, 8], "group": 14, "patrol_radius": 3, "notice_radius": 5, "leash_radius": 10, "pace": 4, "flee_level": 17, "respawn_steps": 15},
+    {"id": "raincheck_terrace_audit", "area": 5, "position": [11, 9], "group": 15, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 18, "respawn_steps": 16},
+    {"id": "glasshouse_forecast_backlog", "area": 6, "position": [4, 3], "group": 16, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 16, "respawn_steps": 14},
+    {"id": "glasshouse_hail_forms", "area": 6, "position": [14, 4], "group": 17, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 17, "respawn_steps": 15},
+    {"id": "glasshouse_climate_echoes", "area": 6, "position": [4, 8], "group": 18, "patrol_radius": 3, "notice_radius": 6, "leash_radius": 10, "pace": 4, "flee_level": 19, "respawn_steps": 17},
+    {"id": "dead_air_commercial_break", "area": 7, "position": [4, 5], "group": 20, "patrol_radius": 2, "notice_radius": 4, "leash_radius": 8, "pace": 2, "flee_level": 17, "respawn_steps": 14},
+    {"id": "dead_air_antenna_union", "area": 7, "position": [9, 5], "group": 21, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 18, "respawn_steps": 15},
+    {"id": "dead_air_audit", "area": 7, "position": [15, 5], "group": 22, "patrol_radius": 2, "notice_radius": 5, "leash_radius": 9, "pace": 3, "flee_level": 19, "respawn_steps": 16},
+    {"id": "dead_air_ten_second_emergency", "area": 7, "position": [9, 9], "group": 23, "patrol_radius": 3, "notice_radius": 6, "leash_radius": 10, "pace": 4, "flee_level": 20, "respawn_steps": 18}
   ],
   "objects": [
     {"id": "beryl", "area": 0, "position": [5, 1], "kind": "npc", "script": "gift", "set_stage": 1, "flag": 0, "once": true, "reward_item": 0, "reward_cash": 4, "join_actor": 3, "dialogue": ["BERYL: The mailboxes have started voting.", "BERYL: Take this sandwich. Democracy is hungry. I am coming with you."]},
