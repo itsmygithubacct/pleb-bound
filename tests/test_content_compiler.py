@@ -45,6 +45,9 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn(".transform_steps = 6", first)
         self.assertIn(".repair_threshold = 12", first)
         self.assertIn(".script = PLEB_SCRIPT_REST", first)
+        self.assertIn(".service = PLEB_SERVICE_STORE", first)
+        self.assertIn(".buy_price = 8, .sell_price = 4", first)
+        self.assertIn(".hint_count = 4", first)
         self.assertIn(".eligible_members = UINT32_C(0x0000000c)", first)
         self.assertIn(".icon_row = 2, .icon_column = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
@@ -76,7 +79,10 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_invalid_door_destination(self) -> None:
         data = deepcopy(self.data)
-        data["objects"][2]["target"] = [1, 999, 999]
+        door = next(
+            obj for obj in data["objects"] if obj["id"] == "mart_door"
+        )
+        door["target"] = [1, 999, 999]
         with self.assertRaisesRegex(ValueError, "door target is invalid"):
             COMPILER.validate(data)
 
@@ -301,8 +307,58 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_free_rest_service(self) -> None:
         data = deepcopy(self.data)
-        data["objects"][-1]["service_price"] = 0
+        motel = next(
+            obj for obj in data["objects"] if obj["id"] == "receipt_motel"
+        )
+        motel["service_price"] = 0
         with self.assertRaisesRegex(ValueError, "rest service metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_duplicate_store_stock(self) -> None:
+        data = deepcopy(self.data)
+        cashier = next(
+            obj for obj in data["objects"] if obj["id"] == "cashier"
+        )
+        cashier["stock"][1]["item"] = cashier["stock"][0]["item"]
+        with self.assertRaisesRegex(ValueError, "invalid item"):
+            COMPILER.validate(data)
+
+    def test_rejects_refund_above_purchase_price(self) -> None:
+        data = deepcopy(self.data)
+        cashier = next(
+            obj for obj in data["objects"] if obj["id"] == "cashier"
+        )
+        cashier["stock"][0]["sell_price"] = (
+            cashier["stock"][0]["buy_price"] + 1
+        )
+        with self.assertRaisesRegex(ValueError, "refund exceeds"):
+            COMPILER.validate(data)
+
+    def test_rejects_stale_hint_ladder(self) -> None:
+        data = deepcopy(self.data)
+        lantern = next(
+            obj for obj in data["objects"] if obj["id"] == "hint_lantern"
+        )
+        lantern["hints"] = lantern["hints"][:2]
+        with self.assertRaisesRegex(ValueError, "three to four authored hints"):
+            COMPILER.validate(data)
+
+    def test_rejects_free_remote_delivery(self) -> None:
+        data = deepcopy(self.data)
+        phone = next(
+            obj for obj in data["objects"] if obj["id"] == "maple_phone"
+        )
+        phone["service_price"] = 0
+        with self.assertRaisesRegex(ValueError, "checkpoint service metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_hint_metadata_on_phone(self) -> None:
+        data = deepcopy(self.data)
+        phone = next(
+            obj for obj in data["objects"] if obj["id"] == "maple_phone"
+        )
+        phone["hints"] = ["One", "Two", "Three"]
+        with self.assertRaisesRegex(ValueError, "only valid for hint services"):
             COMPILER.validate(data)
 
     def test_rejects_duplicate_hazard_tile(self) -> None:

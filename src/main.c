@@ -165,6 +165,7 @@ static int render_test(const char *path)
     char scooter_path[PATH_MAX];
     char travel_path[PATH_MAX];
     char inventory_path[PATH_MAX];
+    char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -450,6 +451,39 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
+    game.area = 1;
+    game.player_x = PLEB_OBJECTS[7].x;
+    game.player_y = PLEB_OBJECTS[7].y;
+    for (member = 0; member < PLEB_FOLLOWER_SLOTS; ++member) {
+        game.followers[member].x = game.player_x;
+        game.followers[member].y = game.player_y;
+        game.followers[member].facing = game.player_facing;
+    }
+    game.mode = GAME_MODE_SERVICE;
+    game.return_mode = GAME_MODE_WORLD;
+    game.service_object = 7;
+    game.service_cursor = 3;
+    game.service_owner = PLEB_ROLE_KID;
+    game.service_action = PLEB_SERVICE_HELP;
+    game.cash = 95;
+    game.bank_balance = 120;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        service_path, sizeof service_path,
+        "%s.service.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof service_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), service_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
     game.story_stage = 3;
     (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
     (void)game_guest_join(&game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER);
@@ -538,7 +572,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=18 file=%s\n",
+                 "suite=%08x states=19 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -594,6 +628,15 @@ static bool configure_save_fixture(game_state *game)
             PLEB_MOVEMENT_PARCEL_SCOOTER].required_item] = 1;
     game->known_destinations = UINT32_C(7);
     game->selected_destination = 2;
+    game->bank_balance = 57;
+    game->storage_inventory[11] = 1;
+    game->storage_age[11] = UINT8_C(3);
+    game->checkpoint_area = game->area;
+    game->checkpoint_x = game->player_x;
+    game->checkpoint_y = game->player_y;
+    game->defeat_count = UINT32_C(2);
+    game->remote_service_uses = UINT32_C(1);
+    game->auto_deposit = true;
     return game_toggle_movement_mode(game) == GAME_EVENT_CONFIRM;
 }
 
@@ -691,11 +734,11 @@ static int fixture_test(const char *directory)
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
-        "save-v13.hex", "save-v14.hex", "save-v15.hex"
+        "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u, 1024u, 1024u, 1024u, 1024u
+        1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -764,6 +807,14 @@ static int fixture_test(const char *directory)
             game.selected_modifier[PLEB_ROLE_ODDBALL] != -1 ||
             game.selected_modifier[PLEB_ROLE_INVENTOR] != -1 ||
             game.rest_count != UINT32_C(0) ||
+            game.bank_balance != 0 ||
+            game.checkpoint_area != game.area ||
+            game.checkpoint_x != game.player_x ||
+            game.checkpoint_y != game.player_y ||
+            game.defeat_count != UINT32_C(0) ||
+            game.remote_service_uses != UINT32_C(0) ||
+            game.auto_deposit ||
+            game.service_object != -1 ||
             game.movement_mode !=
                 (index >= 12u ?
                  PLEB_MOVEMENT_PARCEL_SCOOTER :
@@ -833,7 +884,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 target=%u\n",
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -940,6 +991,28 @@ static int inventory_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int service_replay_test(void)
+{
+    pleb_service_replay_report report;
+    char error[256];
+    if (!game_service_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL service-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS service-replay coverage=%08x operations=%d "
+        "stores=%d banks=%d storage=%d treatments=%d hints=%d "
+        "remote=%d defeats=%d roundtrips=%d cycles=%d hash=%08x\n",
+        report.coverage_mask, report.operations,
+        report.store_transactions, report.bank_transactions,
+        report.storage_transfers, report.treatments,
+        report.hints, report.remote_calls, report.defeats,
+        report.roundtrips, report.economy_cycles, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -976,16 +1049,24 @@ static void handle_key(const kittykb_event *event, game_state *game,
             game_load_store(store, game) : KILIXSTATE_NOT_INITIALIZED;
         if (loaded != KILIXSTATE_OK) set_status(game, "Load", loaded);
         else result = GAME_EVENT_CONFIRM;
-    } else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+    } else if (!repeat &&
+               (game->mode == GAME_MODE_INVENTORY ||
+                game->mode == GAME_MODE_SERVICE) &&
                kittykb_event_matches_key(event, '1'))
         result = game_apply_control(game, PLEB_CONTROL_USE);
-    else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+    else if (!repeat &&
+             (game->mode == GAME_MODE_INVENTORY ||
+              game->mode == GAME_MODE_SERVICE) &&
              kittykb_event_matches_key(event, '2'))
         result = game_apply_control(game, PLEB_CONTROL_GIVE);
-    else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+    else if (!repeat &&
+             (game->mode == GAME_MODE_INVENTORY ||
+              game->mode == GAME_MODE_SERVICE) &&
              kittykb_event_matches_key(event, '3'))
         result = game_apply_control(game, PLEB_CONTROL_DROP);
-    else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+    else if (!repeat &&
+             (game->mode == GAME_MODE_INVENTORY ||
+              game->mode == GAME_MODE_SERVICE) &&
              kittykb_event_matches_key(event, '4'))
         result = game_apply_control(game, PLEB_CONTROL_HELP);
     else if (event->key == KITTYKB_KEY_LEFT || event_letter(event, 'a'))
@@ -1155,7 +1236,8 @@ static void usage(const char *program)
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --fixture-test DIR | --audio-test | "
         "--graphics-test | --battle-replay-test | --field-replay-test | "
-        "--inventory-replay-test | --fixture-dump | "
+        "--inventory-replay-test | --service-replay-test | "
+        "--fixture-dump | "
         "--version]\n",
         program);
 }
@@ -1182,6 +1264,8 @@ int main(int argc, char **argv)
         return field_replay_test();
     if (argc == 2 && strcmp(argv[1], "--inventory-replay-test") == 0)
         return inventory_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--service-replay-test") == 0)
+        return service_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

@@ -1306,6 +1306,175 @@ static void draw_formation(ki_td_soft_renderer *renderer,
             label, palette->text, 1);
 }
 
+static const char *service_heading(pleb_service_kind service)
+{
+    switch (service) {
+    case PLEB_SERVICE_CHECKPOINT: return "CHECKPOINT PHONE + REMOTE DESK";
+    case PLEB_SERVICE_STORE: return "CORNER MART COUNTER";
+    case PLEB_SERVICE_BANK: return "NEIGHBORHOOD BANK";
+    case PLEB_SERVICE_STORAGE: return "PARCEL STORAGE";
+    case PLEB_SERVICE_LODGING: return "OVERNIGHT LODGING";
+    case PLEB_SERVICE_CLINIC: return "CONDITION CLINIC";
+    case PLEB_SERVICE_SPECIALIST: return "LUNAR SPECIALIST";
+    case PLEB_SERVICE_HINT: return "OBJECTIVE LANTERN";
+    case PLEB_SERVICE_NONE:
+    case PLEB_SERVICE_KIND_COUNT:
+        break;
+    }
+    return "SERVICE DESK";
+}
+
+static void draw_service(ki_td_soft_renderer *renderer,
+                         const ki_td_view *view,
+                         const game_state *game,
+                         const game_graphics *graphics,
+                         const render_palette *palette)
+{
+    const pleb_object_def *object = pleb_object(game->service_object);
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    kilix_ui_style style =
+        game_ui_style(palette, palette->panel, palette->accent);
+    static const int bank_amounts[] = {10, 50, 100};
+    char label[128];
+    const char *actions = "1 PRIMARY  2 SECONDARY  3 TERTIARY  4 HELP";
+    int row;
+    if (!object) return;
+    style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
+    kilix_ui_draw_panel(
+        renderer, view, (ki_td_rect){18, 34, 284, 128},
+        &style, NULL);
+    (void)draw_atlas_cell(
+        renderer, view, graphics,
+        GAME_GRAPHICS_INTERFACE, 0, 4,
+        20.0f, 36.0f, 280, 124,
+        game->high_contrast ? 0.12f : 0.25f);
+    text_at(
+        canvas, view, 46.0f, 39.0f,
+        service_heading(object->service), palette->accent, 2);
+    if (object->service == PLEB_SERVICE_STORE) {
+        int first = game->service_cursor > 3 ?
+                    game->service_cursor - 3 : 0;
+        for (row = 0; row < 6 && first + row < object->stock_count;
+             ++row) {
+            const pleb_store_entry *entry =
+                &object->stock[first + row];
+            const pleb_item_def *item = pleb_item(entry->item);
+            float y = 58.0f + (float)row * 14.0f;
+            bool selected = first + row == game->service_cursor;
+            if (selected)
+                ki_td_soft_fill_rect(
+                    renderer, view, 28.0f, y - 2.0f,
+                    264.0f, 13.0f, palette->accent, 0.34f);
+            (void)snprintf(
+                label, sizeof label,
+                "%c %-20.20s B$%d S$%d HAVE %d",
+                selected ? '>' : ' ',
+                item ? item->name : "?",
+                entry->buy_price, entry->sell_price,
+                game_inventory_quantity(
+                    game, game->service_owner, entry->item));
+            text_at(
+                canvas, view, 34.0f, y, label,
+                selected ? palette->accent : palette->text, 1);
+        }
+        actions = "1 BUY  2 SELL  3 BUY+EQUIP  4 COMPARE";
+    } else if (object->service == PLEB_SERVICE_BANK) {
+        int amount = game->service_cursor < 3 ?
+                     bank_amounts[game->service_cursor] : game->cash;
+        (void)snprintf(
+            label, sizeof label,
+            "CASH $%d       BANK $%d", game->cash,
+            game->bank_balance);
+        text_at(canvas, view, 55.0f, 64.0f,
+                label, palette->text, 2);
+        (void)snprintf(
+            label, sizeof label,
+            "TRANSFER: %s%s   BATTLE DEPOSIT: %s",
+            game->service_cursor >= 3 ? "ALL" : "$",
+            game->service_cursor >= 3 ? "" :
+            (amount == 10 ? "10" :
+             amount == 50 ? "50" : "100"),
+            game->auto_deposit ? "ON" : "OFF");
+        text_at(canvas, view, 42.0f, 94.0f,
+                label, palette->accent, 1);
+        actions = "1 DEPOSIT  2 WITHDRAW  3 AUTO  4 INFO";
+    } else if (object->service == PLEB_SERVICE_STORAGE ||
+               object->service == PLEB_SERVICE_CHECKPOINT) {
+        const pleb_item_def *item = pleb_item(game->service_cursor);
+        (void)snprintf(
+            label, sizeof label,
+            "%s // %s CARRIES %d",
+            game_party_name(game->service_owner),
+            item ? item->name : "?",
+            game_inventory_quantity(
+                game, game->service_owner,
+                game->service_cursor));
+        text_at(canvas, view, 35.0f, 61.0f,
+                label, palette->accent, 1);
+        (void)snprintf(
+            label, sizeof label,
+            "STORED %d // %d/%d STACKS // BANK $%d",
+            game->storage_inventory[game->service_cursor],
+            game_storage_used_slots(game), PLEB_STORAGE_SLOTS,
+            game->bank_balance);
+        text_at(canvas, view, 35.0f, 82.0f,
+                label, palette->text, 1);
+        if (object->service == PLEB_SERVICE_CHECKPOINT) {
+            (void)snprintf(
+                label, sizeof label,
+                "REMOTE CALLS %u/%u // DELIVERY $%d",
+                game->remote_service_uses,
+                (unsigned int)PLEB_REMOTE_SERVICE_LIMIT,
+                object->service_price);
+            text_at(canvas, view, 35.0f, 104.0f,
+                    label, palette->text, 1);
+            actions = "1 DEPOSIT  2 DELIVER  3 CONTACT  4 INFO";
+        } else {
+            text_at(
+                canvas, view, 35.0f, 104.0f,
+                "Stored lifecycles pause until retrieval.",
+                palette->text, 1);
+            actions = "1 STORE  2 RETRIEVE  3 POLICY  4 INFO";
+        }
+    } else if (object->service == PLEB_SERVICE_CLINIC ||
+               object->service == PLEB_SERVICE_SPECIALIST) {
+        const pleb_party_member *member =
+            &game->party[game->service_owner];
+        (void)snprintf(
+            label, sizeof label,
+            "%s // HP %d/%d PP %d/%d // %s",
+            game_party_name(game->service_owner),
+            member->hp, member->max_hp,
+            member->pp, member->max_pp,
+            game_condition_name(member->condition));
+        text_at(canvas, view, 35.0f, 68.0f,
+                label, palette->accent, 1);
+        (void)snprintf(
+            label, sizeof label,
+            "$%d PER PATIENT // LEFT/RIGHT SELECTS FRIEND",
+            object->service_price);
+        text_at(canvas, view, 35.0f, 94.0f,
+                label, palette->text, 1);
+        actions = "1 TREAT ONE  2 TREAT ALL  3 POLICY  4 INFO";
+    } else if (object->service == PLEB_SERVICE_HINT) {
+        text_at(
+            canvas, view, 45.0f, 69.0f,
+            "Hints follow the saved objective state.", palette->text, 1);
+        text_at(
+            canvas, view, 45.0f, 93.0f,
+            "ENTER reveals the current next lead.", palette->accent, 1);
+        actions = "ENTER HINT  4 INFO  ESC CLOSE";
+    }
+    ki_td_soft_fill_rect(
+        renderer, view, 27.0f, 143.0f, 266.0f, 13.0f,
+        palette->background, 0.92f);
+    (void)snprintf(
+        label, sizeof label, "%s // %s",
+        game_service_action_name(game->service_action), actions);
+    text_at(canvas, view, 31.0f, 146.0f,
+            label, palette->text, 1);
+}
+
 static void draw_travel(ki_td_soft_renderer *renderer,
                         const ki_td_view *view, const game_state *game,
                         const game_graphics *graphics,
@@ -1588,6 +1757,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         draw_formation(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_TRAVEL)
         draw_travel(renderer, &ui_view, game, graphics, &palette);
+    else if (game->mode == GAME_MODE_SERVICE)
+        draw_service(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_COMPLETE)
         draw_complete(renderer, &ui_view, graphics, &palette);
 
@@ -1597,9 +1768,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     text_at(canvas, &ui_view, 18.0f, 10.0f, GAME_PROFILE.title,
             palette.accent, title_scale(&ui_view));
     area = pleb_area(game->area);
-    (void)snprintf(status, sizeof status, "%.22s // CHAPTER %d // $%d",
+    (void)snprintf(status, sizeof status,
+                   "%.18s // CH %d // $%d B$%d",
                    area ? area->name : "NOWHERE", game->story_stage,
-                   game->cash);
+                   game->cash, game->bank_balance);
     text_at(canvas, &ui_view, 153.0f, 14.0f, status, palette.text, 1);
     if (game->mode == GAME_MODE_DIALOGUE) {
         char first[58];
@@ -1703,6 +1875,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     else if (game->mode == GAME_MODE_TRAVEL)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "UD DESTINATION ENTER FOLD T OR ESC CLOSE F5 SAVE",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_SERVICE)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "UD ITEM/AMOUNT LR PERSON 1-4 ACTION ENTER CONFIRM ESC CLOSE",
                 palette.text, 1);
     else
         text_at(canvas, &ui_view, 22.0f, 211.0f,

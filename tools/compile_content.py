@@ -16,6 +16,8 @@ ROWS = 12
 COLUMNS = 20
 MAX_AREA_GROUPS = 4
 MAX_DIALOGUE = 4
+MAX_STORE_STOCK = 8
+MAX_SERVICE_HINTS = 4
 MAX_ENEMIES = 3
 MIN_FIELD_ENEMIES = 7
 MAX_FIELD_ENEMIES = 8
@@ -156,6 +158,17 @@ SCRIPTS = {
     "arc": "PLEB_SCRIPT_ARC",
     "boss": "PLEB_SCRIPT_BOSS",
     "ending": "PLEB_SCRIPT_ENDING",
+    "service": "PLEB_SCRIPT_SERVICE",
+}
+SERVICES = {
+    "checkpoint_phone": "PLEB_SERVICE_CHECKPOINT",
+    "corner_mart_shop": "PLEB_SERVICE_STORE",
+    "neighborhood_bank": "PLEB_SERVICE_BANK",
+    "parcel_storage": "PLEB_SERVICE_STORAGE",
+    "overnight_lodging": "PLEB_SERVICE_LODGING",
+    "condition_clinic": "PLEB_SERVICE_CLINIC",
+    "specialist_care": "PLEB_SERVICE_SPECIALIST",
+    "objective_hint": "PLEB_SERVICE_HINT",
 }
 
 
@@ -782,28 +795,110 @@ def validate(data: object) -> dict:
             fail(f"{context}.leave_actor is invalid")
         if join_actor >= 0 and leave_actor >= 0:
             fail(f"{context} cannot join and leave a member together")
-        if obj.get("script") == "shop" and (
-            kind != "shop"
-            or reward_item < 0
-            or items[reward_item]["price"] <= 0
-            or "sellable" not in items[reward_item]["policies"]
-        ):
-            fail(f"{context} shop reward is invalid")
         service_id = obj.get("service_id")
         service_price = bounded_integer(
             obj, "service_price", 0, MAX_CASH
         )
-        if script == "rest":
+        service = SERVICES.get(service_id)
+        stock = obj.get("stock", [])
+        hints = obj.get("hints", [])
+        if not isinstance(stock, list) or len(stock) > MAX_STORE_STOCK:
+            fail(f"{context}.stock is invalid")
+        if not isinstance(hints, list) or len(hints) > MAX_SERVICE_HINTS:
+            fail(f"{context}.hints is invalid")
+        if script == "shop":
+            stock_ids: set[str] = set()
+            if (
+                kind != "shop"
+                or service != "PLEB_SERVICE_STORE"
+                or reward_item >= 0
+                or encounter_group >= 0
+                or not stock
+            ):
+                fail(f"{context} shop service metadata is invalid")
+            for entry in stock:
+                if not isinstance(entry, dict):
+                    fail(f"{context}.stock entries must be objects")
+                item_id = entry.get("item")
+                if (
+                    set(entry) != {"item", "buy_price", "sell_price"}
+                    or not isinstance(item_id, str)
+                    or item_id not in item_ids
+                    or item_id in stock_ids
+                    or "sellable" not in
+                        items[item_ids[item_id]]["policies"]
+                ):
+                    fail(f"{context}.stock contains an invalid item")
+                stock_ids.add(item_id)
+                buy_price = bounded_integer(
+                    entry, "buy_price", 1, MAX_CASH
+                )
+                sell_price = bounded_integer(
+                    entry, "sell_price", 1, MAX_CASH
+                )
+                if sell_price > buy_price:
+                    fail(f"{context}.stock refund exceeds purchase price")
+        elif script == "phone":
+            if (
+                kind != "phone"
+                or service != "PLEB_SERVICE_CHECKPOINT"
+                or service_price < 1
+                or reward_item >= 0
+                or encounter_group >= 0
+            ):
+                fail(f"{context} checkpoint service metadata is invalid")
+        elif script == "rest":
             if (
                 kind != "service"
-                or service_id != "overnight_lodging"
+                or service != "PLEB_SERVICE_LODGING"
                 or service_price < 1
                 or reward_item >= 0
                 or encounter_group >= 0
             ):
                 fail(f"{context} rest service metadata is invalid")
-        elif service_id is not None or service_price != 0:
+        elif script == "service":
+            if (
+                kind != "service"
+                or service not in {
+                    "PLEB_SERVICE_BANK",
+                    "PLEB_SERVICE_STORAGE",
+                    "PLEB_SERVICE_CLINIC",
+                    "PLEB_SERVICE_SPECIALIST",
+                    "PLEB_SERVICE_HINT",
+                }
+                or reward_item >= 0
+                or encounter_group >= 0
+            ):
+                fail(f"{context} service metadata is invalid")
+            if service in {
+                "PLEB_SERVICE_CLINIC",
+                "PLEB_SERVICE_SPECIALIST",
+            }:
+                if service_price < 1:
+                    fail(f"{context} care service needs a price")
+            elif service_price != 0:
+                fail(f"{context} free service has an unexpected price")
+            if service == "PLEB_SERVICE_HINT":
+                if (
+                    len(hints) < 3
+                    or not all(
+                        isinstance(hint, str) and hint for hint in hints
+                    )
+                ):
+                    fail(f"{context} needs three to four authored hints")
+            elif hints:
+                fail(f"{context} has hints but is not a hint service")
+        elif (
+            service_id is not None
+            or service_price != 0
+            or stock
+            or hints
+        ):
             fail(f"{context} has service metadata without a service script")
+        if script != "shop" and stock:
+            fail(f"{context}.stock is only valid for shops")
+        if service != "PLEB_SERVICE_HINT" and hints:
+            fail(f"{context}.hints is only valid for hint services")
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
 
@@ -1175,6 +1270,23 @@ def emit(data: dict, source_bytes: bytes) -> str:
         target = obj.get("target", [-1, 0, 0])
         dialogue = list(obj["dialogue"]) + [None] * (MAX_DIALOGUE - len(obj["dialogue"]))
         dialogue_c = ", ".join("NULL" if line is None else c_string(line) for line in dialogue)
+        stock = list(obj.get("stock", []))
+        stock_c = [
+            (
+                f"{{.item = {item_ids[entry['item']]}, "
+                f".buy_price = {entry['buy_price']}, "
+                f".sell_price = {entry['sell_price']}}}"
+            )
+            for entry in stock
+        ]
+        stock_c.extend(
+            "{.item = -1, .buy_price = 0, .sell_price = 0}"
+            for _ in range(MAX_STORE_STOCK - len(stock_c))
+        )
+        hints = list(obj.get("hints", []))
+        hints_c = [
+            c_string(hint) for hint in hints
+        ] + ["NULL"] * (MAX_SERVICE_HINTS - len(hints))
         lines.append("    {")
         lines.append(f"        .id = {c_string(obj['id'])}, .area = {obj['area']},")
         lines.append(f"        .x = {obj['position'][0]}, .y = {obj['position'][1]},")
@@ -1189,7 +1301,17 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(
             f"        .service_id = "
             f"{c_string(obj['service_id']) if obj.get('service_id') else 'NULL'}, "
+            f".service = "
+            f"{SERVICES.get(obj.get('service_id'), 'PLEB_SERVICE_NONE')}, "
             f".service_price = {integer(obj, 'service_price')},"
+        )
+        lines.append(
+            f"        .stock = {{{', '.join(stock_c)}}}, "
+            f".stock_count = {len(stock)},"
+        )
+        lines.append(
+            f"        .hints = {{{', '.join(hints_c)}}}, "
+            f".hint_count = {len(hints)},"
         )
         lines.append(f"        .dialogue = {{{dialogue_c}}}, .dialogue_count = {len(obj['dialogue'])}")
         lines.append("    },")

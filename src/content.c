@@ -533,6 +533,8 @@ bool pleb_content_validate(char *error, size_t error_size)
     }
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
+        int stock_index;
+        int hint_index;
         if (!pleb_area(object->area) || object->x < 0 ||
             object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
             object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
@@ -540,24 +542,119 @@ bool pleb_content_validate(char *error, size_t error_size)
             object->kind < PLEB_OBJECT_NPC ||
             object->kind > PLEB_OBJECT_ENDING ||
             object->script < PLEB_SCRIPT_DIALOGUE ||
-            object->script > PLEB_SCRIPT_ENDING ||
+            object->script > PLEB_SCRIPT_SERVICE ||
+            object->service < PLEB_SERVICE_NONE ||
+            object->service >= PLEB_SERVICE_KIND_COUNT ||
+            object->stock_count < 0 ||
+            object->stock_count > PLEB_MAX_STORE_STOCK ||
+            object->hint_count < 0 ||
+            object->hint_count > PLEB_MAX_SERVICE_HINTS ||
             object->join_actor < -1 ||
             object->join_actor >= PLEB_PARTY_COUNT ||
             object->leave_actor < -1 ||
             object->leave_actor >= PLEB_PARTY_COUNT ||
             (object->join_actor >= 0 && object->leave_actor >= 0))
             message = "compiled object is invalid";
-        else if (
-            object->script == PLEB_SCRIPT_REST ?
-            (object->kind != PLEB_OBJECT_SERVICE ||
-             !object->service_id ||
-             strcmp(object->service_id, "overnight_lodging") != 0 ||
-             object->service_price < 1 ||
-             object->reward_item != -1 ||
-             object->encounter_group != -1) :
-            (object->service_id != NULL ||
-             object->service_price != 0))
-            message = "compiled service object is invalid";
+        for (stock_index = 0;
+             !message && stock_index < PLEB_MAX_STORE_STOCK;
+             ++stock_index) {
+            const pleb_store_entry *entry =
+                &object->stock[stock_index];
+            if (stock_index < object->stock_count) {
+                const pleb_item_def *item = pleb_item(entry->item);
+                int previous;
+                if (!item || entry->buy_price < 1 ||
+                    entry->buy_price > PLEB_MAX_CASH ||
+                    entry->sell_price < 1 ||
+                    entry->sell_price > entry->buy_price ||
+                    (item->policies &
+                     (uint32_t)PLEB_ITEM_SELLABLE) == UINT32_C(0))
+                    message = "compiled store stock is invalid";
+                for (previous = 0;
+                     !message && previous < stock_index; ++previous)
+                    if (object->stock[previous].item == entry->item)
+                        message = "compiled store stock is duplicated";
+            } else if (entry->item != -1 ||
+                       entry->buy_price != 0 ||
+                       entry->sell_price != 0) {
+                message = "unused store stock is not canonical";
+            }
+        }
+        for (hint_index = 0;
+             !message && hint_index < PLEB_MAX_SERVICE_HINTS;
+             ++hint_index)
+            if ((hint_index < object->hint_count &&
+                 (!object->hints[hint_index] ||
+                  object->hints[hint_index][0] == '\0')) ||
+                (hint_index >= object->hint_count &&
+                 object->hints[hint_index] != NULL))
+                message = "compiled service hints are invalid";
+        if (!message && object->script == PLEB_SCRIPT_SHOP) {
+            if (object->kind != PLEB_OBJECT_SHOP ||
+                object->service != PLEB_SERVICE_STORE ||
+                !object->service_id ||
+                strcmp(object->service_id,
+                       "corner_mart_shop") != 0 ||
+                object->service_price != 0 ||
+                object->stock_count < 1 ||
+                object->hint_count != 0 ||
+                object->reward_item != -1 ||
+                object->encounter_group != -1)
+                message = "compiled shop service is invalid";
+        } else if (!message &&
+                   object->script == PLEB_SCRIPT_PHONE) {
+            if (object->kind != PLEB_OBJECT_PHONE ||
+                object->service != PLEB_SERVICE_CHECKPOINT ||
+                !object->service_id ||
+                strcmp(object->service_id,
+                       "checkpoint_phone") != 0 ||
+                object->service_price < 1 ||
+                object->stock_count != 0 ||
+                object->hint_count != 0 ||
+                object->reward_item != -1 ||
+                object->encounter_group != -1)
+                message = "compiled checkpoint service is invalid";
+        } else if (!message &&
+                   object->script == PLEB_SCRIPT_REST) {
+            if (object->kind != PLEB_OBJECT_SERVICE ||
+                object->service != PLEB_SERVICE_LODGING ||
+                !object->service_id ||
+                strcmp(object->service_id,
+                       "overnight_lodging") != 0 ||
+                object->service_price < 1 ||
+                object->stock_count != 0 ||
+                object->hint_count != 0 ||
+                object->reward_item != -1 ||
+                object->encounter_group != -1)
+                message = "compiled lodging service is invalid";
+        } else if (!message &&
+                   object->script == PLEB_SCRIPT_SERVICE) {
+            bool priced_care =
+                object->service == PLEB_SERVICE_CLINIC ||
+                object->service == PLEB_SERVICE_SPECIALIST;
+            if (object->kind != PLEB_OBJECT_SERVICE ||
+                object->service < PLEB_SERVICE_BANK ||
+                object->service > PLEB_SERVICE_HINT ||
+                object->service == PLEB_SERVICE_LODGING ||
+                !object->service_id ||
+                (priced_care ?
+                 object->service_price < 1 :
+                 object->service_price != 0) ||
+                object->stock_count != 0 ||
+                (object->service == PLEB_SERVICE_HINT ?
+                 object->hint_count < 3 :
+                 object->hint_count != 0) ||
+                object->reward_item != -1 ||
+                object->encounter_group != -1)
+                message = "compiled field service is invalid";
+        } else if (!message &&
+                   (object->service_id != NULL ||
+                    object->service != PLEB_SERVICE_NONE ||
+                    object->service_price != 0 ||
+                    object->stock_count != 0 ||
+                    object->hint_count != 0)) {
+            message = "non-service object has service metadata";
+        }
     }
     if (message && error && error_size)
         (void)snprintf(error, error_size, "%s", message);

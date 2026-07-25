@@ -505,12 +505,80 @@ controller inputs cover successful Use, Give, Drop, Help, Equip, modifier
 arming and depletion, cancellation, a full recipient, and forbidden key
 dropping. Six compare fixtures cover all four equipment slots, member
 restrictions, immunity/Resistance effects, and full replacement rollback. Two
-byte-exact v16 round trips plus twelve codec samples check canonical sparse and
+byte-exact v17 round trips plus twelve codec samples check canonical sparse and
 lifecycle encoding and malformed-state rejection.
+
+## Economy and service policy
+
+Cash on hand and bank balance are separate integers bounded by the same
+`0..999999` range. A bank desk deposits or withdraws `$10`, `$50`, `$100`, or
+the complete available side. Every transfer validates source funds and
+destination capacity before changing either balance. A persistent routing
+option sends battle income to the bank first; any portion that cannot fit
+falls back to carried cash. No service transaction creates an overdraft or
+silently discards a partial transfer.
+
+Store stock is authored per service object as an ordered list of item,
+purchase-price, and refund-price records. The compiler requires unique stock,
+sellable goods, positive prices, and a refund no greater than purchase price.
+Buying selects a joined recipient and is rejected before payment if that
+member cannot accept the stack. Selling succeeds only for configured,
+policy-approved goods actually carried by the selected member. Buy-and-equip
+stages the purchase, eligibility check, equip, and returned-equipment capacity
+as one operation. Help displays the posted prices and the same equipment delta
+used by the inventory screen.
+
+Parcel storage holds at most eight distinct personal-good stacks, with each
+count bounded at 99. Group keys and delivery-restricted goods are rejected.
+Storing or retrieving one unit first validates both the source and destination
+capacity. Transformation countdowns and repair progress pause while stored;
+the conservative remaining countdown and furthest repair progress survive
+stack merges in either direction. Removing the last stored unit clears its
+storage lifecycle record. Joining, leaving, or becoming unconscious does not
+alter storage.
+
+Checkpoint phones provide three successful remote operations between paid
+rests: deposit all carried cash that fits in the bank, deliver one eligible
+stored good to a selected joined member for the authored fee, or request the
+current objective contact. A failed deposit or delivery changes no cash,
+goods, allowance, or event state. Every phone records its exact walkable cell
+as the recovery checkpoint before opening the remote desk. Paid lodging resets
+the allowance and records its location.
+
+Ordinary clinic care restores current and target HP, restores PP, revives
+joined members, and clears ordinary negative conditions while preserving
+Inspired. Strange and Dizzy are explicitly refused there and handled by a
+separate specialist, which clears the unusual condition and guarantees at
+least one current and target HP. Either desk treats one selected member or all
+joined members needing that care; the complete per-patient price is checked
+before any treatment. A successful clinic transaction also records its
+location as the checkpoint.
+
+The objective service maps saved story progress into four authored hint bands:
+stage zero, stages one through two, stage three, and stage four or later. It
+does not mutate progress. The compiler requires every hint service to provide
+three or four nonempty entries, and the deterministic replay restores a saved
+stage before checking that its hint remains in the same band.
+
+Defeat clears the active encounter and transient defenses, returns the whole
+joined party and guest to the last valid checkpoint, restores each joined core
+member to half maximum HP and PP with conditions cleared, and restores the
+guest to half maximum HP. It removes `floor(carried cash / 2)` and increments
+the defeat counter. Bank funds, storage, party membership, campaign and object
+state, personal inventories, lifecycle state, and prior item consumption are
+preserved. The transition uses the same checked regrouping operation as doors
+and destination travel. A six-stage replay verifies this policy from story
+stage zero through five.
+
+The service replay covers all nine required groups in 658 operations: three
+store inventories, four bank scenarios, four storage scenarios, four care
+scenarios, four hint stages, three successful remote calls plus failure and
+refresh boundaries, six defeat stages, three exact/corrupt save boundaries,
+and 256 buy/refund economy cycles with periodic bank and storage transfers.
 
 ## Save policy
 
-Version 16 is a canonical 2048-byte little-endian payload. It stores the full
+Version 17 is a canonical 2048-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -543,12 +611,22 @@ counter, and 16 fixed lifecycle slots. A nonempty lifecycle slot is four bytes:
 are owner/item sorted and unique, must refer to an existing personal stack,
 and must carry at least one nonzero counter. Empty records are all-zero and may
 only trail nonempty records. Transform and repair values are checked against
-the referenced item's authored family and bounds. The canonical state uses
-1,091 bytes; all final 957 envelope bytes must be zero.
+the referenced item's authored family and bounds. The version-16 layout uses
+1,091 bytes and requires its final 957 envelope bytes to be zero.
+
+Version 17 appends 11 little-endian fields: bank balance; checkpoint area, X,
+and Y; defeat count; remote-service use count; battle-income routing; and
+service object, cursor, owner, and action. A saved service menu names a real
+service object, has a kind-appropriate cursor and joined owner, and returns to
+world mode; no transaction is pending or repeated when it loads. Eight final
+four-byte storage slots contain `(item + 1, count, transform age, repair
+progress)`. Nonempty records are ascending and unique, observe the authored
+storage policy and lifecycle bounds, and precede all-zero records. The
+version-17 state uses 1,167 bytes and requires its final 881 bytes to be zero.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. They consume no additional version-16 metadata and require no legacy
+state. They consume no additional version-17 metadata and require no legacy
 migration.
 
 The decoder dispatches only exact known layouts:
@@ -570,6 +648,8 @@ The decoder dispatches only exact known layouts:
 - v15: 1024-byte campaign state with sparse goods and head equipment
 - v16: 2048-byte campaign state with item modifiers, lifecycle counters, and
   rest progression
+- v17: 2048-byte campaign state with bank, storage, checkpoints, defeat count,
+  remote allowance, income routing, and resumable service menus
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -588,7 +668,10 @@ preserves its exact eight-item group and per-member counts plus menu state. V1
 through v14 initialize every head slot empty; v15 is the first layout to store
 head equipment. V1 through v13 select a joined menu owner, the next joined
 recipient, and Use. V1 through v15 initialize all armed modifiers, transform
-deadlines, repair progress, and the rest counter to empty defaults.
+deadlines, repair progress, and the rest counter to empty defaults. V1 through
+v16 initialize the bank and storage empty, remote use and defeat counts at
+zero, battle-income routing off, service mode inactive, and the restored player
+cell as the recovery checkpoint.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -603,8 +686,8 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v15
-preserve their role-practice mask. Each v1-v15 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v16
+preserve their role-practice mask. Each v1-v16 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
@@ -619,7 +702,11 @@ mismatched empty pairs, reserved packed-menu bits, invalid head ordinals, and
 equipment that violates its slot or member eligibility. Version 16 additionally
 rejects non-modifier selections, partial/gapped/duplicate lifecycle records,
 counters attached to the wrong family, out-of-range deadlines or progress, and
-nonzero expanded-envelope padding.
+nonzero expanded-envelope padding. Version 17 additionally rejects an invalid
+checkpoint, excess remote use, impossible service menu state, over-cap bank or
+storage counts, stored group or delivery-restricted goods, malformed storage
+lifecycle values, duplicate or descending storage IDs, storage gaps, and
+nonzero final padding.
 
 Standard-attack presentation uses a canonical inactive state of zero remaining
 ticks and actor/target `-1`. An active pose lasts at most 12 fixed updates and

@@ -77,6 +77,10 @@
 #define GAME_V16_USED_BYTES \
     (GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + \
      GAME_V16_LIFECYCLE_BYTES)
+#define GAME_V17_VERSION UINT32_C(17)
+#define GAME_V17_STORAGE_BYTES (PLEB_STORAGE_SLOTS * 4u)
+#define GAME_V17_USED_BYTES \
+    (GAME_V16_USED_BYTES + 11u * 4u + GAME_V17_STORAGE_BYTES)
 #define GAME_FIELD_CELL_COUNT \
     ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
@@ -170,14 +174,24 @@
 #define GAME_REPLAY_INVENTORY_POLICY UINT32_C(65536)
 #define GAME_REPLAY_INVENTORY_REST UINT32_C(131072)
 #define GAME_REPLAY_INVENTORY_ALL UINT32_C(262143)
+#define GAME_REPLAY_SERVICE_STORE UINT32_C(1)
+#define GAME_REPLAY_SERVICE_BANK UINT32_C(2)
+#define GAME_REPLAY_SERVICE_STORAGE UINT32_C(4)
+#define GAME_REPLAY_SERVICE_CARE UINT32_C(8)
+#define GAME_REPLAY_SERVICE_HINT UINT32_C(16)
+#define GAME_REPLAY_SERVICE_REMOTE UINT32_C(32)
+#define GAME_REPLAY_SERVICE_DEFEAT UINT32_C(64)
+#define GAME_REPLAY_SERVICE_SAVE UINT32_C(128)
+#define GAME_REPLAY_SERVICE_ECONOMY UINT32_C(256)
+#define GAME_REPLAY_SERVICE_ALL UINT32_C(511)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
-    (uint32_t)GAME_SAVE_VERSION == GAME_V16_VERSION,
-    "current save version must match the v16 codec");
+    (uint32_t)GAME_SAVE_VERSION == GAME_V17_VERSION,
+    "current save version must match the v17 codec");
 _Static_assert(
-    GAME_V16_USED_BYTES <= GAME_SAVE_BYTES,
-    "v16 save metadata must fit the fixed save payload");
+    GAME_V17_USED_BYTES <= GAME_SAVE_BYTES,
+    "v17 save metadata must fit the fixed save payload");
 _Static_assert(
     GAME_V15_USED_BYTES <= GAME_V15_BYTES,
     "v15 save metadata must fit its legacy payload");
@@ -506,6 +520,18 @@ const char *game_movement_mode_name(pleb_movement_mode mode)
     return definition ? definition->name : "?";
 }
 
+const char *game_service_action_name(pleb_service_action action)
+{
+    switch (action) {
+    case PLEB_SERVICE_PRIMARY: return "PRIMARY";
+    case PLEB_SERVICE_SECONDARY: return "SECONDARY";
+    case PLEB_SERVICE_TERTIARY: return "TERTIARY";
+    case PLEB_SERVICE_HELP: return "HELP";
+    case PLEB_SERVICE_ACTION_COUNT: break;
+    }
+    return "?";
+}
+
 static bool inventory_item_group_owned(int item)
 {
     const pleb_item_def *definition = pleb_item(item);
@@ -537,6 +563,16 @@ int game_inventory_used_slots(const game_state *game, int owner)
         if (!inventory_item_group_owned(item) &&
             game->personal_inventory[owner][item] > 0)
             used++;
+    return used;
+}
+
+int game_storage_used_slots(const game_state *game)
+{
+    int item;
+    int used = 0;
+    if (!game) return 0;
+    for (item = 0; item < PLEB_INVENTORY_COUNT; ++item)
+        if (game->storage_inventory[item] > 0) used++;
     return used;
 }
 
@@ -2154,6 +2190,8 @@ bool game_party_leave(game_state *game, int member_index)
         game->inventory_owner = replacement;
     if (game->inventory_target == member_index)
         game->inventory_target = replacement;
+    if (game->service_owner == member_index)
+        game->service_owner = replacement;
     if (game->inventory_verb == PLEB_INVENTORY_GIVE &&
         game->inventory_target == game->inventory_owner)
         game->inventory_target =
@@ -2395,8 +2433,10 @@ static bool level_member(pleb_party_member *member, int index)
 
 static void recover_party(game_state *game)
 {
-    const pleb_area_def *area = pleb_area(game->area);
-    bool defeated = game->mode == GAME_MODE_ENCOUNTER;
+    const pleb_area_def *area;
+    bool defeated =
+        game->mode == GAME_MODE_ENCOUNTER || !party_conscious(game);
+    int lost_cash = defeated ? game->cash / 2 : 0;
     int index;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         pleb_party_member *member = &game->party[index];
@@ -2423,14 +2463,36 @@ static void recover_party(game_state *game)
     clear_battle_defenses(game);
     clear_battle_log(game);
     clear_standard_attack(game);
-    if (defeated) game->last_battle_outcome = PLEB_BATTLE_OUTCOME_DEFEAT;
-    game->cash = game->cash > 5 ? game->cash - 5 : 0;
-    if (area)
+    if (defeated) {
+        game->last_battle_outcome = PLEB_BATTLE_OUTCOME_DEFEAT;
+        game->cash -= lost_cash;
+        game->defeat_count++;
+    }
+    area = pleb_area(game->checkpoint_area);
+    if (area &&
+        tile_walkable_in_area(
+            game->checkpoint_area,
+            game->checkpoint_x, game->checkpoint_y))
         (void)transition_party(
-            game, game->area, area->start_x, area->start_y);
-    else
+            game, game->checkpoint_area,
+            game->checkpoint_x, game->checkpoint_y);
+    else {
+        area = pleb_area(game->area);
+        if (area)
+            (void)transition_party(
+                game, game->area, area->start_x, area->start_y);
+        else
+            rejoin_followers(game);
+    }
+    if (!area)
         rejoin_followers(game);
-    set_message(game, "Mom picked everyone up. Five dollars vanished somehow.");
+    if (defeated)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Mom restores the party at its checkpoint; $%d cash is lost. Bank and stored goods stay safe.",
+            lost_cash);
+    else
+        set_message(game, "The party regroups at its last safe checkpoint.");
 }
 
 static bool story_flag_is_set(const game_state *game, int flag)
@@ -2513,7 +2575,15 @@ static bool grant_encounter_rewards(
         if (level_member(member, index)) leveled = true;
         refresh_member_psi(game, index);
     }
-    game->cash = capped_add(game->cash, cash, PLEB_MAX_CASH);
+    if (game->auto_deposit) {
+        int deposited = minimum_int(
+            cash, PLEB_MAX_CASH - game->bank_balance);
+        game->bank_balance += deposited;
+        game->cash = capped_add(
+            game->cash, cash - deposited, PLEB_MAX_CASH);
+    } else {
+        game->cash = capped_add(game->cash, cash, PLEB_MAX_CASH);
+    }
     if ((game->event_serial & UINT32_C(1)) == 0u) {
         int recipient = inventory_recipient(
             game, game->active_member, 0, 1);
@@ -3282,6 +3352,9 @@ void game_init(game_state *game)
     if (area) {
         game->player_x = area->start_x;
         game->player_y = area->start_y;
+        game->checkpoint_area = game->area;
+        game->checkpoint_x = area->start_x;
+        game->checkpoint_y = area->start_y;
     }
     game->cash = 18;
     game->rng = UINT32_C(0xb0a2d123);
@@ -3299,6 +3372,9 @@ void game_init(game_state *game)
     game->inventory_owner = 0;
     game->inventory_target = 1;
     game->inventory_verb = PLEB_INVENTORY_USE;
+    game->service_object = -1;
+    game->service_owner = 0;
+    game->service_action = PLEB_SERVICE_PRIMARY;
     game->selected_destination = 0;
     game->encounter_group = -1;
     game->dialogue_object = -1;
@@ -5093,6 +5169,10 @@ static game_event use_rest_service(
     if (game->guest.active)
         game->guest.hp = game->guest.max_hp;
     game->rest_count++;
+    game->remote_service_uses = 0u;
+    game->checkpoint_area = game->area;
+    game->checkpoint_x = game->player_x;
+    game->checkpoint_y = game->player_y;
     game->event_serial++;
     transformed = advance_item_transformations(game, false);
     repaired = advance_item_repairs(game);
@@ -5108,6 +5188,673 @@ static game_event use_rest_service(
         "REST #%u // HP/PP restored; $%d paid; %d transformed, %d repaired.",
         game->rest_count, object->service_price, transformed, repaired);
     return GAME_EVENT_HEAL;
+}
+
+static const pleb_object_def *active_service(
+    const game_state *game)
+{
+    const pleb_object_def *object;
+    if (!game || game->mode != GAME_MODE_SERVICE) return NULL;
+    object = pleb_object(game->service_object);
+    return object && object->service > PLEB_SERVICE_NONE &&
+           object->service < PLEB_SERVICE_KIND_COUNT ?
+           object : NULL;
+}
+
+static game_event open_service(
+    game_state *game, int object_index)
+{
+    const pleb_object_def *object = pleb_object(object_index);
+    int owner;
+    if (!game || !object ||
+        object->service <= PLEB_SERVICE_NONE ||
+        object->service >= PLEB_SERVICE_KIND_COUNT)
+        return GAME_EVENT_ERROR;
+    owner = game->selected_party;
+    if (owner < 0 || owner >= PLEB_PARTY_COUNT ||
+        (game->joined_mask &
+         (UINT32_C(1) << (unsigned int)owner)) == UINT32_C(0))
+        owner = first_joined(game);
+    if (owner < 0) return GAME_EVENT_ERROR;
+    game->mode = GAME_MODE_SERVICE;
+    game->return_mode = GAME_MODE_WORLD;
+    game->service_object = object_index;
+    game->service_cursor = 0;
+    game->service_owner = owner;
+    game->service_action = PLEB_SERVICE_PRIMARY;
+    set_message(
+        game,
+        "Service desk: arrows select, 1-4 choose an action, Enter confirms.");
+    return GAME_EVENT_CONFIRM;
+}
+
+static game_event close_service(game_state *game)
+{
+    if (!game || game->mode != GAME_MODE_SERVICE)
+        return GAME_EVENT_NONE;
+    game->mode = GAME_MODE_WORLD;
+    game->return_mode = GAME_MODE_WORLD;
+    game->service_object = -1;
+    game->service_cursor = 0;
+    game->service_owner = game->selected_party;
+    game->service_action = PLEB_SERVICE_PRIMARY;
+    set_message(game, "Service desk closed. No transaction is pending.");
+    return GAME_EVENT_CANCEL;
+}
+
+static const char *objective_hint(const game_state *game)
+{
+    size_t object_index;
+    if (!game) return "The objective signal is unavailable.";
+    for (object_index = 0u;
+         object_index < PLEB_OBJECT_COUNT; ++object_index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[object_index];
+        int hint_index;
+        if (object->service != PLEB_SERVICE_HINT ||
+            object->hint_count < 1)
+            continue;
+        hint_index =
+            game->story_stage <= 0 ? 0 :
+            game->story_stage <= 2 ? 1 :
+            game->story_stage <= 3 ? 2 :
+                                     3;
+        if (hint_index >= object->hint_count)
+            hint_index = object->hint_count - 1;
+        return object->hints[hint_index];
+    }
+    return "The objective signal is unavailable.";
+}
+
+static bool storage_can_add(
+    const game_state *game, int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    if (!game || !definition ||
+        inventory_item_group_owned(item) ||
+        item_has_policy(
+            definition, PLEB_ITEM_DELIVERY_RESTRICTED))
+        return false;
+    if (game->storage_inventory[item] > 0)
+        return game->storage_inventory[item] <
+               PLEB_ITEM_STACK_LIMIT;
+    return game_storage_used_slots(game) < PLEB_STORAGE_SLOTS;
+}
+
+static bool storage_put_one(
+    game_state *game, int owner, int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    uint8_t source_age;
+    uint8_t source_progress;
+    int previous_quantity;
+    if (!game || !definition ||
+        owner < 0 || owner >= PLEB_PARTY_COUNT ||
+        game_inventory_quantity(game, owner, item) < 1 ||
+        !storage_can_add(game, item))
+        return false;
+    source_age = game->item_age[owner][item];
+    source_progress = game->repair_progress[owner][item];
+    previous_quantity = game->storage_inventory[item];
+    if (!inventory_remove(game, owner, item, 1)) return false;
+    game->storage_inventory[item]++;
+    if (definition->family == PLEB_ITEM_FAMILY_TRANSFORMING)
+        game->storage_age[item] =
+            previous_quantity > 0 ?
+            (uint8_t)minimum_int(
+                (int)game->storage_age[item], (int)source_age) :
+            source_age;
+    if (definition->repair_result >= 0)
+        game->storage_repair_progress[item] =
+            previous_quantity > 0 ?
+            (uint8_t)maximum_int(
+                (int)game->storage_repair_progress[item],
+                (int)source_progress) :
+            source_progress;
+    return true;
+}
+
+static bool storage_get_one(
+    game_state *game, int owner, int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    uint8_t stored_age;
+    uint8_t stored_progress;
+    uint8_t target_age;
+    uint8_t target_progress;
+    int target_quantity;
+    if (!game || !definition ||
+        owner < 0 || owner >= PLEB_PARTY_COUNT ||
+        game->storage_inventory[item] < 1 ||
+        !inventory_can_add(game, owner, item, 1))
+        return false;
+    stored_age = game->storage_age[item];
+    stored_progress = game->storage_repair_progress[item];
+    target_age = game->item_age[owner][item];
+    target_progress = game->repair_progress[owner][item];
+    target_quantity = game->personal_inventory[owner][item];
+    if (!inventory_add(game, owner, item, 1)) return false;
+    game->storage_inventory[item]--;
+    if (definition->family == PLEB_ITEM_FAMILY_TRANSFORMING)
+        game->item_age[owner][item] =
+            target_quantity > 0 ?
+            (uint8_t)minimum_int(
+                (int)target_age, (int)stored_age) :
+            stored_age;
+    if (definition->repair_result >= 0)
+        game->repair_progress[owner][item] =
+            target_quantity > 0 ?
+            (uint8_t)maximum_int(
+                (int)target_progress, (int)stored_progress) :
+            stored_progress;
+    if (game->storage_inventory[item] == 0) {
+        game->storage_age[item] = UINT8_C(0);
+        game->storage_repair_progress[item] = UINT8_C(0);
+    }
+    return true;
+}
+
+static game_event service_store(game_state *game)
+{
+    const pleb_object_def *object = active_service(game);
+    const pleb_store_entry *entry;
+    const pleb_item_def *item;
+    game_state staged;
+    game_event equipped;
+    int owner;
+    if (!object || object->service != PLEB_SERVICE_STORE ||
+        object->stock_count < 1)
+        return GAME_EVENT_ERROR;
+    entry = &object->stock[game->service_cursor];
+    item = pleb_item(entry->item);
+    owner = game->service_owner;
+    if (!item || owner < 0 || owner >= PLEB_PARTY_COUNT)
+        return GAME_EVENT_ERROR;
+    if (game->service_action == PLEB_SERVICE_HELP) {
+        pleb_equipment_preview preview;
+        if (game_equipment_preview(game, owner, entry->item, &preview))
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s // BUY $%d SELL $%d // ATK %+d DEF %+d RES %+d.",
+                item->name, entry->buy_price, entry->sell_price,
+                preview.attack_after - preview.attack_before,
+                preview.defense_after - preview.defense_before,
+                preview.resistance_after - preview.resistance_before);
+        else
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s // BUY $%d SELL $%d // %s",
+                item->name, entry->buy_price, entry->sell_price,
+                item->description);
+        return GAME_EVENT_CONFIRM;
+    }
+    if (game->service_action == PLEB_SERVICE_SECONDARY) {
+        if (!item_has_policy(item, PLEB_ITEM_SELLABLE) ||
+            game_inventory_quantity(game, owner, entry->item) < 1) {
+            set_message(
+                game,
+                "The store only buys configured, sellable goods actually carried.");
+            return GAME_EVENT_ERROR;
+        }
+        if (game->cash > PLEB_MAX_CASH - entry->sell_price) {
+            set_message(game, "Cash is at its cap; the sale is not applied.");
+            return GAME_EVENT_ERROR;
+        }
+        staged = *game;
+        if (!inventory_remove(&staged, owner, entry->item, 1))
+            return GAME_EVENT_ERROR;
+        staged.cash += entry->sell_price;
+        staged.event_serial++;
+        if (!game_validate(&staged, NULL, 0u)) return GAME_EVENT_ERROR;
+        *game = staged;
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Sold %s from %s for the posted $%d refund.",
+            item->name, game_party_name(owner), entry->sell_price);
+        return GAME_EVENT_ITEM;
+    }
+    if (game->service_action != PLEB_SERVICE_PRIMARY &&
+        game->service_action != PLEB_SERVICE_TERTIARY)
+        return GAME_EVENT_ERROR;
+    if (game->cash < entry->buy_price) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s costs $%d; only $%d is carried.",
+            item->name, entry->buy_price, game->cash);
+        return GAME_EVENT_ERROR;
+    }
+    staged = *game;
+    if (!inventory_add(&staged, owner, entry->item, 1)) {
+        set_message(
+            game,
+            "Purchase rejected: that personal inventory has four occupied stacks.");
+        return GAME_EVENT_ERROR;
+    }
+    staged.cash -= entry->buy_price;
+    if (game->service_action == PLEB_SERVICE_TERTIARY) {
+        staged.selected_item = entry->item;
+        staged.inventory_owner = owner;
+        staged.inventory_target = owner;
+        equipped = use_inventory_item(&staged, false);
+        if (equipped != GAME_EVENT_EQUIP) {
+            set_message(
+                game,
+                "Equip-now rolled back: eligibility or return-space check failed.");
+            return GAME_EVENT_ERROR;
+        }
+    }
+    staged.event_serial++;
+    if (!game_validate(&staged, NULL, 0u)) return GAME_EVENT_ERROR;
+    *game = staged;
+    if (game->service_action == PLEB_SERVICE_TERTIARY)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Bought and equipped %s for %s at $%d.",
+            item->name, game_party_name(owner), entry->buy_price);
+    else
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Bought %s for $%d; %s carries it.",
+            item->name, entry->buy_price, game_party_name(owner));
+    return game->service_action == PLEB_SERVICE_TERTIARY ?
+           GAME_EVENT_EQUIP : GAME_EVENT_ITEM;
+}
+
+static int service_bank_amount(const game_state *game, bool withdraw)
+{
+    static const int amounts[] = {10, 50, 100};
+    if (!game) return 0;
+    if (game->service_cursor >= 3)
+        return withdraw ? game->bank_balance : game->cash;
+    return amounts[game->service_cursor];
+}
+
+static game_event service_bank(game_state *game)
+{
+    const pleb_object_def *object = active_service(game);
+    game_state staged;
+    int amount;
+    bool withdraw;
+    if (!object || object->service != PLEB_SERVICE_BANK)
+        return GAME_EVENT_ERROR;
+    if (game->service_action == PLEB_SERVICE_HELP) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "BANK // CASH $%d // BALANCE $%d // battle routing %s.",
+            game->cash, game->bank_balance,
+            game->auto_deposit ? "ON" : "OFF");
+        return GAME_EVENT_CONFIRM;
+    }
+    if (game->service_action == PLEB_SERVICE_TERTIARY) {
+        game->auto_deposit = !game->auto_deposit;
+        game->event_serial++;
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Remote battle-income deposit is now %s.",
+            game->auto_deposit ? "ON" : "OFF");
+        return GAME_EVENT_CONFIRM;
+    }
+    withdraw = game->service_action == PLEB_SERVICE_SECONDARY;
+    if (!withdraw && game->service_action != PLEB_SERVICE_PRIMARY)
+        return GAME_EVENT_ERROR;
+    amount = service_bank_amount(game, withdraw);
+    if (amount < 1) {
+        set_message(game, "That account side has nothing to transfer.");
+        return GAME_EVENT_ERROR;
+    }
+    if ((!withdraw &&
+         (game->cash < amount ||
+          game->bank_balance > PLEB_MAX_CASH - amount)) ||
+        (withdraw &&
+         (game->bank_balance < amount ||
+          game->cash > PLEB_MAX_CASH - amount))) {
+        set_message(
+            game,
+            "Bank transfer rejected: insufficient funds or destination cap.");
+        return GAME_EVENT_ERROR;
+    }
+    staged = *game;
+    if (withdraw) {
+        staged.bank_balance -= amount;
+        staged.cash += amount;
+    } else {
+        staged.cash -= amount;
+        staged.bank_balance += amount;
+    }
+    staged.event_serial++;
+    if (!game_validate(&staged, NULL, 0u)) return GAME_EVENT_ERROR;
+    *game = staged;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "%s $%d // CASH $%d // BANK $%d.",
+        withdraw ? "WITHDREW" : "DEPOSITED",
+        amount, game->cash, game->bank_balance);
+    return GAME_EVENT_CONFIRM;
+}
+
+static game_event service_storage(game_state *game)
+{
+    const pleb_object_def *object = active_service(game);
+    const pleb_item_def *item = pleb_item(game->service_cursor);
+    game_state staged;
+    int owner = game->service_owner;
+    if (!object || object->service != PLEB_SERVICE_STORAGE ||
+        !item)
+        return GAME_EVENT_ERROR;
+    if (game->service_action == PLEB_SERVICE_HELP) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s // %s HAS %d // STORAGE %d // %d/%d stacks.",
+            item->name, game_party_name(owner),
+            game_inventory_quantity(game, owner, game->service_cursor),
+            game->storage_inventory[game->service_cursor],
+            game_storage_used_slots(game), PLEB_STORAGE_SLOTS);
+        return GAME_EVENT_CONFIRM;
+    }
+    staged = *game;
+    if (game->service_action == PLEB_SERVICE_PRIMARY) {
+        if (!storage_put_one(
+                &staged, owner, game->service_cursor)) {
+            set_message(
+                game,
+                "Storage rejected that item: capacity, ownership, or delivery policy.");
+            return GAME_EVENT_ERROR;
+        }
+    } else if (game->service_action == PLEB_SERVICE_SECONDARY) {
+        if (!storage_get_one(
+                &staged, owner, game->service_cursor)) {
+            set_message(
+                game,
+                "Retrieval rejected: nothing stored or no personal slot fits.");
+            return GAME_EVENT_ERROR;
+        }
+    } else {
+        set_message(
+            game,
+            "Storage uses 1 STORE, 2 RETRIEVE, and 4 HELP.");
+        return GAME_EVENT_CONFIRM;
+    }
+    staged.event_serial++;
+    if (!game_validate(&staged, NULL, 0u)) return GAME_EVENT_ERROR;
+    *game = staged;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "%s one %s %s %s.",
+        game->service_action == PLEB_SERVICE_PRIMARY ?
+        "Stored" : "Retrieved",
+        item->name,
+        game->service_action == PLEB_SERVICE_PRIMARY ?
+        "from" : "for",
+        game_party_name(owner));
+    return GAME_EVENT_ITEM;
+}
+
+static bool condition_is_unusual(pleb_condition condition)
+{
+    return condition == PLEB_CONDITION_STRANGE ||
+           condition == PLEB_CONDITION_DIZZY;
+}
+
+static bool member_needs_care(
+    const pleb_party_member *member, bool specialist)
+{
+    if (!member) return false;
+    if (specialist)
+        return condition_is_unusual(member->condition);
+    if (condition_is_unusual(member->condition)) return false;
+    return member->hp < member->max_hp ||
+           member->target_hp < member->max_hp ||
+           member->pp < member->max_pp ||
+           (member->condition != PLEB_CONDITION_NONE &&
+            member->condition != PLEB_CONDITION_INSPIRED);
+}
+
+static void apply_member_care(
+    pleb_party_member *member, bool specialist)
+{
+    if (!member) return;
+    if (specialist) {
+        member->condition = PLEB_CONDITION_NONE;
+        member->hp = maximum_int(1, member->hp);
+        member->target_hp = maximum_int(1, member->target_hp);
+    } else {
+        member->hp = member->max_hp;
+        member->target_hp = member->max_hp;
+        member->pp = member->max_pp;
+        if (member->condition != PLEB_CONDITION_INSPIRED)
+            member->condition = PLEB_CONDITION_NONE;
+    }
+    member->guarding = false;
+}
+
+static game_event service_care(game_state *game)
+{
+    const pleb_object_def *object = active_service(game);
+    game_state staged;
+    bool specialist;
+    bool all;
+    int count = 0;
+    int index;
+    int total;
+    if (!object ||
+        (object->service != PLEB_SERVICE_CLINIC &&
+         object->service != PLEB_SERVICE_SPECIALIST))
+        return GAME_EVENT_ERROR;
+    specialist = object->service == PLEB_SERVICE_SPECIALIST;
+    if (game->service_action == PLEB_SERVICE_HELP ||
+        game->service_action == PLEB_SERVICE_TERTIARY) {
+        set_message(
+            game,
+            specialist ?
+            "SPECIALIST // cures STRANGE or DIZZY // 1 treats one, 2 treats all." :
+            "CLINIC // revives, restores HP/PP, cures ordinary conditions // 1 one, 2 all.");
+        return GAME_EVENT_CONFIRM;
+    }
+    all = game->service_action == PLEB_SERVICE_SECONDARY;
+    if (!all && game->service_action != PLEB_SERVICE_PRIMARY)
+        return GAME_EVENT_ERROR;
+    staged = *game;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        if ((staged.joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == UINT32_C(0) ||
+            (!all && index != staged.service_owner) ||
+            !member_needs_care(&staged.party[index], specialist))
+            continue;
+        apply_member_care(&staged.party[index], specialist);
+        count++;
+    }
+    if (count < 1) {
+        set_message(
+            game,
+            specialist ?
+            "No selected patient has an unusual condition." :
+            condition_is_unusual(
+                game->party[game->service_owner].condition) ?
+            "That condition requires the lunar specialist." :
+            "No selected patient needs ordinary clinic care.");
+        return GAME_EVENT_ERROR;
+    }
+    total = object->service_price * count;
+    if (game->cash < total) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Care costs $%d for %d patient%s; only $%d is carried.",
+            total, count, count == 1 ? "" : "s", game->cash);
+        return GAME_EVENT_ERROR;
+    }
+    staged.cash -= total;
+    staged.checkpoint_area = staged.area;
+    staged.checkpoint_x = staged.player_x;
+    staged.checkpoint_y = staged.player_y;
+    staged.event_serial++;
+    if (!game_validate(&staged, NULL, 0u)) return GAME_EVENT_ERROR;
+    *game = staged;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "%s treated %d patient%s for $%d.",
+        specialist ? "Specialist" : "Clinic",
+        count, count == 1 ? "" : "s", total);
+    return GAME_EVENT_HEAL;
+}
+
+static game_event service_remote(game_state *game)
+{
+    const pleb_object_def *object = active_service(game);
+    const pleb_item_def *item = pleb_item(game->service_cursor);
+    game_state staged;
+    int amount;
+    if (!object || object->service != PLEB_SERVICE_CHECKPOINT ||
+        !item)
+        return GAME_EVENT_ERROR;
+    if (game->service_action == PLEB_SERVICE_HELP) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "PHONE // %u/%u remote calls used // 1 DEPOSIT, 2 DELIVER $%d, 3 CONTACT.",
+            game->remote_service_uses,
+            (unsigned int)PLEB_REMOTE_SERVICE_LIMIT,
+            object->service_price);
+        return GAME_EVENT_CONFIRM;
+    }
+    if (game->remote_service_uses >=
+        PLEB_REMOTE_SERVICE_LIMIT) {
+        set_message(
+            game,
+            "Remote call limit reached. Lodging refreshes the service allowance.");
+        return GAME_EVENT_ERROR;
+    }
+    staged = *game;
+    if (game->service_action == PLEB_SERVICE_PRIMARY) {
+        amount = minimum_int(
+            staged.cash,
+            PLEB_MAX_CASH - staged.bank_balance);
+        if (amount < 1) {
+            set_message(
+                game,
+                "Remote deposit has no cash or bank capacity to move.");
+            return GAME_EVENT_ERROR;
+        }
+        staged.cash -= amount;
+        staged.bank_balance += amount;
+    } else if (game->service_action == PLEB_SERVICE_SECONDARY) {
+        if (staged.cash < object->service_price ||
+            !storage_get_one(
+                &staged, staged.service_owner,
+                staged.service_cursor)) {
+            set_message(
+                game,
+                "Delivery failed safely: check fee, storage, policy, and personal capacity.");
+            return GAME_EVENT_ERROR;
+        }
+        staged.cash -= object->service_price;
+        amount = object->service_price;
+    } else if (game->service_action == PLEB_SERVICE_TERTIARY) {
+        amount = 0;
+    } else {
+        return GAME_EVENT_ERROR;
+    }
+    staged.remote_service_uses++;
+    staged.event_serial++;
+    if (!game_validate(&staged, NULL, 0u)) return GAME_EVENT_ERROR;
+    *game = staged;
+    if (game->service_action == PLEB_SERVICE_PRIMARY)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Remote deposit moved $%d; bank balance is $%d.",
+            amount, game->bank_balance);
+    else if (game->service_action == PLEB_SERVICE_SECONDARY)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Delivered %s to %s for $%d.",
+            item->name, game_party_name(game->service_owner), amount);
+    else
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "CONTACT // %s", objective_hint(game));
+    return game->service_action == PLEB_SERVICE_SECONDARY ?
+           GAME_EVENT_ITEM : GAME_EVENT_CONFIRM;
+}
+
+static game_event resolve_service_action(game_state *game)
+{
+    const pleb_object_def *object = active_service(game);
+    if (!object) return GAME_EVENT_ERROR;
+    switch (object->service) {
+    case PLEB_SERVICE_CHECKPOINT:
+        return service_remote(game);
+    case PLEB_SERVICE_STORE:
+        return service_store(game);
+    case PLEB_SERVICE_BANK:
+        return service_bank(game);
+    case PLEB_SERVICE_STORAGE:
+        return service_storage(game);
+    case PLEB_SERVICE_CLINIC:
+    case PLEB_SERVICE_SPECIALIST:
+        return service_care(game);
+    case PLEB_SERVICE_HINT:
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "OBJECTIVE // %s", objective_hint(game));
+        return GAME_EVENT_DIALOGUE;
+    case PLEB_SERVICE_LODGING:
+    case PLEB_SERVICE_NONE:
+    case PLEB_SERVICE_KIND_COUNT:
+        break;
+    }
+    return GAME_EVENT_ERROR;
+}
+
+game_event game_service_select_action(
+    game_state *game, pleb_service_action action)
+{
+    if (!active_service(game) ||
+        action < PLEB_SERVICE_PRIMARY ||
+        action >= PLEB_SERVICE_ACTION_COUNT)
+        return GAME_EVENT_NONE;
+    game->service_action = action;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "%s service action selected. Enter confirms.",
+        game_service_action_name(action));
+    return GAME_EVENT_CONFIRM;
+}
+
+static game_event service_menu_move(
+    game_state *game, int dx, int dy)
+{
+    const pleb_object_def *object = active_service(game);
+    int cursor_count;
+    if (!object) return GAME_EVENT_NONE;
+    if (dx != 0 &&
+        (object->service == PLEB_SERVICE_STORE ||
+         object->service == PLEB_SERVICE_STORAGE ||
+         object->service == PLEB_SERVICE_CLINIC ||
+         object->service == PLEB_SERVICE_SPECIALIST ||
+         object->service == PLEB_SERVICE_CHECKPOINT)) {
+        game->service_owner = next_joined(
+            game, game->service_owner, dx > 0 ? 1 : -1);
+        game->selected_party = game->service_owner;
+    }
+    if (object->service == PLEB_SERVICE_STORE)
+        cursor_count = object->stock_count;
+    else if (object->service == PLEB_SERVICE_BANK)
+        cursor_count = 4;
+    else if (object->service == PLEB_SERVICE_STORAGE ||
+             object->service == PLEB_SERVICE_CHECKPOINT)
+        cursor_count = PLEB_INVENTORY_COUNT;
+    else
+        cursor_count = 1;
+    if (dy != 0 && cursor_count > 1) {
+        game->service_cursor =
+            (game->service_cursor +
+             (dy > 0 ? 1 : cursor_count - 1)) %
+            cursor_count;
+    } else if (dy != 0 &&
+               (object->service == PLEB_SERVICE_CLINIC ||
+                object->service == PLEB_SERVICE_SPECIALIST)) {
+        game->service_owner = next_joined(
+            game, game->service_owner, dy > 0 ? 1 : -1);
+        game->selected_party = game->service_owner;
+    }
+    return GAME_EVENT_CONFIRM;
 }
 
 static game_event resolve_object(game_state *game, int object_index)
@@ -5145,29 +5892,19 @@ static game_event resolve_object(game_state *game, int object_index)
         return GAME_EVENT_DOOR;
     }
     if (object->script == PLEB_SCRIPT_PHONE) {
-        set_message(game, "The phone records this exact point in the weirdness.");
+        game->checkpoint_area = game->area;
+        game->checkpoint_x = game->player_x;
+        game->checkpoint_y = game->player_y;
+        game->event_serial++;
+        if (open_service(game, object_index) == GAME_EVENT_ERROR)
+            return GAME_EVENT_ERROR;
         return GAME_EVENT_PHONE;
     }
     if (object->script == PLEB_SCRIPT_REST)
         return use_rest_service(game, object);
-    if (object->script == PLEB_SCRIPT_SHOP) {
-        reward = pleb_item(object->reward_item);
-        reward_owner = reward ?
-            inventory_recipient(
-                game, game->selected_party, object->reward_item, 1) : -1;
-        if (!reward || reward->price <= 0 || game->cash < reward->price ||
-            reward_owner < 0) {
-            set_message(game, "The cashier rejects that financial narrative.");
-            return GAME_EVENT_ERROR;
-        }
-        game->cash -= reward->price;
-        (void)inventory_add(
-            game, reward_owner, object->reward_item, 1);
-        (void)snprintf(game->message, sizeof game->message,
-                       "Bought %s for $%d; %s carries it.", reward->name,
-                       reward->price, game_party_name(reward_owner));
-        return GAME_EVENT_ITEM;
-    }
+    if (object->script == PLEB_SCRIPT_SHOP ||
+        object->script == PLEB_SCRIPT_SERVICE)
+        return open_service(game, object_index);
     if (object->script == PLEB_SCRIPT_BOSS) {
         return game_begin_group(game, object->encounter_group, object_index);
     }
@@ -5511,6 +6248,8 @@ game_event game_action(game_state *game)
                   PLEB_FORMATION_BACK : PLEB_FORMATION_FRONT);
     if (game->mode == GAME_MODE_TRAVEL)
         return confirm_travel(game);
+    if (game->mode == GAME_MODE_SERVICE)
+        return resolve_service_action(game);
     if (game->mode == GAME_MODE_COMPLETE) {
         const game_cinematic_def *cinematic;
         if (game->cinematic_index + 1 >= GAME_CINEMATIC_COUNT) {
@@ -5770,22 +6509,34 @@ game_event game_apply_control(game_state *game, pleb_control control)
     case PLEB_CONTROL_CANCEL: return game_back(game);
     case PLEB_CONTROL_INVENTORY: return game_toggle_inventory(game);
     case PLEB_CONTROL_USE:
-        return game->mode == GAME_MODE_INVENTORY ?
+        return game->mode == GAME_MODE_SERVICE ?
+            game_service_select_action(
+                game, PLEB_SERVICE_PRIMARY) :
+            game->mode == GAME_MODE_INVENTORY ?
             game_inventory_select_verb(
                 game, PLEB_INVENTORY_USE) :
             GAME_EVENT_NONE;
     case PLEB_CONTROL_GIVE:
-        return game->mode == GAME_MODE_INVENTORY ?
+        return game->mode == GAME_MODE_SERVICE ?
+            game_service_select_action(
+                game, PLEB_SERVICE_SECONDARY) :
+            game->mode == GAME_MODE_INVENTORY ?
             game_inventory_select_verb(
                 game, PLEB_INVENTORY_GIVE) :
             GAME_EVENT_NONE;
     case PLEB_CONTROL_DROP:
-        return game->mode == GAME_MODE_INVENTORY ?
+        return game->mode == GAME_MODE_SERVICE ?
+            game_service_select_action(
+                game, PLEB_SERVICE_TERTIARY) :
+            game->mode == GAME_MODE_INVENTORY ?
             game_inventory_select_verb(
                 game, PLEB_INVENTORY_DROP) :
             GAME_EVENT_NONE;
     case PLEB_CONTROL_HELP:
-        return game->mode == GAME_MODE_INVENTORY ?
+        return game->mode == GAME_MODE_SERVICE ?
+            game_service_select_action(
+                game, PLEB_SERVICE_HELP) :
+            game->mode == GAME_MODE_INVENTORY ?
             game_inventory_select_verb(
                 game, PLEB_INVENTORY_HELP) :
             GAME_EVENT_NONE;
@@ -5798,6 +6549,8 @@ game_event game_apply_control(game_state *game, pleb_control control)
         return game_formation_move(game, dx, dy);
     if (game->mode == GAME_MODE_TRAVEL)
         return game_travel_move(game, dy != 0 ? dy : dx);
+    if (game->mode == GAME_MODE_SERVICE)
+        return service_menu_move(game, dx, dy);
     if (game->mode == GAME_MODE_ENCOUNTER) {
         if (dx != 0) return game_target_next(game, dx);
         if (dy != 0) return game_cycle_psi(game, dy);
@@ -5885,6 +6638,8 @@ game_event game_back(game_state *game)
         return game_toggle_formation(game);
     if (game->mode == GAME_MODE_TRAVEL)
         return game_toggle_travel(game);
+    if (game->mode == GAME_MODE_SERVICE)
+        return close_service(game);
     if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
         game->cinematic_index = -1;
         set_message(game, "THE END? The mailboxes have filed an appeal.");
@@ -5918,6 +6673,10 @@ void game_autopilot(game_state *game)
     }
     if (game->mode == GAME_MODE_TRAVEL) {
         (void)game_toggle_travel(game);
+        return;
+    }
+    if (game->mode == GAME_MODE_SERVICE) {
+        (void)close_service(game);
         return;
     }
     if (game->mode == GAME_MODE_ENCOUNTER) {
@@ -6125,6 +6884,7 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     const char *message = NULL;
     uint32_t order_mask = 0u;
     int group_stack_count = 0;
+    int storage_stack_count = 0;
     int index;
     if (!game) message = "state pointer is null";
     if (!message && !pleb_content_validate(NULL, 0u))
@@ -6134,6 +6894,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                                             game->player_y))
         message = "player occupies a blocked tile";
     if (!message && (game->cash < 0 || game->cash > PLEB_MAX_CASH ||
+                     game->bank_balance < 0 ||
+                     game->bank_balance > PLEB_MAX_CASH ||
                      game->story_stage < 0 ||
                      game->story_stage > 20 || game->joined_mask == 0u ||
                      (game->joined_mask & ~PLEB_PARTY_MASK) != 0u ||
@@ -6141,6 +6903,14 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                       ~PLEB_ROLE_TUTORIAL_ALL) != 0u ||
                      (game->joined_mask & UINT32_C(1)) == 0u))
         message = "campaign progression is invalid";
+    if (!message &&
+        (!pleb_area(game->checkpoint_area) ||
+         !tile_walkable_in_area(
+             game->checkpoint_area,
+             game->checkpoint_x, game->checkpoint_y) ||
+         game->remote_service_uses >
+             PLEB_REMOTE_SERVICE_LIMIT))
+        message = "checkpoint or remote service state is invalid";
     if (!message &&
         (game->movement_mode < PLEB_MOVEMENT_WALK ||
          game->movement_mode > PLEB_MOVEMENT_PARCEL_SCOOTER ||
@@ -6253,6 +7023,7 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "selected party member has not joined";
     for (index = 0; !message && index < PLEB_INVENTORY_COUNT; ++index) {
         int owner;
+        const pleb_item_def *definition = pleb_item(index);
         bool group_owned = inventory_item_group_owned(index);
         if (game->group_inventory[index] < 0 ||
             game->group_inventory[index] > PLEB_ITEM_STACK_LIMIT ||
@@ -6280,10 +7051,37 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                      (uint8_t)pleb_item(index)->repair_threshold :
                  game->repair_progress[owner][index] != UINT8_C(0)))
                 message = "personal inventory quantity is invalid";
+        if (game->storage_inventory[index] < 0 ||
+            game->storage_inventory[index] >
+                PLEB_ITEM_STACK_LIMIT ||
+            (game->storage_inventory[index] > 0 &&
+             (group_owned ||
+              item_has_policy(
+                  definition,
+                  PLEB_ITEM_DELIVERY_RESTRICTED))) ||
+            (game->storage_inventory[index] == 0 &&
+             (game->storage_age[index] != UINT8_C(0) ||
+              game->storage_repair_progress[index] !=
+                  UINT8_C(0))) ||
+            (definition->family ==
+                 PLEB_ITEM_FAMILY_TRANSFORMING ?
+             game->storage_age[index] >
+                 (uint8_t)definition->transform_steps :
+             game->storage_age[index] != UINT8_C(0)) ||
+            (definition->repair_result >= 0 ?
+             game->storage_repair_progress[index] >
+                 (uint8_t)definition->repair_threshold :
+             game->storage_repair_progress[index] !=
+                 UINT8_C(0)))
+            message = "storage inventory state is invalid";
+        if (game->storage_inventory[index] > 0)
+            storage_stack_count++;
     }
     if (!message &&
         group_stack_count > (int)GAME_V15_GROUP_STACK_SLOTS)
         message = "group inventory exceeds its save slot capacity";
+    if (!message && storage_stack_count > PLEB_STORAGE_SLOTS)
+        message = "storage inventory exceeds its stack capacity";
     for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index)
         if (game_inventory_used_slots(game, index) >
             PLEB_PERSONAL_INVENTORY_SLOTS)
@@ -6354,7 +7152,7 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "temporary guest state is invalid";
     if (!message && !party_conscious(game)) message = "the party is unconscious";
     if (!message && (game->mode < GAME_MODE_WORLD ||
-                     game->mode > GAME_MODE_TRAVEL))
+                     game->mode > GAME_MODE_SERVICE))
         message = "game mode is invalid";
     if (!message && game->mode == GAME_MODE_TRAVEL &&
         (game->return_mode != GAME_MODE_WORLD ||
@@ -6363,6 +7161,42 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
              game, PLEB_MOVEMENT_MOON_TOKEN_FOLD) ||
          travel_is_interrupted(game)))
         message = "travel selection state is invalid";
+    if (!message) {
+        const pleb_object_def *service =
+            pleb_object(game->service_object);
+        bool active = game->mode == GAME_MODE_SERVICE;
+        int cursor_limit = 1;
+        if (active && service) {
+            if (service->service == PLEB_SERVICE_STORE)
+                cursor_limit = service->stock_count;
+            else if (service->service == PLEB_SERVICE_BANK)
+                cursor_limit = 4;
+            else if (service->service == PLEB_SERVICE_STORAGE ||
+                     service->service == PLEB_SERVICE_CHECKPOINT)
+                cursor_limit = PLEB_INVENTORY_COUNT;
+        }
+        if ((active &&
+             (!service ||
+              service->service <= PLEB_SERVICE_NONE ||
+              service->service >= PLEB_SERVICE_KIND_COUNT ||
+              service->service == PLEB_SERVICE_LODGING ||
+              service->area != game->area ||
+              game->return_mode != GAME_MODE_WORLD ||
+              game->service_cursor < 0 ||
+              game->service_cursor >= cursor_limit)) ||
+            (!active &&
+             (game->service_object != -1 ||
+              game->service_cursor != 0 ||
+              game->service_action != PLEB_SERVICE_PRIMARY)) ||
+            game->service_owner < 0 ||
+            game->service_owner >= PLEB_PARTY_COUNT ||
+            (game->joined_mask &
+             (UINT32_C(1) <<
+              (unsigned int)game->service_owner)) == UINT32_C(0) ||
+            game->service_action < PLEB_SERVICE_PRIMARY ||
+            game->service_action >= PLEB_SERVICE_ACTION_COUNT)
+            message = "service menu state is invalid";
+    }
     if (!message &&
         (game->last_battle_outcome < PLEB_BATTLE_OUTCOME_NONE ||
          game->last_battle_outcome >= PLEB_BATTLE_OUTCOME_COUNT ||
@@ -6693,6 +7527,7 @@ size_t game_save_encode(const game_state *game,
     uint16_t encoded_heads = UINT16_C(0);
     uint8_t inventory_state;
     size_t lifecycle_written = 0u;
+    size_t storage_written = 0u;
     int owner;
     int index;
     if (!game || !payload || !game_validate(game, NULL, 0u)) return 0u;
@@ -6867,7 +7702,38 @@ size_t game_save_encode(const game_state *game,
         write_byte(payload, &offset, UINT8_C(0));
         lifecycle_written++;
     }
-    return offset == GAME_V16_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    write_int(payload, &offset, game->bank_balance);
+    write_int(payload, &offset, game->checkpoint_area);
+    write_int(payload, &offset, game->checkpoint_x);
+    write_int(payload, &offset, game->checkpoint_y);
+    write_field(payload, &offset, game->defeat_count);
+    write_field(payload, &offset, game->remote_service_uses);
+    write_int(payload, &offset, game->auto_deposit ? 1 : 0);
+    write_int(payload, &offset, game->service_object);
+    write_int(payload, &offset, game->service_cursor);
+    write_int(payload, &offset, game->service_owner);
+    write_int(payload, &offset, (int)game->service_action);
+    for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
+        if (game->storage_inventory[index] < 1) continue;
+        if (storage_written >= PLEB_STORAGE_SLOTS) return 0u;
+        write_byte(payload, &offset, (uint8_t)(index + 1));
+        write_byte(
+            payload, &offset,
+            (uint8_t)game->storage_inventory[index]);
+        write_byte(payload, &offset, game->storage_age[index]);
+        write_byte(
+            payload, &offset,
+            game->storage_repair_progress[index]);
+        storage_written++;
+    }
+    while (storage_written < PLEB_STORAGE_SLOTS) {
+        write_byte(payload, &offset, UINT8_C(0));
+        write_byte(payload, &offset, UINT8_C(0));
+        write_byte(payload, &offset, UINT8_C(0));
+        write_byte(payload, &offset, UINT8_C(0));
+        storage_written++;
+    }
+    return offset == GAME_V17_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -7012,7 +7878,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 16.");
+    set_message(&restored, "Version-1 save migrated into campaign version 17.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -7107,7 +7973,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 16.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 17.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -7285,7 +8151,9 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
     int index;
     size_t padding;
     bool has_lifecycle_metadata =
-        expected_version == GAME_V16_VERSION;
+        expected_version >= GAME_V16_VERSION;
+    bool has_service_metadata =
+        expected_version >= GAME_V17_VERSION;
     if (!game || !payload ||
         payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
@@ -7690,10 +8558,95 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             previous_key = key;
         }
     }
+    if (has_service_metadata) {
+        bool empty_seen = false;
+        int previous_item = -1;
+        size_t slot;
+        if (!read_int(
+                payload, payload_size, &offset,
+                &restored.bank_balance) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.checkpoint_area) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.checkpoint_x) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.checkpoint_y) ||
+            !read_u32(
+                payload, payload_size, &offset,
+                &restored.defeat_count) ||
+            !read_u32(
+                payload, payload_size, &offset,
+                &restored.remote_service_uses) ||
+            !read_bool(
+                payload, payload_size, &offset,
+                &restored.auto_deposit) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.service_object) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.service_cursor) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.service_owner) ||
+            !read_int(payload, payload_size, &offset, &value))
+            return false;
+        restored.service_action = (pleb_service_action)value;
+        for (slot = 0u; slot < PLEB_STORAGE_SLOTS; ++slot) {
+            uint8_t encoded_item;
+            uint8_t quantity;
+            uint8_t age;
+            uint8_t progress;
+            if (!read_byte(
+                    payload, payload_size, &offset,
+                    &encoded_item) ||
+                !read_byte(
+                    payload, payload_size, &offset,
+                    &quantity) ||
+                !read_byte(payload, payload_size, &offset, &age) ||
+                !read_byte(
+                    payload, payload_size, &offset, &progress))
+                return false;
+            if (encoded_item == UINT8_C(0)) {
+                if (quantity != UINT8_C(0) ||
+                    age != UINT8_C(0) ||
+                    progress != UINT8_C(0))
+                    return false;
+                empty_seen = true;
+                continue;
+            }
+            index = (int)encoded_item - 1;
+            if (empty_seen ||
+                index < 0 || index >= PLEB_INVENTORY_COUNT ||
+                index <= previous_item ||
+                quantity == UINT8_C(0))
+                return false;
+            restored.storage_inventory[index] = (int)quantity;
+            restored.storage_age[index] = age;
+            restored.storage_repair_progress[index] = progress;
+            previous_item = index;
+        }
+    } else {
+        restored.checkpoint_area = restored.area;
+        restored.checkpoint_x = restored.player_x;
+        restored.checkpoint_y = restored.player_y;
+        restored.service_object = -1;
+        restored.service_cursor = 0;
+        restored.service_owner =
+            restored.selected_party >= 0 &&
+            restored.selected_party < PLEB_PARTY_COUNT ?
+            restored.selected_party : first_joined(&restored);
+        restored.service_action = PLEB_SERVICE_PRIMARY;
+    }
     restored.quit = false;
     if (!has_field_metadata)
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_lifecycle_metadata ?
+    if (offset != (has_service_metadata ?
+                       GAME_V17_USED_BYTES :
+                   has_lifecycle_metadata ?
                        GAME_V16_USED_BYTES :
                    has_sparse_inventory_metadata ?
                        GAME_V15_USED_BYTES :
@@ -7725,8 +8678,14 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         set_message(
             &restored,
             "Destination Fold restored with the selected route intact.");
+    } else if (restored.mode == GAME_MODE_SERVICE) {
+        set_message(
+            &restored,
+            "Service desk restored with no transaction repeated.");
     } else {
         set_message(&restored,
+                    has_service_metadata ?
+                    "Campaign version 17 restored with service economy state." :
                     has_lifecycle_metadata ?
                     "Campaign version 16 restored with item lifecycles." :
                     has_sparse_inventory_metadata ?
@@ -7874,6 +8833,15 @@ static bool decode_v16(game_state *game, const uint8_t *payload,
                          true, true, true, true);
 }
 
+static bool decode_v17(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V17_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true, true, true);
+}
+
 typedef struct save_decode_context {
     game_state *game;
     const uint8_t *payload;
@@ -7998,6 +8966,13 @@ static bool migrate_v16(kilixstate_reader *reader, void *context)
         decode_v16(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v17(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v17(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -8017,7 +8992,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V13_VERSION, GAME_V13_BYTES - 4u, false, migrate_v13},
         {GAME_V14_VERSION, GAME_V14_BYTES - 4u, false, migrate_v14},
         {GAME_V15_VERSION, GAME_V15_BYTES - 4u, false, migrate_v15},
-        {GAME_V16_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v16}
+        {GAME_V16_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v16},
+        {GAME_V17_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v17}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -8058,10 +9034,10 @@ static void finish_dialogue(game_state *game)
 static bool interact_object_for_test(game_state *game, int object_index)
 {
     const pleb_object_def *object = pleb_object(object_index);
-    if (!object) return false;
-    game->area = object->area;
-    game->player_x = object->x;
-    game->player_y = object->y;
+    if (!object ||
+        !relocate_party(
+            game, object->area, object->x, object->y))
+        return false;
     if (game_action(game) == GAME_EVENT_ERROR) return false;
     finish_dialogue(game);
     return game->mode != GAME_MODE_DIALOGUE;
@@ -8534,6 +9510,9 @@ static bool field_transition_fuzz(
                 return fail_test(
                     error, error_size,
                     "field transition fuzz could not stage recovery");
+            game.checkpoint_area = source;
+            game.checkpoint_x = source_area->start_x;
+            game.checkpoint_y = source_area->start_y;
             previous_serial = game.event_serial;
             for (member = 0; member < PLEB_PARTY_COUNT; ++member)
                 if ((game.joined_mask &
@@ -11166,6 +12145,767 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     return true;
 }
 
+static int service_stock_index(
+    const pleb_object_def *object, int item)
+{
+    int index;
+    if (!object || object->service != PLEB_SERVICE_STORE)
+        return -1;
+    for (index = 0; index < object->stock_count; ++index)
+        if (object->stock[index].item == item) return index;
+    return -1;
+}
+
+bool game_service_replay_test(pleb_service_replay_report *report,
+                              char *error, size_t error_size)
+{
+    pleb_service_replay_report result = {0};
+    game_state game;
+    game_state restored;
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t roundtrip[GAME_SAVE_BYTES];
+    char hint_zero[128];
+    char hint_two[128];
+    char hint_four[128];
+    int cashier = pleb_object_index("cashier");
+    int condiment = pleb_object_index("condiment_counter");
+    int bank = pleb_object_index("neighborhood_atm");
+    int storage = pleb_object_index("parcel_counter");
+    int clinic = pleb_object_index("condition_clinic");
+    int specialist = pleb_object_index("lunar_specialist");
+    int hint = pleb_object_index("hint_lantern");
+    int phone = pleb_object_index("maple_phone");
+    int lodging = pleb_object_index("receipt_motel");
+    int hero = pleb_item_index("hero_sandwich");
+    int juice = pleb_item_index("fizzy_juice");
+    int bat = pleb_item_index("bent_bat");
+    int bus_pass = pleb_item_index("bus_pass");
+    int dough = pleb_item_index("pocket_dough");
+    int bread = pleb_item_index("pocket_bread");
+    int broken = pleb_item_index("busted_beeper");
+    int index;
+    int before;
+
+    result.hash = UINT32_C(0x811c9dc5);
+    if (cashier < 0 || condiment < 0 || bank < 0 ||
+        storage < 0 || clinic < 0 || specialist < 0 ||
+        hint < 0 || phone < 0 || lodging < 0 ||
+        hero < 0 || juice < 0 || bat < 0 || bus_pass < 0 ||
+        dough < 0 || bread < 0 || broken < 0)
+        return fail_test(
+            error, error_size,
+            "service replay stable ids are incomplete");
+
+    game_init(&game);
+    (void)memset(
+        game.personal_inventory, 0,
+        sizeof game.personal_inventory);
+    (void)memset(game.item_age, 0, sizeof game.item_age);
+    (void)memset(
+        game.repair_progress, 0,
+        sizeof game.repair_progress);
+    game.cash = 100;
+    if (!interact_object_for_test(&game, cashier) ||
+        game.mode != GAME_MODE_SERVICE ||
+        game.service_object != cashier ||
+        game_apply_control(
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_ITEM ||
+        game.personal_inventory[PLEB_ROLE_KID][hero] != 1 ||
+        game.cash != 92)
+        return fail_test(
+            error, error_size,
+            "multi-stock purchase path failed");
+    result.store_transactions++;
+    result.operations++;
+    if (game_apply_control(
+            &game, PLEB_CONTROL_GIVE) != GAME_EVENT_CONFIRM ||
+        game_apply_control(
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_ITEM ||
+        game.personal_inventory[PLEB_ROLE_KID][hero] != 0 ||
+        game.cash != 96)
+        return fail_test(
+            error, error_size,
+            "posted-price refund path failed");
+    result.store_transactions++;
+    result.operations += 2;
+    for (index = 0; index < 3; ++index)
+        if (game_apply_control(
+                &game, PLEB_CONTROL_DOWN) !=
+            GAME_EVENT_CONFIRM)
+            return fail_test(
+                error, error_size,
+                "store controller could not reach equipment");
+    if (game.service_cursor !=
+            service_stock_index(pleb_object(cashier), bat) ||
+        game_apply_control(
+            &game, PLEB_CONTROL_DROP) != GAME_EVENT_CONFIRM ||
+        game_apply_control(
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_EQUIP ||
+        game.party[PLEB_ROLE_KID].weapon != bat ||
+        game.personal_inventory[PLEB_ROLE_KID][bat] != 0 ||
+        game.cash != 78)
+        return fail_test(
+            error, error_size,
+            "transactional equip-now path failed");
+    result.store_transactions++;
+    result.operations += 5;
+    game.service_cursor =
+        service_stock_index(pleb_object(cashier), juice);
+    game.service_action = PLEB_SERVICE_PRIMARY;
+    game.cash = 0;
+    before = game.personal_inventory[PLEB_ROLE_KID][juice];
+    if (service_store(&game) != GAME_EVENT_ERROR ||
+        game.personal_inventory[PLEB_ROLE_KID][juice] != before)
+        return fail_test(
+            error, error_size,
+            "unaffordable purchase changed state");
+    result.operations++;
+    game.cash = 100;
+    (void)memset(
+        game.personal_inventory[PLEB_ROLE_KID], 0,
+        sizeof game.personal_inventory[PLEB_ROLE_KID]);
+    (void)memset(
+        game.item_age[PLEB_ROLE_KID], 0,
+        sizeof game.item_age[PLEB_ROLE_KID]);
+    (void)memset(
+        game.repair_progress[PLEB_ROLE_KID], 0,
+        sizeof game.repair_progress[PLEB_ROLE_KID]);
+    for (index = 0; index < PLEB_PERSONAL_INVENTORY_SLOTS;
+         ++index)
+        if (!inventory_add(
+                &game, PLEB_ROLE_KID,
+                index == 1 ? 10 : index, 1))
+            return fail_test(
+                error, error_size,
+                "full-purchase setup exceeded capacity");
+    if (service_store(&game) != GAME_EVENT_ERROR ||
+        game_inventory_used_slots(
+            &game, PLEB_ROLE_KID) !=
+            PLEB_PERSONAL_INVENTORY_SLOTS ||
+        service_stock_index(
+            pleb_object(cashier), bus_pass) != -1)
+        return fail_test(
+            error, error_size,
+            "full or restricted purchase policy failed");
+    if (pleb_object(cashier)->stock[
+            service_stock_index(
+                pleb_object(cashier), hero)].buy_price != 8 ||
+        pleb_object(condiment)->stock[
+            service_stock_index(
+                pleb_object(condiment), hero)].buy_price != 9)
+        return fail_test(
+            error, error_size,
+            "multiple store inventories lost authored prices");
+    result.operations += 3;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_STORE;
+
+    game_init(&game);
+    game.cash = 200;
+    if (!interact_object_for_test(&game, bank) ||
+        game.mode != GAME_MODE_SERVICE ||
+        service_bank(&game) != GAME_EVENT_CONFIRM ||
+        game.cash != 190 || game.bank_balance != 10)
+        return fail_test(
+            error, error_size,
+            "bank deposit failed");
+    result.bank_transactions++;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (service_bank(&game) != GAME_EVENT_CONFIRM ||
+        game.cash != 200 || game.bank_balance != 0)
+        return fail_test(
+            error, error_size,
+            "bank withdrawal failed");
+    result.bank_transactions++;
+    game.service_action = PLEB_SERVICE_PRIMARY;
+    game.cash = 5;
+    if (service_bank(&game) != GAME_EVENT_ERROR ||
+        game.cash != 5 || game.bank_balance != 0)
+        return fail_test(
+            error, error_size,
+            "bank accepted an insufficient transfer");
+    game.cash = 10;
+    game.bank_balance = PLEB_MAX_CASH - 5;
+    if (service_bank(&game) != GAME_EVENT_ERROR ||
+        game.cash != 10 ||
+        game.bank_balance != PLEB_MAX_CASH - 5)
+        return fail_test(
+            error, error_size,
+            "bank cap did not reject an exact transfer");
+    game.cash = 0;
+    game.bank_balance = 0;
+    game.service_action = PLEB_SERVICE_TERTIARY;
+    if (service_bank(&game) != GAME_EVENT_CONFIRM ||
+        !game.auto_deposit)
+        return fail_test(
+            error, error_size,
+            "battle-income routing toggle failed");
+    before = game.bank_balance;
+    if (grant_encounter_rewards(
+            &game, 10, 0, false, NULL, NULL) ||
+        game.bank_balance != before + 10 ||
+        game.cash != 0)
+        return fail_test(
+            error, error_size,
+            "battle income did not reach the bank");
+    result.bank_transactions += 2;
+    result.operations += 6;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_BANK;
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+        return fail_test(
+            error, error_size,
+            "storage setup could not join Beryl");
+    (void)memset(
+        game.personal_inventory, 0,
+        sizeof game.personal_inventory);
+    (void)memset(game.item_age, 0, sizeof game.item_age);
+    (void)memset(
+        game.repair_progress, 0,
+        sizeof game.repair_progress);
+    if (!inventory_add(
+            &game, PLEB_ROLE_KID, dough, 1))
+        return fail_test(
+            error, error_size,
+            "storage lifecycle setup failed");
+    game.item_age[PLEB_ROLE_KID][dough] = UINT8_C(3);
+    if (!interact_object_for_test(&game, storage))
+        return fail_test(
+            error, error_size,
+            "parcel storage could not open");
+    game.service_cursor = dough;
+    if (service_storage(&game) != GAME_EVENT_ITEM ||
+        game.personal_inventory[PLEB_ROLE_KID][dough] != 0 ||
+        game.storage_inventory[dough] != 1 ||
+        game.storage_age[dough] != UINT8_C(3))
+        return fail_test(
+            error, error_size,
+            "storage did not preserve a paused lifecycle");
+    result.storage_transfers++;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (service_storage(&game) != GAME_EVENT_ITEM ||
+        game.personal_inventory[PLEB_ROLE_KID][dough] != 1 ||
+        game.item_age[PLEB_ROLE_KID][dough] != UINT8_C(3) ||
+        game.storage_inventory[dough] != 0)
+        return fail_test(
+            error, error_size,
+            "storage retrieval lost lifecycle state");
+    result.storage_transfers++;
+    if (!inventory_add(
+            &game, PLEB_ROLE_KID, broken, 1))
+        return fail_test(
+            error, error_size,
+            "restricted storage setup failed");
+    game.service_cursor = broken;
+    game.service_action = PLEB_SERVICE_PRIMARY;
+    if (service_storage(&game) != GAME_EVENT_ERROR ||
+        game.storage_inventory[broken] != 0)
+        return fail_test(
+            error, error_size,
+            "delivery-restricted gadget entered storage");
+    (void)memset(
+        game.storage_inventory, 0,
+        sizeof game.storage_inventory);
+    (void)memset(
+        game.storage_age, 0, sizeof game.storage_age);
+    (void)memset(
+        game.storage_repair_progress, 0,
+        sizeof game.storage_repair_progress);
+    for (index = 0; index < PLEB_STORAGE_SLOTS; ++index)
+        game.storage_inventory[
+            (int[]){0, 1, 2, 3, 4, 5, 8, 9}[index]] = 1;
+    if (!inventory_add(
+            &game, PLEB_ROLE_KID, 10, 1)) {
+        return fail_test(
+            error, error_size,
+            "full storage source setup failed");
+    }
+    game.service_cursor = 10;
+    if (service_storage(&game) != GAME_EVENT_ERROR ||
+        game_storage_used_slots(&game) != PLEB_STORAGE_SLOTS)
+        return fail_test(
+            error, error_size,
+            "ninth storage stack was accepted");
+    (void)memset(
+        game.storage_inventory, 0,
+        sizeof game.storage_inventory);
+    (void)memset(
+        game.personal_inventory[PLEB_ROLE_KID], 0,
+        sizeof game.personal_inventory[PLEB_ROLE_KID]);
+    (void)memset(
+        game.item_age[PLEB_ROLE_KID], 0,
+        sizeof game.item_age[PLEB_ROLE_KID]);
+    (void)memset(
+        game.repair_progress[PLEB_ROLE_KID], 0,
+        sizeof game.repair_progress[PLEB_ROLE_KID]);
+    for (index = 0; index < PLEB_PERSONAL_INVENTORY_SLOTS;
+         ++index)
+        if (!inventory_add(
+                &game, PLEB_ROLE_KID, index, 1))
+            return fail_test(
+                error, error_size,
+                "full retrieval recipient setup failed");
+    game.storage_inventory[bread] = 1;
+    game.service_cursor = bread;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (service_storage(&game) != GAME_EVENT_ERROR ||
+        game.storage_inventory[bread] != 1)
+        return fail_test(
+            error, error_size,
+            "full recipient accepted a storage retrieval");
+    (void)memset(
+        game.personal_inventory[PLEB_ROLE_INVENTOR], 0,
+        sizeof game.personal_inventory[PLEB_ROLE_INVENTOR]);
+    if (!inventory_add(
+            &game, PLEB_ROLE_INVENTOR, juice, 1))
+        return fail_test(
+            error, error_size,
+            "join/leave storage setup failed");
+    game.service_owner = PLEB_ROLE_INVENTOR;
+    game.service_cursor = juice;
+    game.service_action = PLEB_SERVICE_PRIMARY;
+    if (service_storage(&game) != GAME_EVENT_ITEM ||
+        close_service(&game) != GAME_EVENT_CANCEL ||
+        !game_party_leave(&game, PLEB_ROLE_INVENTOR) ||
+        game.storage_inventory[juice] != 1 ||
+        !game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !interact_object_for_test(&game, storage))
+        return fail_test(
+            error, error_size,
+            "stored goods did not survive party leave/rejoin");
+    game.service_owner = PLEB_ROLE_INVENTOR;
+    game.service_cursor = juice;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (service_storage(&game) != GAME_EVENT_ITEM ||
+        game.personal_inventory[PLEB_ROLE_INVENTOR][juice] != 1)
+        return fail_test(
+            error, error_size,
+            "rejoined member could not retrieve stored goods");
+    result.storage_transfers += 2;
+    result.operations += 10;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_STORAGE;
+
+    game_init(&game);
+    game.cash = 100;
+    game.party[PLEB_ROLE_KID].hp = 0;
+    game.party[PLEB_ROLE_KID].target_hp = 0;
+    game.party[PLEB_ROLE_KID].pp = 0;
+    game.party[PLEB_ROLE_KID].condition =
+        PLEB_CONDITION_BLUE;
+    if (!interact_object_for_test(&game, clinic) ||
+        service_care(&game) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].hp !=
+            game.party[PLEB_ROLE_KID].max_hp ||
+        game.party[PLEB_ROLE_KID].pp !=
+            game.party[PLEB_ROLE_KID].max_pp ||
+        game.party[PLEB_ROLE_KID].condition !=
+            PLEB_CONDITION_NONE ||
+        game.cash != 92)
+        return fail_test(
+            error, error_size,
+            "ordinary clinic care failed");
+    result.treatments++;
+    game.party[PLEB_ROLE_KID].condition =
+        PLEB_CONDITION_STRANGE;
+    before = game.cash;
+    if (service_care(&game) != GAME_EVENT_ERROR ||
+        game.cash != before ||
+        game.party[PLEB_ROLE_KID].condition !=
+            PLEB_CONDITION_STRANGE)
+        return fail_test(
+            error, error_size,
+            "ordinary clinic changed an unusual condition");
+    if (close_service(&game) != GAME_EVENT_CANCEL ||
+        !interact_object_for_test(&game, specialist) ||
+        service_care(&game) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].condition !=
+            PLEB_CONDITION_NONE ||
+        game.cash != 78)
+        return fail_test(
+            error, error_size,
+            "specialist care failed");
+    result.treatments++;
+    game.party[PLEB_ROLE_KID].condition =
+        PLEB_CONDITION_DIZZY;
+    game.party[PLEB_ROLE_PAL].condition =
+        PLEB_CONDITION_STRANGE;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (service_care(&game) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].condition !=
+            PLEB_CONDITION_NONE ||
+        game.party[PLEB_ROLE_PAL].condition !=
+            PLEB_CONDITION_NONE ||
+        game.cash != 50)
+        return fail_test(
+            error, error_size,
+            "atomic all-party specialist care failed");
+    result.treatments += 2;
+    result.operations += 4;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_CARE;
+
+    game_init(&game);
+    if (!interact_object_for_test(&game, hint))
+        return fail_test(
+            error, error_size,
+            "objective hint service could not open");
+    game.story_stage = 0;
+    if (resolve_service_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "early objective hint failed");
+    (void)snprintf(hint_zero, sizeof hint_zero, "%s", game.message);
+    game.story_stage = 2;
+    if (resolve_service_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "middle objective hint failed");
+    (void)snprintf(hint_two, sizeof hint_two, "%s", game.message);
+    game.story_stage = 4;
+    if (resolve_service_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "late objective hint failed");
+    (void)snprintf(hint_four, sizeof hint_four, "%s", game.message);
+    if (strcmp(hint_zero, hint_two) == 0 ||
+        strcmp(hint_two, hint_four) == 0 ||
+        strcmp(hint_zero, hint_four) == 0)
+        return fail_test(
+            error, error_size,
+            "progressive hints were stale across objectives");
+    game.story_stage = 3;
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.mode != GAME_MODE_SERVICE ||
+        restored.story_stage != 3 ||
+        resolve_service_action(&restored) !=
+            GAME_EVENT_DIALOGUE ||
+        strcmp(restored.message, hint_two) == 0)
+        return fail_test(
+            error, error_size,
+            "saved hint state did not restore its exact objective");
+    result.hints = 4;
+    result.operations += 4;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_HINT;
+
+    game_init(&game);
+    game.cash = 20;
+    game.storage_inventory[hero] = 1;
+    if (!interact_object_for_test(&game, phone) ||
+        game.mode != GAME_MODE_SERVICE ||
+        game.checkpoint_area != game.area ||
+        game.checkpoint_x != game.player_x ||
+        game.checkpoint_y != game.player_y ||
+        service_remote(&game) != GAME_EVENT_CONFIRM ||
+        game.cash != 0 || game.bank_balance != 20 ||
+        game.remote_service_uses != UINT32_C(1))
+        return fail_test(
+            error, error_size,
+            "phone checkpoint or remote deposit failed");
+    result.remote_calls++;
+    game.cash = 10;
+    game.service_cursor = hero;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (service_remote(&game) != GAME_EVENT_ITEM ||
+        game.storage_inventory[hero] != 0 ||
+        game.cash != 8 ||
+        game.remote_service_uses != UINT32_C(2))
+        return fail_test(
+            error, error_size,
+            "paid remote delivery failed");
+    result.remote_calls++;
+    game.service_action = PLEB_SERVICE_TERTIARY;
+    if (service_remote(&game) != GAME_EVENT_CONFIRM ||
+        game.remote_service_uses != UINT32_C(3) ||
+        strstr(game.message, "CONTACT") == NULL)
+        return fail_test(
+            error, error_size,
+            "remote contact failed");
+    result.remote_calls++;
+    game.cash = 5;
+    game.service_action = PLEB_SERVICE_PRIMARY;
+    if (service_remote(&game) != GAME_EVENT_ERROR ||
+        game.cash != 5 ||
+        game.remote_service_uses != UINT32_C(3))
+        return fail_test(
+            error, error_size,
+            "exhausted remote service changed state");
+    if (close_service(&game) != GAME_EVENT_CANCEL)
+        return fail_test(
+            error, error_size,
+            "remote service could not close");
+    game.cash = 100;
+    if (!interact_object_for_test(&game, lodging) ||
+        game.remote_service_uses != UINT32_C(0))
+        return fail_test(
+            error, error_size,
+            "lodging did not refresh remote calls");
+    result.operations += 5;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_REMOTE;
+
+    for (index = 0; index <= 5; ++index) {
+        uint32_t joined;
+        int quantity;
+        int member;
+        game_init(&game);
+        if (!game_party_join(
+                &game, PLEB_ROLE_INVENTOR) ||
+            !game_guest_join(
+                &game,
+                PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
+            return fail_test(
+                error, error_size,
+                "defeat policy party setup failed");
+        game.story_stage = index;
+        game.cash = 101;
+        game.bank_balance = 77;
+        game.storage_inventory[juice] = 2;
+        joined = game.joined_mask;
+        if (game_begin_group(
+                &game, 0, -1) != GAME_EVENT_ENCOUNTER ||
+            !inventory_remove(
+                &game, PLEB_ROLE_KID, hero, 1))
+            return fail_test(
+                error, error_size,
+                "defeat consumed-item setup failed");
+        quantity = game.personal_inventory[
+            PLEB_ROLE_KID][hero];
+        for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+            if ((game.joined_mask &
+                 (UINT32_C(1) <<
+                  (unsigned int)member)) != UINT32_C(0)) {
+                game.party[member].hp = 0;
+                game.party[member].target_hp = 0;
+                game.party[member].condition =
+                    PLEB_CONDITION_NAUSEOUS;
+            }
+        game.guest.hp = 0;
+        recover_party(&game);
+        if (game.mode != GAME_MODE_WORLD ||
+            game.last_battle_outcome !=
+                PLEB_BATTLE_OUTCOME_DEFEAT ||
+            game.cash != 51 ||
+            game.bank_balance != 77 ||
+            game.storage_inventory[juice] != 2 ||
+            game.story_stage != index ||
+            game.joined_mask != joined ||
+            game.personal_inventory[
+                PLEB_ROLE_KID][hero] != quantity ||
+            game.area != game.checkpoint_area ||
+            game.player_x != game.checkpoint_x ||
+            game.player_y != game.checkpoint_y ||
+            game.defeat_count != UINT32_C(1) ||
+            !game_validate(&game, error, error_size))
+            return fail_test(
+                error, error_size,
+                "defeat recovery policy drifted across story phases");
+        result.defeats++;
+        result.operations++;
+    }
+    result.coverage_mask |= GAME_REPLAY_SERVICE_DEFEAT;
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !interact_object_for_test(&game, bank))
+        return fail_test(
+            error, error_size,
+            "service save setup failed");
+    game.cash = 123;
+    game.bank_balance = 456;
+    game.auto_deposit = true;
+    game.defeat_count = UINT32_C(3);
+    game.remote_service_uses = UINT32_C(2);
+    game.storage_inventory[dough] = 2;
+    game.storage_age[dough] = UINT8_C(4);
+    game.service_cursor = 2;
+    game.service_owner = PLEB_ROLE_INVENTOR;
+    game.service_action = PLEB_SERVICE_SECONDARY;
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        game_save_encode(
+            &restored, roundtrip) != GAME_SAVE_BYTES ||
+        memcmp(payload, roundtrip, sizeof payload) != 0 ||
+        restored.bank_balance != game.bank_balance ||
+        restored.storage_inventory[dough] != 2 ||
+        restored.storage_age[dough] != UINT8_C(4) ||
+        restored.defeat_count != UINT32_C(3) ||
+        restored.remote_service_uses != UINT32_C(2) ||
+        !restored.auto_deposit ||
+        restored.mode != GAME_MODE_SERVICE ||
+        restored.service_object != bank ||
+        restored.service_cursor != 2 ||
+        restored.service_owner != PLEB_ROLE_INVENTOR ||
+        restored.service_action != PLEB_SERVICE_SECONDARY)
+        return fail_test(
+            error, error_size,
+            "version-17 service state did not round-trip exactly");
+    result.roundtrips++;
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    put_u32(
+        roundtrip + GAME_V16_USED_BYTES + 5u * 4u,
+        PLEB_REMOTE_SERVICE_LIMIT + UINT32_C(1));
+    if (game_save_decode(
+            &restored, roundtrip, sizeof roundtrip))
+        return fail_test(
+            error, error_size,
+            "service codec accepted excess remote calls");
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    roundtrip[
+        GAME_V16_USED_BYTES + 11u * 4u + 4u] =
+        roundtrip[
+            GAME_V16_USED_BYTES + 11u * 4u];
+    if (game_save_decode(
+            &restored, roundtrip, sizeof roundtrip))
+        return fail_test(
+            error, error_size,
+            "service codec accepted duplicate storage records");
+    result.roundtrips += 2;
+    result.operations += 3;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_SAVE;
+
+    game_init(&game);
+    game.cash = 5000;
+    (void)memset(
+        game.personal_inventory, 0,
+        sizeof game.personal_inventory);
+    (void)memset(game.item_age, 0, sizeof game.item_age);
+    (void)memset(
+        game.repair_progress, 0,
+        sizeof game.repair_progress);
+    if (!interact_object_for_test(&game, cashier))
+        return fail_test(
+            error, error_size,
+            "economy simulation could not open a store");
+    for (index = 0; index < 256; ++index) {
+        game.service_cursor =
+            service_stock_index(pleb_object(cashier), hero);
+        game.service_action = PLEB_SERVICE_PRIMARY;
+        if (service_store(&game) != GAME_EVENT_ITEM)
+            return fail_test(
+                error, error_size,
+                "economy simulation purchase failed");
+        if ((index % 8) == 0) {
+            if (close_service(&game) != GAME_EVENT_CANCEL ||
+                !interact_object_for_test(&game, storage))
+                return fail_test(
+                    error, error_size,
+                    "economy simulation could not enter storage");
+            game.service_cursor = hero;
+            game.service_action = PLEB_SERVICE_PRIMARY;
+            if (service_storage(&game) != GAME_EVENT_ITEM)
+                return fail_test(
+                    error, error_size,
+                    "economy simulation store transfer failed");
+            game.service_action = PLEB_SERVICE_SECONDARY;
+            if (service_storage(&game) != GAME_EVENT_ITEM ||
+                close_service(&game) != GAME_EVENT_CANCEL ||
+                !interact_object_for_test(&game, cashier))
+                return fail_test(
+                    error, error_size,
+                    "economy simulation retrieval failed");
+        }
+        game.service_cursor =
+            service_stock_index(pleb_object(cashier), hero);
+        game.service_action = PLEB_SERVICE_SECONDARY;
+        if (service_store(&game) != GAME_EVENT_ITEM)
+            return fail_test(
+                error, error_size,
+                "economy simulation refund failed");
+        if ((index % 16) == 0) {
+            if (close_service(&game) != GAME_EVENT_CANCEL ||
+                !interact_object_for_test(&game, bank))
+                return fail_test(
+                    error, error_size,
+                    "economy simulation could not enter bank");
+            game.service_cursor = 0;
+            game.service_action = PLEB_SERVICE_PRIMARY;
+            if (service_bank(&game) != GAME_EVENT_CONFIRM)
+                return fail_test(
+                    error, error_size,
+                    "economy simulation deposit failed");
+            game.service_action = PLEB_SERVICE_SECONDARY;
+            if (service_bank(&game) != GAME_EVENT_CONFIRM ||
+                close_service(&game) != GAME_EVENT_CANCEL ||
+                !interact_object_for_test(&game, cashier))
+                return fail_test(
+                    error, error_size,
+                    "economy simulation withdrawal failed");
+        }
+        if (!game_validate(&game, error, error_size))
+            return fail_test(
+                error, error_size,
+                "economy simulation violated a state invariant");
+        result.economy_cycles++;
+    }
+    if (game.cash != 3976 ||
+        game.bank_balance != 0 ||
+        game.personal_inventory[
+            PLEB_ROLE_KID][hero] != 0 ||
+        game_storage_used_slots(&game) != 0)
+        return fail_test(
+            error, error_size,
+            "economy simulation lost conservation or refund friction");
+    result.operations += 256 * 2 + 32 * 2 + 16 * 2;
+    result.coverage_mask |= GAME_REPLAY_SERVICE_ECONOMY;
+
+    result.hash = replay_hash_step(
+        result.hash, result.coverage_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.operations);
+    result.hash = replay_hash_step(
+        result.hash,
+        (uint32_t)result.store_transactions);
+    result.hash = replay_hash_step(
+        result.hash,
+        (uint32_t)result.bank_transactions);
+    result.hash = replay_hash_step(
+        result.hash,
+        (uint32_t)result.storage_transfers);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.treatments);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.hints);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.remote_calls);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.defeats);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.economy_cycles);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)game.cash);
+    if (result.coverage_mask != GAME_REPLAY_SERVICE_ALL ||
+        result.store_transactions != 3 ||
+        result.bank_transactions != 4 ||
+        result.storage_transfers != 4 ||
+        result.treatments != 4 ||
+        result.hints != 4 ||
+        result.remote_calls != 3 ||
+        result.defeats != 6 ||
+        result.roundtrips != 3 ||
+        result.economy_cycles != 256 ||
+        result.hash != GAME_EXPECTED_SERVICE_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "service replay mismatch mask=%08" PRIx32
+                " ops=%d store=%d bank=%d storage=%d care=%d "
+                "hints=%d remote=%d defeats=%d saves=%d cycles=%d "
+                "hash=%08" PRIx32,
+                result.coverage_mask, result.operations,
+                result.store_transactions,
+                result.bank_transactions,
+                result.storage_transfers, result.treatments,
+                result.hints, result.remote_calls,
+                result.defeats, result.roundtrips,
+                result.economy_cycles, result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
 static void replay_record_outcome(pleb_battle_replay_report *report,
                                   pleb_battle_outcome outcome)
 {
@@ -13091,6 +14831,10 @@ bool game_genre_selftest(char *error, size_t error_size)
     game_init(&game);
     old_value = game.cash;
     if (!interact_object_for_test(&game, 7) ||
+        game.mode != GAME_MODE_SERVICE ||
+        game_apply_control(&game, PLEB_CONTROL_DOWN) !=
+            GAME_EVENT_CONFIRM ||
+        game_action(&game) != GAME_EVENT_ITEM ||
         game_inventory_quantity(&game, PLEB_ROLE_KID, 1) != 2 ||
         game.cash != old_value - 7)
         return fail_test(error, error_size, "authored shop script failed");
@@ -13098,7 +14842,12 @@ bool game_genre_selftest(char *error, size_t error_size)
     game.player_x = PLEB_OBJECTS[1].x;
     game.player_y = PLEB_OBJECTS[1].y;
     if (game_action(&game) != GAME_EVENT_DIALOGUE ||
-        game_action(&game) != GAME_EVENT_PHONE)
+        game_action(&game) != GAME_EVENT_PHONE ||
+        game.mode != GAME_MODE_SERVICE ||
+        game.service_object != 1 ||
+        game.checkpoint_area != game.area ||
+        game.checkpoint_x != game.player_x ||
+        game.checkpoint_y != game.player_y)
         return fail_test(error, error_size, "phone-save script failed");
 
     game_init(&game);
@@ -13344,7 +15093,8 @@ bool game_genre_selftest(char *error, size_t error_size)
         return fail_test(error, error_size, "version-2 migration failed");
     if (!game_battle_replay_test(NULL, error, error_size) ||
         !game_field_replay_test(NULL, error, error_size) ||
-        !game_inventory_replay_test(NULL, error, error_size))
+        !game_inventory_replay_test(NULL, error, error_size) ||
+        !game_service_replay_test(NULL, error, error_size))
         return false;
     if (error && error_size) error[0] = '\0';
     return true;

@@ -11,8 +11,9 @@ encounter resolutions and is implemented on the shared Kilix top-down stack.
 `content/campaign.json` is the single source of truth for four maps, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
 walkable environmental hazards, safe destinations, movement modes, items, PSI
-abilities, enemies, groups, dialogue, NPCs, doors, phone/save points, shops,
-companion scenes, surreal props, bosses, and the ending.
+abilities, enemies, groups, dialogue, NPCs, doors, phone/checkpoints, stores,
+banking, storage, clinics, hints, companion scenes, surreal props, bosses, and
+the ending.
 `tools/compile_content.py` strictly validates cross-references, dimensions, and
 safe actor placement, then deterministically generates a C header under
 `build/`. Generated content is never checked in.
@@ -48,6 +49,28 @@ schema or scripting runtime.
   an unavailable stack. Beryl advances bounded repair progress on a Busted
   Beeper during paid rests. The Receipt Motel restores joined HP, rolling HP,
   PP, and conditions while advancing item and event state in one transaction.
+- Three stores expose distinct authored inventories, purchase prices, and
+  posted refunds. Purchases, sales, and buy-and-equip operations are
+  transactional across cash, personal capacity, equipment eligibility, and
+  replacement space. The service screen keeps equipment comparisons visible
+  before commitment.
+- Cash on hand and the neighborhood bank are separate capped balances. The
+  bank transfers fixed amounts or all available funds and can route future
+  battle income into the account. An eight-stack parcel locker preserves
+  transformation and repair progress while goods are stored; protected or
+  delivery-restricted goods never enter it. Checkpoint phones can remotely
+  deposit cash, deliver an eligible stored good for the posted fee, or call for
+  objective help. Three successful remote calls are available between paid
+  rests, while failed calls consume neither money nor allowance.
+- Ordinary clinic care revives joined members, restores HP/PP, and clears
+  ordinary conditions. A separate specialist clears Strange and Dizzy states.
+  Both support one-patient and whole-party transactions with prices checked
+  before any state changes. Four authored objective hints follow campaign
+  progress without exposing later stages.
+- Phones, clinic visits, and lodging update the safe recovery checkpoint. A
+  defeated party returns there at half HP and PP with ordinary conditions
+  cleared and half its carried cash lost; bank funds, stored goods, campaign
+  progress, party membership, and already-consumed goods remain unchanged.
 - Sixteen PSI abilities unlock by level and companion bond. They provide
   targeted and group damage, rolling-HP recovery, mood pressure, sleep,
   condition cures, party inspiration, and one original defensive specialty per
@@ -178,7 +201,9 @@ so he no longer leans sideways or shifts his torso while walking.
   the selected verb. Formation uses Up/Down to select a member and Left/Right
   to assign Front or Back. Enter swaps the selected row. In the destination
   fold, arrows select a visited landing and Enter travels; T or Escape closes
-  it. Escape otherwise backs out, and Enter advances dialogue.
+  it. At a service desk, arrows select a good, amount, or party member; keys
+  1–4 select the four labeled context actions and Enter confirms. Escape
+  otherwise backs out, and Enter advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
   Escape returns to the completed-campaign screen.
 - System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
@@ -196,8 +221,8 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-18 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-16 save storage, a seeded field replay covering all seven
+19 mandatory asset-backed render-state goldens plus code-native fallback
+coverage, version-17 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
@@ -214,10 +239,14 @@ join/leave/knockout retention, modifier preference and depletion, exact-once
 step/battle/rest transformations, bounded repair and lodging transactions,
 all explicit item-policy families, 34 shared-control inputs, six
 equipment-preview fixtures, two exact save round trips, and twelve
-malformed-codec probes, runtime
+malformed-codec probes; a 658-operation service replay covering three store
+inventories, bank transfers and battle-income routing, storage and paid
+delivery, ordinary and specialist care, four progressive hints, limited remote
+calls, six campaign-phase defeats, three service-state codec boundaries, and
+256 economy-friction cycles; runtime
 graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-15 migration fixtures,
+version-1 through version-16 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -231,7 +260,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 2048-byte version-16 payload. In addition to the
+Campaign saves use a fixed 2048-byte version-17 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -252,13 +281,21 @@ Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
 four-byte lifecycle records. Each nonempty record stores owner, item, remaining
 transform steps, and repair progress; records are owner/item sorted, unique,
 attached to a real carried stack, and followed only by zero records. The
-canonical state uses 1,091 bytes and requires the remaining 957 envelope bytes
-to be zero. The decoder rejects gaps, duplicate or misordered IDs, ownership
-mismatches, impossible modifier selection or lifecycle values, reserved bits,
-invalid head ordinals, and nonzero padding.
+version-16 prefix uses 1,091 bytes.
 
-The loader explicitly migrates the exact 1024-byte version-15 sparse-equipment
-state, version-14 bounded-inventory state, version-13 movement state,
+Version 17 appends separate bank balance, safe checkpoint, defeat count,
+limited remote-service use, battle-income routing, and resumable service-menu
+state. Eight canonical four-byte storage records hold item, count,
+transformation age, and repair progress in ascending item order. The complete
+canonical state uses 1,167 bytes and requires the remaining 881 envelope bytes
+to be zero. The decoder rejects gaps, duplicate or misordered IDs, ownership
+mismatches, impossible modifier or lifecycle values, invalid checkpoint and
+service state, excess remote use, reserved bits, invalid head ordinals, and
+nonzero padding.
+
+The loader explicitly migrates the exact 2048-byte version-16 lifecycle state,
+1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,
+version-13 movement state,
 version-12 follower-train state, version-11 encounter-link state, version-10
 visible-enemy state, 768-byte version-9 role-practice state, version-8 defense
 state, version-7 tactics state, version-6 initiative state, version-5 battle
@@ -266,7 +303,9 @@ state, and version-4 campaign, plus the 512-byte version-3 campaign, 160-byte
 version-2 party slice, and original 40-byte version-1 prototype. The bounded
 dispatcher selects each exact layout. Legacy shared goods become protected
 group keys or are distributed losslessly into personal inventories in stable
-member order, and a golden fixture for every legacy version lives in
+member order. Legacy saves begin with an empty bank and locker, no used remote
+calls, battle-income routing off, and their restored position as the recovery
+checkpoint. A golden fixture for every legacy version lives in
 `tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.

@@ -15,7 +15,7 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 16u
+#define GAME_SAVE_VERSION 17u
 #define GAME_SAVE_BYTES 2048u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define PLEB_PARTY_COUNT 4
@@ -30,6 +30,8 @@
 #define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
 #define PLEB_INVENTORY_COUNT 15
 #define PLEB_PERSONAL_INVENTORY_SLOTS 4
+#define PLEB_STORAGE_SLOTS 8
+#define PLEB_REMOTE_SERVICE_LIMIT 3u
 #define PLEB_ITEM_STACK_LIMIT 99
 #define PLEB_MAX_MOOD 140
 #define PLEB_MAX_LEVEL 20
@@ -39,12 +41,13 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xd0ece84f)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xeabf2266)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x9fbaae4b)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xab118335)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd26363a8)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x1c8c7c91)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x5ebdaa97)
+#define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x63d7734f)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x5c0a6b7a)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -53,7 +56,8 @@ typedef enum game_mode {
     GAME_MODE_INVENTORY = 3,
     GAME_MODE_COMPLETE = 4,
     GAME_MODE_FORMATION = 5,
-    GAME_MODE_TRAVEL = 6
+    GAME_MODE_TRAVEL = 6,
+    GAME_MODE_SERVICE = 7
 } game_mode;
 
 typedef enum game_player_facing {
@@ -211,6 +215,14 @@ typedef enum pleb_inventory_verb {
     PLEB_INVENTORY_HELP,
     PLEB_INVENTORY_VERB_COUNT
 } pleb_inventory_verb;
+
+typedef enum pleb_service_action {
+    PLEB_SERVICE_PRIMARY = 0,
+    PLEB_SERVICE_SECONDARY,
+    PLEB_SERVICE_TERTIARY,
+    PLEB_SERVICE_HELP,
+    PLEB_SERVICE_ACTION_COUNT
+} pleb_service_action;
 
 typedef enum pleb_equipment_slot {
     PLEB_EQUIPMENT_NONE = -1,
@@ -395,6 +407,20 @@ typedef struct game_state {
     uint8_t item_age[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
     uint8_t repair_progress[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
     uint32_t rest_count;
+    int bank_balance;
+    int storage_inventory[PLEB_INVENTORY_COUNT];
+    uint8_t storage_age[PLEB_INVENTORY_COUNT];
+    uint8_t storage_repair_progress[PLEB_INVENTORY_COUNT];
+    int checkpoint_area;
+    int checkpoint_x;
+    int checkpoint_y;
+    uint32_t defeat_count;
+    uint32_t remote_service_uses;
+    bool auto_deposit;
+    int service_object;
+    int service_cursor;
+    int service_owner;
+    pleb_service_action service_action;
     pleb_enemy_state enemies[PLEB_ENEMY_SLOTS];
     int enemy_count;
     int target_enemy;
@@ -505,6 +531,21 @@ typedef struct pleb_inventory_replay_report {
     int rest_samples;
 } pleb_inventory_replay_report;
 
+typedef struct pleb_service_replay_report {
+    uint32_t coverage_mask;
+    uint32_t hash;
+    int operations;
+    int store_transactions;
+    int bank_transactions;
+    int storage_transfers;
+    int treatments;
+    int hints;
+    int remote_calls;
+    int defeats;
+    int roundtrips;
+    int economy_cycles;
+} pleb_service_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -527,6 +568,7 @@ const char *game_encounter_advantage_name(pleb_encounter_advantage advantage);
 const char *game_field_enemy_mode_name(pleb_field_enemy_mode mode);
 const char *game_formation_name(pleb_formation_row row);
 const char *game_movement_mode_name(pleb_movement_mode mode);
+const char *game_service_action_name(pleb_service_action action);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
 pleb_vital_state game_member_vital_state(const game_state *game,
@@ -548,6 +590,7 @@ bool game_field_instant_victory_eligible(
 bool game_destination_known(const game_state *game, int destination);
 int game_inventory_quantity(const game_state *game, int owner, int item);
 int game_inventory_used_slots(const game_state *game, int owner);
+int game_storage_used_slots(const game_state *game);
 const char *game_equipment_slot_name(pleb_equipment_slot slot);
 bool game_equipment_preview(const game_state *game, int owner, int item,
                             pleb_equipment_preview *preview);
@@ -571,6 +614,8 @@ game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
 game_event game_inventory_select_verb(
     game_state *game, pleb_inventory_verb verb);
+game_event game_service_select_action(
+    game_state *game, pleb_service_action action);
 game_event game_apply_control(game_state *game, pleb_control control);
 game_event game_toggle_movement_mode(game_state *game);
 game_event game_toggle_travel(game_state *game);
@@ -593,6 +638,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size);
 bool game_inventory_replay_test(pleb_inventory_replay_report *report,
                                 char *error, size_t error_size);
+bool game_service_replay_test(pleb_service_replay_report *report,
+                              char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,
                         uint8_t payload[GAME_SAVE_BYTES]);

@@ -9,6 +9,8 @@
 
 #define PLEB_MAX_AREA_GROUPS 4
 #define PLEB_MAX_DIALOGUE_LINES 4
+#define PLEB_MAX_STORE_STOCK 8
+#define PLEB_MAX_SERVICE_HINTS 4
 
 typedef enum pleb_item_kind {
     PLEB_ITEM_CONSUMABLE = 0,
@@ -94,8 +96,22 @@ typedef enum pleb_script_kind {
     PLEB_SCRIPT_SURREAL,
     PLEB_SCRIPT_ARC,
     PLEB_SCRIPT_BOSS,
-    PLEB_SCRIPT_ENDING
+    PLEB_SCRIPT_ENDING,
+    PLEB_SCRIPT_SERVICE
 } pleb_script_kind;
+
+typedef enum pleb_service_kind {
+    PLEB_SERVICE_NONE = 0,
+    PLEB_SERVICE_CHECKPOINT,
+    PLEB_SERVICE_STORE,
+    PLEB_SERVICE_BANK,
+    PLEB_SERVICE_STORAGE,
+    PLEB_SERVICE_LODGING,
+    PLEB_SERVICE_CLINIC,
+    PLEB_SERVICE_SPECIALIST,
+    PLEB_SERVICE_HINT,
+    PLEB_SERVICE_KIND_COUNT
+} pleb_service_kind;
 
 typedef enum pleb_hazard_effect {
     PLEB_HAZARD_DAMAGE = 0,
@@ -233,6 +249,12 @@ typedef struct pleb_hazard_def {
     int protection_item;
 } pleb_hazard_def;
 
+typedef struct pleb_store_entry {
+    int item;
+    int buy_price;
+    int sell_price;
+} pleb_store_entry;
+
 typedef struct pleb_object_def {
     const char *id;
     int area;
@@ -254,7 +276,12 @@ typedef struct pleb_object_def {
     int leave_actor;
     int encounter_group;
     const char *service_id;
+    pleb_service_kind service;
     int service_price;
+    pleb_store_entry stock[PLEB_MAX_STORE_STOCK];
+    int stock_count;
+    const char *hints[PLEB_MAX_SERVICE_HINTS];
+    int hint_count;
     const char *dialogue[PLEB_MAX_DIALOGUE_LINES];
     int dialogue_count;
 } pleb_object_def;

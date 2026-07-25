@@ -95,7 +95,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-battle test-field test-inventory test-fixtures test-long test-content \
+test: $(BIN) test-headless test-battle test-field test-inventory test-service test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -117,6 +117,9 @@ test-field: $(BIN)
 
 test-inventory: $(BIN)
 	./$(BIN) --inventory-replay-test
+
+test-service: $(BIN)
+	./$(BIN) --service-replay-test
 
 test-fixtures: $(BIN)
 	./$(BIN) --fixture-test tests/fixtures
@@ -328,7 +331,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-battle test-field test-inventory test-long test-fixtures \
+.PHONY: all test test-headless test-battle test-field test-inventory test-service test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package release-smoke clean
