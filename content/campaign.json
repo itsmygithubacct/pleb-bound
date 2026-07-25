@@ -40,7 +40,7 @@
         "#..####....####....#",
         "#..................#",
         "#............P.....#",
-        "#..................#",
+        "#....!...?...+.....#",
         "#.D................#",
         "####################"
       ]
@@ -90,15 +90,20 @@
       ]
     }
   ],
+  "hazards": [
+    {"id": "freezer_runoff", "name": "Freezer Runoff", "tile": "!", "effect": "damage", "power": 6, "protection_item": "raincoat"},
+    {"id": "coupon_carousel", "name": "Coupon Carousel", "tile": "?", "effect": "condition", "condition": "dizzy", "protection_item": "moon_token"},
+    {"id": "courtesy_mat", "name": "Courtesy Reset Mat", "tile": "+", "effect": "cure"}
+  ],
   "items": [
     {"id": "hero_sandwich", "name": "Hero Sandwich", "description": "Restores 40 rolling HP and makes no promises.", "kind": "consumable", "price": 8, "heal_hp": 40},
     {"id": "fizzy_juice", "name": "Fizzy Juice", "description": "Restores 18 PP; contains an ambitious amount of fizz.", "kind": "consumable", "price": 7, "heal_pp": 18},
     {"id": "smelling_socks", "name": "Smelling Socks", "description": "Cures personality trouble by replacing it with a smell.", "kind": "consumable", "price": 5, "cures_condition": true},
     {"id": "bent_bat", "name": "Bent Bat", "description": "Power +6, Accuracy +7. The bend keeps the sweet spot honest.", "kind": "weapon", "price": 18, "power": 6, "accuracy": 7},
-    {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; BLUE cannot get through.", "kind": "body", "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue"]},
+    {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; blocks BLUE and freezer runoff.", "kind": "body", "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue"]},
     {"id": "friendship_pin", "name": "Friendship Pin", "description": "Power/Defense +1, Accuracy +2, Evasion +3, Resist +8; blocks HOMESICK.", "kind": "charm", "price": 24, "power": 1, "defense": 1, "accuracy": 2, "evasion": 3, "resistance": 8, "condition_immunities": ["homesick"]},
     {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Expired here, valid somewhere increasingly lunar.", "kind": "key", "price": 0},
-    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Legal tender in exactly one impossible basement.", "kind": "key", "price": 0}
+    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Lunar legal tender that steadies coupon carousels.", "kind": "key", "price": 0}
   ],
   "psi": [
     {"id": "pulse_a", "name": "PK Pulse Alpha", "description": "A focused suburban psychic thump.", "owner": 0, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 17, "accuracy": 86, "effect": "damage", "target": "one_enemy"},

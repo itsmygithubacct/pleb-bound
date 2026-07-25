@@ -21,7 +21,7 @@
     {"id":"PB-WORLD-006","priority":"P0","status":"DONE","evidence":["content/campaign.json","tools/compile_content.py","src/game.c","src/main.c","src/profile.c","docs/STATE_MODEL.md"]},
     {"id":"PB-WORLD-007","priority":"P1","status":"PARTIAL","evidence":["content/campaign.json","tools/compile_content.py"]},
     {"id":"PB-WORLD-008","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/render.c","src/main.c","docs/STATE_MODEL.md","tests/fixtures/save-v11.hex"]},
-    {"id":"PB-WORLD-009","priority":"P1","status":"MISSING","evidence":[]},
+    {"id":"PB-WORLD-009","priority":"P1","status":"DONE","evidence":["content/campaign.json","content/stable_ids.json","tools/compile_content.py","tests/test_content_compiler.py","src/game.c","src/render.c","src/main.c","docs/STATE_MODEL.md"]},
     {"id":"PB-WORLD-010","priority":"P1","status":"MISSING","evidence":[]},
     {"id":"PB-WORLD-011","priority":"P2","status":"MISSING","evidence":[]},
     {"id":"PB-WORLD-012","priority":"P2","status":"MISSING","evidence":[]},

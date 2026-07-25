@@ -23,13 +23,16 @@ EXPECTED_ITEMS = 8
 MIN_ENEMIES = 8
 MIN_GROUPS = 6
 MIN_OBJECTS = 12
+MIN_HAZARDS = 3
 MAX_STAGE = 20
 MAX_LEVEL = 20
 MAX_BOND = 10
 MAX_MOOD = 140
 MAX_CASH = 999_999
 MAX_STAT = 100_000
-TILE_CHARS = set("#.~NDPO")
+OBJECT_TILE_CHARS = set("NDPO")
+HAZARD_TILE_CHARS = set("!?+")
+TILE_CHARS = set("#.~") | OBJECT_TILE_CHARS | HAZARD_TILE_CHARS
 
 ITEM_KINDS = {
     "consumable": "PLEB_ITEM_CONSUMABLE",
@@ -98,6 +101,11 @@ CONDITIONS = {
     "stunned": "PLEB_CONDITION_STUNNED",
 }
 EQUIPMENT_IMMUNITIES = set(CONDITIONS) - {"none", "inspired"}
+HAZARD_EFFECTS = {
+    "damage": "PLEB_HAZARD_DAMAGE",
+    "condition": "PLEB_HAZARD_CONDITION",
+    "cure": "PLEB_HAZARD_CURE",
+}
 OBJECT_KINDS = {
     "npc": "PLEB_OBJECT_NPC",
     "door": "PLEB_OBJECT_DOOR",
@@ -179,6 +187,7 @@ def validate(data: object) -> dict:
         "enemies",
         "groups",
         "field_enemies",
+        "hazards",
         "objects",
     }
     if set(data) != required:
@@ -212,8 +221,8 @@ def validate(data: object) -> dict:
             if not isinstance(row, str) or len(row) != COLUMNS or set(row) - TILE_CHARS:
                 fail(f"{context} has an invalid map row")
         x, y = start
-        if not (0 <= x < COLUMNS and 0 <= y < ROWS) or rows[y][x] in "#~":
-            fail(f"{context}.start is blocked")
+        if not (0 <= x < COLUMNS and 0 <= y < ROWS) or rows[y][x] != ".":
+            fail(f"{context}.start must identify open floor")
         if not isinstance(groups, list) or len(groups) > MAX_AREA_GROUPS or not all(is_integer(v) for v in groups):
             fail(f"{context}.encounter_groups is invalid")
         bounded_integer(area, "encounter_stride", 0, MAX_STAT)
@@ -246,6 +255,73 @@ def validate(data: object) -> dict:
             fail(f"{context}.condition_immunities is invalid")
         if not isinstance(item.get("cures_condition", False), bool):
             fail(f"{context}.cures_condition must be boolean")
+
+    item_ids = {
+        item["id"]: index
+        for index, item in enumerate(items)
+    }
+    hazards = data["hazards"]
+    if len(hazards) < MIN_HAZARDS:
+        fail(f"campaign must define at least {MIN_HAZARDS} field hazards")
+    hazard_tiles: dict[str, dict] = {}
+    for hazard in hazards:
+        context = f"hazard {identifier(hazard, 'hazard')}"
+        require_string(hazard, "name", context)
+        tile = hazard.get("tile")
+        effect = hazard.get("effect")
+        condition = hazard.get("condition", "none")
+        protection_item = hazard.get("protection_item")
+        if (
+            not isinstance(tile, str)
+            or len(tile) != 1
+            or tile not in HAZARD_TILE_CHARS
+        ):
+            fail(f"{context}.tile is invalid")
+        if tile in hazard_tiles:
+            fail(f"{context}.tile is already assigned")
+        hazard_tiles[tile] = hazard
+        if effect not in HAZARD_EFFECTS:
+            fail(f"{context}.effect is invalid")
+        power = bounded_integer(hazard, "power", 0, 99)
+        if condition not in CONDITIONS:
+            fail(f"{context}.condition is invalid")
+        if effect == "damage":
+            if power < 1 or condition != "none":
+                fail(f"{context} damage metadata is invalid")
+        elif effect == "condition":
+            if power != 0 or condition in {"none", "inspired"}:
+                fail(f"{context} condition metadata is invalid")
+        elif power != 0 or condition != "none":
+            fail(f"{context} cure metadata is invalid")
+        if protection_item is not None:
+            if not isinstance(protection_item, str) or protection_item not in item_ids:
+                fail(f"{context}.protection_item is unknown")
+            if items[item_ids[protection_item]]["kind"] == "consumable":
+                fail(f"{context}.protection_item cannot be consumable")
+
+    used_hazard_tiles = {
+        tile
+        for area in areas
+        for row in area["map"]
+        for tile in row
+        if tile in HAZARD_TILE_CHARS
+    }
+    if used_hazard_tiles != set(hazard_tiles):
+        fail("hazard tiles and authored hazard definitions do not match")
+    for area in areas:
+        area_tiles = set("".join(area["map"]))
+        has_condition = any(
+            tile in area_tiles and hazard["effect"] == "condition"
+            for tile, hazard in hazard_tiles.items()
+        )
+        has_cure = any(
+            tile in area_tiles and hazard["effect"] == "cure"
+            for tile, hazard in hazard_tiles.items()
+        )
+        if has_condition and not has_cure:
+            fail(
+                f"area {area['id']} has a condition hazard without a cure tile"
+            )
 
     psi = data["psi"]
     owners = {0: 0, 1: 0, 2: 0, 3: 0}
@@ -360,7 +436,10 @@ def validate(data: object) -> dict:
         if not isinstance(position, list) or len(position) != 2 or not all(is_integer(v) for v in position):
             fail(f"{context}.position must contain two integers")
         x, y = position
-        if not (0 <= x < COLUMNS and 0 <= y < ROWS) or areas[area_index]["map"][y][x] in "#~.":
+        if (
+            not (0 <= x < COLUMNS and 0 <= y < ROWS)
+            or areas[area_index]["map"][y][x] not in OBJECT_TILE_CHARS
+        ):
             fail(f"{context}.position does not identify an authored object tile")
         location = (area_index, x, y)
         if location in positions:
@@ -387,7 +466,7 @@ def validate(data: object) -> dict:
             target_area, target_x, target_y = target
             if not (0 <= target_area < len(areas) and
                     0 <= target_x < COLUMNS and 0 <= target_y < ROWS and
-                    areas[target_area]["map"][target_y][target_x] not in "#~"):
+                    areas[target_area]["map"][target_y][target_x] == "."):
                 fail(f"{context} door target is invalid")
         elif target != [-1, 0, 0]:
             fail(f"{context} has a target but is not a door")
@@ -504,6 +583,13 @@ def validate(data: object) -> dict:
                     f"field enemy {field_enemy['id']} is unreachable "
                     f"from {area['id']}.start"
                 )
+        for y, row in enumerate(area["map"]):
+            for x, tile in enumerate(row):
+                if tile in HAZARD_TILE_CHARS and (x, y) not in reachable:
+                    fail(
+                        f"hazard tile {tile} is unreachable "
+                        f"from {area['id']}.start"
+                    )
     return data
 
 
@@ -642,6 +728,40 @@ def emit(data: dict, source_bytes: bytes) -> str:
         "",
     ])
 
+    item_ids = {
+        item["id"]: index
+        for index, item in enumerate(data["items"])
+    }
+    lines.append("const pleb_hazard_def PLEB_HAZARDS[] = {")
+    for hazard in data["hazards"]:
+        protection_item = hazard.get("protection_item")
+        protection_index = (
+            item_ids[protection_item]
+            if protection_item is not None
+            else -1
+        )
+        lines.append("    {")
+        lines.append(
+            f"        .id = {c_string(hazard['id'])}, "
+            f".name = {c_string(hazard['name'])}, "
+            f".tile = '{hazard['tile']}',"
+        )
+        lines.append(
+            f"        .effect = {HAZARD_EFFECTS[hazard['effect']]}, "
+            f".power = {integer(hazard, 'power')},"
+        )
+        lines.append(
+            f"        .condition = "
+            f"{CONDITIONS[hazard.get('condition', 'none')]}, "
+            f".protection_item = {protection_index}"
+        )
+        lines.append("    },")
+    lines.extend([
+        "};",
+        f"const size_t PLEB_HAZARD_COUNT = {len(data['hazards'])}u;",
+        "",
+    ])
+
     lines.append("const pleb_object_def PLEB_OBJECTS[] = {")
     for obj in data["objects"]:
         target = obj.get("target", [-1, 0, 0])
@@ -690,6 +810,7 @@ def main() -> int:
             f"items={len(data['items'])} psi={len(data['psi'])} "
             f"enemies={len(data['enemies'])} groups={len(data['groups'])} "
             f"field={len(data['field_enemies'])} "
+            f"hazards={len(data['hazards'])} "
             f"crc={zlib.crc32(source_bytes) & 0xffffffff:08x}"
         )
         return 0

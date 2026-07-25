@@ -328,6 +328,9 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
     int object;
     if (tile == '#') base = palette->wall;
     else if (tile == '~') base = palette->hazard;
+    else if (tile == '!') base = palette->hazard;
+    else if (tile == '?') base = palette->panel;
+    else if (tile == '+') base = palette->ground;
     else if ((x + y) % 3 == 0) base = UINT32_C(0x91bd61);
     ki_td_soft_fill_rect(renderer, view, px, py, TILE_W - 1.0f,
                          TILE_H - 1.0f, base, 1.0f);
@@ -348,6 +351,28 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
         ki_td_soft_line(renderer, view, px + 6.0f, py + 6.0f,
                         px + 11.0f, py + 6.0f, 1.0f,
                         palette->text, 0.45f);
+    } else if (tile == '!') {
+        ki_td_soft_fill_rect(renderer, view, px + 5.5f, py + 1.5f,
+                             2.0f, 5.0f, palette->text, 0.92f);
+        ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 8.0f,
+                               1.2f, palette->text, 1.0f);
+    } else if (tile == '?') {
+        ki_td_soft_line(renderer, view, px + 4.0f, py + 2.0f,
+                        px + 7.5f, py + 1.5f, 1.4f,
+                        palette->accent, 1.0f);
+        ki_td_soft_line(renderer, view, px + 7.5f, py + 1.5f,
+                        px + 8.5f, py + 4.0f, 1.4f,
+                        palette->accent, 1.0f);
+        ki_td_soft_line(renderer, view, px + 8.5f, py + 4.0f,
+                        px + 6.0f, py + 6.0f, 1.4f,
+                        palette->accent, 1.0f);
+        ki_td_soft_fill_circle(renderer, view, px + 6.0f, py + 8.5f,
+                               1.1f, palette->accent, 1.0f);
+    } else if (tile == '+') {
+        ki_td_soft_fill_rect(renderer, view, px + 5.5f, py + 1.5f,
+                             2.0f, 8.0f, palette->text, 0.92f);
+        ki_td_soft_fill_rect(renderer, view, px + 2.5f, py + 4.5f,
+                             8.0f, 2.0f, palette->text, 0.92f);
     }
     object = object_at(game->area, x, y);
     if (object >= 0 &&

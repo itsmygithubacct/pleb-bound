@@ -10,8 +10,9 @@ encounter resolutions and is implemented on the shared Kilix top-down stack.
 
 `content/campaign.json` is the single source of truth for four maps, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
-items, PSI abilities, enemies, groups, dialogue, NPCs, doors, phone/save points,
-shops, companion scenes, surreal props, bosses, and the ending.
+walkable environmental hazards, items, PSI abilities, enemies, groups,
+dialogue, NPCs, doors, phone/save points, shops, companion scenes, surreal
+props, bosses, and the ending.
 `tools/compile_content.py` strictly validates cross-references, dimensions, and
 safe actor placement, then deterministically generates a C header under
 `build/`. Generated content is never checked in.
@@ -60,21 +61,30 @@ schema or scripting runtime.
 - Eight authored field actors replace ordinary step-count encounters. They
   idle, patrol, visibly notice, chase, flee from an outmatched party, return
   home, despawn for battle, and safely respawn. Seeded pathing keeps actors off
-  objects, area starts, and door destinations. Entering an enemy from behind
-  grants a party opening; an enemy reaching the party from behind causes an
-  ambush; front and side contact remain even. Each result has distinct text,
-  animation, and sound. Compatible actors within five unobstructed cells show
-  a `+` link and can contribute their visible representative up to the
-  three-enemy battle cap. A fully ready party at least three levels beyond
-  every participant's flee threshold instantly resolves safe ordinary groups
-  for the same bounded rewards; ambushes and boss, dangerous, or
-  status-critical groups always enter battle.
+  objects, area starts, door destinations, followers, and environmental
+  hazards. Entering an enemy from behind grants a party opening; an enemy
+  reaching the party from behind causes an ambush; front and side contact
+  remain even. Each result has distinct text, animation, and sound. Compatible
+  actors within five unobstructed cells show a `+` link and can contribute
+  their visible representative up to the three-enemy battle cap. A fully ready
+  party at least three levels beyond every participant's flee threshold
+  instantly resolves safe ordinary groups for the same bounded rewards;
+  ambushes and boss, dangerous, status-critical, or condition-compromised
+  encounters always enter battle.
 - Joined members and the active support guest occupy a readable party train.
   Every successful step advances the ordered trail through cells the leader
   safely traversed. Followers are nonblocking, field actors avoid their cells,
   party join/leave operations compact the order, and every hard landing uses
   one checked operation that regroups everyone on the destination. The exact
   train survives save/load instead of being reconstructed mid-route.
+- Three color-independent floor symbols expose authored environmental hazards.
+  Freezer Runoff drains HP across the traveling party but cannot reduce
+  anyone below one HP; an equipped Raincoat protects its wearer. The Coupon
+  Carousel applies DIZZY, rotates requested movement clockwise, and disables
+  unsafe instant victories; carrying the Moon Laundry Token prevents it. A
+  nearby Courtesy Reset Mat clears negative conditions on contact, so disrupted
+  control never removes the route to recovery. Hazard consequences use the
+  existing v12 HP, condition, inventory, equipment, and position state.
 - A dedicated formation screen places each joined member in the Front or Back
   row. Front members keep full Bash damage but draw three shares of enemy
   attention; Back members draw one share, deal 75 percent Bash damage, and take
@@ -158,11 +168,12 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-15 mandatory asset-backed render-state goldens plus code-native fallback
+16 mandatory asset-backed render-state goldens plus code-native fallback
 coverage, version-12 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
-512 transition-safety samples,
+six environmental-hazard activations with protection/cure/soft-lock checks,
+and 512 transition-safety samples,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and

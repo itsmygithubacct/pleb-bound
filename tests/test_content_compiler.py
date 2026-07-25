@@ -29,6 +29,8 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
         self.assertIn("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[]", first)
+        self.assertIn("const pleb_hazard_def PLEB_HAZARDS[]", first)
+        self.assertIn("const size_t PLEB_HAZARD_COUNT = 3u", first)
         self.assertIn('.join_family = "neighborhood"', first)
         self.assertIn(".status_critical = true", first)
 
@@ -60,6 +62,12 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["objects"][2]["target"] = [1, 999, 999]
         with self.assertRaisesRegex(ValueError, "door target is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_hazard_as_area_start(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][1]["start"] = [5, 9]
+        with self.assertRaisesRegex(ValueError, "start must identify open floor"):
             COMPILER.validate(data)
 
     def test_rejects_negative_story_gate(self) -> None:
@@ -162,6 +170,43 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["items"][4]["condition_immunities"] = ["inspired"]
         with self.assertRaisesRegex(ValueError, "condition_immunities"):
+            COMPILER.validate(data)
+
+    def test_rejects_duplicate_hazard_tile(self) -> None:
+        data = deepcopy(self.data)
+        data["hazards"][1]["tile"] = data["hazards"][0]["tile"]
+        with self.assertRaisesRegex(ValueError, "tile is already assigned"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_hazard_damage(self) -> None:
+        data = deepcopy(self.data)
+        data["hazards"][0]["power"] = 0
+        with self.assertRaisesRegex(ValueError, "damage metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_hazard_condition(self) -> None:
+        data = deepcopy(self.data)
+        data["hazards"][1]["condition"] = "none"
+        with self.assertRaisesRegex(ValueError, "condition metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_hazard_protection(self) -> None:
+        data = deepcopy(self.data)
+        data["hazards"][0]["protection_item"] = "umbrella_of_uncertainty"
+        with self.assertRaisesRegex(ValueError, "protection_item is unknown"):
+            COMPILER.validate(data)
+
+    def test_rejects_consumable_hazard_protection(self) -> None:
+        data = deepcopy(self.data)
+        data["hazards"][0]["protection_item"] = "hero_sandwich"
+        with self.assertRaisesRegex(ValueError, "cannot be consumable"):
+            COMPILER.validate(data)
+
+    def test_rejects_condition_hazard_without_cure_tile(self) -> None:
+        data = deepcopy(self.data)
+        data["hazards"][2]["effect"] = "damage"
+        data["hazards"][2]["power"] = 1
+        with self.assertRaisesRegex(ValueError, "without a cure tile"):
             COMPILER.validate(data)
 
     def test_rejects_out_of_range_equipment_resistance(self) -> None:

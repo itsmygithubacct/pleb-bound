@@ -148,7 +148,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[60];
+    uint8_t suite_bytes[64];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -157,6 +157,7 @@ static int render_test(const char *path)
     char field_path[PATH_MAX];
     char join_path[PATH_MAX];
     char follower_path[PATH_MAX];
+    char hazard_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -242,6 +243,36 @@ static int render_test(const char *path)
         (size_t)path_length >= sizeof follower_path ||
         !sr_write_ppm(
             ki_td_soft_canvas(&renderer), follower_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    if (!game_party_leave(&game, PLEB_ROLE_PAL) ||
+        !game_party_leave(&game, PLEB_ROLE_ODDBALL))
+        goto fail;
+    game.area = 1;
+    game.player_x = 8;
+    game.player_y = 9;
+    for (member = 0; member < PLEB_FOLLOWER_SLOTS; ++member) {
+        game.followers[member].x = game.player_x;
+        game.followers[member].y = game.player_y;
+        game.followers[member].facing = game.player_facing;
+    }
+    if (game_move(&game, 1, 0) != GAME_EVENT_STATUS ||
+        game_move(&game, 0, -1) == GAME_EVENT_ERROR)
+        goto fail;
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        hazard_path, sizeof hazard_path, "%s.hazards.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof hazard_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), hazard_path))
         goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
@@ -443,7 +474,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=15 file=%s\n",
+                 "suite=%08x states=16 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -728,14 +759,16 @@ static int field_replay_test(void)
     }
     (void)printf(
         "PASS field-replay behavior=%08x advantage=%08x join=%08x "
-        "instant=%08x followers=%08x contacts=%d joins=%d "
+        "instant=%08x followers=%08x hazards=%08x contacts=%d joins=%d "
         "instant-wins=%d follower-steps=%d transitions=%d respawns=%d "
-        "safety=%d hash=%08x\n",
+        "hazard-activations=%d safety=%d hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
+        report.hazard_mask,
         report.contacts, report.joins, report.instant_victories,
         report.follower_steps, report.follower_transitions,
-        report.respawns, report.safety_samples, report.hash);
+        report.respawns, report.hazard_activations,
+        report.safety_samples, report.hash);
     return EXIT_SUCCESS;
 }
 

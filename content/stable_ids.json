@@ -81,6 +81,11 @@
     "moon_coupons",
     "mall_coupon_echo"
   ],
+  "hazards": [
+    "freezer_runoff",
+    "coupon_carousel",
+    "courtesy_mat"
+  ],
   "cinematics": [
     "cin_dusk_arrival",
     "cin_raincheck_ledger",

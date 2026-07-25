@@ -68,6 +68,13 @@ typedef enum pleb_script_kind {
     PLEB_SCRIPT_ENDING
 } pleb_script_kind;
 
+typedef enum pleb_hazard_effect {
+    PLEB_HAZARD_DAMAGE = 0,
+    PLEB_HAZARD_CONDITION,
+    PLEB_HAZARD_CURE,
+    PLEB_HAZARD_EFFECT_COUNT
+} pleb_hazard_effect;
+
 typedef struct pleb_area_def {
     const char *id;
     const char *name;
@@ -162,6 +169,16 @@ typedef struct pleb_field_enemy_def {
     int respawn_steps;
 } pleb_field_enemy_def;
 
+typedef struct pleb_hazard_def {
+    const char *id;
+    const char *name;
+    char tile;
+    pleb_hazard_effect effect;
+    int power;
+    pleb_condition condition;
+    int protection_item;
+} pleb_hazard_def;
+
 typedef struct pleb_object_def {
     const char *id;
     int area;
@@ -198,6 +215,8 @@ extern const pleb_group_def PLEB_GROUPS[];
 extern const size_t PLEB_GROUP_COUNT;
 extern const pleb_field_enemy_def PLEB_FIELD_ENEMIES[];
 extern const size_t PLEB_FIELD_ENEMY_COUNT;
+extern const pleb_hazard_def PLEB_HAZARDS[];
+extern const size_t PLEB_HAZARD_COUNT;
 extern const pleb_object_def PLEB_OBJECTS[];
 extern const size_t PLEB_OBJECT_COUNT;
 extern const uint32_t PLEB_CONTENT_CRC;
@@ -208,6 +227,7 @@ const pleb_psi_def *pleb_psi(int index);
 const pleb_enemy_def *pleb_enemy(int index);
 const pleb_group_def *pleb_group(int index);
 const pleb_field_enemy_def *pleb_field_enemy(int index);
+const pleb_hazard_def *pleb_hazard_for_tile(char tile);
 const pleb_object_def *pleb_object(int index);
 int pleb_object_near(int area, int x, int y);
 int pleb_psi_for_member(int member, int ordinal);

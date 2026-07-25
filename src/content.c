@@ -50,6 +50,15 @@ const pleb_field_enemy_def *pleb_field_enemy(int index)
            &PLEB_FIELD_ENEMIES[index] : NULL;
 }
 
+const pleb_hazard_def *pleb_hazard_for_tile(char tile)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_HAZARD_COUNT; ++index)
+        if (PLEB_HAZARDS[index].tile == tile)
+            return &PLEB_HAZARDS[index];
+    return NULL;
+}
+
 const pleb_object_def *pleb_object(int index)
 {
     return index >= 0 && (size_t)index < PLEB_OBJECT_COUNT ?
@@ -119,6 +128,7 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
+        PLEB_HAZARD_COUNT < 3u ||
         PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
     for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
@@ -143,6 +153,53 @@ bool pleb_content_validate(char *error, size_t error_size)
             (item->condition_immunities &
              ~valid_condition_immunities) != 0u)
             message = "compiled equipment combat metadata is invalid";
+    }
+    for (index = 0u; !message && index < PLEB_HAZARD_COUNT; ++index) {
+        const pleb_hazard_def *hazard = &PLEB_HAZARDS[index];
+        const pleb_item_def *protection =
+            pleb_item(hazard->protection_item);
+        size_t other;
+        bool used = false;
+        size_t area_index;
+        if (!hazard->id || !hazard->name ||
+            (hazard->tile != '!' && hazard->tile != '?' &&
+             hazard->tile != '+') ||
+            hazard->effect < PLEB_HAZARD_DAMAGE ||
+            hazard->effect >= PLEB_HAZARD_EFFECT_COUNT ||
+            hazard->power < 0 || hazard->power > 99 ||
+            hazard->condition < PLEB_CONDITION_NONE ||
+            hazard->condition >= PLEB_CONDITION_COUNT ||
+            hazard->protection_item < -1 ||
+            (hazard->protection_item >= 0 &&
+             (!protection ||
+              protection->kind == PLEB_ITEM_CONSUMABLE)) ||
+            (hazard->effect == PLEB_HAZARD_DAMAGE &&
+             (hazard->power < 1 ||
+              hazard->condition != PLEB_CONDITION_NONE)) ||
+            (hazard->effect == PLEB_HAZARD_CONDITION &&
+             (hazard->power != 0 ||
+              hazard->condition == PLEB_CONDITION_NONE ||
+              hazard->condition == PLEB_CONDITION_INSPIRED)) ||
+            (hazard->effect == PLEB_HAZARD_CURE &&
+             (hazard->power != 0 ||
+              hazard->condition != PLEB_CONDITION_NONE)))
+            message = "compiled field hazard is invalid";
+        for (other = 0u; !message && other < index; ++other)
+            if (PLEB_HAZARDS[other].tile == hazard->tile)
+                message = "compiled field hazard tiles are not unique";
+        for (area_index = 0u;
+             !message && !used && area_index < PLEB_AREA_COUNT;
+             ++area_index) {
+            int hazard_row;
+            for (hazard_row = 0;
+                 !used && hazard_row < GAME_WORLD_ROWS;
+                 ++hazard_row)
+                if (strchr(PLEB_AREAS[area_index].tiles[hazard_row],
+                           hazard->tile))
+                    used = true;
+        }
+        if (!message && !used)
+            message = "compiled field hazard is not placed";
     }
     for (index = 0u; !message && index < PLEB_PSI_COUNT; ++index) {
         const pleb_psi_def *power = &PLEB_PSI[index];

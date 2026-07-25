@@ -2,9 +2,9 @@
 
 This document fixes the runtime rules that must remain stable while the compact
 campaign grows. `content/stable_ids.json` is the canonical registry for party,
-ability, goods, condition, milestone, service, destination, and cinematic IDs.
-IDs may gain new records, but a shipped ID cannot be silently renamed or reused
-for a different meaning.
+ability, goods, condition, milestone, service, destination, field-enemy,
+hazard, and cinematic IDs. IDs may gain new records, but a shipped ID cannot be
+silently renamed or reused for a different meaning.
 
 ## Rolling HP timing
 
@@ -55,6 +55,39 @@ position. The field replay checks a 300-step route through narrow spaces,
 join/leave/rejoin ordering, 64 rapid door transitions, occupied respawn
 deferral, exact save/load, and rejection of a blocked saved trail cell.
 
+## Environmental hazard policy
+
+Walkable hazards are authored records with stable IDs, unique color-independent
+tile symbols, an effect, bounded power or condition, and an optional protective
+item. The content compiler requires every hazard record to be placed, rejects
+undefined or duplicate symbols and invalid effect metadata, keeps hazards off
+area starts and door landings, proves every placement reachable, and requires a
+reachable cure tile in any area that applies a walking condition. Authored
+objects and visible field enemies cannot occupy hazard cells.
+
+Freezer Runoff subtracts six from each unprotected joined member's rolling
+`target_hp` and from the active guest's HP. The effect clamps its own damage at
+one HP and therefore cannot cause an unavoidable walking defeat. A Raincoat
+must be equipped by a core member to protect that wearer; equipment protection
+does not leak to companions or a guest.
+
+The Coupon Carousel applies DIZZY to every unprotected joined core member.
+While Pip is DIZZY, each requested cardinal movement vector rotates clockwise
+before collision, facing, follower, contact-direction, and hazard resolution.
+This mapping is one-to-one, blocked attempts do not move the train, and a
+Courtesy Reset Mat on the same reachable route clears every joined member's
+negative condition while preserving Inspired. Carrying the Moon Laundry Token
+protects the whole party from the Carousel because key-item protection is a
+party property. Condition immunity remains an additional per-member protection.
+
+A negative hazard condition feeds the ordinary encounter policy, so it forbids
+instant field victory without changing directional opening calculation. Hazard
+effects need no additional mutable save fields: v12 already stores exact
+position, rolling HP targets, guest HP, conditions, equipment, inventory, and
+the follower train. The field replay checks six activations covering damage,
+both protection modes, rotated control, walking cure, encounter behavior,
+exact save/load, and the one-HP floor.
+
 ## Field encounter policy
 
 Field enemies are authored records with stable area, home cell, encounter
@@ -91,12 +124,12 @@ Every actor is in exactly one of seven states:
   Respawn waits at one step if either the player or another actor occupies the
   home cell.
 
-Active actors cannot enter walls, water, authored object cells, area starts,
-door destinations, another actor, or an active follower cell; Pip's cell is
-allowed only to begin a contact encounter. These invariants are checked both
-after simulation and during save decode. The seeded field replay visits every
-state, rejects reserved-cell and overlap corruption, and performs 128 safety
-steps in each of the four areas.
+Active actors cannot enter walls, water, authored object cells, environmental
+hazards, area starts, door destinations, another actor, or an active follower
+cell; Pip's cell is allowed only to begin a contact encounter. These invariants
+are checked both after simulation and during save decode. The seeded field
+replay visits every state, rejects reserved-cell and overlap corruption, and
+performs 128 safety steps in each of the four areas.
 
 Contact uses the facing of the actor being approached. When the player enters
 an actor's cell while moving in the same direction the actor faces, the player

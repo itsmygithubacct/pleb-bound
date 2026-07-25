@@ -106,6 +106,13 @@
 #define GAME_REPLAY_FOLLOWER_TRANSITION UINT32_C(8)
 #define GAME_REPLAY_FOLLOWER_SAVE UINT32_C(16)
 #define GAME_REPLAY_FOLLOWER_COLLISION UINT32_C(32)
+#define GAME_REPLAY_HAZARD_DAMAGE UINT32_C(1)
+#define GAME_REPLAY_HAZARD_CONTROL UINT32_C(2)
+#define GAME_REPLAY_HAZARD_PROTECTION UINT32_C(4)
+#define GAME_REPLAY_HAZARD_CURE UINT32_C(8)
+#define GAME_REPLAY_HAZARD_ENCOUNTER UINT32_C(16)
+#define GAME_REPLAY_HAZARD_SAFETY UINT32_C(32)
+#define GAME_REPLAY_HAZARD_SAVE UINT32_C(64)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
@@ -653,6 +660,16 @@ static bool tile_walkable_in_area(int area_index, int x, int y)
                &grid, (kilix_world_cell){(int32_t)x, (int32_t)y});
 }
 
+static const pleb_hazard_def *field_hazard_at(
+    int area_index, int x, int y)
+{
+    const pleb_area_def *area = pleb_area(area_index);
+    if (!area || x < 0 || x >= GAME_WORLD_COLUMNS ||
+        y < 0 || y >= GAME_WORLD_ROWS)
+        return NULL;
+    return pleb_hazard_for_tile(area->tiles[y][x]);
+}
+
 static int field_distance(int left_x, int left_y, int right_x, int right_y);
 
 static bool follower_slot_active(const game_state *game, int slot)
@@ -958,6 +975,9 @@ static bool field_navigation_walkable(void *context, kilix_world_cell cell)
     definition = pleb_field_enemy(navigation->field_index);
     if (!definition ||
         !tile_walkable_in_area(definition->area, (int)cell.x, (int)cell.y))
+        return false;
+    if (field_hazard_at(
+            definition->area, (int)cell.x, (int)cell.y))
         return false;
     if (field_cell_reserved(definition->area, (int)cell.x, (int)cell.y))
         return false;
@@ -1341,6 +1361,7 @@ static bool field_neighbor_available(const game_state *game, int field_index,
     const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
     return definition &&
            tile_walkable_in_area(definition->area, x, y) &&
+           !field_hazard_at(definition->area, x, y) &&
            !field_cell_reserved(definition->area, x, y) &&
            field_enemy_at(game, definition->area, x, y, field_index) < 0 &&
            !follower_at(game, definition->area, x, y);
@@ -2990,9 +3011,144 @@ static void face_movement(game_state *game, int dx, int dy)
                 game->followers[PLEB_ROLE_KID];
 }
 
+static bool adjust_field_movement(
+    const game_state *game, int *dx, int *dy)
+{
+    int requested_x;
+    if (!game || !dx || !dy ||
+        game->party[PLEB_ROLE_KID].condition != PLEB_CONDITION_DIZZY ||
+        !(((*dx == -1 || *dx == 1) && *dy == 0) ||
+          ((*dy == -1 || *dy == 1) && *dx == 0)))
+        return false;
+    requested_x = *dx;
+    *dx = -*dy;
+    *dy = requested_x;
+    return true;
+}
+
+static bool hazard_protects_member(
+    const game_state *game, const pleb_hazard_def *hazard,
+    int member_index)
+{
+    const pleb_item_def *item;
+    const pleb_party_member *member;
+    if (!game || !hazard || hazard->protection_item < 0)
+        return false;
+    item = pleb_item(hazard->protection_item);
+    if (!item) return false;
+    if (item->kind == PLEB_ITEM_KEY)
+        return game->inventory[hazard->protection_item] > 0;
+    if (member_index < 0 || member_index >= PLEB_PARTY_COUNT)
+        return false;
+    member = &game->party[member_index];
+    return member->weapon == hazard->protection_item ||
+           member->body == hazard->protection_item ||
+           member->charm == hazard->protection_item;
+}
+
+static game_event apply_field_hazard(
+    game_state *game, const pleb_hazard_def *hazard)
+{
+    int affected = 0;
+    int protected_count = 0;
+    int amount = 0;
+    int index;
+    if (!game || !hazard) return GAME_EVENT_NONE;
+    if (hazard->effect == PLEB_HAZARD_DAMAGE) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+            pleb_party_member *member;
+            int previous;
+            if ((game->joined_mask &
+                 (UINT32_C(1) << (unsigned int)index)) == 0u)
+                continue;
+            if (hazard_protects_member(game, hazard, index)) {
+                protected_count++;
+                continue;
+            }
+            member = &game->party[index];
+            previous = member->target_hp;
+            if (previous > 1)
+                member->target_hp =
+                    maximum_int(1, previous - hazard->power);
+            if (member->target_hp < previous) {
+                amount += previous - member->target_hp;
+                affected++;
+            }
+        }
+        if (game->guest.active) {
+            int previous = game->guest.hp;
+            if (hazard_protects_member(game, hazard, -1)) {
+                protected_count++;
+            } else {
+                if (previous > 1)
+                    game->guest.hp =
+                        maximum_int(1, previous - hazard->power);
+                if (game->guest.hp < previous) {
+                    amount += previous - game->guest.hp;
+                    affected++;
+                }
+            }
+        }
+        game->flash_ticks = maximum_int(game->flash_ticks, 6);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s drains %d HP across %d traveler%s; %d protected.",
+            hazard->name, amount, affected,
+            affected == 1 ? "" : "s", protected_count);
+        return amount > 0 ? GAME_EVENT_HIT : GAME_EVENT_CONFIRM;
+    }
+    if (hazard->effect == PLEB_HAZARD_CONDITION) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+            pleb_party_member *member;
+            if ((game->joined_mask &
+                 (UINT32_C(1) << (unsigned int)index)) == 0u)
+                continue;
+            if (hazard_protects_member(game, hazard, index) ||
+                game_member_condition_immune(
+                    game, index, hazard->condition)) {
+                protected_count++;
+                continue;
+            }
+            member = &game->party[index];
+            if (member->condition != hazard->condition) {
+                member->condition = hazard->condition;
+                affected++;
+            }
+        }
+        game->flash_ticks = maximum_int(game->flash_ticks, 4);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s leaves %d traveler%s %s; %d protected.",
+            hazard->name, affected, affected == 1 ? "" : "s",
+            game_condition_name(hazard->condition), protected_count);
+        return affected > 0 ? GAME_EVENT_STATUS : GAME_EVENT_CONFIRM;
+    }
+    if (hazard->effect == PLEB_HAZARD_CURE) {
+        for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+            pleb_party_member *member;
+            if ((game->joined_mask &
+                 (UINT32_C(1) << (unsigned int)index)) == 0u)
+                continue;
+            member = &game->party[index];
+            if (member->condition != PLEB_CONDITION_NONE &&
+                member->condition != PLEB_CONDITION_INSPIRED) {
+                member->condition = PLEB_CONDITION_NONE;
+                affected++;
+            }
+        }
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s clears %d troublesome condition%s.",
+            hazard->name, affected, affected == 1 ? "" : "s");
+        return affected > 0 ? GAME_EVENT_HEAL : GAME_EVENT_CONFIRM;
+    }
+    return GAME_EVENT_NONE;
+}
+
 game_event game_move(game_state *game, int dx, int dy)
 {
     const pleb_area_def *area;
+    const pleb_hazard_def *hazard;
     int previous_x;
     int previous_y;
     int next_x;
@@ -3000,8 +3156,11 @@ game_event game_move(game_state *game, int dx, int dy)
     int field_index;
     char tile;
     game_event field_event;
+    game_event hazard_event;
+    bool control_disrupted;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
     ensure_follower_leader_synced(game);
+    control_disrupted = adjust_field_movement(game, &dx, &dy);
     previous_x = game->player_x;
     previous_y = game->player_y;
     face_movement(game, dx, dy);
@@ -3010,7 +3169,10 @@ game_event game_move(game_state *game, int dx, int dy)
     next_x = game->player_x + dx;
     next_y = game->player_y + dy;
     if (!tile_walkable_in_area(game->area, next_x, next_y)) {
-        set_message(game, "That route is blocked by extremely normal architecture.");
+        set_message(
+            game, control_disrupted ?
+            "DIZZY turns that step into extremely normal architecture." :
+            "That route is blocked by extremely normal architecture.");
         return GAME_EVENT_ERROR;
     }
     game->player_x = next_x;
@@ -3040,17 +3202,27 @@ game_event game_move(game_state *game, int dx, int dy)
     }
     advance_followers(game, previous_x, previous_y);
     tile = area->tiles[next_y][next_x];
-    if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O')
-        set_message(game, "Something nearby seems interactable. Press Enter.");
-    else
-        (void)snprintf(game->message, sizeof game->message,
-                       "%s // sidewalk step %u", area->location, game->steps);
+    hazard = field_hazard_at(game->area, next_x, next_y);
+    hazard_event = apply_field_hazard(game, hazard);
+    if (hazard_event == GAME_EVENT_NONE) {
+        if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O') {
+            set_message(
+                game, "Something nearby seems interactable. Press Enter.");
+        } else if (control_disrupted) {
+            set_message(game, "DIZZY turns the requested step clockwise.");
+        } else {
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s // sidewalk step %u", area->location, game->steps);
+        }
+    }
     field_event = advance_field_enemies(game);
     if (field_event != GAME_EVENT_NONE) return field_event;
     if (area->encounter_stride > 0 && game->steps > 0u &&
         game->steps % (uint32_t)area->encounter_stride == 0u)
         return game_begin_encounter(game);
-    return GAME_EVENT_CONFIRM;
+    return hazard_event != GAME_EVENT_NONE ?
+           hazard_event : GAME_EVENT_CONFIRM;
 }
 
 static bool begin_actor_turn(game_state *game, int actor_index)
@@ -4742,6 +4914,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                   field->respawn_steps < 1)) ||
                 (field->mode != PLEB_FIELD_DESPAWN &&
                  (field->respawn_steps != 0 ||
+                  field_hazard_at(
+                      definition->area, field->x, field->y) ||
                   field_cell_reserved(
                       definition->area, field->x, field->y))))
                 message = "field enemy state is invalid";
@@ -6324,6 +6498,15 @@ static bool follower_replay_test(
     game.player_x = 2;
     game.player_y = 9;
     rejoin_followers(&game);
+    {
+        const pleb_hazard_def *condition_hazard =
+            pleb_hazard_for_tile('?');
+        if (!condition_hazard ||
+            condition_hazard->protection_item < 0)
+            return fail_test(error, error_size,
+                             "follower route hazard protection is missing");
+        game.inventory[condition_hazard->protection_item] = 1;
+    }
     if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
         !game_guest_join(
             &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
@@ -6457,6 +6640,204 @@ static bool follower_replay_test(
     return true;
 }
 
+static bool field_hazard_replay_test(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    const pleb_hazard_def *damage = pleb_hazard_for_tile('!');
+    const pleb_hazard_def *condition = pleb_hazard_for_tile('?');
+    const pleb_hazard_def *cure = pleb_hazard_for_tile('+');
+    game_state game;
+    game_state restored;
+    game_state clear;
+    uint8_t payload[GAME_SAVE_BYTES];
+    game_event event;
+    int index;
+    int step;
+    if (!report || !damage || !condition || !cure ||
+        damage->effect != PLEB_HAZARD_DAMAGE ||
+        condition->effect != PLEB_HAZARD_CONDITION ||
+        condition->condition != PLEB_CONDITION_DIZZY ||
+        cure->effect != PLEB_HAZARD_CURE ||
+        damage->protection_item < 0 ||
+        condition->protection_item < 0)
+        return fail_test(error, error_size,
+                         "authored field hazard definitions are incomplete");
+
+    game_init(&game);
+    game.area = 1;
+    game.player_x = 4;
+    game.player_y = 9;
+    rejoin_followers(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER) ||
+        game_move(&game, 1, 0) != GAME_EVENT_HIT)
+        return fail_test(error, error_size,
+                         "field damage hazard did not activate");
+    report->hazard_activations++;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (game.party[index].target_hp !=
+            game.party[index].max_hp - damage->power)
+            return fail_test(error, error_size,
+                             "field damage did not reach every core member");
+    if (game.guest.hp != game.guest.max_hp - damage->power ||
+        !follower_train_valid(&game) ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "field damage corrupted the traveling party");
+    report->hazard_mask |= GAME_REPLAY_HAZARD_DAMAGE;
+
+    if (game_move(&game, -1, 0) == GAME_EVENT_ERROR)
+        return fail_test(error, error_size,
+                         "party could not leave a field hazard");
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        game.party[index].target_hp = game.party[index].max_hp;
+    game.guest.hp = game.guest.max_hp;
+    game.party[PLEB_ROLE_KID].body = damage->protection_item;
+    if (game_move(&game, 1, 0) != GAME_EVENT_HIT ||
+        game.party[PLEB_ROLE_KID].target_hp !=
+            game.party[PLEB_ROLE_KID].max_hp ||
+        !strstr(game.message, "1 protected"))
+        return fail_test(error, error_size,
+                         "equipped hazard protection was ignored");
+    report->hazard_activations++;
+    for (index = 1; index < PLEB_PARTY_COUNT; ++index)
+        if (game.party[index].target_hp !=
+            game.party[index].max_hp - damage->power)
+            return fail_test(error, error_size,
+                             "hazard protection leaked to another member");
+    report->hazard_mask |= GAME_REPLAY_HAZARD_PROTECTION;
+
+    if (game_move(&game, -1, 0) == GAME_EVENT_ERROR)
+        return fail_test(error, error_size,
+                         "protected party could not leave a hazard");
+    game.party[PLEB_ROLE_KID].body = -1;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        game.party[index].target_hp = 2;
+    game.guest.hp = 2;
+    if (game_move(&game, 1, 0) != GAME_EVENT_HIT ||
+        game.guest.hp != 1 ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "field damage crossed the one-HP safety floor");
+    report->hazard_activations++;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (game.party[index].target_hp != 1)
+            return fail_test(error, error_size,
+                             "core member crossed the hazard safety floor");
+    report->hazard_mask |= GAME_REPLAY_HAZARD_SAFETY;
+
+    game_init(&game);
+    game.area = 1;
+    game.player_x = 8;
+    game.player_y = 9;
+    rejoin_followers(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        game_move(&game, 1, 0) != GAME_EVENT_STATUS)
+        return fail_test(error, error_size,
+                         "condition hazard did not activate");
+    report->hazard_activations++;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (game.party[index].condition != PLEB_CONDITION_DIZZY)
+            return fail_test(error, error_size,
+                             "condition hazard missed a joined member");
+
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.player_x != 9 || restored.player_y != 9)
+        return fail_test(error, error_size,
+                         "field condition did not survive save/load");
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (restored.party[index].condition != PLEB_CONDITION_DIZZY)
+            return fail_test(error, error_size,
+                             "saved field condition changed");
+    report->hazard_mask |= GAME_REPLAY_HAZARD_SAVE;
+
+    clear = restored;
+    clear.area = 0;
+    clear.player_x = 15;
+    clear.player_y = 3;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        clear.party[index].condition = PLEB_CONDITION_NONE;
+    rejoin_followers(&clear);
+    isolate_field_enemy(&clear, 0);
+    clear.field_enemies[0].x = 16;
+    clear.field_enemies[0].y = 3;
+    clear.field_enemies[0].facing = GAME_PLAYER_RIGHT;
+    set_field_replay_level(
+        &clear,
+        PLEB_FIELD_ENEMIES[0].flee_level +
+        PLEB_FIELD_INSTANT_LEVEL_MARGIN);
+    if (!game_field_instant_victory_eligible(
+            &clear, 0, PLEB_ADVANTAGE_PARTY))
+        return fail_test(error, error_size,
+                         "safe encounter baseline was not instant");
+    game = clear;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        game.party[index].condition = PLEB_CONDITION_DIZZY;
+    if (game_field_instant_victory_eligible(
+            &game, 0, PLEB_ADVANTAGE_PARTY) ||
+        game_move(&game, 0, -1) != GAME_EVENT_PARTY_ADVANTAGE ||
+        game.mode != GAME_MODE_ENCOUNTER ||
+        game.encounter_advantage != PLEB_ADVANTAGE_PARTY)
+        return fail_test(error, error_size,
+                         "field condition did not change encounter policy");
+    report->hazard_mask |= GAME_REPLAY_HAZARD_ENCOUNTER;
+
+    game = restored;
+    game.party[PLEB_ROLE_PAL].condition = PLEB_CONDITION_INSPIRED;
+    for (step = 0; step < 4; ++step) {
+        event = game_move(&game, 0, -1);
+        if (event == GAME_EVENT_ERROR)
+            return fail_test(error, error_size,
+                             "DIZZY control could not reach its cure route");
+        if (step == 0 &&
+            (game.player_x != 10 || game.player_y != 9))
+            return fail_test(error, error_size,
+                             "DIZZY did not rotate field control");
+    }
+    report->hazard_activations++;
+    if (event != GAME_EVENT_HEAL ||
+        game.player_x != 13 || game.player_y != 9)
+        return fail_test(error, error_size,
+                         "walking cure tile did not activate");
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (game.party[index].condition !=
+            (index == PLEB_ROLE_PAL ?
+             PLEB_CONDITION_INSPIRED : PLEB_CONDITION_NONE))
+            return fail_test(error, error_size,
+                             "walking cure missed a joined member");
+    if (game_move(&game, -1, 0) == GAME_EVENT_ERROR ||
+        game.player_x != 12 || game.player_y != 9 ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "cured controls did not return to normal");
+    report->hazard_mask |=
+        GAME_REPLAY_HAZARD_CONTROL | GAME_REPLAY_HAZARD_CURE;
+
+    game_init(&game);
+    game.area = 1;
+    game.player_x = 8;
+    game.player_y = 9;
+    game.inventory[condition->protection_item] = 1;
+    rejoin_followers(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        game_move(&game, 1, 0) != GAME_EVENT_CONFIRM)
+        return fail_test(error, error_size,
+                         "carried hazard protection did not activate");
+    report->hazard_activations++;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        if (game.party[index].condition != PLEB_CONDITION_NONE)
+            return fail_test(error, error_size,
+                             "carried protection missed a joined member");
+
+    report->hash = replay_hash_step(
+        report->hash,
+        UINT32_C(0xf3000000) |
+        (uint32_t)(unsigned int)report->hazard_activations);
+    return true;
+}
+
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size)
 {
@@ -6483,6 +6864,14 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         GAME_REPLAY_FOLLOWER_TRANSITION |
         GAME_REPLAY_FOLLOWER_SAVE |
         GAME_REPLAY_FOLLOWER_COLLISION;
+    const uint32_t expected_hazards =
+        GAME_REPLAY_HAZARD_DAMAGE |
+        GAME_REPLAY_HAZARD_CONTROL |
+        GAME_REPLAY_HAZARD_PROTECTION |
+        GAME_REPLAY_HAZARD_CURE |
+        GAME_REPLAY_HAZARD_ENCOUNTER |
+        GAME_REPLAY_HAZARD_SAFETY |
+        GAME_REPLAY_HAZARD_SAVE;
     pleb_field_replay_report result = {0};
     game_state game;
     game_state restored;
@@ -6959,6 +7348,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                          "legacy field-home overlap was not deferred");
 
     if (!follower_replay_test(&result, error, error_size) ||
+        !field_hazard_replay_test(&result, error, error_size) ||
         !field_replay_safety(&result, error, error_size))
         return false;
     result.hash = replay_hash_step(result.hash, result.behavior_mask);
@@ -6966,6 +7356,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.join_mask);
     result.hash = replay_hash_step(result.hash, result.instant_mask);
     result.hash = replay_hash_step(result.hash, result.follower_mask);
+    result.hash = replay_hash_step(result.hash, result.hazard_mask);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.contacts);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.joins);
     result.hash = replay_hash_step(
@@ -6974,6 +7365,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.hash, (uint32_t)result.follower_steps);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.follower_transitions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.hazard_activations);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.respawns);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.safety_samples);
@@ -6982,10 +7375,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.join_mask != expected_joins ||
         result.instant_mask != expected_instants ||
         result.follower_mask != expected_followers ||
+        result.hazard_mask != expected_hazards ||
         result.contacts < 5 || result.joins != 2 ||
         result.instant_victories != 1 || result.respawns != 1 ||
         result.follower_steps < 128 ||
         result.follower_transitions != 64 ||
+        result.hazard_activations != 6 ||
         result.safety_samples != (int)(PLEB_AREA_COUNT * 128u))
         return fail_test(error, error_size,
                          "field replay coverage is incomplete");

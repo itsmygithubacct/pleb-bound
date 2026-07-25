@@ -40,7 +40,7 @@
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x75698e73)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xcd0b801a)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x5883637d)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x6d9130a9)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -385,12 +385,14 @@ typedef struct pleb_field_replay_report {
     uint32_t join_mask;
     uint32_t instant_mask;
     uint32_t follower_mask;
+    uint32_t hazard_mask;
     uint32_t hash;
     int contacts;
     int joins;
     int instant_victories;
     int follower_steps;
     int follower_transitions;
+    int hazard_activations;
     int respawns;
     int safety_samples;
 } pleb_field_replay_report;

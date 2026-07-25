@@ -42,6 +42,7 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(sum(first["status_counts"].values()), 87)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
+        self.assertEqual(first["stable_id_counts"]["hazards"], 3)
 
     def test_rejects_omitted_requirement(self) -> None:
         profile = deepcopy(self.profile)
@@ -90,6 +91,17 @@ class ParityProfileTests(unittest.TestCase):
             registry["field_enemies"][0],
         )
         with self.assertRaisesRegex(ValueError, "field-enemy stable ids"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_hazard_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["hazards"][0], registry["hazards"][1] = (
+            registry["hazards"][1],
+            registry["hazards"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "hazard stable ids"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
             )
