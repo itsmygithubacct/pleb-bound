@@ -33,6 +33,7 @@ MAX_BOND = 10
 MAX_MOOD = 140
 MAX_CASH = 999_999
 MAX_STAT = 100_000
+PARTY_COUNT = 4
 OBJECT_TILE_CHARS = set("NDPO")
 HAZARD_TILE_CHARS = set("!?+")
 TILE_CHARS = set("#.~") | OBJECT_TILE_CHARS | HAZARD_TILE_CHARS
@@ -170,6 +171,16 @@ SERVICES = {
     "specialist_care": "PLEB_SERVICE_SPECIALIST",
     "objective_hint": "PLEB_SERVICE_HINT",
 }
+STATS = (
+    "offense",
+    "defense",
+    "speed",
+    "nerve",
+    "vitality",
+    "intellect",
+    "luck",
+    "resistance",
+)
 
 
 def fail(message: str) -> None:
@@ -220,11 +231,44 @@ def require_string(record: dict, key: str, context: str) -> str:
     return value
 
 
+def validate_curve(
+    value: object,
+    context: str,
+    *,
+    minimum_base: int = 0,
+) -> dict:
+    if not isinstance(value, dict) or set(value) != {"base", "gain", "bend"}:
+        fail(f"{context} must define base, gain, and bend")
+    bounded_integer(value, "base", minimum_base, MAX_STAT)
+    bounded_integer(value, "gain", 1, MAX_STAT)
+    bounded_integer(value, "bend", -50, 50)
+    return value
+
+
+def curve_value(curve: dict, level: int, max_level: int = MAX_LEVEL) -> int:
+    if level < 1 or level > max_level or max_level < 2:
+        fail("growth curve level is invalid")
+    step = level - 1
+    span = max_level - 1
+    denominator = span * span * 100
+    progress = (
+        step * span * 100
+        + integer(curve, "bend") * step * (span - step)
+    )
+    numerator = integer(curve, "gain") * progress
+    return (
+        integer(curve, "base")
+        + (numerator + denominator // 2) // denominator
+    )
+
+
 def validate(data: object) -> dict:
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         fail("campaign schema_version must be 1")
     required = {
         "schema_version",
+        "progression",
+        "members",
         "areas",
         "items",
         "psi",
@@ -237,10 +281,101 @@ def validate(data: object) -> dict:
     }
     if set(data) != required:
         fail("campaign top-level keys do not match schema")
-    for key in required - {"schema_version"}:
+    for key in required - {"schema_version", "progression"}:
         if not isinstance(data[key], list) or not data[key]:
             fail(f"{key} must be a non-empty array")
         unique_ids(data[key], key)
+
+    progression = data["progression"]
+    if not isinstance(progression, dict) or set(progression) != {
+        "max_level",
+        "xp_curve",
+        "unconscious_xp_percent",
+        "catch_up_level_gap",
+        "catch_up_xp_percent",
+    }:
+        fail("progression keys do not match schema")
+    if integer(progression, "max_level") != MAX_LEVEL:
+        fail(f"progression.max_level must remain {MAX_LEVEL}")
+    xp_curve = validate_curve(
+        progression.get("xp_curve"),
+        "progression.xp_curve",
+        minimum_base=1,
+    )
+    bounded_integer(
+        progression, "unconscious_xp_percent", 0, 100
+    )
+    bounded_integer(
+        progression, "catch_up_level_gap", 1, MAX_LEVEL - 1
+    )
+    bounded_integer(
+        progression, "catch_up_xp_percent", 101, 200
+    )
+    previous_xp = 0
+    for level in range(1, MAX_LEVEL + 1):
+        required_xp = curve_value(xp_curve, level)
+        if required_xp <= previous_xp or required_xp > MAX_CASH:
+            fail("progression.xp_curve must increase safely at every level")
+        previous_xp = required_xp
+
+    members = data["members"]
+    if len(members) != PARTY_COUNT:
+        fail(f"campaign must define exactly {PARTY_COUNT} party members")
+    if [member["id"] for member in members] != [
+        "pip", "mo", "dot", "beryl"
+    ]:
+        fail("party members must preserve the stable core order")
+    roles: list[str] = []
+    commands: list[str] = []
+    for member in members:
+        context = f"member {identifier(member, 'member')}"
+        require_string(member, "name", context)
+        roles.append(require_string(member, "role", context))
+        commands.append(require_string(member, "command", context))
+        require_string(member, "field_trait", context)
+        stats = member.get("stats")
+        if not isinstance(stats, dict) or set(stats) != set(STATS):
+            fail(f"{context}.stats must define every core stat")
+        for stat in STATS:
+            validate_curve(
+                stats[stat], f"{context}.stats.{stat}", minimum_base=1
+            )
+        hp_base = bounded_integer(member, "hp_base", 0, MAX_STAT)
+        hp_scale = bounded_integer(member, "hp_per_vitality", 1, 20)
+        pp_base = bounded_integer(member, "pp_base", 0, MAX_STAT)
+        pp_scale = bounded_integer(member, "pp_per_intellect", 1, 20)
+        bounded_integer(member, "evasion_bias", -20, 20)
+        previous_stats = [0] * len(STATS)
+        for level in range(1, MAX_LEVEL + 1):
+            values = [
+                curve_value(stats[stat], level)
+                for stat in STATS
+            ]
+            if any(
+                value < previous
+                for value, previous in zip(values, previous_stats)
+            ):
+                fail(f"{context} stat curves must be monotonic")
+            previous_stats = values
+            vitality = values[STATS.index("vitality")]
+            intellect = values[STATS.index("intellect")]
+            if (
+                hp_base + hp_scale * vitality > MAX_STAT
+                or pp_base + pp_scale * intellect > MAX_STAT
+            ):
+                fail(f"{context} derived HP or PP exceeds the runtime bound")
+    if len(set(roles)) != PARTY_COUNT or len(set(commands)) != PARTY_COUNT:
+        fail("party roles and commands must be unique")
+    for level in range(1, MAX_LEVEL + 1):
+        vectors = [
+            tuple(
+                curve_value(member["stats"][stat], level)
+                for stat in STATS
+            )
+            for member in members
+        ]
+        if len(set(vectors)) != PARTY_COUNT:
+            fail("same-level party stat vectors must remain distinct")
 
     areas = data["areas"]
     if len(areas) < 4:
@@ -1015,6 +1150,15 @@ def c_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=True)
 
 
+def curve_initializer(curve: dict) -> str:
+    return (
+        "{.base = "
+        f"{integer(curve, 'base')}, .gain = {integer(curve, 'gain')}, "
+        f".bend = {integer(curve, 'bend')}"
+        "}"
+    )
+
+
 def emit(data: dict, source_bytes: bytes) -> str:
     lines = [
         "/* Generated by tools/compile_content.py; do not edit. */",
@@ -1022,6 +1166,45 @@ def emit(data: dict, source_bytes: bytes) -> str:
         "#define PLEB_BOUND_GENERATED_CAMPAIGN_H",
         "",
     ]
+    progression = data["progression"]
+    lines.extend([
+        "const pleb_progression_def PLEB_PROGRESSION = {",
+        f"    .max_level = {progression['max_level']},",
+        f"    .xp = {curve_initializer(progression['xp_curve'])},",
+        "    .unconscious_xp_percent = "
+        f"{progression['unconscious_xp_percent']},",
+        f"    .catch_up_level_gap = {progression['catch_up_level_gap']},",
+        "    .catch_up_xp_percent = "
+        f"{progression['catch_up_xp_percent']}",
+        "};",
+        "",
+        "const pleb_member_def PLEB_MEMBERS[] = {",
+    ])
+    for member in data["members"]:
+        stats = ", ".join(
+            curve_initializer(member["stats"][stat])
+            for stat in STATS
+        )
+        lines.extend([
+            "    {",
+            f"        .id = {c_string(member['id'])}, "
+            f".name = {c_string(member['name'])},",
+            f"        .role = {c_string(member['role'])}, "
+            f".command = {c_string(member['command'])},",
+            f"        .field_trait = {c_string(member['field_trait'])},",
+            f"        .stats = {{{stats}}},",
+            f"        .hp_base = {member['hp_base']}, "
+            f".hp_per_vitality = {member['hp_per_vitality']},",
+            f"        .pp_base = {member['pp_base']}, "
+            f".pp_per_intellect = {member['pp_per_intellect']},",
+            f"        .evasion_bias = {member['evasion_bias']}",
+            "    },",
+        ])
+    lines.extend([
+        "};",
+        f"const size_t PLEB_MEMBER_COUNT = {len(data['members'])}u;",
+        "",
+    ])
     areas = data["areas"]
     lines.append("const pleb_area_def PLEB_AREAS[] = {")
     for area in areas:
@@ -1341,6 +1524,7 @@ def main() -> int:
     if args.check:
         print(
             "PASS campaign "
+            f"members={len(data['members'])} "
             f"areas={len(data['areas'])} objects={len(data['objects'])} "
             f"items={len(data['items'])} psi={len(data['psi'])} "
             f"enemies={len(data['enemies'])} groups={len(data['groups'])} "

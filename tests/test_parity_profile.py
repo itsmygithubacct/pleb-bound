@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 4)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 38, "PARTIAL": 26, "MISSING": 23},
+            {"DONE": 41, "PARTIAL": 24, "MISSING": 22},
         )
-        self.assertEqual(first["evidence_links"], 356)
+        self.assertEqual(first["evidence_links"], 385)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["goods"], 15)
         self.assertEqual(first["stable_id_counts"]["services"], 9)
@@ -90,6 +90,16 @@ class ParityProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "preserve.*order"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_member_data_outside_stable_party_order(self) -> None:
+        campaign = deepcopy(self.campaign)
+        campaign["members"][0], campaign["members"][1] = (
+            campaign["members"][1], campaign["members"][0]
+        )
+        with self.assertRaisesRegex(ValueError, "campaign member ids"):
+            VALIDATOR.validate_registry(
+                self.registry, campaign, self.cinematics
             )
 
     def test_rejects_reordered_field_actor_slots(self) -> None:

@@ -41,13 +41,14 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xab118335)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd26363a8)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x1c8c7c91)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1e08c128)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xeea470b7)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x02a29381)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x63d7734f)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x5c0a6b7a)
+#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x45549321)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x302a031d)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -144,6 +145,18 @@ typedef enum pleb_role {
     PLEB_ROLE_ODDBALL = 2,
     PLEB_ROLE_INVENTOR = 3
 } pleb_role;
+
+typedef enum pleb_stat {
+    PLEB_STAT_OFFENSE = 0,
+    PLEB_STAT_DEFENSE,
+    PLEB_STAT_SPEED,
+    PLEB_STAT_NERVE,
+    PLEB_STAT_VITALITY,
+    PLEB_STAT_INTELLECT,
+    PLEB_STAT_LUCK,
+    PLEB_STAT_RESISTANCE,
+    PLEB_STAT_COUNT
+} pleb_stat;
 
 typedef enum pleb_command {
     PLEB_COMMAND_BASH = 0,
@@ -546,6 +559,18 @@ typedef struct pleb_service_replay_report {
     int economy_cycles;
 } pleb_service_replay_report;
 
+typedef struct pleb_progression_replay_report {
+    uint32_t coverage_mask;
+    uint32_t hash;
+    int level_samples;
+    int stat_samples;
+    int derived_samples;
+    int reward_samples;
+    int unlock_samples;
+    int nerve_samples;
+    int roundtrips;
+} pleb_progression_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -558,6 +583,7 @@ const char *game_party_name(int index);
 const char *game_role_name(int index);
 const char *game_role_command_name(int index);
 const char *game_role_tutorial_prompt(int index);
+const char *game_stat_name(pleb_stat stat);
 bool game_role_tutorial_seen(const game_state *game, int index);
 const char *game_guest_name(pleb_guest_kind kind);
 const char *game_condition_name(pleb_condition condition);
@@ -579,7 +605,16 @@ int game_standard_bash_damage(const game_state *game, int party_index,
                               int enemy_index, int timing_grade);
 int game_member_accuracy(const game_state *game, int party_index);
 int game_member_evasion(const game_state *game, int party_index);
+int game_member_stat_at_level(int party_index, pleb_stat stat, int level);
+int game_member_stat(const game_state *game, int party_index,
+                     pleb_stat stat);
+int game_member_defense(const game_state *game, int party_index);
+int game_member_speed(const game_state *game, int party_index);
 int game_member_resistance(const game_state *game, int party_index);
+int game_member_critical_chance(const game_state *game, int party_index,
+                                int timing_grade);
+int game_member_survival_chance(const game_state *game, int party_index);
+int game_member_xp_to_next(const game_state *game, int party_index);
 bool game_member_condition_immune(const game_state *game, int party_index,
                                   pleb_condition condition);
 bool game_field_enemies_can_join(const game_state *game, int source_index,
@@ -640,6 +675,9 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
                                 char *error, size_t error_size);
 bool game_service_replay_test(pleb_service_replay_report *report,
                               char *error, size_t error_size);
+bool game_progression_replay_test(
+    pleb_progression_replay_report *report,
+    char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,
                         uint8_t payload[GAME_SAVE_BYTES]);

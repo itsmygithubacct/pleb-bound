@@ -12,6 +12,34 @@
 #define PLEB_MAX_STORE_STOCK 8
 #define PLEB_MAX_SERVICE_HINTS 4
 
+typedef struct pleb_growth_curve {
+    int base;
+    int gain;
+    int bend;
+} pleb_growth_curve;
+
+typedef struct pleb_progression_def {
+    int max_level;
+    pleb_growth_curve xp;
+    int unconscious_xp_percent;
+    int catch_up_level_gap;
+    int catch_up_xp_percent;
+} pleb_progression_def;
+
+typedef struct pleb_member_def {
+    const char *id;
+    const char *name;
+    const char *role;
+    const char *command;
+    const char *field_trait;
+    pleb_growth_curve stats[PLEB_STAT_COUNT];
+    int hp_base;
+    int hp_per_vitality;
+    int pp_base;
+    int pp_per_intellect;
+    int evasion_bias;
+} pleb_member_def;
+
 typedef enum pleb_item_kind {
     PLEB_ITEM_CONSUMABLE = 0,
     PLEB_ITEM_WEAPON,
@@ -288,6 +316,9 @@ typedef struct pleb_object_def {
 
 extern const pleb_area_def PLEB_AREAS[];
 extern const size_t PLEB_AREA_COUNT;
+extern const pleb_progression_def PLEB_PROGRESSION;
+extern const pleb_member_def PLEB_MEMBERS[];
+extern const size_t PLEB_MEMBER_COUNT;
 extern const pleb_item_def PLEB_ITEMS[];
 extern const size_t PLEB_ITEM_COUNT;
 extern const pleb_psi_def PLEB_PSI[];
@@ -307,6 +338,9 @@ extern const size_t PLEB_OBJECT_COUNT;
 extern const uint32_t PLEB_CONTENT_CRC;
 
 const pleb_area_def *pleb_area(int index);
+const pleb_member_def *pleb_member(int index);
+int pleb_growth_value(const pleb_growth_curve *curve, int level);
+int pleb_xp_for_level(int level);
 const pleb_item_def *pleb_item(int index);
 int pleb_item_index(const char *id);
 const pleb_psi_def *pleb_psi(int index);

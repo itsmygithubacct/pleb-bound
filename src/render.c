@@ -722,7 +722,7 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
         game_member_vital_state(game, index);
     bool downed = vital_state != PLEB_VITAL_READY;
     bool show_pose = attacking || hit || downed;
-    char label[96];
+    char label[128];
     const char *status =
         vital_state == PLEB_VITAL_READY ?
         game_condition_name(member->condition) :
@@ -1295,15 +1295,50 @@ static void draw_formation(ki_td_soft_renderer *renderer,
                 palette->accent : palette->text, 1);
         slot++;
     }
+    if (game->party[game->selected_party].level >= PLEB_MAX_LEVEL) {
+        (void)snprintf(
+            label, sizeof label,
+            "LV%d XP MAX  OFF%d DEF%d SPD%d NER%d",
+            game->party[game->selected_party].level,
+            game_member_stat(
+                game, game->selected_party, PLEB_STAT_OFFENSE),
+            game_member_defense(game, game->selected_party),
+            game_member_speed(game, game->selected_party),
+            game_member_stat(
+                game, game->selected_party, PLEB_STAT_NERVE));
+    } else {
+        (void)snprintf(
+            label, sizeof label,
+            "LV%d XP %d/%d  OFF%d DEF%d SPD%d NER%d",
+            game->party[game->selected_party].level,
+            game->party[game->selected_party].xp,
+            game_member_xp_to_next(game, game->selected_party) +
+                game->party[game->selected_party].xp,
+            game_member_stat(
+                game, game->selected_party, PLEB_STAT_OFFENSE),
+            game_member_defense(game, game->selected_party),
+            game_member_speed(game, game->selected_party),
+            game_member_stat(
+                game, game->selected_party, PLEB_STAT_NERVE));
+    }
+    text_at(canvas, view, 31.0f, 142.0f,
+            label, palette->text, 1);
     (void)snprintf(
         label, sizeof label,
-        "%s: ACC %d EVA %d RES %d // LEFT/RIGHT ROW",
-        game_party_name(game->selected_party),
-        game_member_accuracy(game, game->selected_party),
-        game_member_evasion(game, game->selected_party),
-        game_member_resistance(game, game->selected_party));
-    text_at(canvas, view, 31.0f, 145.0f,
-            label, palette->text, 1);
+        "VIT%d INT%d LCK%d RES%d  CRIT%d%% HOLD%d%%",
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_VITALITY),
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_INTELLECT),
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_LUCK),
+        game_member_resistance(game, game->selected_party),
+        game_member_critical_chance(
+            game, game->selected_party, 0),
+        game_member_survival_chance(
+            game, game->selected_party));
+    text_at(canvas, view, 31.0f, 153.0f,
+            label, palette->accent, 1);
 }
 
 static const char *service_heading(pleb_service_kind service)

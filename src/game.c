@@ -81,6 +81,9 @@
 #define GAME_V17_STORAGE_BYTES (PLEB_STORAGE_SLOTS * 4u)
 #define GAME_V17_USED_BYTES \
     (GAME_V16_USED_BYTES + 11u * 4u + GAME_V17_STORAGE_BYTES)
+#define GAME_MODERN_PARTY_OFFSET 192u
+#define GAME_MODERN_MEMBER_BYTES 52u
+#define GAME_MODERN_MEMBER_XP_OFFSET 16u
 #define GAME_FIELD_CELL_COUNT \
     ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
@@ -184,6 +187,16 @@
 #define GAME_REPLAY_SERVICE_SAVE UINT32_C(128)
 #define GAME_REPLAY_SERVICE_ECONOMY UINT32_C(256)
 #define GAME_REPLAY_SERVICE_ALL UINT32_C(511)
+#define GAME_REPLAY_PROGRESSION_CURVES UINT32_C(1)
+#define GAME_REPLAY_PROGRESSION_DERIVED UINT32_C(2)
+#define GAME_REPLAY_PROGRESSION_STATS UINT32_C(4)
+#define GAME_REPLAY_PROGRESSION_REWARDS UINT32_C(8)
+#define GAME_REPLAY_PROGRESSION_LEVELS UINT32_C(16)
+#define GAME_REPLAY_PROGRESSION_UNLOCKS UINT32_C(32)
+#define GAME_REPLAY_PROGRESSION_NERVE UINT32_C(64)
+#define GAME_REPLAY_PROGRESSION_SAVE UINT32_C(128)
+#define GAME_REPLAY_PROGRESSION_UI UINT32_C(256)
+#define GAME_REPLAY_PROGRESSION_ALL UINT32_C(511)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
@@ -198,18 +211,6 @@ _Static_assert(
 _Static_assert(
     PLEB_INVENTORY_COUNT < UINT8_MAX,
     "v16 sparse inventory ids must fit one byte");
-
-static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
-    "PIP", "MO", "DOT", "BERYL"
-};
-
-static const char *const ROLE_NAMES[PLEB_PARTY_COUNT] = {
-    "BASEBALL KID", "LOYAL PAL", "ODDBALL", "INVENTOR"
-};
-
-static const char *const ROLE_COMMAND_NAMES[PLEB_PARTY_COUNT] = {
-    "CURVEBALL", "COVER", "FORECAST", "DIAGNOSE"
-};
 
 static const char *const ROLE_TUTORIAL_PROMPTS[PLEB_PARTY_COUNT] = {
     "R CURVEBALL: pierce half DEF; timing boosts HP damage.",
@@ -244,6 +245,8 @@ static game_event begin_composite_group(
     int enemy_count, int cash_reward, int xp_reward);
 static game_event complete_instant_field_encounter(
     game_state *game, const field_encounter_plan *plan);
+static bool battle_log_contains(const game_state *game,
+                                const char *needle);
 
 static void set_message(game_state *game, const char *message)
 {
@@ -391,24 +394,42 @@ static bool percent_roll_succeeds(int chance, uint32_t random)
 
 const char *game_party_name(int index)
 {
-    return index >= 0 && index < PLEB_PARTY_COUNT ? PARTY_NAMES[index] : "?";
+    const pleb_member_def *member = pleb_member(index);
+    return member ? member->name : "?";
 }
 
 const char *game_role_name(int index)
 {
-    return index >= 0 && index < PLEB_PARTY_COUNT ? ROLE_NAMES[index] : "?";
+    const pleb_member_def *member = pleb_member(index);
+    return member ? member->role : "?";
 }
 
 const char *game_role_command_name(int index)
 {
-    return index >= 0 && index < PLEB_PARTY_COUNT ?
-           ROLE_COMMAND_NAMES[index] : "?";
+    const pleb_member_def *member = pleb_member(index);
+    return member ? member->command : "?";
 }
 
 const char *game_role_tutorial_prompt(int index)
 {
     return index >= 0 && index < PLEB_PARTY_COUNT ?
            ROLE_TUTORIAL_PROMPTS[index] : "?";
+}
+
+const char *game_stat_name(pleb_stat stat)
+{
+    switch (stat) {
+    case PLEB_STAT_OFFENSE: return "OFFENSE";
+    case PLEB_STAT_DEFENSE: return "DEFENSE";
+    case PLEB_STAT_SPEED: return "SPEED";
+    case PLEB_STAT_NERVE: return "NERVE";
+    case PLEB_STAT_VITALITY: return "VITALITY";
+    case PLEB_STAT_INTELLECT: return "INTELLECT";
+    case PLEB_STAT_LUCK: return "LUCK";
+    case PLEB_STAT_RESISTANCE: return "RESISTANCE";
+    case PLEB_STAT_COUNT: break;
+    }
+    return "?";
 }
 
 bool game_role_tutorial_seen(const game_state *game, int index)
@@ -691,6 +712,7 @@ static int advance_item_transformations(
 
 static int repair_intellect(const game_state *game)
 {
+    const pleb_member_def *definition;
     const pleb_party_member *beryl;
     if (!game ||
         (game->joined_mask &
@@ -698,7 +720,18 @@ static int repair_intellect(const game_state *game)
         return 0;
     beryl = &game->party[PLEB_ROLE_INVENTOR];
     if (beryl->hp <= 0) return 0;
-    return minimum_int(20, 2 + beryl->level + beryl->bond);
+    definition = pleb_member(PLEB_ROLE_INVENTOR);
+    if (!definition) return 0;
+    return minimum_int(
+        20,
+        maximum_int(
+            1,
+            3 +
+            (game_member_stat(
+                 game, PLEB_ROLE_INVENTOR,
+                 PLEB_STAT_INTELLECT) -
+             definition->stats[PLEB_STAT_INTELLECT].base) / 3 +
+            beryl->bond));
 }
 
 static int advance_item_repairs(game_state *game)
@@ -791,18 +824,43 @@ const char *game_area_name(const game_state *game)
     return area ? area->name : "NOWHERE";
 }
 
+int game_member_stat_at_level(int party_index, pleb_stat stat, int level)
+{
+    const pleb_member_def *definition = pleb_member(party_index);
+    if (!definition || stat < PLEB_STAT_OFFENSE ||
+        stat >= PLEB_STAT_COUNT || level < 1 ||
+        level > PLEB_PROGRESSION.max_level)
+        return 0;
+    return pleb_growth_value(&definition->stats[stat], level);
+}
+
+int game_member_stat(const game_state *game, int party_index,
+                     pleb_stat stat)
+{
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    return game_member_stat_at_level(
+        party_index, stat, game->party[party_index].level);
+}
+
 static int member_max_hp(int index, int level)
 {
-    static const int base[PLEB_PARTY_COUNT] = {82, 96, 74, 88};
-    static const int growth[PLEB_PARTY_COUNT] = {8, 9, 7, 8};
-    return base[index] + growth[index] * level;
+    const pleb_member_def *definition = pleb_member(index);
+    int vitality =
+        game_member_stat_at_level(index, PLEB_STAT_VITALITY, level);
+    if (!definition || vitality < 1) return 0;
+    return definition->hp_base +
+           definition->hp_per_vitality * vitality;
 }
 
 static int member_max_pp(int index, int level)
 {
-    static const int base[PLEB_PARTY_COUNT] = {20, 12, 28, 24};
-    static const int growth[PLEB_PARTY_COUNT] = {4, 3, 5, 4};
-    return base[index] + growth[index] * level;
+    const pleb_member_def *definition = pleb_member(index);
+    int intellect =
+        game_member_stat_at_level(index, PLEB_STAT_INTELLECT, level);
+    if (!definition || intellect < 1) return 0;
+    return definition->pp_base +
+           definition->pp_per_intellect * intellect;
 }
 
 static int item_attack(int item)
@@ -889,13 +947,14 @@ static uint32_t member_condition_immunities(
 
 int game_member_accuracy(const game_state *game, int party_index)
 {
-    static const int base[PLEB_PARTY_COUNT] = {82, 78, 86, 84};
     const pleb_party_member *member;
     int result;
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
         return 0;
     member = &game->party[party_index];
-    result = base[party_index] + member->level + member->bond / 2 +
+    result = 75 +
+             game_member_stat(game, party_index, PLEB_STAT_LUCK) +
+             member->bond / 2 +
              member_accuracy_bonus(member);
     if (member->condition == PLEB_CONDITION_INSPIRED) result += 5;
     return clamp_int(result, 25, 100);
@@ -903,30 +962,98 @@ int game_member_accuracy(const game_state *game, int party_index)
 
 int game_member_evasion(const game_state *game, int party_index)
 {
-    static const int base[PLEB_PARTY_COUNT] = {6, 2, 10, 7};
+    const pleb_member_def *definition;
     const pleb_party_member *member;
     int result;
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
         return 0;
+    definition = pleb_member(party_index);
+    if (!definition) return 0;
     member = &game->party[party_index];
-    result = base[party_index] + member->level / 2 + member->bond / 2 +
+    result =
+             game_member_stat(game, party_index, PLEB_STAT_LUCK) / 2 +
+             game_member_stat(game, party_index, PLEB_STAT_SPEED) / 8 +
+             definition->evasion_bias + member->bond / 2 +
              member_evasion_bonus(member);
     if (member->condition == PLEB_CONDITION_INSPIRED) result += 5;
     return clamp_int(result, 0, 75);
 }
 
+int game_member_defense(const game_state *game, int party_index)
+{
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    return maximum_int(
+        0,
+        game_member_stat(game, party_index, PLEB_STAT_DEFENSE) +
+        member_defense_bonus(&game->party[party_index]));
+}
+
+int game_member_speed(const game_state *game, int party_index)
+{
+    const pleb_party_member *member;
+    int speed;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    member = &game->party[party_index];
+    speed =
+        game_member_stat(game, party_index, PLEB_STAT_SPEED) +
+        member->bond / 2;
+    if (member->condition == PLEB_CONDITION_DIZZY) speed -= 6;
+    return maximum_int(1, speed);
+}
+
 int game_member_resistance(const game_state *game, int party_index)
 {
-    static const int base[PLEB_PARTY_COUNT] = {8, 12, 10, 14};
     const pleb_party_member *member;
     int result;
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
         return 0;
     member = &game->party[party_index];
-    result = base[party_index] + member->level + member->bond +
+    result =
+             game_member_stat(game, party_index, PLEB_STAT_RESISTANCE) +
+             member->bond +
              member_resistance_bonus(member);
     if (member->condition == PLEB_CONDITION_INSPIRED) result += 10;
     return clamp_int(result, 0, 90);
+}
+
+int game_member_critical_chance(const game_state *game, int party_index,
+                                int timing_grade)
+{
+    const pleb_party_member *member;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT ||
+        timing_grade < 0 || timing_grade > 2)
+        return 0;
+    if (timing_grade == 2) return 100;
+    member = &game->party[party_index];
+    return clamp_int(
+        5 +
+        game_member_stat(game, party_index, PLEB_STAT_NERVE) / 2 +
+        member->bond + member_accuracy_bonus(member) / 2 +
+        timing_grade * 8,
+        5, 35);
+}
+
+int game_member_survival_chance(const game_state *game, int party_index)
+{
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    return clamp_int(
+        game_member_stat(game, party_index, PLEB_STAT_NERVE) / 2,
+        0, 30);
+}
+
+int game_member_xp_to_next(const game_state *game, int party_index)
+{
+    const pleb_party_member *member;
+    int required;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    member = &game->party[party_index];
+    if (member->level >= PLEB_PROGRESSION.max_level) return 0;
+    required = pleb_xp_for_level(member->level);
+    return maximum_int(0, required - member->xp);
 }
 
 bool game_member_condition_immune(const game_state *game, int party_index,
@@ -1010,9 +1137,10 @@ bool game_equipment_preview(const game_state *game, int owner, int item,
         (definition->eligible_members &
          (UINT32_C(1) << (unsigned int)owner)) != 0u;
     preview->attack_before =
+        game_member_stat(game, owner, PLEB_STAT_OFFENSE) +
         member_attack_bonus(&game->party[owner]);
     preview->defense_before =
-        member_defense_bonus(&game->party[owner]);
+        game_member_defense(game, owner);
     preview->accuracy_before =
         game_member_accuracy(game, owner);
     preview->evasion_before =
@@ -1023,9 +1151,10 @@ bool game_equipment_preview(const game_state *game, int owner, int item,
         member_condition_immunities(&game->party[owner]);
     *simulated_slot = item;
     preview->attack_after =
+        game_member_stat(&simulated, owner, PLEB_STAT_OFFENSE) +
         member_attack_bonus(&simulated.party[owner]);
     preview->defense_after =
-        member_defense_bonus(&simulated.party[owner]);
+        game_member_defense(&simulated, owner);
     preview->accuracy_after =
         game_member_accuracy(&simulated, owner);
     preview->evasion_after =
@@ -1041,16 +1170,6 @@ bool game_equipment_preview(const game_state *game, int owner, int item,
              &simulated, owner, preview->equipped_item, 1)))
         preview->return_fits = true;
     return true;
-}
-
-static int member_speed(const pleb_party_member *member, int index)
-{
-    static const int base[PLEB_PARTY_COUNT] = {13, 9, 15, 11};
-    int speed;
-    if (!member || index < 0 || index >= PLEB_PARTY_COUNT) return 0;
-    speed = base[index] + member->level + member->bond / 2;
-    if (member->condition == PLEB_CONDITION_DIZZY) speed -= 6;
-    return maximum_int(1, speed);
 }
 
 static bool psi_unlocked(const pleb_party_member *member,
@@ -2316,7 +2435,6 @@ int game_timing_grade(const game_state *game)
 int game_standard_bash_damage(const game_state *game, int party_index,
                               int enemy_index, int timing_grade)
 {
-    static const int base_power[PLEB_PARTY_COUNT] = {10, 12, 7, 9};
     const pleb_party_member *member;
     const pleb_enemy_def *enemy;
     int damage;
@@ -2327,7 +2445,8 @@ int game_standard_bash_damage(const game_state *game, int party_index,
     member = &game->party[party_index];
     enemy = pleb_enemy(game->enemies[enemy_index].kind);
     if (!enemy) return 0;
-    damage = base_power[party_index] + member->level * 2 +
+    damage =
+             game_member_stat(game, party_index, PLEB_STAT_OFFENSE) +
              member_attack_bonus(member) + timing_grade * 4 -
              enemy->defense;
     if (member->condition == PLEB_CONDITION_INSPIRED) damage += 4;
@@ -2377,11 +2496,8 @@ static bash_result resolve_bash(const game_state *game, int party_index,
     result.variance =
         (int)(variance_random % UINT32_C(5)) - 2;
     varied = maximum_int(1, result.base_damage + result.variance);
-    result.critical_chance = timing_grade == 2 ? 100 :
-        clamp_int(5 + game->party[party_index].level +
-                  game->party[party_index].bond +
-                  member_accuracy_bonus(&game->party[party_index]) / 2 +
-                  timing_grade * 8, 5, 35);
+    result.critical_chance =
+        game_member_critical_chance(game, party_index, timing_grade);
     result.critical_roll =
         (int)(critical_random % UINT32_C(100));
     result.critical =
@@ -2411,11 +2527,12 @@ game_event game_standard_attack(game_state *game)
 static bool level_member(pleb_party_member *member, int index)
 {
     bool leveled = false;
-    while (member->level < PLEB_MAX_LEVEL &&
-           member->xp >= member->level * 18) {
+    while (member->level < PLEB_PROGRESSION.max_level) {
+        int required = pleb_xp_for_level(member->level);
         int old_hp = member->max_hp;
         int old_pp = member->max_pp;
-        member->xp -= member->level * 18;
+        if (required < 1 || member->xp < required) break;
+        member->xp -= required;
         member->level++;
         member->max_hp = member_max_hp(index, member->level);
         member->max_pp = member_max_pp(index, member->level);
@@ -2428,6 +2545,8 @@ static bool level_member(pleb_party_member *member, int index)
                                  member->pp + member->max_pp - old_pp + 3);
         leveled = true;
     }
+    if (member->level >= PLEB_PROGRESSION.max_level)
+        member->xp = 0;
     return leveled;
 }
 
@@ -2550,6 +2669,29 @@ static void apply_script_completion(game_state *game)
     game->scripted_battle_object = -1;
 }
 
+static int member_reward_xp(const game_state *game, int party_index,
+                            int base_xp, int leader_level)
+{
+    const pleb_party_member *member;
+    int64_t percent = 100;
+    int64_t reward;
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT ||
+        base_xp < 0 ||
+        (game->joined_mask &
+         (UINT32_C(1) << (unsigned int)party_index)) == UINT32_C(0))
+        return 0;
+    member = &game->party[party_index];
+    if (member->level >= PLEB_PROGRESSION.max_level) return 0;
+    if (member->hp <= 0)
+        percent = PLEB_PROGRESSION.unconscious_xp_percent;
+    if (member->level + PLEB_PROGRESSION.catch_up_level_gap <=
+        leader_level)
+        percent =
+            percent * PLEB_PROGRESSION.catch_up_xp_percent / 100;
+    reward = (int64_t)base_xp * percent / 100;
+    return reward > PLEB_MAX_XP ? PLEB_MAX_XP : (int)reward;
+}
+
 static bool grant_encounter_rewards(
     game_state *game, int base_cash, int base_xp, bool peaceful,
     int *cash_awarded, int *xp_awarded)
@@ -2557,16 +2699,22 @@ static bool grant_encounter_rewards(
     bool leveled = false;
     int cash;
     int xp;
+    int leader_level;
     int index;
     if (!game || base_cash < 0 || base_xp < 0) return false;
     cash = capped_add(base_cash, game->story_stage * 2, PLEB_MAX_CASH);
     xp = capped_add(base_xp, game->story_stage, PLEB_MAX_XP);
+    leader_level = maximum_party_level(game);
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         pleb_party_member *member = &game->party[index];
+        int member_xp;
         if ((game->joined_mask &
              (UINT32_C(1) << (unsigned int)index)) == 0u)
             continue;
-        member->xp = capped_add(member->xp, xp, PLEB_MAX_XP);
+        member_xp = member_reward_xp(
+            game, index, xp, leader_level);
+        member->xp = capped_add(
+            member->xp, member_xp, PLEB_MAX_XP);
         if (member->hp <= 0) member->hp = 1;
         if (member->target_hp <= 0) member->target_hp = 1;
         if (peaceful && member->bond < 10) member->bond++;
@@ -2614,13 +2762,17 @@ static game_event complete_instant_field_encounter(
     if (leveled)
         (void)snprintf(
             game->message, sizeof game->message,
-            "INSTANT WIN! The complaints retreat. LEVEL UP; %d XP and $%d.",
-            xp, cash);
+            "INSTANT WIN! LEVEL UP; base %d XP, $%d. Down %d%%; %d-level catch-up %d%%.",
+            xp, cash, PLEB_PROGRESSION.unconscious_xp_percent,
+            PLEB_PROGRESSION.catch_up_level_gap,
+            PLEB_PROGRESSION.catch_up_xp_percent);
     else
         (void)snprintf(
             game->message, sizeof game->message,
-            "INSTANT WIN! The complaints retreat. The party earns %d XP and $%d.",
-            xp, cash);
+            "INSTANT WIN! Base %d XP, $%d. Down %d%%; %d-level catch-up %d%%.",
+            xp, cash, PLEB_PROGRESSION.unconscious_xp_percent,
+            PLEB_PROGRESSION.catch_up_level_gap,
+            PLEB_PROGRESSION.catch_up_xp_percent);
     return GAME_EVENT_INSTANT_VICTORY;
 }
 
@@ -2658,13 +2810,22 @@ static game_event complete_battle(game_state *game)
     (void)advance_item_transformations(game, false);
     if (peaceful)
         (void)snprintf(game->message, sizeof game->message,
-                       "Everyone backs down. The party earns %d XP and $%d.",
-                       xp, cash);
+                       "BACK DOWN: base %d XP, $%d, +Bond. Down %d%%; catch-up %d%%.",
+                       xp, cash,
+                       PLEB_PROGRESSION.unconscious_xp_percent,
+                       PLEB_PROGRESSION.catch_up_xp_percent);
     else if (leveled)
-        set_message(game, "Victory! Someone leveled up and tried to act casual.");
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "VICTORY! LEVEL UP; base %d XP, $%d. Down %d%%; catch-up %d%%.",
+            xp, cash, PLEB_PROGRESSION.unconscious_xp_percent,
+            PLEB_PROGRESSION.catch_up_xp_percent);
     else
         (void)snprintf(game->message, sizeof game->message,
-                       "Victory! The party earns %d XP and $%d.", xp, cash);
+                       "VICTORY: base %d XP, $%d. Down %d%%; catch-up %d%%.",
+                       xp, cash,
+                       PLEB_PROGRESSION.unconscious_xp_percent,
+                       PLEB_PROGRESSION.catch_up_xp_percent);
     return GAME_EVENT_VICTORY;
 }
 
@@ -2717,7 +2878,7 @@ static void guest_phase(game_state *game)
 static int action_token_speed(const game_state *game, int token)
 {
     if (token >= 0 && token < PLEB_PARTY_COUNT)
-        return member_speed(&game->party[token], token);
+        return game_member_speed(game, token);
     if (token >= PLEB_PARTY_COUNT && token < PLEB_ACTION_SLOTS) {
         int enemy_index = token - PLEB_PARTY_COUNT;
         const pleb_enemy_def *definition =
@@ -2866,9 +3027,9 @@ static int enemy_damage_against(const game_state *game,
         party_index >= PLEB_PARTY_COUNT)
         return 0;
     member = &game->party[party_index];
-    defense = member_defense_bonus(member);
+    defense = game_member_defense(game, party_index);
     if (definition->attack_kind == PLEB_ATTACK_ABILITY)
-        defense = (defense + 1) / 2;
+        defense /= 2;
     damage = definition->attack + game->story_stage / 3 -
              defense;
     if (member->condition == PLEB_CONDITION_INSPIRED) damage -= 2;
@@ -2888,6 +3049,8 @@ typedef struct enemy_attack_result {
     int target_evasion;
     int status_chance;
     int target_resistance;
+    int nerve_chance;
+    int nerve_roll;
     int hit_roll;
     int status_roll;
     int hits_planned;
@@ -2899,6 +3062,8 @@ typedef struct enemy_attack_result {
     int damage;
     int reflected;
     int countered;
+    int nerve_attempts;
+    int nerve_survivals;
     uint32_t dispelled_mask;
     bool status_attempted;
     bool status_applied;
@@ -2960,13 +3125,14 @@ static uint32_t dispel_member_defenses(pleb_party_member *member,
 static enemy_attack_result resolve_enemy_hit(
     game_state *game, int enemy_index, int party_index,
     uint32_t hit_random, uint32_t variance_random,
-    uint32_t status_random)
+    uint32_t status_random, uint32_t nerve_random)
 {
     enemy_attack_result result = {0};
     pleb_enemy_state *enemy;
     pleb_party_member *member;
     const pleb_enemy_def *definition;
     int shield;
+    int previous_target;
     if (!game || enemy_index < 0 || enemy_index >= game->enemy_count ||
         party_index < 0 || party_index >= PLEB_PARTY_COUNT)
         return result;
@@ -3014,8 +3180,22 @@ static enemy_attack_result resolve_enemy_hit(
     }
     result.absorbed = minimum_int(result.incoming, shield);
     result.damage = result.incoming - result.absorbed;
+    previous_target = member->target_hp;
     member->target_hp =
         maximum_int(0, member->target_hp - result.damage);
+    if (result.damage > 0 && previous_target > 0 &&
+        member->target_hp == 0) {
+        result.nerve_attempts = 1;
+        result.nerve_chance =
+            game_member_survival_chance(game, party_index);
+        result.nerve_roll =
+            (int)(nerve_random % UINT32_C(100));
+        if (percent_roll_succeeds(
+                result.nerve_chance, nerve_random)) {
+            member->target_hp = 1;
+            result.nerve_survivals = 1;
+        }
+    }
     if (result.damage > 0 && definition->status_chance > 0 &&
         definition->inflicts != PLEB_CONDITION_NONE) {
         result.status_attempted = true;
@@ -3079,7 +3259,13 @@ static void merge_enemy_attack_result(enemy_attack_result *total,
     total->damage += hit->damage;
     total->reflected += hit->reflected;
     total->countered += hit->countered;
+    total->nerve_attempts += hit->nerve_attempts;
+    total->nerve_survivals += hit->nerve_survivals;
     total->dispelled_mask |= hit->dispelled_mask;
+    if (hit->nerve_attempts > 0) {
+        total->nerve_chance = hit->nerve_chance;
+        total->nerve_roll = hit->nerve_roll;
+    }
     total->status_attempted =
         total->status_attempted || hit->status_attempted;
     total->status_applied =
@@ -3106,13 +3292,15 @@ static enemy_attack_result resolve_enemy_attack(
         uint32_t hit_random;
         uint32_t variance_random;
         uint32_t status_random;
+        uint32_t nerve_random;
         if (!enemy_active(&game->enemies[enemy_index])) break;
         hit_random = next_random(game);
         variance_random = next_random(game);
         status_random = next_random(game);
+        nerve_random = next_random(game);
         one = resolve_enemy_hit(
             game, enemy_index, party_index,
-            hit_random, variance_random, status_random);
+            hit_random, variance_random, status_random, nerve_random);
         merge_enemy_attack_result(&total, &one);
     }
     return total;
@@ -3153,6 +3341,15 @@ static void push_enemy_attack_log(game_state *game,
             result->absorbed, result->reflected, result->countered,
             result->dispelled_mask != 0u ?
             pleb_dispel_kind_name(definition->dispel) : "NONE");
+        push_battle_log(game);
+    }
+    if (result->nerve_attempts > 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "NERVE: %d/%d HELD at 1 rolling HP; last roll %d, chance %d%%.",
+            result->nerve_survivals, result->nerve_attempts,
+            result->nerve_roll,
+            result->nerve_chance);
         push_battle_log(game);
     }
     if (result->status_attempted) {
@@ -4372,7 +4569,10 @@ static int psi_technique_bonus(const game_state *game, int party_index,
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
         return 0;
     member = &game->party[party_index];
-    bonus = member->level + member->bond / 2 +
+    bonus =
+            game_member_stat(game, party_index, PLEB_STAT_INTELLECT) / 3 +
+            game_member_stat(game, party_index, PLEB_STAT_LUCK) / 4 +
+            member->bond / 2 +
             member_accuracy_bonus(member) + grade * 4;
     if (member->condition == PLEB_CONDITION_INSPIRED) bonus += 5;
     return bonus;
@@ -4413,11 +4613,24 @@ static psi_application_result apply_psi_detailed(
     game_state *game, const pleb_psi_def *power,
     int party_target, int enemy_target, int grade)
 {
-    pleb_party_member *actor = &game->party[game->active_member];
+    const pleb_member_def *actor_definition =
+        pleb_member(game->active_member);
     psi_target_masks targets =
         resolve_psi_targets(game, power, party_target, enemy_target);
     psi_application_result result = {0};
-    int amount = power->power + actor->level * 2 + grade * 3;
+    int amount =
+        power->power +
+        game_member_stat(
+            game, game->active_member, PLEB_STAT_INTELLECT) / 2 +
+        grade * 3;
+    int defense_growth =
+        actor_definition ?
+        maximum_int(
+            0,
+            game_member_stat(
+                game, game->active_member, PLEB_STAT_INTELLECT) -
+            actor_definition->stats[PLEB_STAT_INTELLECT].base) / 4 :
+        0;
     int index;
     for (index = 0; index < game->enemy_count; ++index) {
         pleb_enemy_state *enemy = &game->enemies[index];
@@ -4508,15 +4721,15 @@ static psi_application_result apply_psi_detailed(
             member->condition = PLEB_CONDITION_INSPIRED;
         } else if (power->effect == PLEB_PSI_PHYSICAL_SHIELD) {
             member->physical_shield =
-                power->power + actor->level / 2 + grade;
+                power->power + defense_growth + grade;
             member->physical_shield_hits = power->charges;
         } else if (power->effect == PLEB_PSI_ABILITY_SHIELD) {
             member->ability_shield =
-                power->power + actor->level / 2 + grade;
+                power->power + defense_growth + grade;
             member->ability_shield_rounds = power->duration;
         } else if (power->effect == PLEB_PSI_COUNTER) {
             member->counter_power =
-                power->power + actor->level / 2 + grade;
+                power->power + defense_growth + grade;
             member->counter_hits = power->charges;
         } else if (power->effect == PLEB_PSI_REFLECT) {
             member->reflect_hits = power->charges;
@@ -4630,7 +4843,9 @@ static game_event apply_role_command(game_state *game, int actor_index,
     if (!definition) return GAME_EVENT_ERROR;
     if (actor_index == PLEB_ROLE_KID) {
         amount = maximum_int(
-            1, 8 + actor->level + grade * 5 - definition->defense / 2);
+            1, 6 +
+            game_member_stat(game, actor_index, PLEB_STAT_OFFENSE) / 2 +
+            grade * 5 - definition->defense / 2);
         target->hp = maximum_int(0, target->hp - amount);
         (void)snprintf(game->message, sizeof game->message,
                        "CURVEBALL: %d HP through half DEF; timing +%d%s.",
@@ -4640,7 +4855,9 @@ static game_event apply_role_command(game_state *game, int actor_index,
     }
     if (actor_index == PLEB_ROLE_PAL) {
         int ally = lowest_target_hp(game);
-        amount = 14 + actor->level * 2;
+        amount =
+            8 +
+            game_member_stat(game, actor_index, PLEB_STAT_VITALITY) / 2;
         actor->guarding = true;
         if (ally >= 0) {
             int previous_target = game->party[ally].target_hp;
@@ -4660,10 +4877,19 @@ static game_event apply_role_command(game_state *game, int actor_index,
         uint32_t random = next_random(game);
         bool confused;
         int chance = clamp_int(
-            80 + actor->level + actor->bond + grade * 5 -
+            70 +
+            game_member_stat(
+                game, actor_index, PLEB_STAT_INTELLECT) / 2 +
+            game_member_stat(
+                game, actor_index, PLEB_STAT_LUCK) / 2 +
+            actor->bond + grade * 5 -
             definition->status_resistance, 0, 95);
         int roll = (int)(random % UINT32_C(100));
-        amount = 6 + grade * 2;
+        amount =
+            4 +
+            game_member_stat(
+                game, actor_index, PLEB_STAT_INTELLECT) / 4 +
+            grade * 2;
         target->mood = maximum_int(0, target->mood - amount);
         confused = percent_roll_succeeds(chance, random);
         if (confused)
@@ -4681,7 +4907,11 @@ static game_event apply_role_command(game_state *game, int actor_index,
     }
     {
         int old_mood = target->mood;
-        amount = 8 + actor->level + grade * 2;
+        amount =
+            4 +
+            game_member_stat(
+                game, actor_index, PLEB_STAT_INTELLECT) / 2 +
+            grade * 2;
         target->mood = maximum_int(0, target->mood - amount);
         maybe_surrender(game, game->target_enemy);
         (void)snprintf(
@@ -4714,7 +4944,7 @@ int game_escape_chance(const game_state *game)
         if ((game->joined_mask &
              (UINT32_C(1) << (unsigned int)index)) != 0u &&
             game->party[index].hp > 0) {
-            party_speed_total += member_speed(&game->party[index], index);
+            party_speed_total += game_member_speed(game, index);
             party_count++;
         }
     for (index = 0; index < game->enemy_count; ++index)
@@ -6587,13 +6817,17 @@ game_event game_formation_move(game_state *game, int dx, int dy)
     if (!game || game->mode != GAME_MODE_FORMATION)
         return GAME_EVENT_NONE;
     if (dy != 0) {
+        const pleb_member_def *definition;
         game->selected_party = next_joined(
             game, game->selected_party, dy > 0 ? 1 : -1);
+        definition = pleb_member(game->selected_party);
         (void)snprintf(game->message, sizeof game->message,
-                       "%s selected in %s.",
+                       "%s in %s // %s",
                        game_party_name(game->selected_party),
                        game_formation_name(
-                           game->formation[game->selected_party]));
+                           game->formation[game->selected_party]),
+                       definition ? definition->field_trait :
+                       "No field trait.");
         return GAME_EVENT_CONFIRM;
     }
     if (dx != 0)
@@ -7099,9 +7333,13 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     }
     for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index) {
         const pleb_party_member *member = &game->party[index];
+        int required_xp = pleb_xp_for_level(member->level);
         if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
             member->xp < 0 || member->xp > PLEB_MAX_XP ||
-            member->bond < 0 || member->bond > 10)
+            member->bond < 0 || member->bond > 10 ||
+            (member->level < PLEB_MAX_LEVEL &&
+             (required_xp < 1 || member->xp >= required_xp)) ||
+            (member->level == PLEB_MAX_LEVEL && member->xp != 0))
             message = "party progression is invalid";
         else if (member->max_hp != member_max_hp(index, member->level) ||
                  member->max_pp != member_max_pp(index, member->level) ||
@@ -7943,6 +8181,8 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
         if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
             guarding < 0 || guarding > 1)
             return false;
+        if (member->level == PLEB_MAX_LEVEL)
+            member->xp = 0;
         member->max_hp = member_max_hp(index, member->level);
         member->max_pp = member_max_pp(index, member->level);
         member->condition = condition == 1 ? PLEB_CONDITION_BLUE :
@@ -8073,6 +8313,8 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
         if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
             (guarding != 0 && guarding != 1))
             return false;
+        if (member->level == PLEB_MAX_LEVEL)
+            member->xp = 0;
         member->max_hp = member_max_hp(index, member->level);
         member->max_pp = member_max_pp(index, member->level);
         member->condition = (pleb_condition)condition;
@@ -8263,6 +8505,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
             (guarding != 0 && guarding != 1))
             return false;
+        if (member->level == PLEB_MAX_LEVEL)
+            member->xp = 0;
         member->max_hp = member_max_hp(index, member->level);
         member->max_pp = member_max_pp(index, member->level);
         member->condition = (pleb_condition)condition;
@@ -12906,6 +13150,574 @@ bool game_service_replay_test(pleb_service_replay_report *report,
     return true;
 }
 
+static void configure_progression_member(
+    game_state *game, int member_index, int level, int xp, int bond)
+{
+    pleb_party_member *member;
+    if (!game || member_index < 0 ||
+        member_index >= PLEB_PARTY_COUNT ||
+        level < 1 || level > PLEB_MAX_LEVEL)
+        return;
+    member = &game->party[member_index];
+    member->level = level;
+    member->xp = level == PLEB_MAX_LEVEL ? 0 : xp;
+    member->max_hp = member_max_hp(member_index, level);
+    member->max_pp = member_max_pp(member_index, level);
+    member->hp = member->max_hp;
+    member->target_hp = member->max_hp;
+    member->pp = member->max_pp;
+    member->bond = bond;
+    member->condition = PLEB_CONDITION_NONE;
+    member->guarding = false;
+    member->learned_psi = UINT32_C(0);
+    member->weapon = -1;
+    member->body = -1;
+    member->head = -1;
+    member->charm = -1;
+    clear_member_defenses(member);
+    game->selected_psi[member_index] =
+        pleb_psi_for_member(member_index, 0);
+    refresh_member_psi(game, member_index);
+}
+
+bool game_progression_replay_test(
+    pleb_progression_replay_report *report,
+    char *error, size_t error_size)
+{
+    static const int prior_hp_base[PLEB_PARTY_COUNT] = {
+        82, 96, 74, 88
+    };
+    static const int prior_hp_gain[PLEB_PARTY_COUNT] = {
+        8, 9, 7, 8
+    };
+    static const int prior_pp_base[PLEB_PARTY_COUNT] = {
+        20, 12, 28, 24
+    };
+    static const int prior_pp_gain[PLEB_PARTY_COUNT] = {
+        4, 3, 5, 4
+    };
+    pleb_progression_replay_report result = {0};
+    game_state game;
+    game_state restored;
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t roundtrip[GAME_SAVE_BYTES];
+    char content_error[128];
+    int previous_xp = 0;
+    int member_index;
+    int level;
+    int stat;
+
+    result.hash = UINT32_C(0x811c9dc5);
+    if (!pleb_content_validate(
+            content_error, sizeof content_error))
+        return fail_test(error, error_size, content_error);
+    if (PLEB_MEMBER_COUNT != PLEB_PARTY_COUNT ||
+        PLEB_PROGRESSION.max_level != PLEB_MAX_LEVEL ||
+        PLEB_PROGRESSION.unconscious_xp_percent != 50 ||
+        PLEB_PROGRESSION.catch_up_level_gap != 2 ||
+        PLEB_PROGRESSION.catch_up_xp_percent != 150)
+        return fail_test(
+            error, error_size,
+            "authored progression policy drifted");
+
+    for (level = 1; level <= PLEB_MAX_LEVEL; ++level) {
+        int required = pleb_xp_for_level(level);
+        if (required <= previous_xp ||
+            (level == 1 &&
+             required != PLEB_PROGRESSION.xp.base) ||
+            (level == PLEB_MAX_LEVEL &&
+             required != PLEB_PROGRESSION.xp.base +
+                         PLEB_PROGRESSION.xp.gain))
+            return fail_test(
+                error, error_size,
+                "XP growth curve endpoint or monotonicity failed");
+        previous_xp = required;
+        result.level_samples++;
+        result.hash = replay_hash_step(
+            result.hash, (uint32_t)required);
+    }
+
+    for (member_index = 0;
+         member_index < PLEB_PARTY_COUNT;
+         ++member_index) {
+        const pleb_member_def *definition =
+            pleb_member(member_index);
+        int previous[PLEB_STAT_COUNT] = {0};
+        if (!definition ||
+            strcmp(game_party_name(member_index),
+                   definition->name) != 0 ||
+            strcmp(game_role_name(member_index),
+                   definition->role) != 0 ||
+            strcmp(game_role_command_name(member_index),
+                   definition->command) != 0 ||
+            !definition->field_trait[0])
+            return fail_test(
+                error, error_size,
+                "authored party identity did not reach runtime");
+        for (level = 1; level <= PLEB_MAX_LEVEL; ++level) {
+            int hp;
+            int pp;
+            for (stat = 0; stat < PLEB_STAT_COUNT; ++stat) {
+                const pleb_growth_curve *curve =
+                    &definition->stats[stat];
+                int value = game_member_stat_at_level(
+                    member_index, (pleb_stat)stat, level);
+                if (value < previous[stat] ||
+                    (level == 1 && value != curve->base) ||
+                    (level == PLEB_MAX_LEVEL &&
+                     value != curve->base + curve->gain))
+                    return fail_test(
+                        error, error_size,
+                        "member stat growth endpoint or monotonicity failed");
+                previous[stat] = value;
+                result.stat_samples++;
+                result.hash = replay_hash_step(
+                    result.hash, (uint32_t)value);
+            }
+            hp = member_max_hp(member_index, level);
+            pp = member_max_pp(member_index, level);
+            if (hp !=
+                    definition->hp_base +
+                    definition->hp_per_vitality *
+                    game_member_stat_at_level(
+                        member_index, PLEB_STAT_VITALITY, level) ||
+                pp !=
+                    definition->pp_base +
+                    definition->pp_per_intellect *
+                    game_member_stat_at_level(
+                        member_index, PLEB_STAT_INTELLECT, level) ||
+                hp <
+                    prior_hp_base[member_index] +
+                    prior_hp_gain[member_index] * level ||
+                pp <
+                    prior_pp_base[member_index] +
+                    prior_pp_gain[member_index] * level)
+                return fail_test(
+                    error, error_size,
+                    "resource derivation or v17 ceiling compatibility failed");
+            result.derived_samples += 2;
+            result.level_samples++;
+            result.hash = replay_hash_step(
+                result.hash, (uint32_t)hp);
+            result.hash = replay_hash_step(
+                result.hash, (uint32_t)pp);
+        }
+    }
+    result.coverage_mask |=
+        GAME_REPLAY_PROGRESSION_CURVES |
+        GAME_REPLAY_PROGRESSION_DERIVED;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "progression mechanic setup failed");
+    game.party[PLEB_ROLE_KID].bond = 0;
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_NONE;
+    game.party[PLEB_ROLE_KID].weapon = -1;
+    game.party[PLEB_ROLE_KID].body = -1;
+    game.party[PLEB_ROLE_KID].head = -1;
+    game.party[PLEB_ROLE_KID].charm = -1;
+    {
+        const pleb_enemy_def *enemy =
+            pleb_enemy(game.enemies[0].kind);
+        const pleb_member_def *pip =
+            pleb_member(PLEB_ROLE_KID);
+        int offense = game_member_stat(
+            &game, PLEB_ROLE_KID, PLEB_STAT_OFFENSE);
+        int speed = game_member_stat(
+            &game, PLEB_ROLE_KID, PLEB_STAT_SPEED);
+        int nerve = game_member_stat(
+            &game, PLEB_ROLE_KID, PLEB_STAT_NERVE);
+        int luck = game_member_stat(
+            &game, PLEB_ROLE_KID, PLEB_STAT_LUCK);
+        int resistance = game_member_stat(
+            &game, PLEB_ROLE_KID, PLEB_STAT_RESISTANCE);
+        if (!enemy || !pip ||
+            game_standard_bash_damage(
+                &game, PLEB_ROLE_KID, 0, 0) !=
+                maximum_int(1, offense - enemy->defense) ||
+            enemy_damage_against(
+                &game, enemy, PLEB_ROLE_KID) !=
+                maximum_int(
+                    1, enemy->attack -
+                    (enemy->attack_kind == PLEB_ATTACK_ABILITY ?
+                     game_member_defense(
+                         &game, PLEB_ROLE_KID) / 2 :
+                     game_member_defense(
+                         &game, PLEB_ROLE_KID))) ||
+            game_member_speed(&game, PLEB_ROLE_KID) != speed ||
+            action_token_speed(&game, PLEB_ROLE_KID) != speed ||
+            game_member_critical_chance(
+                &game, PLEB_ROLE_KID, 0) !=
+                clamp_int(5 + nerve / 2, 5, 35) ||
+            game_member_survival_chance(
+                &game, PLEB_ROLE_KID) !=
+                clamp_int(nerve / 2, 0, 30) ||
+            game.party[PLEB_ROLE_KID].max_hp !=
+                pip->hp_base +
+                pip->hp_per_vitality *
+                game_member_stat(
+                    &game, PLEB_ROLE_KID, PLEB_STAT_VITALITY) ||
+            game.party[PLEB_ROLE_KID].max_pp !=
+                pip->pp_base +
+                pip->pp_per_intellect *
+                game_member_stat(
+                    &game, PLEB_ROLE_KID, PLEB_STAT_INTELLECT) ||
+            game_member_accuracy(&game, PLEB_ROLE_KID) !=
+                clamp_int(75 + luck, 25, 100) ||
+            game_member_evasion(&game, PLEB_ROLE_KID) !=
+                clamp_int(
+                    luck / 2 + speed / 8 +
+                    pip->evasion_bias, 0, 75) ||
+            game_member_resistance(&game, PLEB_ROLE_KID) !=
+                clamp_int(resistance, 0, 90))
+            return fail_test(
+                error, error_size,
+                "a visible stat lost its documented mechanic");
+    }
+    result.derived_samples += PLEB_STAT_COUNT;
+    result.coverage_mask |=
+        GAME_REPLAY_PROGRESSION_STATS |
+        GAME_REPLAY_PROGRESSION_UI;
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+        return fail_test(
+            error, error_size,
+            "reward matrix could not join the full party");
+    configure_progression_member(
+        &game, PLEB_ROLE_KID, 10, 0, 0);
+    configure_progression_member(
+        &game, PLEB_ROLE_PAL, 10, 0, 0);
+    configure_progression_member(
+        &game, PLEB_ROLE_ODDBALL, 8, 0, 0);
+    configure_progression_member(
+        &game, PLEB_ROLE_INVENTOR, 8, 0, 0);
+    game.party[PLEB_ROLE_PAL].hp = 0;
+    game.party[PLEB_ROLE_PAL].target_hp = 0;
+    game.party[PLEB_ROLE_INVENTOR].hp = 0;
+    game.party[PLEB_ROLE_INVENTOR].target_hp = 0;
+    if (member_reward_xp(&game, PLEB_ROLE_KID, 40, 10) != 40 ||
+        member_reward_xp(&game, PLEB_ROLE_PAL, 40, 10) != 20 ||
+        member_reward_xp(
+            &game, PLEB_ROLE_ODDBALL, 40, 10) != 60 ||
+        member_reward_xp(
+            &game, PLEB_ROLE_INVENTOR, 40, 10) != 30)
+        return fail_test(
+            error, error_size,
+            "conscious, unconscious, or catch-up XP policy failed");
+    result.reward_samples += 4;
+    game.joined_mask &=
+        ~(UINT32_C(1) << PLEB_ROLE_INVENTOR);
+    if (member_reward_xp(
+            &game, PLEB_ROLE_INVENTOR, 40, 10) != 0)
+        return fail_test(
+            error, error_size,
+            "absent member received battle XP");
+    result.reward_samples++;
+    game.joined_mask |= UINT32_C(1) << PLEB_ROLE_INVENTOR;
+    configure_progression_member(
+        &game, PLEB_ROLE_KID, PLEB_MAX_LEVEL, 0, 0);
+    if (member_reward_xp(
+            &game, PLEB_ROLE_KID, 40, PLEB_MAX_LEVEL) != 0)
+        return fail_test(
+            error, error_size,
+            "maximum-level member retained battle XP");
+    result.reward_samples++;
+    configure_progression_member(
+        &game, PLEB_ROLE_KID, 10, 0, 0);
+    game.event_serial = UINT32_C(1);
+    if (grant_encounter_rewards(
+            &game, 0, 40, false, NULL, NULL) ||
+        game.party[PLEB_ROLE_KID].xp != 40 ||
+        game.party[PLEB_ROLE_PAL].xp != 20 ||
+        game.party[PLEB_ROLE_ODDBALL].xp != 60 ||
+        game.party[PLEB_ROLE_INVENTOR].xp != 30 ||
+        game.party[PLEB_ROLE_PAL].hp != 1 ||
+        game.party[PLEB_ROLE_INVENTOR].hp != 1)
+        return fail_test(
+            error, error_size,
+            "reward policy did not integrate atomically");
+    result.reward_samples += PLEB_PARTY_COUNT;
+    result.coverage_mask |= GAME_REPLAY_PROGRESSION_REWARDS;
+
+    game_init(&game);
+    for (member_index = 0;
+         member_index < PLEB_PARTY_COUNT;
+         ++member_index) {
+        int required = pleb_xp_for_level(1);
+        configure_progression_member(
+            &game, member_index, 1, required - 1, 0);
+        game.party[member_index].xp++;
+        if (!level_member(
+                &game.party[member_index], member_index) ||
+            game.party[member_index].level != 2 ||
+            game.party[member_index].xp != 0 ||
+            game.party[member_index].max_hp !=
+                member_max_hp(member_index, 2) ||
+            game.party[member_index].max_pp !=
+                member_max_pp(member_index, 2))
+            return fail_test(
+                error, error_size,
+                "single-level boundary failed");
+        refresh_member_psi(&game, member_index);
+        result.reward_samples++;
+    }
+    configure_progression_member(
+        &game, PLEB_ROLE_KID, 1,
+        pleb_xp_for_level(1) + pleb_xp_for_level(2) + 5,
+        10);
+    if (!level_member(
+            &game.party[PLEB_ROLE_KID], PLEB_ROLE_KID) ||
+        game.party[PLEB_ROLE_KID].level != 3 ||
+        game.party[PLEB_ROLE_KID].xp != 5)
+        return fail_test(
+            error, error_size,
+            "multi-level XP rollover failed");
+    configure_progression_member(
+        &game, PLEB_ROLE_KID, PLEB_MAX_LEVEL - 1,
+        pleb_xp_for_level(PLEB_MAX_LEVEL - 1) + 99, 10);
+    if (!level_member(
+            &game.party[PLEB_ROLE_KID], PLEB_ROLE_KID) ||
+        game.party[PLEB_ROLE_KID].level != PLEB_MAX_LEVEL ||
+        game.party[PLEB_ROLE_KID].xp != 0)
+        return fail_test(
+            error, error_size,
+            "maximum-level XP canonicalization failed");
+    result.reward_samples += 2;
+    result.coverage_mask |= GAME_REPLAY_PROGRESSION_LEVELS;
+
+    game_init(&game);
+    for (member_index = 0;
+         member_index < PLEB_PARTY_COUNT;
+         ++member_index) {
+        int bond;
+        for (level = 1; level <= PLEB_MAX_LEVEL; ++level)
+            for (bond = 0; bond <= 10; ++bond) {
+                uint32_t expected = UINT32_C(0);
+                size_t power_index;
+                configure_progression_member(
+                    &game, member_index, level, 0, bond);
+                for (power_index = 0u;
+                     power_index < PLEB_PSI_COUNT;
+                     ++power_index)
+                    if (PLEB_PSI[power_index].owner == member_index &&
+                        level >= PLEB_PSI[power_index].unlock_level &&
+                        bond >= PLEB_PSI[power_index].unlock_bond)
+                        expected |=
+                            UINT32_C(1) <<
+                            (unsigned int)power_index;
+                if (game.party[member_index].learned_psi != expected)
+                    return fail_test(
+                        error, error_size,
+                        "level/bond ability unlock matrix failed");
+                result.unlock_samples++;
+                result.hash = replay_hash_step(
+                    result.hash, expected);
+            }
+    }
+    result.coverage_mask |= GAME_REPLAY_PROGRESSION_UNLOCKS;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "Nerve boundary setup failed");
+    for (member_index = 0;
+         member_index < PLEB_PARTY_COUNT;
+         ++member_index) {
+        static const int levels[] = {1, PLEB_MAX_LEVEL};
+        size_t level_index;
+        for (level_index = 0u;
+             level_index < sizeof levels / sizeof levels[0];
+             ++level_index) {
+            int chance;
+            int survivals = 0;
+            int roll;
+            configure_progression_member(
+                &game, member_index, levels[level_index], 0, 0);
+            chance = game_member_survival_chance(
+                &game, member_index);
+            for (roll = 0; roll < 100; ++roll) {
+                enemy_attack_result attack;
+                game.party[member_index].hp =
+                    game.party[member_index].max_hp;
+                game.party[member_index].target_hp = 1;
+                game.party[member_index].condition =
+                    PLEB_CONDITION_NONE;
+                clear_member_defenses(
+                    &game.party[member_index]);
+                attack = resolve_enemy_hit(
+                    &game, 0, member_index,
+                    UINT32_C(0), UINT32_C(0),
+                    UINT32_C(99), (uint32_t)roll);
+                if (attack.damage < 1 ||
+                    attack.nerve_attempts != 1 ||
+                    attack.nerve_chance != chance ||
+                    attack.nerve_roll != roll ||
+                    (attack.nerve_survivals == 1) !=
+                        (roll < chance) ||
+                    game.party[member_index].target_hp !=
+                        (roll < chance ? 1 : 0))
+                    return fail_test(
+                        error, error_size,
+                        "Nerve probability or lethal boundary failed");
+                survivals += attack.nerve_survivals;
+                result.nerve_samples++;
+            }
+            if (survivals != chance)
+                return fail_test(
+                    error, error_size,
+                    "Nerve 0-99 probability fixture drifted");
+            result.hash = replay_hash_step(
+                result.hash, (uint32_t)chance);
+        }
+    }
+    clear_battle_log(&game);
+    configure_progression_member(
+        &game, PLEB_ROLE_KID, 1, 0, 0);
+    game.party[PLEB_ROLE_KID].target_hp = 1;
+    {
+        const pleb_enemy_def *enemy =
+            pleb_enemy(game.enemies[0].kind);
+        enemy_attack_result attack = resolve_enemy_hit(
+            &game, 0, PLEB_ROLE_KID,
+            UINT32_C(0), UINT32_C(0),
+            UINT32_C(99), UINT32_C(0));
+        push_enemy_attack_log(
+            &game, enemy, PLEB_ROLE_KID, &attack);
+        if (!enemy || attack.nerve_survivals != 1 ||
+            !battle_log_contains(&game, "NERVE:") ||
+            !battle_log_contains(&game, "chance"))
+            return fail_test(
+                error, error_size,
+                "Nerve cause was absent from the battle log");
+    }
+    result.coverage_mask |= GAME_REPLAY_PROGRESSION_NERVE;
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+        return fail_test(
+            error, error_size,
+            "progression save setup could not join party");
+    for (member_index = 0;
+         member_index < PLEB_PARTY_COUNT;
+         ++member_index) {
+        static const int levels[PLEB_PARTY_COUNT] = {
+            3, 7, 11, 15
+        };
+        int saved_level = levels[member_index];
+        configure_progression_member(
+            &game, member_index, saved_level,
+            pleb_xp_for_level(saved_level) / 2,
+            member_index + 1);
+    }
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(
+            &restored, payload, sizeof payload) ||
+        game_save_encode(
+            &restored, roundtrip) != GAME_SAVE_BYTES ||
+        memcmp(payload, roundtrip, sizeof payload) != 0)
+        return fail_test(
+            error, error_size,
+            "progression save round trip was not canonical");
+    for (member_index = 0;
+         member_index < PLEB_PARTY_COUNT;
+         ++member_index) {
+        for (stat = 0; stat < PLEB_STAT_COUNT; ++stat)
+            if (game_member_stat(
+                    &game, member_index, (pleb_stat)stat) !=
+                game_member_stat(
+                    &restored, member_index, (pleb_stat)stat))
+                return fail_test(
+                    error, error_size,
+                    "derived stat changed across save/load");
+        if (game_member_xp_to_next(&game, member_index) !=
+            game_member_xp_to_next(
+                &restored, member_index))
+            return fail_test(
+                error, error_size,
+                "XP-to-next changed across save/load");
+    }
+    configure_progression_member(
+        &game, PLEB_ROLE_INVENTOR, PLEB_MAX_LEVEL, 0, 10);
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(
+            error, error_size,
+            "level-cap compatibility save could not encode");
+    put_u32(
+        payload + GAME_MODERN_PARTY_OFFSET +
+            (size_t)PLEB_ROLE_INVENTOR * GAME_MODERN_MEMBER_BYTES +
+            GAME_MODERN_MEMBER_XP_OFFSET,
+        UINT32_C(77));
+    if (!game_save_decode(
+            &restored, payload, sizeof payload) ||
+        restored.party[PLEB_ROLE_INVENTOR].level != PLEB_MAX_LEVEL ||
+        restored.party[PLEB_ROLE_INVENTOR].xp != 0 ||
+        game_save_encode(
+            &restored, roundtrip) != GAME_SAVE_BYTES)
+        return fail_test(
+            error, error_size,
+            "prior v17 level-cap XP did not canonicalize");
+    result.roundtrips++;
+    result.hash = replay_hash_step(
+        result.hash,
+        kilixstate_crc32(payload, sizeof payload));
+    result.coverage_mask |= GAME_REPLAY_PROGRESSION_SAVE;
+
+    for (stat = 0; stat < PLEB_STAT_COUNT; ++stat)
+        if (strcmp(game_stat_name((pleb_stat)stat), "?") == 0)
+            return fail_test(
+                error, error_size,
+                "visible stat label is missing");
+
+    result.hash = replay_hash_step(
+        result.hash, result.coverage_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.level_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.stat_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.derived_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.reward_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.unlock_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.nerve_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    if (result.coverage_mask != GAME_REPLAY_PROGRESSION_ALL ||
+        result.level_samples != 100 ||
+        result.stat_samples !=
+            PLEB_PARTY_COUNT * PLEB_MAX_LEVEL * PLEB_STAT_COUNT ||
+        result.derived_samples !=
+            PLEB_PARTY_COUNT * PLEB_MAX_LEVEL * 2 +
+            PLEB_STAT_COUNT ||
+        result.reward_samples != 16 ||
+        result.unlock_samples !=
+            PLEB_PARTY_COUNT * PLEB_MAX_LEVEL * 11 ||
+        result.nerve_samples !=
+            PLEB_PARTY_COUNT * 2 * 100 ||
+        result.roundtrips != 1 ||
+        result.hash != GAME_EXPECTED_PROGRESSION_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "progression replay mismatch mask=%08" PRIx32
+                " levels=%d stats=%d derived=%d rewards=%d "
+                "unlocks=%d nerve=%d saves=%d hash=%08" PRIx32,
+                result.coverage_mask, result.level_samples,
+                result.stat_samples, result.derived_samples,
+                result.reward_samples, result.unlock_samples,
+                result.nerve_samples, result.roundtrips,
+                result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
 static void replay_record_outcome(pleb_battle_replay_report *report,
                                   pleb_battle_outcome outcome)
 {
@@ -13426,7 +14238,10 @@ static bool role_tutorial_replay_test(
     grade = game_timing_grade(&game);
     before = game.enemies[0].hp;
     expected = maximum_int(
-        1, 8 + game.party[PLEB_ROLE_KID].level + grade * 5 -
+        1, 6 +
+           game_member_stat(
+               &game, PLEB_ROLE_KID, PLEB_STAT_OFFENSE) / 2 +
+           grade * 5 -
            definition->defense / 2);
     if (game_battle_command(&game, PLEB_COMMAND_ROLE) ==
             GAME_EVENT_ERROR ||
@@ -13441,7 +14256,9 @@ static bool role_tutorial_replay_test(
     before = game.party[PLEB_ROLE_KID].target_hp;
     expected = minimum_int(
         game.party[PLEB_ROLE_KID].max_hp,
-        before + 14 + game.party[PLEB_ROLE_PAL].level * 2);
+        before + 8 +
+        game_member_stat(
+            &game, PLEB_ROLE_PAL, PLEB_STAT_VITALITY) / 2);
     if (game_battle_command(&game, PLEB_COMMAND_ROLE) !=
             GAME_EVENT_HEAL ||
         game.party[PLEB_ROLE_KID].target_hp != expected ||
@@ -13455,7 +14272,11 @@ static bool role_tutorial_replay_test(
     game.rng = UINT32_C(3);
     grade = game_timing_grade(&game);
     before = game.enemies[0].mood;
-    expected = 6 + grade * 2;
+    expected =
+        4 +
+        game_member_stat(
+            &game, PLEB_ROLE_ODDBALL, PLEB_STAT_INTELLECT) / 4 +
+        grade * 2;
     if (game_battle_command(&game, PLEB_COMMAND_ROLE) !=
             GAME_EVENT_STATUS ||
         game.enemies[0].mood != before - expected ||
@@ -13468,7 +14289,11 @@ static bool role_tutorial_replay_test(
 
     grade = game_timing_grade(&game);
     before = game.enemies[0].mood;
-    expected = 8 + game.party[PLEB_ROLE_INVENTOR].level + grade * 2;
+    expected =
+        4 +
+        game_member_stat(
+            &game, PLEB_ROLE_INVENTOR, PLEB_STAT_INTELLECT) / 2 +
+        grade * 2;
     if (game_battle_command(&game, PLEB_COMMAND_ROLE) !=
             GAME_EVENT_STATUS ||
         game.enemies[0].mood != before - expected ||
@@ -13687,7 +14512,8 @@ static bool resistance_replay_test(
         pip->condition = PLEB_CONDITION_NONE;
         attack = resolve_enemy_hit(
             &game, 1, PLEB_ROLE_KID,
-            UINT32_C(0), UINT32_C(1), (uint32_t)roll);
+            UINT32_C(0), UINT32_C(1), (uint32_t)roll,
+            UINT32_C(99));
         if (!attack.status_attempted)
             return fail_test(error, error_size,
                              "party resistance attempt disappeared");
@@ -13701,7 +14527,7 @@ static bool resistance_replay_test(
     pip->charm = 5;
     attack = resolve_enemy_hit(
         &game, 1, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(1), UINT32_C(0));
+        UINT32_C(0), UINT32_C(1), UINT32_C(0), UINT32_C(99));
     push_enemy_attack_log(
         &game, definition, PLEB_ROLE_KID, &attack);
     if (!attack.status_immune || attack.status_applied ||
@@ -13791,10 +14617,10 @@ static bool combat_interaction_replay_test(
                          "multi-hit authored vector drifted");
     first = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     second = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     total.hits_planned = 2;
     merge_enemy_attack_result(&total, &first);
     merge_enemy_attack_result(&total, &second);
@@ -13821,10 +14647,10 @@ static bool combat_interaction_replay_test(
     game.enemies[0].hp = 500;
     first = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(0));
+        UINT32_C(0), UINT32_C(2), UINT32_C(0), UINT32_C(99));
     second = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     status_total.hits_planned = 2;
     merge_enemy_attack_result(&status_total, &first);
     merge_enemy_attack_result(&status_total, &second);
@@ -13840,7 +14666,7 @@ static bool combat_interaction_replay_test(
     pip->reflect_hits = 1;
     first = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(99), UINT32_C(2), UINT32_C(0));
+        UINT32_C(99), UINT32_C(2), UINT32_C(0), UINT32_C(99));
     push_enemy_attack_log(
         &game, definition, PLEB_ROLE_KID, &first);
     if (first.misses != 1 || pip->reflect_hits != 1 ||
@@ -13862,7 +14688,7 @@ static bool combat_interaction_replay_test(
     definition = pleb_enemy(game.enemies[0].kind);
     first = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     if (!definition ||
         definition->dispel != PLEB_DISPEL_PHYSICAL ||
         first.countered != 5 + first.damage / 2 ||
@@ -13878,7 +14704,7 @@ static bool combat_interaction_replay_test(
     pip->condition = PLEB_CONDITION_NONE;
     first = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(0));
+        UINT32_C(0), UINT32_C(2), UINT32_C(0), UINT32_C(99));
     if (first.damage != 0 || first.status_attempted ||
         first.countered != 0 || first.dispelled_mask != 0u ||
         pip->physical_shield_hits != 1 || pip->counter_hits != 2)
@@ -13903,7 +14729,11 @@ static bool combat_interaction_replay_test(
     if (psi_result.attempted_hits != 2 ||
         psi_result.landed_hits != 2 ||
         psi_result.amount !=
-            ping->power + PLEB_MAX_LEVEL * 2 + 2 * 3 ||
+            ping->power +
+            game_member_stat(
+                &game, PLEB_ROLE_INVENTOR,
+                PLEB_STAT_INTELLECT) / 2 +
+            2 * 3 ||
         game.enemies[0].hp != 500 - psi_result.amount)
         return fail_test(error, error_size,
                          "multi-hit PSI split vector drifted");
@@ -14034,7 +14864,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     before_enemy = game.enemies[1].hp;
     result = resolve_enemy_hit(
         &game, 1, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(1), UINT32_C(99));
+        UINT32_C(0), UINT32_C(1), UINT32_C(99), UINT32_C(99));
     expected = minimum_int(result.incoming, 7);
     if (result.incoming <= 7 || result.absorbed != expected ||
         result.damage != result.incoming - expected ||
@@ -14047,7 +14877,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
                          "physical shield or counter ordering drifted");
     result = resolve_enemy_hit(
         &game, 1, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(1), UINT32_C(99));
+        UINT32_C(0), UINT32_C(1), UINT32_C(99), UINT32_C(99));
     if (result.absorbed != minimum_int(result.incoming, 7) ||
         pip->physical_shield != 0 ||
         pip->physical_shield_hits != 0 || result.countered != 0)
@@ -14058,7 +14888,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     before_enemy = game.enemies[0].hp;
     result = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     if (result.reflected != result.incoming ||
         result.damage != 0 || result.absorbed != 0 ||
         pip->target_hp != before_target ||
@@ -14069,7 +14899,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
                          "ability reflection ordering drifted");
     result = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     if (result.absorbed != minimum_int(result.incoming, 6) ||
         result.damage != result.incoming - result.absorbed ||
         (result.dispelled_mask & GAME_REPLAY_ABILITY_SHIELD) == 0u ||
@@ -14081,7 +14911,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     pip->condition = PLEB_CONDITION_NONE;
     result = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(0));
+        UINT32_C(0), UINT32_C(2), UINT32_C(0), UINT32_C(99));
     if (result.damage != 0 || result.status_applied ||
         pip->condition != PLEB_CONDITION_NONE)
         return fail_test(error, error_size,
@@ -14116,7 +14946,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
                          "physical log enemy is unavailable");
     result = resolve_enemy_hit(
         &game, 1, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(1), UINT32_C(99));
+        UINT32_C(0), UINT32_C(1), UINT32_C(99), UINT32_C(99));
     push_enemy_attack_log(
         &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "SHIELD") ||
@@ -14132,7 +14962,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
                          "ability log enemy is unavailable");
     result = resolve_enemy_hit(
         &game, 0, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(2), UINT32_C(99));
+        UINT32_C(0), UINT32_C(2), UINT32_C(99), UINT32_C(99));
     push_enemy_attack_log(
         &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "REFLECT") ||
@@ -14144,7 +14974,7 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     definition = pleb_enemy(game.enemies[1].kind);
     result = resolve_enemy_hit(
         &game, 1, PLEB_ROLE_KID,
-        UINT32_C(0), UINT32_C(1), UINT32_C(0));
+        UINT32_C(0), UINT32_C(1), UINT32_C(0), UINT32_C(99));
     push_enemy_attack_log(
         &game, definition, PLEB_ROLE_KID, &result);
     if (!battle_log_contains(&game, "rolling HP") ||
@@ -14235,7 +15065,7 @@ static bool formation_auto_replay_test(pleb_battle_replay_report *report,
     if (game_begin_group(&game, 4, -1) != GAME_EVENT_ENCOUNTER)
         return fail_test(error, error_size,
                          "formation battle setup failed");
-    enemy = pleb_enemy(game.enemies[0].kind);
+    enemy = pleb_enemy(2);
     if (!enemy) return fail_test(error, error_size,
                                  "formation enemy definition missing");
     game.formation[PLEB_ROLE_KID] = PLEB_FORMATION_FRONT;
@@ -15094,7 +15924,8 @@ bool game_genre_selftest(char *error, size_t error_size)
     if (!game_battle_replay_test(NULL, error, error_size) ||
         !game_field_replay_test(NULL, error, error_size) ||
         !game_inventory_replay_test(NULL, error, error_size) ||
-        !game_service_replay_test(NULL, error, error_size))
+        !game_service_replay_test(NULL, error, error_size) ||
+        !game_progression_replay_test(NULL, error, error_size))
         return false;
     if (error && error_size) error[0] = '\0';
     return true;

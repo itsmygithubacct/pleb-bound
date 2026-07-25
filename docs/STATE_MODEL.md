@@ -219,12 +219,82 @@ normal capped cash, XP, level, recovery, and drop reward path. The field replay
 checks the threshold, ambush exclusion, all three safety exclusions, exact
 rewards, and the absence of a battle scene.
 
+## Party stat and progression policy
+
+`content/campaign.json` owns the stable Pip, Mo, Dot, and Beryl member order,
+identity text, resource constants, evasion bias, and eight growth curves:
+Offense, Defense, Speed, Nerve, Vitality, Intellect, Luck, and Resistance.
+Every curve is an integer `(base, gain, bend)` record evaluated from level 1
+through 20. For level `L`, let `S = 19` and `s = L - 1`; then:
+
+`value = base + round_half_up(gain × (100 × s × S + bend × s × (S - s)) / (100 × S²))`
+
+This makes `base` the exact level-1 value and `base + gain` the exact level-20
+value. Bend is restricted to `[-50, 50]` and changes the middle of the curve
+without moving either endpoint. The compiler and runtime independently require
+valid, monotonic results, safe derived resources, unique member identity/role
+text, stable party order, and a distinct same-level stat vector for every pair
+of members. The shipped curves also preserve or raise every HP/PP ceiling from
+the preceding v17 rules at every level, so a full-resource save never becomes
+invalid when these authored curves replace the prior linear derivation.
+
+The visible stats have these direct mechanical responsibilities:
+
+| Stat | Runtime responsibility |
+|---|---|
+| Offense | Bash base damage and Pip's Curveball power |
+| Defense | Incoming physical and ability damage |
+| Speed | Initiative, escape comparison, and part of Evasion |
+| Nerve | Bash critical chance and a lethal-damage hold at one target HP |
+| Vitality | Maximum HP and Mo's Cover recovery |
+| Intellect | Maximum PP, PSI amount/reliability/defense growth, Forecast/Diagnose, and Beryl's repair progress |
+| Luck | Accuracy, Evasion, PSI reliability, and Forecast reliability |
+| Resistance | Probability of resisting an attached hostile condition |
+
+Maximum HP is `hp_base + hp_per_vitality × Vitality`; maximum PP is
+`pp_base + pp_per_intellect × Intellect`. Defense is the Defense stat plus all
+equipped Defense. Speed is the Speed stat plus half Bond rounded down, with
+Dizzy subtracting six and a minimum of one. Accuracy is
+`clamp(75 + Luck + floor(Bond / 2) + equipment Accuracy, 25, 100)`.
+Evasion is
+`clamp(floor(Luck / 2) + floor(Speed / 8) + evasion bias +
+floor(Bond / 2) + equipment Evasion, 0, 75)`. Inspired adds five to
+Accuracy and Evasion. Resistance is
+`clamp(Resistance stat + Bond + equipment Resistance, 0, 90)`, with Inspired
+adding ten.
+
+The authored XP curve uses `(18, 342, 0)`, so advancing from current level
+`L` costs exactly `18 × L` XP for levels 1 through 19. XP is stored within the
+current level: each level-up subtracts its threshold, recomputes maximum HP/PP,
+and refreshes learned abilities from authored level and Bond requirements.
+Multiple levels may resolve from one reward. Level 20 is the cap and has the
+single canonical zero-XP representation.
+
+Encounter XP is computed before victory recovery. A joined conscious member
+receives 100 percent of the displayed base XP. A joined unconscious member
+receives 50 percent. A member at least two levels below the strongest joined
+member receives a 150-percent catch-up multiplier; it composes with the
+unconscious policy, so that case receives 75 percent. Integer multiplication
+and division are ordered exactly as stated and round down. Absent, guest, and
+level-cap actors receive no core-member XP. Battle and instant-victory messages
+display the base reward and both policy percentages.
+
+The deterministic progression replay checks 20 XP-curve points (19 advancement
+thresholds plus the cap endpoint), all 80 member/level pairs, 640 stat values,
+168 derived-resource and mechanic samples, 16 reward-policy boundaries, 880
+level/Bond ability-unlock combinations, the Nerve critical formula, 800
+exhaustive Nerve lethal-survival samples, the displayed Nerve explanation, and
+a byte-identical v17 save round trip. Curves and policies are immutable
+content; the existing saved level, XP, Bond, equipment, condition, HP, and PP
+fields reproduce every derived value, so no save-layout change is required.
+The decoder accepts and discards a prior v17 level-20 XP surplus, producing the
+single current cap representation on the next save.
+
 ## Battle sequence policy
 
 Each round creates one action token for every conscious joined member and every
-active enemy. Party speed is the member's role base plus level and half bond;
-enemy speed is authored speed plus half story stage. Dizzy subtracts six speed,
-with a minimum of one.
+active enemy. Party speed follows the authored Speed formula above; enemy speed
+is authored speed plus half story stage.
 
 Every token receives this seeded initiative score:
 
@@ -259,50 +329,40 @@ one, deals `max(1, floor(Bash × 3 / 4))`, and receives
 `max(1, ceil(incoming × 3 / 4))`. Enemy targeting selects deterministically
 from the resulting weighted pool.
 
-Accuracy, Evasion, and condition Resistance are derived rather than saved.
-Their role bases are respectively `{82, 78, 86, 84}`, `{6, 2, 10, 7}`, and
-`{8, 12, 10, 14}` for Pip, Mo, Dot, and Beryl:
-
-- Accuracy is the role base plus level, half bond rounded down, and all equipped
-  Accuracy. Inspired adds five. The result is clamped to `[25, 100]`.
-- Evasion is the role base plus half level and half bond rounded down and all
-  equipped Evasion. Inspired adds five. The result is clamped to `[0, 75]`.
-- Resistance is the role base plus level, bond, and all equipped Resistance.
-  Inspired adds ten. The result is clamped to `[0, 90]`.
-
 Equipment may also declare exact condition-immunity bits. An immunity bypasses
 the probability roll and is logged as equipment immunity; a failed ordinary
 roll is logged as resistance. The Raincoat demonstrates Blue immunity and the
 Friendship Pin demonstrates Homesick immunity. Their numeric bonuses remain
-visible in item descriptions, and the formation screen shows the selected
-member's final Accuracy, Evasion, and Resistance.
+visible in item descriptions. The formation screen shows all eight authored
+stats plus total Defense, Resistance, critical chance, lethal hold chance,
+level, and XP progress for the selected member.
 
-A basic Bash first calculates its base damage as role power
-`{10, 12, 7, 9}` plus twice level, equipment attack, and four per timing grade,
-minus enemy Defense. Inspired adds four. It clamps at one and then applies the
-Back-row three-quarter multiplier rounded down. A perfect timing grade
-guarantees both contact and a critical. Otherwise contact chance is
+A basic Bash first calculates its base damage as Offense plus equipment
+attack and four per timing grade, minus enemy Defense. Inspired adds four. It
+clamps at one and then applies the Back-row three-quarter multiplier rounded
+down. A perfect timing grade guarantees both contact and a critical. Otherwise
+contact chance is
 `clamp(Accuracy + 6 × grade - enemy Evasion, 35, 100)`. A seeded uniform
 variance in `[-2, +2]` is applied to the base and clamps at one. Non-perfect
 critical chance is
-`clamp(5 + level + bond + floor(equipment Accuracy / 2) + 8 × grade, 5, 35)`.
+`clamp(5 + floor(Nerve / 2) + Bond +
+floor(equipment Accuracy / 2) + 8 × grade, 5, 35)`.
 A critical multiplies the varied result by three halves rounded down. The
 battle log reports miss rolls, variance, final Accuracy chance, and critical
 arithmetic.
 
-Incoming physical damage first applies attack, story scaling, equipment
-defense, and Inspired reduction, then clamps to at least one. Guard halves that
-amount rounded up; Back-row protection then multiplies it by three quarters
-rounded up. Each landed hit then applies its authored uniform damage variance
-and clamps at one. PSI and role commands retain full effect from either row,
-making Back useful for support at the cost of basic offense while Front actors
-protect them by drawing three times as much enemy attention. Battle cards name
-and visually indent each row.
+Incoming physical damage first subtracts total Defense from authored attack
+plus story scaling. Ability damage subtracts half total Defense rounded down.
+Inspired then subtracts two and the result clamps to at least one. Guard halves
+that amount rounded up; Back-row protection then multiplies it by three
+quarters rounded up. Each landed hit then applies its authored uniform damage
+variance and clamps at one. PSI and role commands retain full effect from
+either row, making Back useful for support at the cost of basic offense while
+Front actors protect them by drawing three times as much enemy attention.
+Battle cards name and visually indent each row.
 
 Every enemy declares a compiler-checked `PHYSICAL` or `ABILITY` attack class.
-Physical attacks receive the member's full equipment defense; ability attacks
-receive half that defense rounded up. Inspired, the minimum-one clamp, Guard,
-and Back-row reduction then apply in that order. Every enemy also declares
+Every enemy also declares
 Accuracy, Evasion, damage variance, one to three hits, condition chance and
 Resistance, and a `NONE`, `PHYSICAL`, `ABILITY`, or `ALL` dispel class. Each hit
 uses `clamp(enemy Accuracy - member Evasion, 25, 100)` and resolves
@@ -318,9 +378,13 @@ Landed hits use this exact defensive order:
    after its last hit. An ability shield does not consume per hit; every active
    member's duration decreases at round end, including the round it was cast,
    and clears at zero.
-3. Unabsorbed damage reduces rolling target HP. An attached status is attempted
-   only when at least one point remains, so a fully absorbed hit blocks it.
-   Equipment immunity wins before probability. Otherwise its chance is
+3. Unabsorbed damage reduces rolling target HP. If positive prior target HP
+   reaches zero, Nerve receives one independent roll against
+   `clamp(floor(Nerve / 2), 0, 30)` percent. Success holds target HP at one;
+   the log reports holds, attempts, the last roll, and the displayed chance.
+   An attached status is attempted only when at least one damage point remains,
+   so a fully absorbed hit blocks it. Equipment immunity wins before
+   probability. Otherwise its chance is
    `clamp(authored condition chance - member Resistance, 0, 95)`.
 4. A physical counter triggers only after damaging physical contact, consumes
    one charge, and returns its stored power plus half the unabsorbed damage
@@ -344,16 +408,17 @@ absorption, reflection, counters, and dispel. The log itself is presentation
 history rather than canonical game state, so loading an in-progress battle
 reconstructs a single deterministic resume entry.
 
-Offensive PSI also uses authored reliability. Its technique bonus is level,
-half bond rounded down, equipped Accuracy, four per timing grade, and five
-while Inspired. Damage chance is
+Offensive PSI also uses authored reliability. Its technique bonus is one third
+Intellect, one quarter Luck, half Bond, equipped Accuracy, four per timing
+grade, and five while Inspired, with each division rounded down. Damage chance is
 `clamp(power Accuracy + technique - enemy Evasion, 5, 100)`. A multi-hit
 damage power splits its total amount across its authored hits, with any
 remainder assigned to earlier hits, and rolls each hit independently. Mood and
 sleep chance substitute enemy condition Resistance for Evasion and clamp to
 `[0, 95]`; a failed roll is a visible resist, while authored PSI immunity
 bypasses the roll. Dot's Forecast uses the same visible principle with
-`clamp(80 + level + bond + 5 × grade - enemy Resistance, 0, 95)`.
+`clamp(70 + floor(Intellect / 2) + floor(Luck / 2) + Bond +
+5 × grade - enemy Resistance, 0, 95)`.
 
 Run chance for ordinary encounters is:
 
@@ -478,9 +543,10 @@ the capacity-blocked ready state.
 
 A Busted Beeper owns bounded repair progress. On each paid rest with Beryl
 joined, Beryl's repair intellect is
-`min(20, 2 + level + bond)`. Progress increases by that amount up to the
-authored threshold. Before the threshold, success uses the deterministic
-campaign RNG with chance
+`min(20, max(1, 3 + floor((Intellect - base Intellect) / 3) + Bond))`.
+An unconscious or absent Beryl contributes zero. Progress increases by that
+amount up to the authored threshold. Before the threshold, success uses the
+deterministic campaign RNG with chance
 `min(75, 10 + 4 × intellect + 30 × progress / threshold)` percent; reaching
 the threshold guarantees success. Replacement is staged as one source removal
 plus one repaired-result addition, so full capacity leaves the source and
@@ -624,10 +690,11 @@ progress)`. Nonempty records are ascending and unique, observe the authored
 storage policy and lifecycle bounds, and precede all-zero records. The
 version-17 state uses 1,167 bytes and requires its final 881 bytes to be zero.
 
-Accuracy, Evasion, Resistance, condition immunities, attack hit count,
-variance, and dispel are authored or derived values, not mutable campaign
-state. They consume no additional version-17 metadata and require no legacy
-migration.
+Member identity, growth curves, maximum-resource formulas, Accuracy, Evasion,
+Defense, Speed, critical and Nerve-hold probabilities, Resistance, XP/reward
+policy, ability requirements, condition immunities, attack hit count, variance,
+and dispel are authored or derived values, not mutable campaign state. They
+consume no additional version-17 metadata and require no legacy migration.
 
 The decoder dispatches only exact known layouts:
 

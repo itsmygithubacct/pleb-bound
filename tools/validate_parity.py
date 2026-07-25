@@ -98,6 +98,10 @@ def validate_registry(registry: object, campaign: object,
         fail("exactly eight milestone ids must be reserved")
     if not isinstance(campaign, dict):
         fail("campaign root must be an object")
+    if registry["party"] != id_list(
+        campaign.get("members"), "campaign members"
+    ):
+        fail("party stable ids do not match campaign member ids")
     if registry["abilities"] != id_list(campaign.get("psi"), "campaign psi"):
         fail("ability stable ids do not match campaign psi ids")
     if registry["goods"] != id_list(campaign.get("items"), "campaign items"):

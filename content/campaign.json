@@ -1,5 +1,102 @@
 {
   "schema_version": 1,
+  "progression": {
+    "max_level": 20,
+    "xp_curve": {"base": 18, "gain": 342, "bend": 0},
+    "unconscious_xp_percent": 50,
+    "catch_up_level_gap": 2,
+    "catch_up_xp_percent": 150
+  },
+  "members": [
+    {
+      "id": "pip",
+      "name": "PIP",
+      "role": "BASEBALL KID",
+      "command": "CURVEBALL",
+      "field_trait": "Steady offense and nerve; the safest rolling-HP rescue window.",
+      "hp_base": 50,
+      "hp_per_vitality": 4,
+      "pp_base": 4,
+      "pp_per_intellect": 2,
+      "evasion_bias": 1,
+      "stats": {
+        "offense": {"base": 12, "gain": 40, "bend": -10},
+        "defense": {"base": 1, "gain": 16, "bend": 0},
+        "speed": {"base": 14, "gain": 29, "bend": -5},
+        "nerve": {"base": 10, "gain": 32, "bend": 5},
+        "vitality": {"base": 10, "gain": 38, "bend": 0},
+        "intellect": {"base": 10, "gain": 38, "bend": 0},
+        "luck": {"base": 8, "gain": 20, "bend": 10},
+        "resistance": {"base": 9, "gain": 20, "bend": 0}
+      }
+    },
+    {
+      "id": "mo",
+      "name": "MO",
+      "role": "LOYAL PAL",
+      "command": "COVER",
+      "field_trait": "Highest vitality, defense, and nerve; slower with modest PP.",
+      "hp_base": 49,
+      "hp_per_vitality": 4,
+      "pp_base": 0,
+      "pp_per_intellect": 3,
+      "evasion_bias": -1,
+      "stats": {
+        "offense": {"base": 14, "gain": 34, "bend": 15},
+        "defense": {"base": 4, "gain": 23, "bend": 20},
+        "speed": {"base": 10, "gain": 21, "bend": 0},
+        "nerve": {"base": 14, "gain": 40, "bend": 15},
+        "vitality": {"base": 14, "gain": 43, "bend": 15},
+        "intellect": {"base": 5, "gain": 19, "bend": 0},
+        "luck": {"base": 4, "gain": 16, "bend": 10},
+        "resistance": {"base": 13, "gain": 28, "bend": 10}
+      }
+    },
+    {
+      "id": "dot",
+      "name": "DOT",
+      "role": "ODDBALL",
+      "command": "FORECAST",
+      "field_trait": "Fast, lucky, and PP-rich; light defenses reward careful positioning.",
+      "hp_base": 49,
+      "hp_per_vitality": 4,
+      "pp_base": 3,
+      "pp_per_intellect": 2,
+      "evasion_bias": 2,
+      "stats": {
+        "offense": {"base": 9, "gain": 29, "bend": 10},
+        "defense": {"base": 1, "gain": 12, "bend": -10},
+        "speed": {"base": 16, "gain": 42, "bend": 20},
+        "nerve": {"base": 7, "gain": 21, "bend": -15},
+        "vitality": {"base": 8, "gain": 34, "bend": 5},
+        "intellect": {"base": 15, "gain": 48, "bend": 20},
+        "luck": {"base": 12, "gain": 29, "bend": 20},
+        "resistance": {"base": 11, "gain": 24, "bend": 15}
+      }
+    },
+    {
+      "id": "beryl",
+      "name": "BERYL",
+      "role": "INVENTOR",
+      "command": "DIAGNOSE",
+      "field_trait": "Technical intellect and resistance support repairs, PSI, and analysis.",
+      "hp_base": 48,
+      "hp_per_vitality": 4,
+      "pp_base": 2,
+      "pp_per_intellect": 2,
+      "evasion_bias": 1,
+      "stats": {
+        "offense": {"base": 11, "gain": 36, "bend": 0},
+        "defense": {"base": 3, "gain": 19, "bend": 5},
+        "speed": {"base": 12, "gain": 31, "bend": 5},
+        "nerve": {"base": 11, "gain": 34, "bend": 0},
+        "vitality": {"base": 12, "gain": 38, "bend": 5},
+        "intellect": {"base": 13, "gain": 38, "bend": 10},
+        "luck": {"base": 10, "gain": 24, "bend": 0},
+        "resistance": {"base": 15, "gain": 34, "bend": 20}
+      }
+    }
+  ],
   "areas": [
     {
       "id": "maple_loop",

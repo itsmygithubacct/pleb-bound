@@ -11,9 +11,9 @@ encounter resolutions and is implemented on the shared Kilix top-down stack.
 `content/campaign.json` is the single source of truth for four maps, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
 walkable environmental hazards, safe destinations, movement modes, items, PSI
-abilities, enemies, groups, dialogue, NPCs, doors, phone/checkpoints, stores,
-banking, storage, clinics, hints, companion scenes, surreal props, bosses, and
-the ending.
+abilities, member identities and growth curves, XP policy, enemies, groups,
+dialogue, NPCs, doors, phone/checkpoints, stores, banking, storage, clinics,
+hints, companion scenes, surreal props, bosses, and the ending.
 `tools/compile_content.py` strictly validates cross-references, dimensions, and
 safe actor placement, then deterministically generates a C header under
 `build/`. Generated content is never checked in.
@@ -30,6 +30,19 @@ schema or scripting runtime.
   Homesick, Dizzy, Inspired, Nauseous, and one-turn Stunned. Beryl joins through
   the authored introduction; join, leave, rejoin, and temporary support-guest
   state survive battle and save/load without resetting absent members.
+- Each core member has a distinct authored 20-level curve for Offense, Defense,
+  Speed, Nerve, Vitality, Intellect, Luck, and Resistance. Those stats directly
+  drive Bash and role power, incoming defense, initiative, critical chance and
+  a visible lethal-damage hold chance, maximum HP, maximum PP and technical
+  effects, accuracy/evasion, and condition resistance. The formation screen
+  exposes the selected member's complete stat line, critical chance, hold
+  chance, XP progress, role trait, and level-cap state.
+- XP thresholds and reward sharing are authored with the same campaign data.
+  Joined conscious members receive the full displayed base reward,
+  unconscious members receive 50 percent, and members at least two levels
+  behind the current leader receive a 150-percent catch-up multiplier. These
+  policies compose deterministically, absent members receive no XP, and
+  level-20 members retain the canonical `XP MAX` state.
 - Fifteen goods cover healing, PP, condition cures, weapon/body/head/charm
   equipment, plot keys, food modifiers, timed food, and repairable gadgets.
   Every good explicitly declares field use, battle use, consumption, reuse,
@@ -233,7 +246,11 @@ round-trips, blocked spawn deferrals, and 8,192 no-trap probes,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
-interruption, a 151-operation inventory replay covering all four members,
+interruption; a dedicated progression replay covering 100 level samples,
+640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
+boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
+800 exhaustive Nerve lethal-survival samples, and an exact v17 round trip; a
+151-operation inventory replay covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once
 step/battle/rest transformations, bounded repair and lodging transactions,
@@ -292,6 +309,13 @@ to be zero. The decoder rejects gaps, duplicate or misordered IDs, ownership
 mismatches, impossible modifier or lifecycle values, invalid checkpoint and
 service state, excess remote use, reserved bits, invalid head ordinals, and
 nonzero padding.
+
+Member growth curves, derived combat stats, reward percentages, and Nerve
+probabilities are immutable authored rules. Existing level, XP, bond,
+equipment, condition, HP, and PP fields reproduce them after load, so this
+progression milestone requires no save-version change or additional v17 bytes.
+The curves preserve or raise every prior v17 HP/PP ceiling, and loading a
+prior level-20 surplus canonicalizes it to the documented `XP MAX` state.
 
 The loader explicitly migrates the exact 2048-byte version-16 lifecycle state,
 1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,

@@ -27,6 +27,11 @@ class CampaignCompilerTests(unittest.TestCase):
         first = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         second = COMPILER.emit(COMPILER.validate(deepcopy(self.data)), self.source)
         self.assertEqual(first, second)
+        self.assertIn("const pleb_progression_def PLEB_PROGRESSION", first)
+        self.assertIn("const pleb_member_def PLEB_MEMBERS[]", first)
+        self.assertIn(".unconscious_xp_percent = 50", first)
+        self.assertIn(".catch_up_xp_percent = 150", first)
+        self.assertIn('.id = "pip", .name = "PIP"', first)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
         self.assertIn("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[]", first)
         self.assertIn(
@@ -52,6 +57,48 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn(".icon_row = 2, .icon_column = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
         self.assertIn(".status_critical = true", first)
+
+    def test_rejects_reordered_party_member_data(self) -> None:
+        data = deepcopy(self.data)
+        data["members"][0], data["members"][1] = (
+            data["members"][1], data["members"][0]
+        )
+        with self.assertRaisesRegex(ValueError, "stable core order"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_core_stat_curve(self) -> None:
+        data = deepcopy(self.data)
+        del data["members"][0]["stats"]["nerve"]
+        with self.assertRaisesRegex(ValueError, "every core stat"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_growth_bend(self) -> None:
+        data = deepcopy(self.data)
+        data["members"][0]["stats"]["speed"]["bend"] = 51
+        with self.assertRaisesRegex(ValueError, "bend must be between"):
+            COMPILER.validate(data)
+
+    def test_rejects_same_level_stat_clone(self) -> None:
+        data = deepcopy(self.data)
+        data["members"][1]["stats"] = deepcopy(
+            data["members"][0]["stats"]
+        )
+        with self.assertRaisesRegex(ValueError, "stat vectors"):
+            COMPILER.validate(data)
+
+    def test_rejects_non_catch_up_reward_policy(self) -> None:
+        data = deepcopy(self.data)
+        data["progression"]["catch_up_xp_percent"] = 100
+        with self.assertRaisesRegex(
+            ValueError, "catch_up_xp_percent must be between"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_non_increasing_xp_curve(self) -> None:
+        data = deepcopy(self.data)
+        data["progression"]["xp_curve"]["gain"] = 1
+        with self.assertRaisesRegex(ValueError, "increase safely"):
+            COMPILER.validate(data)
 
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)

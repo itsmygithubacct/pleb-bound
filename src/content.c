@@ -1,5 +1,6 @@
 #include "content.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -12,6 +13,41 @@ static bool close_to(int left_x, int left_y, int right_x, int right_y)
     if (dx < 0) dx = -dx;
     if (dy < 0) dy = -dy;
     return dx + dy <= 1;
+}
+
+const pleb_member_def *pleb_member(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_MEMBER_COUNT ?
+           &PLEB_MEMBERS[index] : NULL;
+}
+
+int pleb_growth_value(const pleb_growth_curve *curve, int level)
+{
+    int64_t denominator;
+    int64_t progress;
+    int64_t numerator;
+    int64_t result;
+    int64_t span;
+    int64_t step;
+    if (!curve || PLEB_PROGRESSION.max_level < 2 ||
+        level < 1 || level > PLEB_PROGRESSION.max_level)
+        return 0;
+    span = (int64_t)PLEB_PROGRESSION.max_level - INT64_C(1);
+    step = (int64_t)level - INT64_C(1);
+    denominator = span * span * INT64_C(100);
+    progress =
+        step * span * INT64_C(100) +
+        (int64_t)curve->bend * step * (span - step);
+    numerator = (int64_t)curve->gain * progress;
+    result =
+        (int64_t)curve->base +
+        (numerator + denominator / INT64_C(2)) / denominator;
+    return result >= 0 && result <= INT_MAX ? (int)result : 0;
+}
+
+int pleb_xp_for_level(int level)
+{
+    return pleb_growth_value(&PLEB_PROGRESSION.xp, level);
 }
 
 const pleb_area_def *pleb_area(int index)
@@ -153,7 +189,10 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t represented_families = UINT32_C(0);
     uint32_t represented_policies = UINT32_C(0);
     int row;
-    if (PLEB_AREA_COUNT < 4u || PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
+    if (PLEB_MEMBER_COUNT != PLEB_PARTY_COUNT ||
+        PLEB_PROGRESSION.max_level != PLEB_MAX_LEVEL ||
+        PLEB_AREA_COUNT < 4u ||
+        PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
         PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
@@ -161,6 +200,93 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_HAZARD_COUNT < 3u ||
         PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
+    if (!message &&
+        (PLEB_PROGRESSION.xp.base < 1 ||
+         PLEB_PROGRESSION.xp.gain < 1 ||
+         PLEB_PROGRESSION.xp.bend < -50 ||
+         PLEB_PROGRESSION.xp.bend > 50 ||
+         PLEB_PROGRESSION.unconscious_xp_percent < 0 ||
+         PLEB_PROGRESSION.unconscious_xp_percent > 100 ||
+         PLEB_PROGRESSION.catch_up_level_gap < 1 ||
+         PLEB_PROGRESSION.catch_up_level_gap >= PLEB_MAX_LEVEL ||
+         PLEB_PROGRESSION.catch_up_xp_percent <= 100 ||
+         PLEB_PROGRESSION.catch_up_xp_percent > 200))
+        message = "compiled progression policy is invalid";
+    for (index = 0u; !message && index < PLEB_MEMBER_COUNT; ++index) {
+        const pleb_member_def *member = &PLEB_MEMBERS[index];
+        size_t other;
+        int level;
+        int stat;
+        int previous_xp = 0;
+        if (!member->id || !member->name || !member->role ||
+            !member->command || !member->field_trait ||
+            member->hp_base < 0 || member->hp_per_vitality < 1 ||
+            member->pp_base < 0 || member->pp_per_intellect < 1 ||
+            member->evasion_bias < -20 || member->evasion_bias > 20)
+            message = "compiled party identity or resource metadata is invalid";
+        for (other = 0u; !message && other < index; ++other)
+            if (strcmp(PLEB_MEMBERS[other].id, member->id) == 0 ||
+                strcmp(PLEB_MEMBERS[other].role, member->role) == 0 ||
+                strcmp(PLEB_MEMBERS[other].command, member->command) == 0)
+                message = "compiled party identity is not unique";
+        for (stat = 0; !message && stat < PLEB_STAT_COUNT; ++stat) {
+            const pleb_growth_curve *curve = &member->stats[stat];
+            int previous = 0;
+            if (curve->base < 1 || curve->gain < 1 ||
+                curve->bend < -50 || curve->bend > 50) {
+                message = "compiled party stat curve is invalid";
+                break;
+            }
+            for (level = 1; level <= PLEB_MAX_LEVEL; ++level) {
+                int value = pleb_growth_value(curve, level);
+                if (value < previous) {
+                    message = "compiled party stat curve is not monotonic";
+                    break;
+                }
+                previous = value;
+            }
+        }
+        for (level = 1; !message && level <= PLEB_MAX_LEVEL; ++level) {
+            int vitality = pleb_growth_value(
+                &member->stats[PLEB_STAT_VITALITY], level);
+            int intellect = pleb_growth_value(
+                &member->stats[PLEB_STAT_INTELLECT], level);
+            int xp = pleb_xp_for_level(level);
+            int64_t hp =
+                (int64_t)member->hp_base +
+                (int64_t)member->hp_per_vitality * vitality;
+            int64_t pp =
+                (int64_t)member->pp_base +
+                (int64_t)member->pp_per_intellect * intellect;
+            if (vitality < 1 || intellect < 1 ||
+                hp < 1 || hp > INT_MAX || pp < 1 || pp > INT_MAX ||
+                xp <= previous_xp) {
+                message = "compiled party growth result is invalid";
+                break;
+            }
+            previous_xp = xp;
+        }
+    }
+    for (index = 0u; !message && index < PLEB_MEMBER_COUNT; ++index) {
+        size_t other;
+        int level;
+        for (other = 0u; !message && other < index; ++other)
+            for (level = 1; !message && level <= PLEB_MAX_LEVEL; ++level) {
+                int stat;
+                bool distinct = false;
+                for (stat = 0; stat < PLEB_STAT_COUNT; ++stat)
+                    if (pleb_growth_value(
+                            &PLEB_MEMBERS[index].stats[stat], level) !=
+                        pleb_growth_value(
+                            &PLEB_MEMBERS[other].stats[stat], level)) {
+                        distinct = true;
+                        break;
+                    }
+                if (!distinct)
+                    message =
+                        "compiled same-level party stat vectors are clones";
+            }
+    }
     for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
         const pleb_area_def *area = &PLEB_AREAS[index];
         for (row = 0; row < GAME_WORLD_ROWS; ++row)

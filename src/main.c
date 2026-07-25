@@ -20,6 +20,8 @@ _Static_assert(GAME_EXPECTED_FIELD_REPLAY_CRC != 0u,
                "field-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_INVENTORY_REPLAY_CRC != 0u,
                "inventory-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_PROGRESSION_REPLAY_CRC != 0u,
+               "progression-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -1013,6 +1015,27 @@ static int service_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int progression_replay_test(void)
+{
+    pleb_progression_replay_report report;
+    char error[256];
+    if (!game_progression_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL progression-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS progression-replay coverage=%08x levels=%d "
+        "stats=%d derived=%d rewards=%d unlocks=%d nerve=%d "
+        "roundtrips=%d hash=%08x\n",
+        report.coverage_mask, report.level_samples,
+        report.stat_samples, report.derived_samples,
+        report.reward_samples, report.unlock_samples,
+        report.nerve_samples, report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1237,6 +1260,7 @@ static void usage(const char *program)
         "--save-test DIR | --fixture-test DIR | --audio-test | "
         "--graphics-test | --battle-replay-test | --field-replay-test | "
         "--inventory-replay-test | --service-replay-test | "
+        "--progression-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1266,6 +1290,8 @@ int main(int argc, char **argv)
         return inventory_replay_test();
     if (argc == 2 && strcmp(argv[1], "--service-replay-test") == 0)
         return service_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--progression-replay-test") == 0)
+        return progression_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
