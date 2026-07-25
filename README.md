@@ -29,11 +29,13 @@ schema or scripting runtime.
   Homesick, Dizzy, Inspired, Nauseous, and one-turn Stunned. Beryl joins through
   the authored introduction; join, leave, rejoin, and temporary support-guest
   state survive battle and save/load without resetting absent members.
-- Eight inventory items cover healing, PP, condition cures, weapon/body/charm
-  equipment, and plot keys. Equipment can contribute offense, defense,
-  Accuracy, Evasion, condition Resistance, and explicit condition immunity.
-  The in-game menu supports character targeting, using consumables, and
-  equipping gear.
+- Eight goods cover healing, PP, condition cures, weapon/body/charm equipment,
+  and plot keys. Each member owns at most four distinct carried stacks of up to
+  99; cash and the two protected plot keys remain group-owned. The inventory
+  menu exposes Use, Give, Drop, and Help, with capacity-checked transfers,
+  protected-key feedback, and transactional equipment changes. Equipped gear
+  sits outside carried capacity and can contribute offense, defense, Accuracy,
+  Evasion, condition Resistance, and explicit condition immunity.
 - Sixteen PSI abilities unlock by level and companion bond. They provide
   targeted and group damage, rolling-HP recovery, mood pressure, sleep,
   condition cures, party inspiration, and one original defensive specialty per
@@ -158,11 +160,12 @@ so he no longer leans sideways or shifts his torso while walking.
   starts or stops persistent Auto, and Escape attempts to run. Any manual
   command or target/PSI/item selection also interrupts Auto. For one-ally PSI,
   Left/Right selects a conscious party target instead.
-- Menus: inventory arrows select an item and party member; Enter uses or equips
-  it. Formation uses Up/Down to select a member and Left/Right to assign Front
-  or Back. Enter swaps the selected row. In the destination fold, arrows select
-  a visited landing and Enter travels; T or Escape closes it. Escape otherwise
-  backs out, and Enter advances dialogue.
+- Menus: inventory Up/Down selects a good; Left/Right selects its owner or the
+  Give recipient. Keys 1–4 select Use, Give, Drop, or Help, and Enter performs
+  the selected verb. Formation uses Up/Down to select a member and Left/Right
+  to assign Front or Back. Enter swaps the selected row. In the destination
+  fold, arrows select a visited landing and Enter travels; T or Escape closes
+  it. Escape otherwise backs out, and Enter advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
   Escape returns to the completed-campaign screen.
 - System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
@@ -181,7 +184,7 @@ make release-gate
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
 18 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-13 save storage, a seeded field replay covering all seven
+coverage, version-14 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
@@ -192,9 +195,13 @@ round-trips, blocked spawn deferrals, and 8,192 no-trap probes,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
-interruption, runtime graphics and audio loading, campaign/parity-schema tests,
+interruption, a 62-operation inventory replay covering all four members,
+capacity pressure, every goods verb, equipment rollback, protected keys,
+join/leave/knockout retention, exact save/load, legacy distribution, and
+corruption rejection, runtime graphics and audio loading, campaign/parity-schema
+tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-12 migration fixtures,
+version-1 through version-13 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -208,7 +215,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 1024-byte version-13 payload. In addition to the
+Campaign saves use a fixed 1024-byte version-14 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -219,14 +226,18 @@ facing, behavior, timers, the complete participating-actor mask, and the
 composite cash/XP reward budget. It also stores the ordered cell and facing of
 all four core train slots and the support-guest slot, the active movement mode,
 the visited-destination mask, and the current destination selection. The loader
-explicitly migrates the 1024-byte version-12 follower-train state, version-11
+stores all 32 bounded personal-stack counts, protected group goods, and the
+current inventory owner, recipient, and verb. The loader explicitly migrates
+the 1024-byte version-13 movement state, version-12 follower-train state, version-11
 encounter-link state, version-10
 visible-enemy state, 768-byte version-9 role-practice state, version-8 defense
 state, version-7 tactics state, version-6 initiative state, version-5 battle
 state, and version-4 campaign, plus the 512-byte version-3 campaign, 160-byte
 version-2 party slice, and original 40-byte version-1 prototype. The bounded
-dispatcher selects each exact layout, and a golden fixture for every legacy
-version lives in `tests/fixtures/`.
+dispatcher selects each exact layout. Legacy shared goods become protected
+group keys or are distributed losslessly into personal inventories in stable
+member order, and a golden fixture for every legacy version lives in
+`tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
 

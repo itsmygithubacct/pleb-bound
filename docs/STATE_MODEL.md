@@ -50,9 +50,9 @@ enemy sprite from crossing or appearing inside the train.
 Doors, defeat recovery, and destination travel use one checked transition
 operation. It validates the landing tile, clears temporary movement, regroups
 every active and inactive slot on Pip, starts the configured transition, and
-increments the event serial before movement resumes. Version-13 saves preserve
-each slot's exact cell and facing; older versions initialize a fully regrouped
-train at their restored player position. The field replay checks a 300-step
+increments the event serial before movement resumes. Version 12 and later
+saves preserve each slot's exact cell and facing; older versions initialize a
+fully regrouped train at their restored player position. The field replay checks a 300-step
 route through narrow spaces, join/leave/rejoin ordering, 64 rapid door
 transitions, occupied respawn deferral, exact save/load, and rejection of a
 blocked saved trail cell.
@@ -117,10 +117,10 @@ doors and defeat recovery: it validates the landing, clears the mount, regroups
 all core and guest follower slots, starts a transition, and increments the
 event serial.
 
-Version-13 saves preserve the active walk/mount state, known-destination mask,
-and selected known destination. Earlier layouts migrate to walking, infer
-destinations unlocked by their story stage plus their current area, and select
-that current area. The field replay covers authored eligibility, two-cell
+Version 13 and later saves preserve the active walk/mount state,
+known-destination mask, and selected known destination. Earlier layouts migrate
+to walking, infer destinations unlocked by their story stage plus their current
+area, and select that current area. The field replay covers authored eligibility, two-cell
 resolution, collision, manual and automatic dismount, visit-only discovery,
 unknown-destination filtering, whole-party landing, setup and confirmation
 interruptions, exact menu/mount save-load, and corrupt movement metadata.
@@ -420,9 +420,45 @@ party and enemy condition resistance. The interaction replay fixes a reflected
 first hit, shielded second hit, post-hit dispel, physical counter-before-dispel,
 full-shield status prevention, miss preservation, and two-hit PSI splitting.
 
+## Inventory and equipment policy
+
+Each core member owns a personal inventory with four distinct stack slots.
+Every stack count is bounded from zero through 99. A count increase may reuse
+an existing stack even when all four slots are occupied, but a fifth distinct
+good is rejected before money, story progress, or source ownership changes.
+Leave, rejoin, and unconscious states never clear an absent member's goods.
+
+Cash and goods authored as keys are group state. A key has exactly one shared
+count visible from every member's menu; its personal counts must remain zero.
+Conversely, a non-key good may exist only in a personal inventory. The
+validator and save decoder reject either ownership class in the other storage
+family.
+
+The field menu keeps an explicit owner, Give recipient, selected good, and
+verb. Up/Down changes the good. Left/Right changes the owner for Use, Drop, and
+Help, or the recipient for Give. Use applies a consumable to its owner in the
+field and lets the active battle member use only their own carried
+consumables. Give transfers one unit only after recipient capacity succeeds.
+Drop removes one ordinary unit. Help is non-mutating and remains available for
+an empty slot. Give and Drop reject shared keys without changing their count.
+
+Weapon, body, and charm equipment is owned outside carried capacity. Equipping
+removes one carried copy and returns the replaced piece to the same member.
+The operation rolls back both counts and equipment if the returned piece would
+need an unavailable stack. Story gifts, purchases, and encounter drops choose
+a joined recipient with room; mandatory one-shot rewards validate capacity
+before applying their story transition.
+
+The deterministic inventory replay performs 62 checked operations. It fills
+every member to the four-stack limit, tests existing-stack and 99-count
+boundaries, successful and rejected transfers, every verb, transactional
+equipment, protected keys, leave/rejoin/knockout retention, a byte-exact v14
+round trip, legacy distribution, and corrupt ownership, selection, capacity,
+and padding rejection.
+
 ## Save policy
 
-Version 13 is a canonical 1024-byte little-endian payload. It stores the full
+Version 14 is a canonical 1024-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -437,13 +473,16 @@ state additionally stores
 deterministic action tokens and scores, the current cursor, opening advantage,
 repeated run attempts, persistent Auto state, physical and ability shield
 strength/lifetime, counter strength/charges, reflection charges, and the last
-terminal battle outcome. Unused envelope bytes must be zero, so alternate or
-partially written encodings are rejected.
+terminal battle outcome. The former eight-count shared-goods region now stores
+only group-good counts. Thirty-two compact bytes append every member/good
+personal count, followed by one byte each for inventory owner, recipient, and
+verb. The canonical state uses 1,019 bytes; the final five envelope bytes must
+be zero, so alternate or partially written encodings are rejected.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. Adding them therefore does not change the version-13 payload or any
-legacy migration.
+state. They consume no version-14 inventory metadata and require no legacy
+migration.
 
 The decoder dispatches only exact known layouts:
 
@@ -460,6 +499,7 @@ The decoder dispatches only exact known layouts:
 - v11: 1024-byte campaign state with joined-source masks and composite rewards
 - v12: 1024-byte campaign state with an ordered follower train
 - v13: 1024-byte campaign state with movement mode and destination discovery
+- v14: 1024-byte campaign state with bounded personal and protected group goods
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -470,6 +510,11 @@ V1 through v11 initialize the new follower slots in one safe group at the
 restored player cell; v12 alone restores an in-progress train.
 V1 through v12 initialize movement to walking, infer known destinations from
 the restored story stage plus current area, and select that area.
+V1 has no serialized goods and retains the initial personal loadout. V2 restores
+its serialized sandwich count to Pip. V3 through v13 convert every legacy
+shared key count to group goods and distribute each non-key stack losslessly in
+stable member order, using no more than four distinct stacks per member. All
+legacy versions select a joined menu owner, the next joined recipient, and Use.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -484,12 +529,13 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v12
-preserve their role-practice mask. Each v1-v12 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v13
+preserve their role-practice mask. Each v1-v13 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
-selections, unsafe cash or inventory values, inconsistent dialogue/battle/
+selections, unsafe cash, personal/group ownership, stack counts, inventory
+owner/recipient/verb state, inconsistent dialogue/battle/
 cinematic states, nonzero padding, and malformed guest state. A failed load
 does not replace the caller's live game state. It also rejects an ineligible
 active mount, an empty or out-of-range discovery mask, an unknown selected

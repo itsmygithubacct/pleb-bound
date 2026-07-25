@@ -18,6 +18,8 @@ _Static_assert(GAME_EXPECTED_LONGTEST_CRC != 0u,
                "long-test golden must be nonzero");
 _Static_assert(GAME_EXPECTED_FIELD_REPLAY_CRC != 0u,
                "field-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_INVENTORY_REPLAY_CRC != 0u,
+               "inventory-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -162,6 +164,7 @@ static int render_test(const char *path)
     char hazard_path[PATH_MAX];
     char scooter_path[PATH_MAX];
     char travel_path[PATH_MAX];
+    char inventory_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -286,7 +289,7 @@ static int render_test(const char *path)
     game_init(&game);
     game.story_stage =
         PLEB_MOVEMENT_MODES[PLEB_MOVEMENT_PARCEL_SCOOTER].required_stage;
-    game.inventory[
+    game.group_inventory[
         PLEB_MOVEMENT_MODES[
             PLEB_MOVEMENT_PARCEL_SCOOTER].required_item] = 1;
     if (game_toggle_movement_mode(&game) != GAME_EVENT_CONFIRM ||
@@ -309,7 +312,7 @@ static int render_test(const char *path)
     game_init(&game);
     game.story_stage =
         PLEB_MOVEMENT_MODES[PLEB_MOVEMENT_MOON_TOKEN_FOLD].required_stage;
-    game.inventory[
+    game.group_inventory[
         PLEB_MOVEMENT_MODES[
             PLEB_MOVEMENT_MOON_TOKEN_FOLD].required_item] = 1;
     game.known_destinations = UINT32_C(7);
@@ -426,12 +429,20 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
-    game.inventory[3] = 1;
+    game.personal_inventory[PLEB_ROLE_KID][3] = 1;
     game.selected_item = 3;
     (void)game_toggle_inventory(&game);
     if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        inventory_path, sizeof inventory_path,
+        "%s.inventory.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof inventory_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), inventory_path))
+        goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
@@ -441,7 +452,7 @@ static int render_test(const char *path)
     game.story_stage = 3;
     (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
     (void)game_guest_join(&game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER);
-    game.inventory[3] = 1;
+    game.personal_inventory[PLEB_ROLE_KID][3] = 1;
     game.party[0].weapon = 3;
     game.party[1].condition = PLEB_CONDITION_INSPIRED;
     game.party[2].condition = PLEB_CONDITION_DIZZY;
@@ -555,8 +566,8 @@ static bool configure_save_fixture(game_state *game)
     game->story_stage = 4;
     game->object_flags = UINT64_C(7);
     game->steps = 42u;
-    game->inventory[0] = 6;
-    game->inventory[5] = 1;
+    game->personal_inventory[PLEB_ROLE_KID][0] = 6;
+    game->personal_inventory[PLEB_ROLE_PAL][5] = 1;
     game->party[PLEB_ROLE_PAL].hp = 61;
     game->party[PLEB_ROLE_PAL].target_hp = 54;
     game->party[PLEB_ROLE_PAL].pp = 11;
@@ -575,7 +586,7 @@ static bool configure_save_fixture(game_state *game)
     game->field_enemies[0].mode = PLEB_FIELD_RETURN;
     game->field_enemies[1].mode = PLEB_FIELD_DESPAWN;
     game->field_enemies[1].respawn_steps = 4;
-    game->inventory[
+    game->group_inventory[
         PLEB_MOVEMENT_MODES[
             PLEB_MOVEMENT_PARCEL_SCOOTER].required_item] = 1;
     game->known_destinations = UINT32_C(7);
@@ -676,11 +687,12 @@ static int fixture_test(const char *directory)
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
-        "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex"
+        "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
+        "save-v13.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u, 1024u
+        1024u, 1024u, 1024u, 1024u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -698,14 +710,14 @@ static int fixture_test(const char *directory)
         size = read_hex_file(path, payload, sizeof payload);
         if (size != sizes[index] || !game_save_decode(&game, payload, size) ||
             game.cash != (index == 0u ? 25 : 31) ||
-            game.player_x != (index == 11u ? 6 : 2) ||
+            game.player_x != (index >= 11u ? 6 : 2) ||
             game.player_y != 3 ||
             game.story_stage != (index >= 3u ? 4 : 2) ||
             (game.joined_mask &
              (UINT32_C(1) << (unsigned int)PLEB_ROLE_INVENTOR)) == 0u ||
             game.steps != (index == 0u ? 16u : 42u) ||
             game.rng != (index == 0u ? 11u :
-                         index == 11u ? UINT32_C(0x191c48e9) :
+                         index >= 11u ? UINT32_C(0x191c48e9) :
                          index >= 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
             game.auto_battle ||
             game.formation[PLEB_ROLE_KID] != PLEB_FORMATION_FRONT ||
@@ -738,24 +750,36 @@ static int fixture_test(const char *directory)
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
             game.party[PLEB_ROLE_INVENTOR].reflect_hits != 0 ||
-            game.movement_mode != PLEB_MOVEMENT_WALK ||
+            game.movement_mode !=
+                (index == 12u ?
+                 PLEB_MOVEMENT_PARCEL_SCOOTER :
+                 PLEB_MOVEMENT_WALK) ||
             game.known_destinations !=
-                (index >= 3u ? UINT32_C(15) : UINT32_C(7)) ||
-            game.selected_destination != 0 ||
+                (index == 12u ? UINT32_C(7) :
+                 index >= 3u ? UINT32_C(15) : UINT32_C(7)) ||
+            game.selected_destination != (index == 12u ? 2 : 0) ||
             (index > 0u &&
              (game.active_member != (index >= 3u ? 0 : 1) ||
-              game.inventory[0] != 6))) {
+              game_inventory_quantity(
+                  &game, PLEB_ROLE_KID, 0) != 6)) ||
+            (index == 12u &&
+             (game_inventory_quantity(
+                  &game, PLEB_ROLE_KID, 5) != 1 ||
+              game.group_inventory[6] != 1 ||
+              game.inventory_owner != PLEB_ROLE_KID ||
+              game.inventory_target != PLEB_ROLE_PAL ||
+              game.inventory_verb != PLEB_INVENTORY_USE))) {
             (void)fprintf(stderr, "FAIL migration fixture=%s size=%zu\n",
                           names[index], size);
             return EXIT_FAILURE;
         }
         for (follower = 0; follower < PLEB_FOLLOWER_SLOTS; ++follower)
             if (game.followers[follower].x !=
-                    (index == 11u ?
+                    (index >= 11u ?
                      v12_follower_x[follower] : game.player_x) ||
                 game.followers[follower].y != game.player_y ||
                 game.followers[follower].facing !=
-                    (index == 11u ?
+                    (index >= 11u ?
                      GAME_PLAYER_RIGHT : game.player_facing)) {
                 (void)fprintf(
                     stderr,
@@ -766,7 +790,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12 target=%u\n",
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -851,6 +875,22 @@ static int field_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int inventory_replay_test(void)
+{
+    pleb_inventory_replay_report report;
+    char error[160];
+    if (!game_inventory_replay_test(&report, error, sizeof error)) {
+        (void)fprintf(stderr, "FAIL inventory-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS inventory-replay coverage=%08x operations=%d "
+        "capacity=%d roundtrips=%d hash=%08x\n",
+        report.coverage_mask, report.operations,
+        report.capacity_samples, report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -903,7 +943,23 @@ static void handle_key(const kittykb_event *event, game_state *game,
             game_load_store(store, game) : KILIXSTATE_NOT_INITIALIZED;
         if (loaded != KILIXSTATE_OK) set_status(game, "Load", loaded);
         else result = GAME_EVENT_CONFIRM;
-    } else if (event->key == KITTYKB_KEY_LEFT || event_letter(event, 'a'))
+    } else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+               kittykb_event_matches_key(event, '1'))
+        result = game_inventory_select_verb(
+            game, PLEB_INVENTORY_USE);
+    else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+             kittykb_event_matches_key(event, '2'))
+        result = game_inventory_select_verb(
+            game, PLEB_INVENTORY_GIVE);
+    else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+             kittykb_event_matches_key(event, '3'))
+        result = game_inventory_select_verb(
+            game, PLEB_INVENTORY_DROP);
+    else if (!repeat && game->mode == GAME_MODE_INVENTORY &&
+             kittykb_event_matches_key(event, '4'))
+        result = game_inventory_select_verb(
+            game, PLEB_INVENTORY_HELP);
+    else if (event->key == KITTYKB_KEY_LEFT || event_letter(event, 'a'))
         result = directional_input(game, -1, 0);
     else if (event->key == KITTYKB_KEY_RIGHT || event_letter(event, 'd'))
         result = directional_input(game, 1, 0);
@@ -1070,7 +1126,7 @@ static void usage(const char *program)
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --fixture-test DIR | --audio-test | "
         "--graphics-test | --battle-replay-test | --field-replay-test | "
-        "--fixture-dump | "
+        "--inventory-replay-test | --fixture-dump | "
         "--version]\n",
         program);
 }
@@ -1095,6 +1151,8 @@ int main(int argc, char **argv)
         return battle_replay_test();
     if (argc == 2 && strcmp(argv[1], "--field-replay-test") == 0)
         return field_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--inventory-replay-test") == 0)
+        return inventory_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

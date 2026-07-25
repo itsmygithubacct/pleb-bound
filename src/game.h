@@ -15,7 +15,7 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 13u
+#define GAME_SAVE_VERSION 14u
 #define GAME_SAVE_BYTES 1024u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define PLEB_PARTY_COUNT 4
@@ -29,6 +29,8 @@
 #define PLEB_FIELD_INSTANT_LEVEL_MARGIN 3
 #define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
 #define PLEB_INVENTORY_COUNT 8
+#define PLEB_PERSONAL_INVENTORY_SLOTS 4
+#define PLEB_ITEM_STACK_LIMIT 99
 #define PLEB_MAX_MOOD 140
 #define PLEB_MAX_LEVEL 20
 #define PLEB_MAX_CASH 999999
@@ -37,11 +39,12 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x809762b3)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xeb1f4bab)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x600e277b)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xdd2def3c)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd8fc6b18)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xa54f422b)
+#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xfee9bb76)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xee5c829d)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x3aebb324)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -201,6 +204,14 @@ typedef enum pleb_formation_row {
     PLEB_FORMATION_COUNT
 } pleb_formation_row;
 
+typedef enum pleb_inventory_verb {
+    PLEB_INVENTORY_USE = 0,
+    PLEB_INVENTORY_GIVE,
+    PLEB_INVENTORY_DROP,
+    PLEB_INVENTORY_HELP,
+    PLEB_INVENTORY_VERB_COUNT
+} pleb_inventory_verb;
+
 typedef enum pleb_guest_kind {
     PLEB_GUEST_NONE = -1,
     PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER = 0,
@@ -329,8 +340,12 @@ typedef struct game_state {
     int active_member;
     int selected_party;
     int selected_item;
+    int inventory_owner;
+    int inventory_target;
+    pleb_inventory_verb inventory_verb;
     int selected_psi[PLEB_PARTY_COUNT];
-    int inventory[PLEB_INVENTORY_COUNT];
+    int personal_inventory[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
+    int group_inventory[PLEB_INVENTORY_COUNT];
     pleb_enemy_state enemies[PLEB_ENEMY_SLOTS];
     int enemy_count;
     int target_enemy;
@@ -425,6 +440,14 @@ typedef struct pleb_field_replay_report {
     int trap_checks;
 } pleb_field_replay_report;
 
+typedef struct pleb_inventory_replay_report {
+    uint32_t coverage_mask;
+    uint32_t hash;
+    int operations;
+    int capacity_samples;
+    int roundtrips;
+} pleb_inventory_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -466,6 +489,8 @@ bool game_field_instant_victory_eligible(
     const game_state *game, int field_index,
     pleb_encounter_advantage advantage);
 bool game_destination_known(const game_state *game, int destination);
+int game_inventory_quantity(const game_state *game, int owner, int item);
+int game_inventory_used_slots(const game_state *game, int owner);
 
 void game_init(game_state *game);
 void game_update(game_state *game);
@@ -484,6 +509,8 @@ game_event game_target_next(game_state *game, int direction);
 game_event game_cycle_psi(game_state *game, int direction);
 game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
+game_event game_inventory_select_verb(
+    game_state *game, pleb_inventory_verb verb);
 game_event game_toggle_movement_mode(game_state *game);
 game_event game_toggle_travel(game_state *game);
 game_event game_travel_move(game_state *game, int direction);
@@ -503,6 +530,8 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
                              char *error, size_t error_size);
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size);
+bool game_inventory_replay_test(pleb_inventory_replay_report *report,
+                                char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,
                         uint8_t payload[GAME_SAVE_BYTES]);

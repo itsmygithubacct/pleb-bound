@@ -1072,9 +1072,14 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                            const render_palette *palette)
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
-    const pleb_party_member *member = &game->party[game->selected_party];
+    const pleb_party_member *member =
+        &game->party[game->inventory_owner];
+    static const char *const verb_names[PLEB_INVENTORY_VERB_COUNT] = {
+        "USE", "GIVE", "DROP", "HELP"
+    };
     kilix_ui_focus focus;
     kilix_ui_inventory_item items[PLEB_INVENTORY_COUNT];
+    char heading[96];
     int index;
     kilix_ui_style style =
         game_ui_style(palette, palette->panel, palette->accent);
@@ -1084,13 +1089,20 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                           game->high_contrast ? 0.18f : 0.32f);
     for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
         const pleb_item_def *item = pleb_item(index);
+        int quantity = game_inventory_quantity(
+            game, game->inventory_owner, index);
+        bool enabled =
+            game->inventory_verb == PLEB_INVENTORY_HELP ||
+            (quantity > 0 &&
+             (game->inventory_verb == PLEB_INVENTORY_USE ||
+              (item && item->kind != PLEB_ITEM_KEY)));
         items[index] = (kilix_ui_inventory_item){
             item ? item->name : "?",
             item ? item->description : "Unknown item.",
-            game->inventory[index],
+            quantity,
             member->weapon == index || member->body == index ||
                 member->charm == index,
-            game->inventory[index] > 0
+            enabled
         };
     }
     style.row_height = 13;
@@ -1099,10 +1111,29 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     kilix_ui_focus_init(&focus, PLEB_INVENTORY_COUNT, 4u);
     focus.selected = (size_t)game->selected_item;
     focus.first_visible = focus.selected / 4u * 4u;
-    kilix_ui_draw_inventory(renderer, view, (ki_td_rect){18, 34, 284, 128},
+    if (game->inventory_verb == PLEB_INVENTORY_GIVE)
+        (void)snprintf(
+            heading, sizeof heading,
+            "%s  %d/%d SLOTS  // GIVE > %s",
+            game_party_name(game->inventory_owner),
+            game_inventory_used_slots(game, game->inventory_owner),
+            PLEB_PERSONAL_INVENTORY_SLOTS,
+            game_party_name(game->inventory_target));
+    else
+        (void)snprintf(
+            heading, sizeof heading,
+            "%s  %d/%d SLOTS  // %s",
+            game_party_name(game->inventory_owner),
+            game_inventory_used_slots(game, game->inventory_owner),
+            PLEB_PERSONAL_INVENTORY_SLOTS,
+            verb_names[game->inventory_verb]);
+    ki_td_soft_fill_rect(
+        renderer, view, 25.0f, 35.0f, 270.0f, 11.0f,
+        palette->panel, game->high_contrast ? 1.0f : 0.88f);
+    text_at(canvas, view, 30.0f, 37.0f, heading, palette->accent, 1);
+    kilix_ui_draw_inventory(renderer, view, (ki_td_rect){18, 48, 284, 114},
                             &style, NULL, &focus,
                             items, PLEB_INVENTORY_COUNT);
-    (void)canvas;
 }
 
 static void draw_formation(ki_td_soft_renderer *renderer,
@@ -1555,7 +1586,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     }
     else if (game->mode == GAME_MODE_INVENTORY)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "ARROWS SELECT ENTER USE/EQUIP I OR ESC CLOSE F5 SAVE",
+                "UD ITEM LR PERSON 1 USE 2 GIVE 3 DROP 4 HELP ENTER ACT",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_DIALOGUE)
         text_at(canvas, &ui_view, 65.0f, 211.0f,
