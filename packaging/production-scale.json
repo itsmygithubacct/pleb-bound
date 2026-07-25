@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "contract": "pleb-bound-production-scale-v1",
+  "targets": [
+    {"id": "core_party_members", "minimum": 4, "coverage": "Every core member has a distinct command, growth, equipment, and field/battle role."},
+    {"id": "major_regions", "minimum": 12, "coverage": "Town, road, dungeon, interior, and strange or special spaces are all represented."},
+    {"id": "reusable_public_interiors", "minimum": 30, "coverage": "Public interior maps cover shop, save, recovery, storage, hint, and story-service roles."},
+    {"id": "major_milestones", "minimum": 8, "coverage": "Every milestone changes capability or world state and contributes to finale access."},
+    {"id": "enemy_role_families", "minimum": 15, "coverage": "Authored encounter families vary field and battle behavior."},
+    {"id": "enemy_records", "minimum": 60, "coverage": "Enemy records are original variants with distinct mechanical profiles."},
+    {"id": "bosses_setpieces", "minimum": 12, "coverage": "Boss or set-piece groups are explicitly scripted and excluded from ordinary field victories."},
+    {"id": "encounter_groups", "minimum": 100, "coverage": "Groups cover normal, advantage, reinforcement, rare, scripted, and multi-wave use."},
+    {"id": "goods", "minimum": 80, "coverage": "Goods cover recovery, PP, cure, food, condiment, gadget, transforming, battle, field, and key roles."},
+    {"id": "equipment", "minimum": 48, "coverage": "Equipment provides meaningful eligibility, stat, condition, and role tradeoffs."},
+    {"id": "ability_records", "minimum": 32, "coverage": "All ability categories and multiple tiers are represented; at least 24 records are player-usable."},
+    {"id": "stores_service_inventories", "minimum": 24, "coverage": "Authored stores and non-phone service points support regional progression and specialties."},
+    {"id": "npc_object_interactions", "minimum": 300, "coverage": "Authored interactions vary across party, milestone, or condition where useful."},
+    {"id": "optional_side_stories", "minimum": 20, "coverage": "Optional arc scripts resolve without blocking the critical path."},
+    {"id": "regional_callbacks", "minimum": 12, "coverage": "Every major region contains at least one optional arc or consequential callback."},
+    {"id": "battle_visual_profiles", "minimum": 24, "coverage": "Original visual profiles include access-safe alternatives."}
+  ]
+}

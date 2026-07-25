@@ -147,21 +147,32 @@ static ki_td_rgba8 player_motion_cell(const game_state *game,
         game->walk_ticks > 0u, game->walk_phase);
 }
 
-static int environment_column(int area, char tile, int x, int y)
+static int area_environment(int area)
+{
+    const pleb_area_def *definition = pleb_area(area);
+    return definition ? (int)definition->environment : -1;
+}
+
+static int environment_column(int environment, char tile, int x, int y)
 {
     static const int wall_columns[4] = {5, 7, 6, 2};
     static const int water_columns[4] = {3, 7, 3, 1};
     static const int door_columns[4] = {6, 4, 4, 6};
-    if (area < 0 || area >= 4) return 0;
-    if (tile == '#') return wall_columns[area];
-    if (tile == '~') return water_columns[area];
-    if (tile == 'D') return door_columns[area];
-    if (tile == 'P') return area == 3 ? 4 : 3;
-    if (tile == 'O') return area == 3 ? 7 : 6;
-    if (tile == 'N') return area == 0 ? 0 : 2;
-    if (area == 0)
+    if (environment < 0 ||
+        environment >= PLEB_ENVIRONMENT_PROFILE_COUNT)
+        return 0;
+    if (tile == '#') return wall_columns[environment];
+    if (tile == '~') return water_columns[environment];
+    if (tile == 'D') return door_columns[environment];
+    if (tile == 'P')
+        return environment == PLEB_ENVIRONMENT_UNCANNY ? 4 : 3;
+    if (tile == 'O')
+        return environment == PLEB_ENVIRONMENT_UNCANNY ? 7 : 6;
+    if (tile == 'N')
+        return environment == PLEB_ENVIRONMENT_NEIGHBORHOOD ? 0 : 2;
+    if (environment == PLEB_ENVIRONMENT_NEIGHBORHOOD)
         return (x + y * 3) % 11 == 0 ? 1 : 0;
-    if (area == 3)
+    if (environment == PLEB_ENVIRONMENT_UNCANNY)
         return (x * 5 + y) % 13 == 0 ? 2 : 0;
     return 0;
 }
@@ -286,8 +297,10 @@ static bool draw_world_object_asset(ki_td_soft_renderer *renderer,
     }
     if (object->kind == PLEB_OBJECT_DOOR)
         return draw_atlas_cell(renderer, view, graphics,
-                               GAME_GRAPHICS_ENVIRONMENT, object->area,
-                               environment_column(object->area, 'D',
+                               GAME_GRAPHICS_ENVIRONMENT,
+                               area_environment(object->area),
+                               environment_column(
+                                   area_environment(object->area), 'D',
                                                   object->x, object->y),
                                px, py, (int)TILE_W - 1,
                                (int)TILE_H - 1, alpha);
@@ -340,8 +353,9 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
     ki_td_soft_fill_rect(renderer, view, px, py, TILE_W - 1.0f,
                          TILE_H - 1.0f, base, 1.0f);
     terrain_drawn = draw_atlas_cell(
-        renderer, view, graphics, GAME_GRAPHICS_ENVIRONMENT, game->area,
-        environment_column(game->area, tile, x, y), px, py,
+        renderer, view, graphics, GAME_GRAPHICS_ENVIRONMENT,
+        area_environment(game->area),
+        environment_column(area_environment(game->area), tile, x, y), px, py,
         (int)TILE_W - 1, (int)TILE_H - 1,
         game->high_contrast ? 0.58f : 0.94f);
     if (tile == '#' || tile == 'X') {
@@ -980,7 +994,8 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     const pleb_enemy_state *target = &game->enemies[game->target_enemy];
     const pleb_enemy_def *definition = pleb_enemy(target->kind);
     const pleb_item_def *item = pleb_item(game->selected_item);
-    ki_td_rgba8 backdrop = game_graphics_backdrop(graphics, game->area);
+    ki_td_rgba8 backdrop = game_graphics_backdrop(
+        graphics, area_environment(game->area));
     char label[128];
     int index;
     bool backdrop_drawn = ki_td_rgba8_is_valid(&backdrop);

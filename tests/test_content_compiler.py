@@ -48,6 +48,11 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn(".catch_up_xp_percent = 150", first)
         self.assertIn('.id = "pip", .name = "PIP"', first)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
+        self.assertIn("const size_t PLEB_AREA_COUNT = 12u", first)
+        self.assertIn(".kind = PLEB_AREA_ROAD", first)
+        self.assertIn(
+            ".environment = PLEB_ENVIRONMENT_UNCANNY", first
+        )
         self.assertIn("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[]", first)
         self.assertIn(
             "const pleb_movement_mode_def PLEB_MOVEMENT_MODES[]", first
@@ -236,6 +241,20 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["areas"][0]["map"][0] = "too-short"
         with self.assertRaisesRegex(ValueError, "invalid map row"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_world_space_kind(self) -> None:
+        data = deepcopy(self.data)
+        for area in data["areas"]:
+            if area["kind"] == "road":
+                area["kind"] = "town"
+        with self.assertRaisesRegex(ValueError, "world-space kind"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_environment_profile(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["environment"] = "copied_weather"
+        with self.assertRaisesRegex(ValueError, "environment is invalid"):
             COMPILER.validate(data)
 
     def test_rejects_duplicate_script_flags(self) -> None:

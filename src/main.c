@@ -165,7 +165,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[88];
+    uint8_t suite_bytes[132];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -185,6 +185,7 @@ static int render_test(const char *path)
     char cinematic_path[PATH_MAX];
     int path_length;
     int advantage;
+    int area_index;
     int member;
     if (!path || !ki_td_soft_renderer_init(&renderer, 960, 540))
         return EXIT_FAILURE;
@@ -200,14 +201,30 @@ static int render_test(const char *path)
     game_init(&game);
     if (!game_render(&renderer, &game, NULL)) goto fail;
 
-    game_init(&game);
-    if (!game_render(&renderer, &game, &graphics)) goto fail;
-    rgba = ki_td_soft_pack_rgba(&renderer);
-    hash = kilixstate_crc32(rgba, renderer.rgba_size);
-    suite_bytes[suite_offset++] = (uint8_t)hash;
-    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
-    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
-    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    for (area_index = 0;
+         (size_t)area_index < PLEB_AREA_COUNT;
+         ++area_index) {
+        const pleb_area_def *area = pleb_area(area_index);
+        if (!area) goto fail;
+        game_init(&game);
+        game.area = area_index;
+        game.player_x = area->start_x;
+        game.player_y = area->start_y;
+        game.story_stage = area->destination_unlock_stage;
+        game.tick = (uint32_t)(unsigned int)(area_index * 17);
+        for (member = 0; member < PLEB_FOLLOWER_SLOTS; ++member) {
+            game.followers[member].x = game.player_x;
+            game.followers[member].y = game.player_y;
+            game.followers[member].facing = game.player_facing;
+        }
+        if (!game_render(&renderer, &game, &graphics)) goto fail;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        hash = kilixstate_crc32(rgba, renderer.rgba_size);
+        suite_bytes[suite_offset++] = (uint8_t)hash;
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    }
 
     game_init(&game);
     (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
@@ -675,7 +692,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=22 file=%s\n",
+                 "suite=%08x states=33 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -1256,15 +1273,16 @@ static int campaign_replay_test(void)
     }
     (void)printf(
         "PASS campaign-replay coverage=%08x opcodes=%08x "
-        "milestones=%08x overlays=%08x boundaries=%08x "
+        "milestones=%08x overlays=%08x boundaries=%08x areas=%08x "
         "programs=%d instructions=%d saves=%d separations=%d "
-        "skips=%d battles=%d hash=%08x\n",
+        "skips=%d battles=%d gates=%d traversal-steps=%d hash=%08x\n",
         report.coverage_mask, report.opcode_mask,
         report.milestone_mask, report.overlay_mask,
-        report.boundary_mask, report.programs,
+        report.boundary_mask, report.area_mask, report.programs,
         report.instructions, report.roundtrips,
         report.separations, report.skips,
-        report.battles, report.hash);
+        report.battles, report.gate_checks,
+        report.traversal_steps, report.hash);
     return EXIT_SUCCESS;
 }
 

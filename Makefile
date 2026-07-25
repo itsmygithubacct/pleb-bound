@@ -56,6 +56,8 @@ CAMPAIGN_SOURCE := content/campaign.json
 STABLE_IDS := content/stable_ids.json
 PARITY_PROFILE := packaging/full-parity.json
 PARITY_VALIDATOR := tools/validate_parity.py
+PRODUCTION_SCALE := packaging/production-scale.json
+PRODUCTION_VALIDATOR := tools/validate_production_scale.py
 CAMPAIGN_COMPILER := tools/compile_content.py
 CAMPAIGN_HEADER := build/generated_campaign.h
 
@@ -148,6 +150,9 @@ test-content: | build
 	$(PYTHON) $(PARITY_VALIDATOR) --check \
 		--report build/full-parity-report.json
 	$(PYTHON) -m unittest -v tests/test_parity_profile.py
+	$(PYTHON) $(PRODUCTION_VALIDATOR) --check \
+		--report build/production-scale-report.json
+	$(PYTHON) -m unittest -v tests/test_production_scale.py
 	PYTHONPATH="$(KILIX_GAME_TOOLS_PYTHONPATH)" $(PYTHON) \
 		-m kilix_game_tools validate-catalog packaging/kilix-content.json $(BIN)
 

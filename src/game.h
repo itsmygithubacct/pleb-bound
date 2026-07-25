@@ -46,18 +46,18 @@
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1dd324a9)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x740a6db3)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x6c4819ef)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x7e568787)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x51681e41)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xa50edc35)
-#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x5d5df8c3)
+#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x792f42e9)
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9d94f12f)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x209766d3)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x08f22bfa)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x51d2737e)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x9d6f49d4)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xe9e2f423)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x0200e997)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xc91f2fb4)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xb825421c)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -671,6 +671,7 @@ typedef struct pleb_campaign_replay_report {
     uint32_t milestone_mask;
     uint32_t overlay_mask;
     uint32_t boundary_mask;
+    uint32_t area_mask;
     uint32_t hash;
     int programs;
     int instructions;
@@ -678,6 +679,8 @@ typedef struct pleb_campaign_replay_report {
     int separations;
     int skips;
     int battles;
+    int gate_checks;
+    int traversal_steps;
 } pleb_campaign_replay_report;
 
 #define GAME_REPLAY_ROLE_CATALOG UINT32_C(1)
@@ -715,7 +718,8 @@ typedef struct pleb_campaign_replay_report {
 #define GAME_REPLAY_CAMPAIGN_BATTLE UINT32_C(256)
 #define GAME_REPLAY_CAMPAIGN_FINALE UINT32_C(512)
 #define GAME_REPLAY_CAMPAIGN_OBJECTIVE UINT32_C(1024)
-#define GAME_REPLAY_CAMPAIGN_ALL UINT32_C(2047)
+#define GAME_REPLAY_CAMPAIGN_TRAVERSAL UINT32_C(2048)
+#define GAME_REPLAY_CAMPAIGN_ALL UINT32_C(4095)
 
 typedef struct game_audio {
     kilix_game_audio runtime;

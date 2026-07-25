@@ -151,6 +151,11 @@ safe cell and dismounts. Hazards, enemy contact, notice, scripted interactions,
 doors, and any other nonordinary result also dismount before control resumes.
 
 Every area authors one literal open-floor destination and a discovery stage.
+It also authors one of five world-space kinds (`town`, `road`, `interior`,
+`dungeon`, or `special`) and one of four packaged environment profiles. Region
+identity remains independent from the four visual atlas/backdrop rows, so all
+twelve stable destinations render through validated assets rather than using
+an out-of-range area index.
 The compiler proves each cell reachable and treats it, along with starts and
 door landings, as reserved from field-enemy homes and movement; an authored
 destination may intentionally reuse an already safe start or door landing. A
@@ -215,7 +220,7 @@ hazards, area starts, door destinations, another actor, or an active follower
 cell; Pip's cell is allowed only to begin a contact encounter. These invariants
 are checked both after simulation and during save decode. The seeded field
 replay visits every state, rejects reserved-cell and overlap corruption, and
-performs 128 safety steps in each of the four areas. Its broader deterministic
+performs 128 safety steps in each of the twelve areas. Its broader deterministic
 matrix runs 256 independent seeds for 131,072 field actions across all areas,
 party/guest compositions, low and outmatched levels, and normal or disrupted
 control. It checks 8,192 sampled positions for at least one legal field action,
@@ -386,7 +391,7 @@ re-encoding produces the same v18 bytes.
 The deterministic power replay checks all 32 records, eight categories, 28
 families, four tier steps, 104 exact and immediately-below unlock boundaries,
 16 battle fixtures, 13 field fixtures, seven recovery boundaries, 15 PP-policy
-boundaries, and one exact v18 round trip. Its golden hash is `5d5df8c3`.
+boundaries, and one exact v18 round trip. Its golden hash is `792f42e9`.
 
 ## Battle sequence policy
 
@@ -596,7 +601,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `209766d3`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `9d6f49d4`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -665,7 +670,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `08f22bfa`. These rules derive from existing campaign
+Its checked hash is `e9e2f423`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -845,7 +850,7 @@ reachable incomplete milestone and reports a concluded, still-explorable state
 after the finale.
 
 Each program contains at most 24 instructions and ends with exactly one final
-`end`. The shipped fixture has 78 instructions and exercises all 24 opcodes:
+`end`. The shipped fixture has 80 instructions and exercises all 24 opcodes:
 dialogue, camera, wait, audio, effect, cinematic, party join/leave, flag
 set/clear, variable set/add, stage, milestone, destination discovery, choice,
 goods, condition, move, transition, battle, cash, campaign completion, and
@@ -887,14 +892,16 @@ walls before Dusk Arrival, marked closed `X` cells after arrival, and walkable
 follower collision, field-enemy pathing, scripted movement, safe transitions,
 and save validation, preventing visual and physical state from diverging.
 
-The deterministic campaign replay covers mask `000007ff`, every opcode bit
+The deterministic campaign replay covers mask `00000fff`, every opcode bit
 `00ffffff`, milestone mask `000000ff`, all three overlay-state bits, and all
-seven boundary bits. It executes eight programs and 78 instructions, performs
+seven boundary bits. It executes eight programs and 80 instructions, performs
 nine byte-exact save/decode/re-encode checks, takes two prerequisite branches
 in non-default order, separates and rejoins Dot without changing personal
 state, compares one normal and skipped outcome, resumes one scripted battle,
+rejects all seven premature chapter-gated doors, traverses all twelve stable
+regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`51d2737e`.
+`0200e997`.
 
 ## Save policy
 

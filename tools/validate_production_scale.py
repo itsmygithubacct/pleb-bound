@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Report Pleb-Bound's authored production scale without hiding deficits."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CAMPAIGN = ROOT / "content" / "campaign.json"
+TARGETS = ROOT / "packaging" / "production-scale.json"
+
+TARGET_IDS = (
+    "core_party_members",
+    "major_regions",
+    "reusable_public_interiors",
+    "major_milestones",
+    "enemy_role_families",
+    "enemy_records",
+    "bosses_setpieces",
+    "encounter_groups",
+    "goods",
+    "equipment",
+    "ability_records",
+    "stores_service_inventories",
+    "npc_object_interactions",
+    "optional_side_stories",
+    "regional_callbacks",
+    "battle_visual_profiles",
+)
+AREA_KINDS = {"town", "road", "interior", "dungeon", "special"}
+ENVIRONMENTS = {"neighborhood", "mercantile", "civic", "uncanny"}
+EQUIPMENT_KINDS = {"weapon", "body", "head", "charm"}
+SERVICE_SCRIPTS = {"shop", "rest", "service"}
+
+
+def fail(message: str) -> None:
+    raise ValueError(message)
+
+
+def load_json(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"{path.relative_to(ROOT)}: {exc}")
+
+
+def validate_targets(value: object) -> dict[str, int]:
+    if not isinstance(value, dict) or set(value) != {
+        "schema_version", "contract", "targets"
+    }:
+        fail("production-scale target keys do not match schema")
+    if value["schema_version"] != 1:
+        fail("production-scale schema_version must be 1")
+    if value["contract"] != "pleb-bound-production-scale-v1":
+        fail("production-scale contract id is invalid")
+    records = value["targets"]
+    if not isinstance(records, list):
+        fail("production-scale targets must be an array")
+    ids: list[str] = []
+    result: dict[str, int] = {}
+    for record in records:
+        if not isinstance(record, dict) or set(record) != {
+            "id", "minimum", "coverage"
+        }:
+            fail("production-scale target records do not match schema")
+        target_id = record["id"]
+        minimum = record["minimum"]
+        coverage = record["coverage"]
+        if target_id not in TARGET_IDS:
+            fail(f"unknown production-scale target {target_id!r}")
+        if (
+            not isinstance(minimum, int)
+            or isinstance(minimum, bool)
+            or minimum < 1
+            or not isinstance(coverage, str)
+            or not coverage
+        ):
+            fail(f"production-scale target {target_id} is invalid")
+        ids.append(target_id)
+        result[target_id] = minimum
+    if tuple(ids) != TARGET_IDS:
+        fail("production-scale targets must preserve the contract order")
+    return result
+
+
+def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
+    if not isinstance(value, dict):
+        fail("campaign root must be an object")
+    required = {
+        "members", "areas", "enemies", "groups", "items", "psi",
+        "objects", "campaign",
+    }
+    if not required.issubset(value):
+        fail("campaign omits a production-scale catalog")
+    for key in required - {"campaign"}:
+        if not isinstance(value[key], list):
+            fail(f"campaign.{key} must be an array")
+    runtime = value["campaign"]
+    if not isinstance(runtime, dict) or not isinstance(
+        runtime.get("milestones"), list
+    ):
+        fail("campaign milestone catalog is invalid")
+
+    areas = value["areas"]
+    objects = value["objects"]
+    groups = value["groups"]
+    items = value["items"]
+    kinds = {
+        area.get("kind") for area in areas
+        if isinstance(area, dict)
+    }
+    environments = {
+        area.get("environment") for area in areas
+        if isinstance(area, dict)
+    }
+    if not kinds.issubset(AREA_KINDS) or not environments.issubset(
+        ENVIRONMENTS
+    ):
+        fail("campaign contains an unknown area production profile")
+
+    role_families = {
+        group.get("join_family") for group in groups
+        if isinstance(group, dict)
+        and isinstance(group.get("join_family"), str)
+        and group["join_family"]
+    }
+    boss_groups = {
+        index for index, group in enumerate(groups)
+        if isinstance(group, dict) and group.get("boss") is True
+    }
+    boss_groups.update(
+        obj.get("encounter_group")
+        for obj in objects
+        if isinstance(obj, dict)
+        and obj.get("script") == "boss"
+        and isinstance(obj.get("encounter_group"), int)
+    )
+    arc_regions = {
+        obj.get("area")
+        for obj in objects
+        if isinstance(obj, dict)
+        and obj.get("script") == "arc"
+        and isinstance(obj.get("area"), int)
+    }
+    counts = {
+        "core_party_members": len(value["members"]),
+        "major_regions": len(areas),
+        "reusable_public_interiors": sum(
+            isinstance(area, dict) and area.get("kind") == "interior"
+            for area in areas
+        ),
+        "major_milestones": len(runtime["milestones"]),
+        "enemy_role_families": len(role_families),
+        "enemy_records": len(value["enemies"]),
+        "bosses_setpieces": len(boss_groups),
+        "encounter_groups": len(groups),
+        "goods": len(items),
+        "equipment": sum(
+            isinstance(item, dict)
+            and item.get("kind") in EQUIPMENT_KINDS
+            for item in items
+        ),
+        "ability_records": len(value["psi"]),
+        "stores_service_inventories": sum(
+            isinstance(obj, dict)
+            and obj.get("script") in SERVICE_SCRIPTS
+            for obj in objects
+        ),
+        "npc_object_interactions": len(objects),
+        "optional_side_stories": sum(
+            isinstance(obj, dict) and obj.get("script") == "arc"
+            for obj in objects
+        ),
+        "regional_callbacks": len(arc_regions),
+        "battle_visual_profiles": len(environments),
+    }
+    coverage = {
+        "area_kinds": sorted(kinds),
+        "environment_profiles": sorted(environments),
+        "enemy_role_families": sorted(role_families),
+        "callback_regions": sorted(arc_regions),
+    }
+    return counts, coverage
+
+
+def validate_all(
+    campaign_path: Path = CAMPAIGN,
+    target_path: Path = TARGETS,
+) -> dict[str, object]:
+    minimums = validate_targets(load_json(target_path))
+    counts, coverage = count_campaign(load_json(campaign_path))
+    deficits = {
+        target_id: max(0, minimums[target_id] - counts[target_id])
+        for target_id in TARGET_IDS
+    }
+    return {
+        "schema_version": 1,
+        "contract": "pleb-bound-production-scale-v1",
+        "complete": all(deficit == 0 for deficit in deficits.values()),
+        "counts": counts,
+        "minimums": minimums,
+        "deficits": deficits,
+        "coverage": coverage,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--require-complete", action="store_true")
+    parser.add_argument("--report", type=Path)
+    arguments = parser.parse_args()
+    if not (
+        arguments.check
+        or arguments.require_complete
+        or arguments.report is not None
+    ):
+        parser.error("specify --check, --require-complete, and/or --report")
+    try:
+        report = validate_all()
+    except ValueError as exc:
+        print(f"production-scale error: {exc}", file=sys.stderr)
+        return 1
+    encoded = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    if arguments.report is not None:
+        arguments.report.parent.mkdir(parents=True, exist_ok=True)
+        arguments.report.write_text(encoded, encoding="utf-8")
+    if arguments.require_complete and not report["complete"]:
+        missing = sum(report["deficits"].values())
+        print(
+            f"FAIL production-scale outstanding={missing}",
+            file=sys.stderr,
+        )
+        return 1
+    if arguments.check:
+        met = sum(
+            deficit == 0 for deficit in report["deficits"].values()
+        )
+        print(
+            f"PASS production-scale targets={len(TARGET_IDS)} "
+            f"met={met} complete={'yes' if report['complete'] else 'no'}"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -7987,12 +7987,6 @@ game_event game_action(game_state *game)
                                     game->player_y);
     object = pleb_object(object_index);
     if (!object) {
-        int milestone = game_campaign_next_milestone(game);
-        if ((game->story_stage >= 6 ||
-             game->milestone_flags != UINT32_C(0)) &&
-            milestone >= 0 &&
-            game_campaign_start(game, milestone))
-            return GAME_EVENT_DIALOGUE;
         set_message(game, "Nobody nearby has useful gossip.");
         return GAME_EVENT_CONFIRM;
     }
@@ -11737,45 +11731,233 @@ static bool settle_campaign_event_for_test(
     return game && game->campaign_program == -1;
 }
 
-static bool run_authored_campaign(game_state *game)
+static bool walk_to_cell_for_test(
+    game_state *game, int x, int y, int *steps)
 {
-    const pleb_object_def *mall_door;
-    int next;
-    if (!game) return false;
-    game_init(game);
-    if (!interact_object_for_test(game, 0)) return false;
-    mall_door = pleb_object(4);
-    if (!mall_door) return false;
-    game->area = mall_door->area;
-    game->player_x = mall_door->x;
-    game->player_y = mall_door->y;
-    if (game_action(game) != GAME_EVENT_ERROR || game->story_stage != 1)
+    static const int dx[4] = {1, 0, -1, 0};
+    static const int dy[4] = {0, 1, 0, -1};
+    int parent[GAME_WORLD_ROWS][GAME_WORLD_COLUMNS];
+    int queue_x[GAME_WORLD_ROWS * GAME_WORLD_COLUMNS];
+    int queue_y[GAME_WORLD_ROWS * GAME_WORLD_COLUMNS];
+    int path[GAME_WORLD_ROWS * GAME_WORLD_COLUMNS];
+    int head = 0;
+    int tail = 0;
+    int length = 0;
+    int current_x;
+    int current_y;
+    int row;
+    int column;
+    if (!game || game->mode != GAME_MODE_WORLD ||
+        x < 0 || x >= GAME_WORLD_COLUMNS ||
+        y < 0 || y >= GAME_WORLD_ROWS ||
+        !tile_walkable_for_game(game, game->area, x, y))
         return false;
-    if (!interact_object_for_test(game, 2) || game->area != 1 ||
-        !interact_object_for_test(game, 6) || game->area != 0 ||
-        !interact_object_for_test(game, 5) ||
-        !interact_object_for_test(game, 4) || game->area != 2 ||
-        !interact_object_for_test(game, 12) || game->story_stage != 3 ||
-        !interact_object_for_test(game, 14) || !settle_test_battle(game) ||
-        game->story_stage != 4 || !interact_object_for_test(game, 16) ||
-        game->area != 3 || !interact_object_for_test(game, 18) ||
-        game_inventory_quantity(game, PLEB_ROLE_ODDBALL, 8) != 1 ||
-        !interact_object_for_test(game, 20) || !settle_test_battle(game) ||
-        game->story_stage != 5 || !interact_object_for_test(game, 21))
-        return false;
-    while (game->campaign_program >= 0 ||
-           (next = game_campaign_next_milestone(game)) >= 0) {
-        if (game->campaign_program < 0 &&
-            !game_campaign_start(game, next))
-            return false;
-        if (!settle_campaign_event_for_test(game, true))
-            return false;
+    for (row = 0; row < GAME_WORLD_ROWS; ++row)
+        for (column = 0; column < GAME_WORLD_COLUMNS; ++column)
+            parent[row][column] = -2;
+    current_x = game->player_x;
+    current_y = game->player_y;
+    parent[current_y][current_x] = -1;
+    queue_x[tail] = current_x;
+    queue_y[tail++] = current_y;
+    while (head < tail && parent[y][x] == -2) {
+        int direction;
+        current_x = queue_x[head];
+        current_y = queue_y[head++];
+        for (direction = 0; direction < 4; ++direction) {
+            int next_x = current_x + dx[direction];
+            int next_y = current_y + dy[direction];
+            if (next_x < 0 || next_x >= GAME_WORLD_COLUMNS ||
+                next_y < 0 || next_y >= GAME_WORLD_ROWS ||
+                parent[next_y][next_x] != -2 ||
+                !tile_walkable_for_game(
+                    game, game->area, next_x, next_y))
+                continue;
+            parent[next_y][next_x] = direction;
+            queue_x[tail] = next_x;
+            queue_y[tail++] = next_y;
+        }
     }
+    if (parent[y][x] == -2) return false;
+    current_x = x;
+    current_y = y;
+    while (parent[current_y][current_x] >= 0) {
+        int direction = parent[current_y][current_x];
+        if (length >= GAME_WORLD_ROWS * GAME_WORLD_COLUMNS)
+            return false;
+        path[length++] = direction;
+        current_x -= dx[direction];
+        current_y -= dy[direction];
+    }
+    while (length > 0) {
+        int direction = path[--length];
+        game_event event = game_move(
+            game, dx[direction], dy[direction]);
+        if (event == GAME_EVENT_ERROR ||
+            game->mode != GAME_MODE_WORLD)
+            return false;
+        if (steps) (*steps)++;
+    }
+    return game->player_x == x && game->player_y == y;
+}
+
+static bool walk_and_interact_for_test(
+    game_state *game, const char *id, int *steps)
+{
+    int object_index = pleb_object_index(id);
+    const pleb_object_def *object = pleb_object(object_index);
+    if (!game || !object || game->area != object->area ||
+        !walk_to_cell_for_test(game, object->x, object->y, steps) ||
+        game_action(game) == GAME_EVENT_ERROR)
+        return false;
+    finish_dialogue(game);
+    return game->campaign_program < 0 ||
+           settle_campaign_event_for_test(game, true);
+}
+
+static bool audit_premature_campaign_gates(
+    int *gate_checks, char *error, size_t error_size)
+{
+    size_t index;
+    int checks = 0;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *door = &PLEB_OBJECTS[index];
+        game_state probe;
+        int source_area;
+        if (door->script != PLEB_SCRIPT_DOOR ||
+            door->required_stage <= 0)
+            continue;
+        game_init(&probe);
+        probe.story_stage = door->required_stage - 1;
+        if (!relocate_party(
+                &probe, door->area, door->x, door->y))
+            return fail_test(
+                error, error_size,
+                "campaign gate audit could not stage a gated door");
+        source_area = probe.area;
+        if (game_action(&probe) != GAME_EVENT_ERROR ||
+            probe.area != source_area ||
+            probe.mode != GAME_MODE_WORLD)
+            return fail_test(
+                error, error_size,
+                "campaign gate opened before its required chapter");
+        checks++;
+    }
+    if (gate_checks) *gate_checks = checks;
+    return checks > 0;
+}
+
+static bool run_authored_campaign_route(
+    game_state *game, uint32_t *area_mask, int *traversal_steps)
+{
+    uint32_t visited = UINT32_C(1);
+    int steps = 0;
+    if (!game || PLEB_AREA_COUNT > 32u) return false;
+    game_init(game);
+    if (!interact_object_for_test(
+            game, pleb_object_index("beryl")) ||
+        !interact_object_for_test(
+            game, pleb_object_index("mart_door")) ||
+        game->area != 1)
+        return false;
+    visited |= UINT32_C(1) << 1;
+    if (!interact_object_for_test(
+            game, pleb_object_index("mart_exit")) ||
+        game->area != 0 ||
+        !interact_object_for_test(
+            game, pleb_object_index("voting_hydrant")) ||
+        !interact_object_for_test(
+            game, pleb_object_index("mall_door")) ||
+        game->area != 2)
+        return false;
+    visited |= UINT32_C(1) << 2;
+    if (!interact_object_for_test(
+            game, pleb_object_index("mos_cousin")) ||
+        !interact_object_for_test(
+            game, pleb_object_index("mall_cop")) ||
+        !settle_test_battle(game) ||
+        !interact_object_for_test(
+            game, pleb_object_index("moon_escalator")) ||
+        game->area != 3)
+        return false;
+    visited |= UINT32_C(1) << 3;
+    if (!interact_object_for_test(
+            game, pleb_object_index("lunar_laundress")) ||
+        game_inventory_quantity(
+            game, PLEB_ROLE_ODDBALL,
+            pleb_item_index("forecast_cap")) != 1 ||
+        !interact_object_for_test(
+            game, pleb_object_index("moon_principal")) ||
+        !settle_test_battle(game) ||
+        !interact_object_for_test(
+            game, pleb_object_index("laundry_console")) ||
+        !settle_campaign_event_for_test(game, true) ||
+        game->area != 4 || game->story_stage != 6)
+        return false;
+    visited |= UINT32_C(1) << 4;
+
+    if (!walk_and_interact_for_test(
+            game, "raincheck_bus", &steps) ||
+        game->area != 5)
+        return false;
+    visited |= UINT32_C(1) << 5;
+    if (!walk_and_interact_for_test(
+            game, "raincheck_ledger", &steps) ||
+        game->story_stage != 7 ||
+        !walk_and_interact_for_test(
+            game, "glasshouse_gate", &steps) ||
+        game->area != 6)
+        return false;
+    visited |= UINT32_C(1) << 6;
+    if (!walk_and_interact_for_test(
+            game, "plain_forecast_console", &steps) ||
+        game->story_stage != 8 ||
+        !walk_and_interact_for_test(
+            game, "dead_air_path", &steps) ||
+        game->area != 7)
+        return false;
+    visited |= UINT32_C(1) << 7;
+    if (!walk_and_interact_for_test(
+            game, "library_road", &steps) ||
+        game->area != 8)
+        return false;
+    visited |= UINT32_C(1) << 8;
+    if (!walk_and_interact_for_test(
+            game, "overdue_slot", &steps) ||
+        game->area != 9 || game->story_stage != 9)
+        return false;
+    visited |= UINT32_C(1) << 9;
+    if (!walk_and_interact_for_test(
+            game, "second_plan_booth", &steps) ||
+        game->story_stage != 10 ||
+        !walk_and_interact_for_test(
+            game, "office_gate", &steps) ||
+        game->area != 10)
+        return false;
+    visited |= UINT32_C(1) << 10;
+    if (!walk_and_interact_for_test(
+            game, "public_comment_terminal", &steps) ||
+        game->area != 11 || game->story_stage != 11)
+        return false;
+    visited |= UINT32_C(1) << 11;
+    if (!walk_and_interact_for_test(
+            game, "dead_letter_sorter", &steps) ||
+        game->story_stage != 12 ||
+        !walk_and_interact_for_test(
+            game, "listening_machine", &steps))
+        return false;
     if (!game->campaign_complete ||
         game->mode != GAME_MODE_COMPLETE ||
         game->milestone_flags != campaign_milestone_mask_all())
         return false;
+    if (area_mask) *area_mask = visited;
+    if (traversal_steps) *traversal_steps = steps;
     return true;
+}
+
+static bool run_authored_campaign(game_state *game)
+{
+    return run_authored_campaign_route(game, NULL, NULL);
 }
 
 static uint32_t replay_hash_step(uint32_t hash, uint32_t value)
@@ -21308,6 +21490,7 @@ bool game_campaign_replay_test(
     game_state game;
     game_state normal;
     game_state skipped;
+    game_state traversed;
     uint8_t payload[GAME_SAVE_BYTES];
     uint8_t encoded[GAME_SAVE_BYTES];
     game_state restored;
@@ -21336,6 +21519,21 @@ bool game_campaign_replay_test(
         return fail_test(
             error, error_size,
             "campaign catalog does not match the bounded runtime ABI");
+    if (!audit_premature_campaign_gates(
+            &result.gate_checks, error, error_size) ||
+        !run_authored_campaign_route(
+            &traversed, &result.area_mask,
+            &result.traversal_steps))
+        return fail_test(
+            error, error_size,
+            "authored world traversal did not reach the finale");
+    if (result.area_mask != destination_mask_all() ||
+        result.gate_checks != 7 ||
+        result.traversal_steps < 1)
+        return fail_test(
+            error, error_size,
+            "authored world traversal coverage is incomplete");
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_TRAVERSAL;
     for (program_index = 0u;
          program_index < PLEB_CAMPAIGN_PROGRAM_COUNT;
          ++program_index) {
@@ -21368,7 +21566,7 @@ bool game_campaign_replay_test(
     }
     if (result.opcode_mask != expected_opcodes ||
         result.programs != PLEB_CAMPAIGN_MILESTONE_LIMIT ||
-        result.instructions != 78)
+        result.instructions != 80)
         return fail_test(
             error, error_size,
             "campaign opcode fixture does not cover the full catalog");
@@ -21541,7 +21739,7 @@ bool game_campaign_replay_test(
     if (!game_campaign_start(&game, 3) ||
         game_action(&game) == GAME_EVENT_ERROR ||
         game.mode != GAME_MODE_CINEMATIC ||
-        game.area != 1 || game.player_x != 2 || game.player_y != 9 ||
+        game.area != 9 || game.player_x != 2 || game.player_y != 9 ||
         !campaign_replay_roundtrip(
             &game, &result,
             GAME_REPLAY_CAMPAIGN_BOUNDARY_CINEMATIC,
@@ -21648,6 +21846,7 @@ bool game_campaign_replay_test(
     result.hash = replay_hash_step(result.hash, result.milestone_mask);
     result.hash = replay_hash_step(result.hash, result.overlay_mask);
     result.hash = replay_hash_step(result.hash, result.boundary_mask);
+    result.hash = replay_hash_step(result.hash, result.area_mask);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.programs);
     result.hash = replay_hash_step(
@@ -21660,6 +21859,10 @@ bool game_campaign_replay_test(
         result.hash, (uint32_t)result.skips);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.battles);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.gate_checks);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.traversal_steps);
 
     if (result.coverage_mask != GAME_REPLAY_CAMPAIGN_ALL ||
         result.opcode_mask != expected_opcodes ||
@@ -21667,11 +21870,14 @@ bool game_campaign_replay_test(
         result.overlay_mask != UINT32_C(7) ||
         result.boundary_mask != GAME_REPLAY_CAMPAIGN_BOUNDARY_ALL ||
         result.programs != 8 ||
-        result.instructions != 78 ||
+        result.instructions != 80 ||
         result.roundtrips != 9 ||
         result.separations != 1 ||
         result.skips != 1 ||
         result.battles != 1 ||
+        result.area_mask != destination_mask_all() ||
+        result.gate_checks != 7 ||
+        result.traversal_steps < 1 ||
         result.hash != GAME_EXPECTED_CAMPAIGN_REPLAY_CRC) {
         if (error && error_size)
             (void)snprintf(
@@ -21681,14 +21887,18 @@ bool game_campaign_replay_test(
                 " milestones=%08" PRIx32
                 " overlays=%08" PRIx32
                 " boundaries=%08" PRIx32
+                " areas=%08" PRIx32
                 " programs=%d instructions=%d saves=%d "
-                "separations=%d skips=%d battles=%d hash=%08" PRIx32,
+                "separations=%d skips=%d battles=%d gates=%d "
+                "traversal=%d hash=%08" PRIx32,
                 result.coverage_mask, result.opcode_mask,
                 result.milestone_mask, result.overlay_mask,
-                result.boundary_mask, result.programs,
+                result.boundary_mask, result.area_mask,
+                result.programs,
                 result.instructions, result.roundtrips,
                 result.separations, result.skips,
-                result.battles, result.hash);
+                result.battles, result.gate_checks,
+                result.traversal_steps, result.hash);
         return false;
     }
     if (report) *report = result;

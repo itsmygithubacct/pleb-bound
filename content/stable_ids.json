@@ -147,7 +147,15 @@
     "maple_loop",
     "corner_mart",
     "civic_mall",
-    "moon_basement"
+    "moon_basement",
+    "dusk_bus_exchange",
+    "raincheck_terrace",
+    "municipal_glasshouse",
+    "dead_air_hill",
+    "county_library",
+    "small_claims_fairground",
+    "civic_satisfaction_office",
+    "dead_letter_sea"
   ],
   "movement_modes": [
     "walk",

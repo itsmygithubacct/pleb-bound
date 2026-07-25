@@ -265,13 +265,15 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t represented_families = UINT32_C(0);
     uint32_t represented_policies = UINT32_C(0);
     uint32_t condition_sources = UINT32_C(0);
+    uint32_t represented_area_kinds = UINT32_C(0);
+    uint32_t represented_environments = UINT32_C(0);
     int power_categories[PLEB_POWER_CATEGORY_COUNT] = {0};
     int power_owners[PLEB_PARTY_COUNT] = {0};
     bool four_tier_power_family = false;
     int row;
     if (PLEB_MEMBER_COUNT != PLEB_PARTY_COUNT ||
         PLEB_PROGRESSION.max_level != PLEB_MAX_LEVEL ||
-        PLEB_AREA_COUNT < 4u ||
+        PLEB_AREA_COUNT < 12u ||
         PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
         PLEB_ROLE_TECHNIQUE_DATA_COUNT !=
             (size_t)PLEB_ROLE_TECHNIQUE_COUNT ||
@@ -429,6 +431,18 @@ bool pleb_content_validate(char *error, size_t error_size)
             if (!area->tiles[row] ||
                 strlen(area->tiles[row]) != GAME_WORLD_COLUMNS)
                 message = "compiled area dimensions are invalid";
+        if (!message &&
+            (area->kind < PLEB_AREA_TOWN ||
+             area->kind >= PLEB_AREA_KIND_COUNT ||
+             area->environment < PLEB_ENVIRONMENT_NEIGHBORHOOD ||
+             area->environment >= PLEB_ENVIRONMENT_PROFILE_COUNT))
+            message = "compiled area profile is invalid";
+        if (!message) {
+            represented_area_kinds |=
+                UINT32_C(1) << (unsigned int)area->kind;
+            represented_environments |=
+                UINT32_C(1) << (unsigned int)area->environment;
+        }
         if (!message && (area->encounter_group_count < 0 ||
                          area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
             message = "compiled encounter table is invalid";
@@ -442,6 +456,13 @@ bool pleb_content_validate(char *error, size_t error_size)
              area->destination_unlock_stage > 20))
             message = "compiled destination metadata is invalid";
     }
+    if (!message &&
+        (represented_area_kinds !=
+             (UINT32_C(1) << PLEB_AREA_KIND_COUNT) - UINT32_C(1) ||
+         represented_environments !=
+             (UINT32_C(1) << PLEB_ENVIRONMENT_PROFILE_COUNT) -
+                 UINT32_C(1)))
+        message = "compiled area profile coverage is incomplete";
     for (index = 0u; !message && index < PLEB_ITEM_COUNT; ++index) {
         const pleb_item_def *item = &PLEB_ITEMS[index];
         bool equipment =

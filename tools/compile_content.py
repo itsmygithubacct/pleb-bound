@@ -15,6 +15,7 @@ import zlib
 ROWS = 12
 COLUMNS = 20
 MAX_AREA_GROUPS = 4
+MIN_AREAS = 12
 MAX_DIALOGUE = 4
 MAX_STORE_STOCK = 8
 MAX_SERVICE_HINTS = 4
@@ -45,6 +46,20 @@ OBJECT_TILE_CHARS = set("NDPO")
 HAZARD_TILE_CHARS = set("!?+")
 TILE_CHARS = set("#.~") | OBJECT_TILE_CHARS | HAZARD_TILE_CHARS
 CAMPAIGN_OVERLAY_TILES = set("X=")
+
+AREA_KINDS = {
+    "town": "PLEB_AREA_TOWN",
+    "road": "PLEB_AREA_ROAD",
+    "interior": "PLEB_AREA_INTERIOR",
+    "dungeon": "PLEB_AREA_DUNGEON",
+    "special": "PLEB_AREA_SPECIAL",
+}
+ENVIRONMENT_PROFILES = {
+    "neighborhood": "PLEB_ENVIRONMENT_NEIGHBORHOOD",
+    "mercantile": "PLEB_ENVIRONMENT_MERCANTILE",
+    "civic": "PLEB_ENVIRONMENT_CIVIC",
+    "uncanny": "PLEB_ENVIRONMENT_UNCANNY",
+}
 
 CAMPAIGN_OPCODES = {
     "dialogue": "PLEB_CAMPAIGN_DIALOGUE",
@@ -1062,8 +1077,8 @@ def validate(data: object) -> dict:
             fail("same-level party stat vectors must remain distinct")
 
     areas = data["areas"]
-    if len(areas) < 4:
-        fail("at least four authored areas are required")
+    if len(areas) < MIN_AREAS:
+        fail(f"at least {MIN_AREAS} authored areas are required")
     if len(areas) > 32:
         fail("campaign cannot define more than 32 destination areas")
     if len(data["enemies"]) < MIN_ENEMIES:
@@ -1072,10 +1087,18 @@ def validate(data: object) -> dict:
         fail(f"at least {MIN_GROUPS} encounter groups are required")
     if len(data["objects"]) < MIN_OBJECTS:
         fail(f"at least {MIN_OBJECTS} campaign objects are required")
+    represented_area_kinds: set[str] = set()
+    represented_environments: set[str] = set()
     for area in areas:
         context = f"area {identifier(area, 'area')}"
         require_string(area, "name", context)
         require_string(area, "location", context)
+        if area.get("kind") not in AREA_KINDS:
+            fail(f"{context}.kind is invalid")
+        if area.get("environment") not in ENVIRONMENT_PROFILES:
+            fail(f"{context}.environment is invalid")
+        represented_area_kinds.add(area["kind"])
+        represented_environments.add(area["environment"])
         start = area.get("start")
         destination = area.get("destination")
         rows = area.get("map")
@@ -1109,6 +1132,10 @@ def validate(data: object) -> dict:
         if not isinstance(groups, list) or len(groups) > MAX_AREA_GROUPS or not all(is_integer(v) for v in groups):
             fail(f"{context}.encounter_groups is invalid")
         bounded_integer(area, "encounter_stride", 0, MAX_STAT)
+    if represented_area_kinds != set(AREA_KINDS):
+        fail("campaign areas must represent every world-space kind")
+    if represented_environments != set(ENVIRONMENT_PROFILES):
+        fail("campaign areas must represent every environment profile")
 
     items = data["items"]
     if len(items) != EXPECTED_ITEMS:
@@ -2257,6 +2284,11 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    {")
         lines.append(f"        .id = {c_string(area['id'])}, .name = {c_string(area['name'])},")
         lines.append(f"        .location = {c_string(area['location'])},")
+        lines.append(
+            f"        .kind = {AREA_KINDS[area['kind']]}, "
+            f".environment = "
+            f"{ENVIRONMENT_PROFILES[area['environment']]},"
+        )
         lines.append(f"        .tiles = {{{rows}}},")
         lines.append(f"        .start_x = {area['start'][0]}, .start_y = {area['start'][1]},")
         lines.append(

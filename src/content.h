@@ -264,10 +264,29 @@ typedef struct pleb_condition_def {
     int period;
 } pleb_condition_def;
 
+typedef enum pleb_area_kind {
+    PLEB_AREA_TOWN = 0,
+    PLEB_AREA_ROAD,
+    PLEB_AREA_INTERIOR,
+    PLEB_AREA_DUNGEON,
+    PLEB_AREA_SPECIAL,
+    PLEB_AREA_KIND_COUNT
+} pleb_area_kind;
+
+typedef enum pleb_environment_profile {
+    PLEB_ENVIRONMENT_NEIGHBORHOOD = 0,
+    PLEB_ENVIRONMENT_MERCANTILE,
+    PLEB_ENVIRONMENT_CIVIC,
+    PLEB_ENVIRONMENT_UNCANNY,
+    PLEB_ENVIRONMENT_PROFILE_COUNT
+} pleb_environment_profile;
+
 typedef struct pleb_area_def {
     const char *id;
     const char *name;
     const char *location;
+    pleb_area_kind kind;
+    pleb_environment_profile environment;
     const char *tiles[GAME_WORLD_ROWS];
     int start_x;
     int start_y;

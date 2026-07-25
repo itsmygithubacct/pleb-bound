@@ -3,12 +3,13 @@
 Pleb-Bound is an original offbeat suburban party RPG with a compact,
 start-to-finish campaign. Pip, Mo, Dot, and inventor Beryl investigate
 democratic mailboxes, an impossible corner mart, a nearly vacant civic mall,
-and the Moon Basement. The campaign supports both forceful and peaceful
-encounter resolutions and is implemented on the shared Kilix top-down stack.
+the Moon Basement, and eight connected later regions ending at the Dead Letter
+Sea. The campaign supports both forceful and peaceful encounter resolutions
+and is implemented on the shared Kilix top-down stack.
 
 ## Authored campaign
 
-`content/campaign.json` is the single source of truth for four maps, collision
+`content/campaign.json` is the single source of truth for twelve maps, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
 walkable environmental hazards, safe destinations, movement modes, items, PSI
 abilities, persistent-condition lifecycles, member identities and growth
@@ -17,7 +18,7 @@ dialogue, NPCs, doors, phone/checkpoints, stores, banking, storage, clinics,
 hints, companion scenes, surreal props, bosses, and the ending.
 Its campaign section also authors nine stable flags, four named variables,
 eight prerequisite-linked milestones, eight bounded event programs, and eight
-world-overlay records. The programs currently execute 78 instructions across
+world-overlay records. The programs currently execute 80 instructions across
 the complete 24-opcode VM: dialogue, camera, wait, audio, effect, cinematic,
 party, flag, variable, stage, milestone, travel discovery, choice, goods,
 conditions, movement, transition, battle, cash, and finale operations.
@@ -154,7 +155,7 @@ schema or scripting runtime.
   existing HP, condition, inventory, equipment, and position state.
 - Three authored movement records cover walking, a temporary fast mode, and
   late-game travel. The borrowed Parcel Scooter requires its story milestone,
-  key pass, a steady Pip, and Maple Loop; one input resolves two ordinary
+  key pass, a steady Pip, and an authored outdoor route; one input resolves two ordinary
   collision-checked cells and safely dismounts on architecture, hazards,
   encounters, or other interruptions. The Moon-Token Fold lists only safe
   destinations the party has actually visited, rechecks alert threats before
@@ -279,14 +280,15 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-22 mandatory asset-backed render-state goldens, including a VM-triggered
+33 mandatory asset-backed render-state goldens, including all twelve regions
+and a VM-triggered
 illustrated scene, plus code-native fallback coverage, version-18 save storage,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
-landing, 512 transition-safety samples, and a 256-seed field fuzz matrix with
+landing, 1,536 transition-safety samples, and a 256-seed field fuzz matrix with
 131,072 actions, 1,536 door/recovery/travel transitions, 2,304 atomic save
 round-trips, blocked spawn deferrals, and 8,192 no-trap probes,
 100,000 seeded initiative orders, formation target distribution, Bash formula
@@ -314,8 +316,9 @@ unlock boundaries, 30 Bond samples, and three start-to-ending play styles; and
 a campaign replay covering every one of the 24 event opcodes, all eight
 milestones, base/marked/open world overlays, nine exact blocking-state save
 round trips, one separation/reunion, one normal-versus-skip equivalence,
-one resumable scripted battle, order-flexible prerequisites, and a reloaded
-final save; and
+one resumable scripted battle, order-flexible prerequisites, all twelve
+regions, seven premature-gate rejections, 168 controller-driven traversal
+steps, and a reloaded final save; and
 a 151-operation inventory replay
 covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
@@ -426,6 +429,10 @@ claiming unfinished rows. `content/stable_ids.json` freezes shipped gameplay and
 cinematic identifiers, including campaign flags, variables, programs,
 milestones, and world overlays. `make test-content` cross-checks both against
 runtime content and writes a deterministic evidence summary under `build/`.
+`packaging/production-scale.json` separately freezes the original production
+minimums; its checked dashboard reports every current count and deficit and
+supports a stricter completion mode without treating a foundation as finished
+content.
 
 ## Shared stack
 

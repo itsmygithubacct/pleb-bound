@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 62, "PARTIAL": 12, "MISSING": 13},
+            {"DONE": 63, "PARTIAL": 11, "MISSING": 13},
         )
-        self.assertEqual(first["evidence_links"], 574)
+        self.assertEqual(first["evidence_links"], 586)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -56,6 +56,7 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["campaign_programs"], 8)
         self.assertEqual(first["stable_id_counts"]["world_overlays"], 8)
         self.assertEqual(first["stable_id_counts"]["services"], 9)
+        self.assertEqual(first["stable_id_counts"]["destinations"], 12)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
         self.assertEqual(first["stable_id_counts"]["movement_modes"], 3)
