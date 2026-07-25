@@ -29,8 +29,11 @@ schema or scripting runtime.
   Homesick, Dizzy, Inspired, Nauseous, and one-turn Stunned. Beryl joins through
   the authored introduction; join, leave, rejoin, and temporary support-guest
   state survive battle and save/load without resetting absent members.
-- Ten goods cover healing, PP, condition cures, weapon/body/head/charm
-  equipment, and plot keys. Each member owns at most four distinct carried
+- Fifteen goods cover healing, PP, condition cures, weapon/body/head/charm
+  equipment, plot keys, food modifiers, timed food, and repairable gadgets.
+  Every good explicitly declares field use, battle use, consumption, reuse,
+  selling, dropping, and delivery restriction policy. Each member owns at most
+  four distinct carried
   stacks of up to 99; cash and the two protected plot keys remain group-owned.
   The inventory menu exposes Use, Give, Drop, and Help through one shared
   control path, with capacity-checked transfers, protected-key feedback, and
@@ -38,6 +41,13 @@ schema or scripting runtime.
   member, and the selected gear shows compact Power, Defense, Accuracy,
   Evasion, Resistance, and immunity deltas before commitment. Equipped gear
   sits outside carried capacity.
+- Pocket Mustard can be armed separately and combines with compatible food at
+  each member's authored preference multiplier. Pocket Dough counts accepted
+  field steps, battle completions, and rests before becoming Pocket Bread;
+  its exact deadline survives save/load and waits safely if the result needs
+  an unavailable stack. Beryl advances bounded repair progress on a Busted
+  Beeper during paid rests. The Receipt Motel restores joined HP, rolling HP,
+  PP, and conditions while advancing item and event state in one transaction.
 - Sixteen PSI abilities unlock by level and companion bond. They provide
   targeted and group damage, rolling-HP recovery, mood pressure, sleep,
   condition cures, party inspiration, and one original defensive specialty per
@@ -115,8 +125,9 @@ schema or scripting runtime.
   successful manual use; Auto cannot clear a tutorial, and the formation screen
   shows each command as New or Practiced. Temporary guests assist automatically
   and remain outside core XP, equipment, and command ownership.
-- Scripted dialogue drives gifts, purchases, companion scenes, doors, phone
-  saves, strange events, bosses, chapter gates, jokes, and the campaign ending.
+- Scripted dialogue drives gifts, purchases, lodging, companion scenes, doors,
+  phone saves, strange events, bosses, chapter gates, jokes, and the campaign
+  ending.
 
 ## Presentation and accessibility
 
@@ -157,8 +168,8 @@ so he no longer leans sideways or shifts his torso while walking.
   formation, M mounts or parks the available Parcel Scooter, T opens or closes
   the late-game destination fold, and B starts an available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
-  selects the next carried consumable; 1 Bashes, 2 uses PSI, 3 uses the selected
-  consumable, 4 Talks, R uses the active member's role action, G Guards, X
+  selects the next policy-approved carried battle good; 1 Bashes, 2 uses PSI,
+  3 uses the selected good, 4 Talks, R uses the active member's role action, G Guards, X
   starts or stops persistent Auto, and Escape attempts to run. Any manual
   command or target/PSI/item selection also interrupts Auto. For one-ally PSI,
   Left/Right selects a conscious party target instead.
@@ -186,7 +197,7 @@ make release-gate
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
 18 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-15 save storage, a seeded field replay covering all seven
+coverage, version-16 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
@@ -197,13 +208,16 @@ round-trips, blocked spawn deferrals, and 8,192 no-trap probes,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
-interruption, an 89-operation inventory replay covering all four members,
+interruption, a 151-operation inventory replay covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
-join/leave/knockout retention, 24 shared-control inputs, six equipment-preview
-fixtures, one exact save round trip, and seven malformed-codec probes, runtime
+join/leave/knockout retention, modifier preference and depletion, exact-once
+step/battle/rest transformations, bounded repair and lodging transactions,
+all explicit item-policy families, 34 shared-control inputs, six
+equipment-preview fixtures, two exact save round trips, and twelve
+malformed-codec probes, runtime
 graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-14 migration fixtures,
+version-1 through version-15 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -217,7 +231,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 1024-byte version-15 payload. In addition to the
+Campaign saves use a fixed 2048-byte version-16 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -232,11 +246,20 @@ stores canonical sorted `(item ID, count)` pairs for up to 16 shared stacks and
 four distinct stacks per member. It packs the current inventory owner,
 recipient, and verb into one byte and records each member's head slot by stable
 head-kind ordinal. This sparse layout can grow the authored goods catalog
-without changing the save envelope; the decoder rejects gaps, duplicate or
-misordered IDs, ownership mismatches, reserved bits, invalid head ordinals, and
-nonzero padding. The loader explicitly migrates the 1024-byte version-14
-bounded-inventory state, version-13 movement state, version-12 follower-train state, version-11
-encounter-link state, version-10
+without a dense catalog-sized payload.
+
+Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
+four-byte lifecycle records. Each nonempty record stores owner, item, remaining
+transform steps, and repair progress; records are owner/item sorted, unique,
+attached to a real carried stack, and followed only by zero records. The
+canonical state uses 1,091 bytes and requires the remaining 957 envelope bytes
+to be zero. The decoder rejects gaps, duplicate or misordered IDs, ownership
+mismatches, impossible modifier selection or lifecycle values, reserved bits,
+invalid head ordinals, and nonzero padding.
+
+The loader explicitly migrates the exact 1024-byte version-15 sparse-equipment
+state, version-14 bounded-inventory state, version-13 movement state,
+version-12 follower-train state, version-11 encounter-link state, version-10
 visible-enemy state, 768-byte version-9 role-practice state, version-8 defense
 state, version-7 tactics state, version-6 initiative state, version-5 battle
 state, and version-4 campaign, plus the 512-byte version-3 campaign, 160-byte

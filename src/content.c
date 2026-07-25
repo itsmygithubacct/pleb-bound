@@ -26,6 +26,16 @@ const pleb_item_def *pleb_item(int index)
            &PLEB_ITEMS[index] : NULL;
 }
 
+int pleb_item_index(const char *id)
+{
+    size_t index;
+    if (!id) return -1;
+    for (index = 0u; index < PLEB_ITEM_COUNT; ++index)
+        if (strcmp(PLEB_ITEMS[index].id, id) == 0)
+            return (int)index;
+    return -1;
+}
+
 const pleb_psi_def *pleb_psi(int index)
 {
     return index >= 0 && (size_t)index < PLEB_PSI_COUNT ?
@@ -70,6 +80,16 @@ const pleb_object_def *pleb_object(int index)
 {
     return index >= 0 && (size_t)index < PLEB_OBJECT_COUNT ?
            &PLEB_OBJECTS[index] : NULL;
+}
+
+int pleb_object_index(const char *id)
+{
+    size_t index;
+    if (!id) return -1;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index)
+        if (strcmp(PLEB_OBJECTS[index].id, id) == 0)
+            return (int)index;
+    return -1;
 }
 
 int pleb_object_near(int area, int x, int y)
@@ -130,6 +150,8 @@ bool pleb_content_validate(char *error, size_t error_size)
 {
     const char *message = NULL;
     size_t index;
+    uint32_t represented_families = UINT32_C(0);
+    uint32_t represented_policies = UINT32_C(0);
     int row;
     if (PLEB_AREA_COUNT < 4u || PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
         PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
@@ -169,8 +191,32 @@ bool pleb_content_validate(char *error, size_t error_size)
             ((UINT32_C(1) << PLEB_CONDITION_COUNT) - UINT32_C(1)) &
             ~(UINT32_C(1) << PLEB_CONDITION_NONE) &
             ~(UINT32_C(1) << PLEB_CONDITION_INSPIRED);
+        uint32_t valid_policies =
+            PLEB_ITEM_FIELD_USE |
+            PLEB_ITEM_BATTLE_USE |
+            PLEB_ITEM_CONSUMES |
+            PLEB_ITEM_REUSABLE |
+            PLEB_ITEM_SELLABLE |
+            PLEB_ITEM_DROPPABLE |
+            PLEB_ITEM_DELIVERY_RESTRICTED;
+        bool usable =
+            (item->policies &
+             (PLEB_ITEM_FIELD_USE | PLEB_ITEM_BATTLE_USE)) !=
+            UINT32_C(0);
+        bool lifecycle =
+            (item->policies &
+             (PLEB_ITEM_CONSUMES | PLEB_ITEM_REUSABLE)) !=
+            UINT32_C(0);
         if (item->kind < PLEB_ITEM_CONSUMABLE ||
             item->kind > PLEB_ITEM_KEY ||
+            item->family < PLEB_ITEM_FAMILY_RECOVERY ||
+            item->family >= PLEB_ITEM_FAMILY_COUNT ||
+            (item->policies & ~valid_policies) != UINT32_C(0) ||
+            usable != lifecycle ||
+            ((item->policies & PLEB_ITEM_CONSUMES) != UINT32_C(0) &&
+             (item->policies & PLEB_ITEM_REUSABLE) != UINT32_C(0)) ||
+            ((item->policies & PLEB_ITEM_SELLABLE) != UINT32_C(0) &&
+             item->price < 1) ||
             item->accuracy < 0 || item->accuracy > 100 ||
             item->evasion < 0 || item->evasion > 95 ||
             item->resistance < 0 || item->resistance > 95 ||
@@ -183,7 +229,125 @@ bool pleb_content_validate(char *error, size_t error_size)
             (item->condition_immunities &
              ~valid_condition_immunities) != 0u)
             message = "compiled equipment combat metadata is invalid";
+        if (message) continue;
+        represented_families |=
+            UINT32_C(1) << (unsigned int)item->family;
+        represented_policies |= item->policies;
+        if (item->accepted_modifier < PLEB_MODIFIER_NONE ||
+            item->accepted_modifier >= PLEB_MODIFIER_KIND_COUNT ||
+            item->modifier_kind < PLEB_MODIFIER_NONE ||
+            item->modifier_kind >= PLEB_MODIFIER_KIND_COUNT ||
+            item->transform_result < -1 ||
+            item->transform_result >= (int)PLEB_ITEM_COUNT ||
+            item->transform_steps < 0 || item->transform_steps > 255 ||
+            item->repair_result < -1 ||
+            item->repair_result >= (int)PLEB_ITEM_COUNT ||
+            item->repair_threshold < 0 ||
+            item->repair_threshold > 255)
+            message = "compiled item lifecycle metadata is invalid";
+        else if (item->family == PLEB_ITEM_FAMILY_RECOVERY &&
+                 (item->kind != PLEB_ITEM_CONSUMABLE ||
+                  (item->heal_hp < 1 && item->heal_pp < 1 &&
+                   !item->cures_condition) ||
+                  (item->policies &
+                   (PLEB_ITEM_FIELD_USE | PLEB_ITEM_BATTLE_USE |
+                    PLEB_ITEM_CONSUMES)) !=
+                   (PLEB_ITEM_FIELD_USE | PLEB_ITEM_BATTLE_USE |
+                    PLEB_ITEM_CONSUMES) ||
+                  item->modifier_kind != PLEB_MODIFIER_NONE ||
+                  item->transform_result != -1 ||
+                  item->transform_steps != 0 ||
+                  item->repair_result != -1 ||
+                  item->repair_threshold != 0))
+            message = "compiled recovery family is invalid";
+        else if (item->family == PLEB_ITEM_FAMILY_EQUIPMENT &&
+                 (!equipment ||
+                  (item->policies &
+                   (PLEB_ITEM_FIELD_USE | PLEB_ITEM_REUSABLE)) !=
+                   (PLEB_ITEM_FIELD_USE | PLEB_ITEM_REUSABLE) ||
+                  (item->policies & PLEB_ITEM_BATTLE_USE) !=
+                      UINT32_C(0) ||
+                  item->accepted_modifier != PLEB_MODIFIER_NONE ||
+                  item->modifier_kind != PLEB_MODIFIER_NONE ||
+                  item->transform_result != -1 ||
+                  item->repair_result != -1))
+            message = "compiled equipment family is invalid";
+        else if (item->family == PLEB_ITEM_FAMILY_KEY &&
+                 (item->kind != PLEB_ITEM_KEY ||
+                  item->policies != PLEB_ITEM_DELIVERY_RESTRICTED ||
+                  item->accepted_modifier != PLEB_MODIFIER_NONE ||
+                  item->modifier_kind != PLEB_MODIFIER_NONE ||
+                  item->transform_result != -1 ||
+                  item->repair_result != -1))
+            message = "compiled key family is invalid";
+        else if (item->family == PLEB_ITEM_FAMILY_MODIFIER) {
+            bool has_zero = false;
+            bool has_neutral = false;
+            bool has_preferred = false;
+            int member;
+            for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+                int percent = item->modifier_percent[member];
+                if (percent < 0 || percent > 200) {
+                    message = "compiled modifier preference is invalid";
+                    break;
+                }
+                if (percent == 0) has_zero = true;
+                if (percent == 100) has_neutral = true;
+                if (percent > 100) has_preferred = true;
+            }
+            if (!message &&
+                (item->kind != PLEB_ITEM_CONSUMABLE ||
+                 item->modifier_kind == PLEB_MODIFIER_NONE ||
+                 item->accepted_modifier != PLEB_MODIFIER_NONE ||
+                 !has_zero || !has_neutral || !has_preferred ||
+                 (item->policies &
+                  (PLEB_ITEM_FIELD_USE | PLEB_ITEM_BATTLE_USE |
+                   PLEB_ITEM_CONSUMES)) !=
+                  (PLEB_ITEM_FIELD_USE | PLEB_ITEM_BATTLE_USE |
+                   PLEB_ITEM_CONSUMES) ||
+                 item->transform_result != -1 ||
+                 item->repair_result != -1))
+                message = "compiled modifier family is invalid";
+        } else if (item->family == PLEB_ITEM_FAMILY_TRANSFORMING &&
+                   (item->kind != PLEB_ITEM_CONSUMABLE ||
+                    usable ||
+                    item->accepted_modifier != PLEB_MODIFIER_NONE ||
+                    item->modifier_kind != PLEB_MODIFIER_NONE ||
+                    item->transform_result < 0 ||
+                    item->transform_result == (int)index ||
+                    PLEB_ITEMS[item->transform_result].family !=
+                        PLEB_ITEM_FAMILY_RECOVERY ||
+                    item->transform_steps < 1 ||
+                    item->repair_result != -1))
+            message = "compiled transforming family is invalid";
+        else if (item->family == PLEB_ITEM_FAMILY_GADGET &&
+                 (item->kind != PLEB_ITEM_CONSUMABLE ||
+                  usable ||
+                  item->accepted_modifier != PLEB_MODIFIER_NONE ||
+                  item->modifier_kind != PLEB_MODIFIER_NONE ||
+                  item->transform_result != -1 ||
+                  ((item->repair_result < 0) !=
+                   (item->repair_threshold == 0)) ||
+                  (item->repair_result >= 0 &&
+                   (item->repair_result == (int)index ||
+                    PLEB_ITEMS[item->repair_result].family !=
+                        PLEB_ITEM_FAMILY_GADGET))))
+            message = "compiled gadget family is invalid";
     }
+    if (!message &&
+        represented_families !=
+            ((UINT32_C(1) << PLEB_ITEM_FAMILY_COUNT) - UINT32_C(1)))
+        message = "compiled item families are incomplete";
+    if (!message &&
+        represented_policies !=
+            (PLEB_ITEM_FIELD_USE |
+             PLEB_ITEM_BATTLE_USE |
+             PLEB_ITEM_CONSUMES |
+             PLEB_ITEM_REUSABLE |
+             PLEB_ITEM_SELLABLE |
+             PLEB_ITEM_DROPPABLE |
+             PLEB_ITEM_DELIVERY_RESTRICTED))
+        message = "compiled item policies are incomplete";
     for (index = 0u;
          !message && index < PLEB_MOVEMENT_MODE_DATA_COUNT;
          ++index) {
@@ -373,12 +537,27 @@ bool pleb_content_validate(char *error, size_t error_size)
             object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
             object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
             object->dialogue_count > PLEB_MAX_DIALOGUE_LINES ||
+            object->kind < PLEB_OBJECT_NPC ||
+            object->kind > PLEB_OBJECT_ENDING ||
+            object->script < PLEB_SCRIPT_DIALOGUE ||
+            object->script > PLEB_SCRIPT_ENDING ||
             object->join_actor < -1 ||
             object->join_actor >= PLEB_PARTY_COUNT ||
             object->leave_actor < -1 ||
             object->leave_actor >= PLEB_PARTY_COUNT ||
             (object->join_actor >= 0 && object->leave_actor >= 0))
             message = "compiled object is invalid";
+        else if (
+            object->script == PLEB_SCRIPT_REST ?
+            (object->kind != PLEB_OBJECT_SERVICE ||
+             !object->service_id ||
+             strcmp(object->service_id, "overnight_lodging") != 0 ||
+             object->service_price < 1 ||
+             object->reward_item != -1 ||
+             object->encounter_group != -1) :
+            (object->service_id != NULL ||
+             object->service_price != 0))
+            message = "compiled service object is invalid";
     }
     if (message && error && error_size)
         (void)snprintf(error, error_size, "%s", message);

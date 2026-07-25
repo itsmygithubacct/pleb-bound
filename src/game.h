@@ -15,8 +15,8 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 15u
-#define GAME_SAVE_BYTES 1024u
+#define GAME_SAVE_VERSION 16u
+#define GAME_SAVE_BYTES 2048u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define PLEB_PARTY_COUNT 4
 #define PLEB_FOLLOWER_SLOTS (PLEB_PARTY_COUNT + 1)
@@ -28,7 +28,7 @@
 #define PLEB_FIELD_ENCOUNTER_ACTOR_CAP 2
 #define PLEB_FIELD_INSTANT_LEVEL_MARGIN 3
 #define PLEB_ACTION_SLOTS (PLEB_PARTY_COUNT + PLEB_ENEMY_SLOTS)
-#define PLEB_INVENTORY_COUNT 10
+#define PLEB_INVENTORY_COUNT 15
 #define PLEB_PERSONAL_INVENTORY_SLOTS 4
 #define PLEB_ITEM_STACK_LIMIT 99
 #define PLEB_MAX_MOOD 140
@@ -39,12 +39,12 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x5a74ba5c)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xa84376aa)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xd00cbfc3)
-#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0x6bc2336a)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xd0ece84f)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xeabf2266)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x9fbaae4b)
+#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x608cae74)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x5ebdaa97)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -391,6 +391,10 @@ typedef struct game_state {
     int selected_psi[PLEB_PARTY_COUNT];
     int personal_inventory[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
     int group_inventory[PLEB_INVENTORY_COUNT];
+    int selected_modifier[PLEB_PARTY_COUNT];
+    uint8_t item_age[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
+    uint8_t repair_progress[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
+    uint32_t rest_count;
     pleb_enemy_state enemies[PLEB_ENEMY_SLOTS];
     int enemy_count;
     int target_enemy;
@@ -494,6 +498,11 @@ typedef struct pleb_inventory_replay_report {
     int controller_steps;
     int preview_samples;
     int codec_samples;
+    int modifier_samples;
+    int transform_samples;
+    int repair_samples;
+    int policy_samples;
+    int rest_samples;
 } pleb_inventory_replay_report;
 
 typedef struct game_audio {

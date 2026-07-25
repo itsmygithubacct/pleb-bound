@@ -37,13 +37,13 @@
       "map": [
         "####################",
         "#..................#",
-        "#....N.......N.....#",
+        "#....N...N...N..N..#",
         "#..####....####....#",
         "#..................#",
         "#.....O............#",
         "#..####....####....#",
         "#..................#",
-        "#............P.....#",
+        "#........O...P..N..#",
         "#....!...?...+.....#",
         "#.D................#",
         "####################"
@@ -109,16 +109,21 @@
     {"id": "courtesy_mat", "name": "Courtesy Reset Mat", "tile": "+", "effect": "cure"}
   ],
   "items": [
-    {"id": "hero_sandwich", "name": "Hero Sandwich", "description": "Restores 40 rolling HP and makes no promises.", "kind": "consumable", "price": 8, "heal_hp": 40},
-    {"id": "fizzy_juice", "name": "Fizzy Juice", "description": "Restores 18 PP; contains an ambitious amount of fizz.", "kind": "consumable", "price": 7, "heal_pp": 18},
-    {"id": "smelling_socks", "name": "Smelling Socks", "description": "Cures personality trouble by replacing it with a smell.", "kind": "consumable", "price": 5, "cures_condition": true},
-    {"id": "bent_bat", "name": "Bent Bat", "description": "Power +6, Accuracy +7. The bend keeps the sweet spot honest.", "kind": "weapon", "price": 18, "power": 6, "accuracy": 7, "eligible_members": [0, 1, 2, 3]},
-    {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; blocks BLUE and freezer runoff.", "kind": "body", "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue"], "eligible_members": [0, 1, 2, 3]},
-    {"id": "friendship_pin", "name": "Friendship Pin", "description": "Power/Defense +1, Accuracy +2, Evasion +3, Resist +8; blocks HOMESICK.", "kind": "charm", "price": 24, "power": 1, "defense": 1, "accuracy": 2, "evasion": 3, "resistance": 8, "condition_immunities": ["homesick"], "eligible_members": [0, 1, 2, 3]},
-    {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Unlocks the borrowed Parcel Scooter on Maple Loop.", "kind": "key", "price": 0},
-    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Steadies coupon carousels and folds late-game travel routes.", "kind": "key", "price": 0},
-    {"id": "forecast_cap", "name": "Forecast Cap", "description": "Defense +2, Accuracy +3, Resist +6; blocks DIZZY. Fits Dot and Beryl.", "kind": "head", "price": 22, "defense": 2, "accuracy": 3, "resistance": 6, "condition_immunities": ["dizzy"], "eligible_members": [2, 3], "icon_row": 2, "icon_column": 5},
-    {"id": "courtesy_crown", "name": "Courtesy Crown", "description": "Defense +1, Evasion +2, Resist +4. Polite enough for anybody.", "kind": "head", "price": 16, "defense": 1, "evasion": 2, "resistance": 4, "eligible_members": [0, 1, 2, 3], "icon_row": 1, "icon_column": 1}
+    {"id": "hero_sandwich", "name": "Hero Sandwich", "description": "Restores 40 rolling HP and makes no promises.", "kind": "consumable", "family": "recovery", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 8, "heal_hp": 40, "accepted_modifier": "savory"},
+    {"id": "fizzy_juice", "name": "Fizzy Juice", "description": "Restores 18 PP; contains an ambitious amount of fizz.", "kind": "consumable", "family": "recovery", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 7, "heal_pp": 18},
+    {"id": "smelling_socks", "name": "Smelling Socks", "description": "Cures personality trouble by replacing it with a smell.", "kind": "consumable", "family": "recovery", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 5, "cures_condition": true},
+    {"id": "bent_bat", "name": "Bent Bat", "description": "Power +6, Accuracy +7. The bend keeps the sweet spot honest.", "kind": "weapon", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 18, "power": 6, "accuracy": 7, "eligible_members": [0, 1, 2, 3]},
+    {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; blocks BLUE and freezer runoff.", "kind": "body", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue"], "eligible_members": [0, 1, 2, 3]},
+    {"id": "friendship_pin", "name": "Friendship Pin", "description": "Power/Defense +1, Accuracy +2, Evasion +3, Resist +8; blocks HOMESICK.", "kind": "charm", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 24, "power": 1, "defense": 1, "accuracy": 2, "evasion": 3, "resistance": 8, "condition_immunities": ["homesick"], "eligible_members": [0, 1, 2, 3]},
+    {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Unlocks the borrowed Parcel Scooter on Maple Loop.", "kind": "key", "family": "key", "policies": ["delivery_restricted"], "price": 0},
+    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Steadies coupon carousels and folds late-game travel routes.", "kind": "key", "family": "key", "policies": ["delivery_restricted"], "price": 0},
+    {"id": "forecast_cap", "name": "Forecast Cap", "description": "Defense +2, Accuracy +3, Resist +6; blocks DIZZY. Fits Dot and Beryl.", "kind": "head", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 22, "defense": 2, "accuracy": 3, "resistance": 6, "condition_immunities": ["dizzy"], "eligible_members": [2, 3], "icon_row": 2, "icon_column": 5},
+    {"id": "courtesy_crown", "name": "Courtesy Crown", "description": "Defense +1, Evasion +2, Resist +4. Polite enough for anybody.", "kind": "head", "family": "equipment", "policies": ["field_use", "reusable", "sellable", "droppable"], "price": 16, "defense": 1, "evasion": 2, "resistance": 4, "eligible_members": [0, 1, 2, 3], "icon_row": 1, "icon_column": 1},
+    {"id": "pocket_mustard", "name": "Pocket Mustard", "description": "Arm it, then use compatible food; tastes vary by friend.", "kind": "consumable", "family": "modifier", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 3, "modifier_kind": "savory", "modifier_percent": [150, 100, 75, 0], "icon_row": 0, "icon_column": 4},
+    {"id": "pocket_dough", "name": "Pocket Dough", "description": "Becomes Pocket Bread after six accepted field steps.", "kind": "consumable", "family": "transforming", "policies": ["sellable", "droppable"], "price": 4, "transform_result": "pocket_bread", "transform_steps": 6, "icon_row": 0, "icon_column": 5},
+    {"id": "pocket_bread", "name": "Pocket Bread", "description": "Freshly transformed; restores 28 rolling HP.", "kind": "consumable", "family": "recovery", "policies": ["field_use", "battle_use", "consumable", "sellable", "droppable"], "price": 6, "heal_hp": 28, "accepted_modifier": "savory", "icon_row": 0, "icon_column": 6},
+    {"id": "busted_beeper", "name": "Busted Beeper", "description": "Beryl can repair it while the party rests.", "kind": "consumable", "family": "gadget", "policies": ["sellable", "droppable", "delivery_restricted"], "price": 3, "repair_result": "courtesy_beeper", "repair_threshold": 12, "icon_row": 3, "icon_column": 6},
+    {"id": "courtesy_beeper", "name": "Courtesy Beeper", "description": "A repaired gadget with excellent resale manners.", "kind": "consumable", "family": "gadget", "policies": ["sellable", "droppable"], "price": 12, "icon_row": 3, "icon_column": 7}
   ],
   "psi": [
     {"id": "pulse_a", "name": "PK Pulse Alpha", "description": "A focused suburban psychic thump.", "owner": 0, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 17, "accuracy": 86, "effect": "damage", "target": "one_enemy"},
@@ -188,6 +193,10 @@
     {"id": "lunar_laundress", "area": 3, "position": [7, 4], "kind": "npc", "script": "arc", "flag": 8, "once": true, "actor": 2, "reward_item": 8, "dialogue": ["LAUNDRESS: Friendship separates colors better than cold water.", "DOT: This forecast cap makes slightly more sense."]},
     {"id": "moon_phone", "area": 3, "position": [13, 7], "kind": "phone", "script": "phone", "dialogue": ["DAD: Long-distance charges do not cover astronomical metaphor."]},
     {"id": "moon_principal", "area": 3, "position": [15, 8], "kind": "boss", "script": "boss", "required_stage": 4, "set_stage": 5, "flag": 9, "once": true, "encounter_group": 5, "dialogue": ["VICE PRINCIPAL: Earth students require lunar detention.", "PIP: We brought a signed note from the voting hydrant."]},
-    {"id": "laundry_console", "area": 3, "position": [16, 1], "kind": "ending", "script": "ending", "required_stage": 5, "flag": 10, "once": true, "dialogue": ["The moon washer completes its SPIN CYCLE OF DESTINY.", "Maple Loop is safe. The mailboxes demand a recount.", "PIP, MO, DOT, and BERYL go home before dinner gets symbolic."]}
+    {"id": "laundry_console", "area": 3, "position": [16, 1], "kind": "ending", "script": "ending", "required_stage": 5, "flag": 10, "once": true, "dialogue": ["The moon washer completes its SPIN CYCLE OF DESTINY.", "Maple Loop is safe. The mailboxes demand a recount.", "PIP, MO, DOT, and BERYL go home before dinner gets symbolic."]},
+    {"id": "condiment_counter", "area": 1, "position": [9, 2], "kind": "shop", "script": "shop", "reward_item": 10, "dialogue": ["CONDIMENT CLERK: Pocket Mustard is three dollars. Preferences are nonrefundable."]},
+    {"id": "dough_counter", "area": 1, "position": [16, 2], "kind": "shop", "script": "shop", "reward_item": 11, "dialogue": ["BAKER: Pocket Dough needs six honest steps and no legal advice."]},
+    {"id": "beryl_beeper", "area": 1, "position": [9, 8], "kind": "prop", "script": "arc", "flag": 11, "once": true, "actor": 3, "reward_item": 13, "dialogue": ["BERYL: This beeper is broken in a way I find personally encouraging.", "BERYL: Let me work on it the next time we rest."]},
+    {"id": "receipt_motel", "area": 1, "position": [16, 8], "kind": "service", "script": "rest", "service_id": "overnight_lodging", "service_price": 12, "dialogue": ["CLERK: The Receipt Motel restores HP, PP, and ordinary composure for twelve dollars.", "CLERK: Beryl may tinker overnight. Dough also considers its future."]}
   ]
 }

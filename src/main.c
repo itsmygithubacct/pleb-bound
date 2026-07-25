@@ -691,11 +691,11 @@ static int fixture_test(const char *directory)
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
-        "save-v13.hex", "save-v14.hex"
+        "save-v13.hex", "save-v14.hex", "save-v15.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u, 1024u, 1024u, 1024u
+        1024u, 1024u, 1024u, 1024u, 1024u, 1024u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -704,6 +704,7 @@ static int fixture_test(const char *directory)
     game_state game;
     size_t index;
     int follower;
+    int lifecycle_item;
     for (index = 0u; index < sizeof names / sizeof names[0]; ++index) {
         char path[PATH_MAX];
         int written = snprintf(path, sizeof path, "%s/%s", directory,
@@ -755,8 +756,14 @@ static int fixture_test(const char *directory)
             game.party[PLEB_ROLE_INVENTOR].reflect_hits != 0 ||
             game.party[PLEB_ROLE_KID].head != -1 ||
             game.party[PLEB_ROLE_PAL].head != -1 ||
-            game.party[PLEB_ROLE_ODDBALL].head != -1 ||
+            game.party[PLEB_ROLE_ODDBALL].head !=
+                (index >= 14u ? 8 : -1) ||
             game.party[PLEB_ROLE_INVENTOR].head != -1 ||
+            game.selected_modifier[PLEB_ROLE_KID] != -1 ||
+            game.selected_modifier[PLEB_ROLE_PAL] != -1 ||
+            game.selected_modifier[PLEB_ROLE_ODDBALL] != -1 ||
+            game.selected_modifier[PLEB_ROLE_INVENTOR] != -1 ||
+            game.rest_count != UINT32_C(0) ||
             game.movement_mode !=
                 (index >= 12u ?
                  PLEB_MOVEMENT_PARCEL_SCOOTER :
@@ -782,6 +789,15 @@ static int fixture_test(const char *directory)
               game.group_inventory[6] != 1 ||
               game.inventory_owner != PLEB_ROLE_KID ||
               game.inventory_target != PLEB_ROLE_PAL ||
+              game.inventory_verb != PLEB_INVENTORY_USE)) ||
+            (index == 14u &&
+             (game_inventory_quantity(
+                  &game, PLEB_ROLE_PAL, 5) != 1 ||
+              game_inventory_quantity(
+                  &game, PLEB_ROLE_INVENTOR, 8) != 2 ||
+              game.group_inventory[6] != 1 ||
+              game.inventory_owner != PLEB_ROLE_KID ||
+              game.inventory_target != PLEB_ROLE_PAL ||
               game.inventory_verb != PLEB_INVENTORY_USE))) {
             (void)fprintf(stderr, "FAIL migration fixture=%s size=%zu\n",
                           names[index], size);
@@ -801,10 +817,23 @@ static int fixture_test(const char *directory)
                     names[index], follower);
                 return EXIT_FAILURE;
             }
+        for (follower = 0; follower < PLEB_PARTY_COUNT; ++follower)
+            for (lifecycle_item = 0;
+                 lifecycle_item < PLEB_INVENTORY_COUNT;
+                 ++lifecycle_item)
+                if (game.item_age[follower][lifecycle_item] != UINT8_C(0) ||
+                    game.repair_progress[follower][lifecycle_item] !=
+                        UINT8_C(0)) {
+                    (void)fprintf(
+                        stderr,
+                        "FAIL: fixture %s invented item lifecycle state\n",
+                        names[index]);
+                    return EXIT_FAILURE;
+                }
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14 target=%u\n",
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -892,7 +921,7 @@ static int field_replay_test(void)
 static int inventory_replay_test(void)
 {
     pleb_inventory_replay_report report;
-    char error[160];
+    char error[256];
     if (!game_inventory_replay_test(&report, error, sizeof error)) {
         (void)fprintf(stderr, "FAIL inventory-replay: %s\n", error);
         return EXIT_FAILURE;
@@ -900,11 +929,14 @@ static int inventory_replay_test(void)
     (void)printf(
         "PASS inventory-replay coverage=%08x operations=%d "
         "capacity=%d roundtrips=%d controller=%d previews=%d "
-        "codec=%d hash=%08x\n",
+        "codec=%d modifiers=%d transforms=%d repairs=%d "
+        "policies=%d rests=%d hash=%08x\n",
         report.coverage_mask, report.operations,
         report.capacity_samples, report.roundtrips,
         report.controller_steps, report.preview_samples,
-        report.codec_samples, report.hash);
+        report.codec_samples, report.modifier_samples,
+        report.transform_samples, report.repair_samples,
+        report.policy_samples, report.rest_samples, report.hash);
     return EXIT_SUCCESS;
 }
 

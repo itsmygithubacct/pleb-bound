@@ -36,34 +36,47 @@
 #define GAME_V9_BYTES GAME_V4_BYTES
 #define GAME_FIELD_FIELDS_PER_ENEMY 6u
 #define GAME_V10_VERSION UINT32_C(10)
-#define GAME_V10_BYTES GAME_SAVE_BYTES
+#define GAME_V10_BYTES 1024u
 #define GAME_V10_FIELD_ENEMY_COUNT 7
 #define GAME_V10_USED_BYTES \
     (GAME_V9_USED_BYTES + \
      PLEB_FIELD_ENEMY_SLOTS * GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
 #define GAME_V11_VERSION UINT32_C(11)
-#define GAME_V11_BYTES GAME_SAVE_BYTES
+#define GAME_V11_BYTES 1024u
 #define GAME_V11_USED_BYTES (GAME_V10_USED_BYTES + 3u * 4u)
 #define GAME_FOLLOWER_FIELDS_PER_SLOT 3u
 #define GAME_V12_VERSION UINT32_C(12)
+#define GAME_V12_BYTES 1024u
 #define GAME_V12_USED_BYTES \
     (GAME_V11_USED_BYTES + \
      PLEB_FOLLOWER_SLOTS * GAME_FOLLOWER_FIELDS_PER_SLOT * 4u)
 #define GAME_V13_VERSION UINT32_C(13)
+#define GAME_V13_BYTES 1024u
 #define GAME_V13_USED_BYTES (GAME_V12_USED_BYTES + 3u * 4u)
 #define GAME_V14_VERSION UINT32_C(14)
+#define GAME_V14_BYTES 1024u
 #define GAME_V14_INVENTORY_COUNT 8
 #define GAME_V14_PERSONAL_BYTES \
     (PLEB_PARTY_COUNT * GAME_V14_INVENTORY_COUNT)
 #define GAME_V14_USED_BYTES \
     (GAME_V13_USED_BYTES + GAME_V14_PERSONAL_BYTES + 3u)
 #define GAME_V15_VERSION UINT32_C(15)
+#define GAME_V15_BYTES 1024u
+#define GAME_V15_INVENTORY_COUNT 10
 #define GAME_V15_GROUP_STACK_SLOTS \
     (GAME_V14_INVENTORY_COUNT * 4u / 2u)
 #define GAME_V15_PERSONAL_BYTES \
     (PLEB_PARTY_COUNT * PLEB_PERSONAL_INVENTORY_SLOTS * 2u)
 #define GAME_V15_USED_BYTES \
     (GAME_V13_USED_BYTES + GAME_V15_PERSONAL_BYTES + 3u)
+#define GAME_V16_VERSION UINT32_C(16)
+#define GAME_V16_LIFECYCLE_SLOTS \
+    (PLEB_PARTY_COUNT * PLEB_PERSONAL_INVENTORY_SLOTS)
+#define GAME_V16_LIFECYCLE_BYTES \
+    (GAME_V16_LIFECYCLE_SLOTS * 4u)
+#define GAME_V16_USED_BYTES \
+    (GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + \
+     GAME_V16_LIFECYCLE_BYTES)
 #define GAME_FIELD_CELL_COUNT \
     ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
@@ -151,18 +164,26 @@
 #define GAME_REPLAY_INVENTORY_CONTROLLER UINT32_C(1024)
 #define GAME_REPLAY_INVENTORY_PREVIEW UINT32_C(2048)
 #define GAME_REPLAY_INVENTORY_CODEC UINT32_C(4096)
-#define GAME_REPLAY_INVENTORY_ALL UINT32_C(8191)
+#define GAME_REPLAY_INVENTORY_MODIFIER UINT32_C(8192)
+#define GAME_REPLAY_INVENTORY_TRANSFORM UINT32_C(16384)
+#define GAME_REPLAY_INVENTORY_REPAIR UINT32_C(32768)
+#define GAME_REPLAY_INVENTORY_POLICY UINT32_C(65536)
+#define GAME_REPLAY_INVENTORY_REST UINT32_C(131072)
+#define GAME_REPLAY_INVENTORY_ALL UINT32_C(262143)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
-    (uint32_t)GAME_SAVE_VERSION == GAME_V15_VERSION,
-    "current save version must match the v15 codec");
+    (uint32_t)GAME_SAVE_VERSION == GAME_V16_VERSION,
+    "current save version must match the v16 codec");
 _Static_assert(
-    GAME_V15_USED_BYTES <= GAME_SAVE_BYTES,
-    "v15 save metadata must fit the fixed save payload");
+    GAME_V16_USED_BYTES <= GAME_SAVE_BYTES,
+    "v16 save metadata must fit the fixed save payload");
 _Static_assert(
-    PLEB_INVENTORY_COUNT <= UINT8_MAX,
-    "v15 sparse inventory ids must fit one byte");
+    GAME_V15_USED_BYTES <= GAME_V15_BYTES,
+    "v15 save metadata must fit its legacy payload");
+_Static_assert(
+    PLEB_INVENTORY_COUNT < UINT8_MAX,
+    "v16 sparse inventory ids must fit one byte");
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
     "PIP", "MO", "DOT", "BERYL"
@@ -491,6 +512,13 @@ static bool inventory_item_group_owned(int item)
     return definition && definition->kind == PLEB_ITEM_KEY;
 }
 
+static bool item_has_policy(const pleb_item_def *item,
+                            pleb_item_policy policy)
+{
+    return item &&
+           (item->policies & (uint32_t)policy) != UINT32_C(0);
+}
+
 int game_inventory_quantity(const game_state *game, int owner, int item)
 {
     if (!game || !pleb_item(item)) return 0;
@@ -530,11 +558,21 @@ static bool inventory_can_add(
 static bool inventory_add(
     game_state *game, int owner, int item, int quantity)
 {
+    const pleb_item_def *definition = pleb_item(item);
+    int previous;
     if (!inventory_can_add(game, owner, item, quantity)) return false;
     if (inventory_item_group_owned(item))
         game->group_inventory[item] += quantity;
-    else
+    else {
+        previous = game->personal_inventory[owner][item];
         game->personal_inventory[owner][item] += quantity;
+        if (previous == 0) {
+            game->item_age[owner][item] =
+                definition && definition->transform_steps > 0 ?
+                (uint8_t)definition->transform_steps : UINT8_C(0);
+            game->repair_progress[owner][item] = UINT8_C(0);
+        }
+    }
     return true;
 }
 
@@ -551,7 +589,123 @@ static bool inventory_remove(
         return false;
     if (*count < quantity) return false;
     *count -= quantity;
+    if (!inventory_item_group_owned(item) && *count == 0) {
+        game->item_age[owner][item] = UINT8_C(0);
+        game->repair_progress[owner][item] = UINT8_C(0);
+        if (game->selected_modifier[owner] == item)
+            game->selected_modifier[owner] = -1;
+    }
     return true;
+}
+
+static bool transform_inventory_item(
+    game_state *game, int owner, int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    game_state staged;
+    if (!game || !definition ||
+        definition->family != PLEB_ITEM_FAMILY_TRANSFORMING ||
+        definition->transform_result < 0 ||
+        game_inventory_quantity(game, owner, item) < 1)
+        return false;
+    staged = *game;
+    if (!inventory_remove(&staged, owner, item, 1) ||
+        !inventory_add(
+            &staged, owner, definition->transform_result, 1))
+        return false;
+    if (game_inventory_quantity(&staged, owner, item) > 0)
+        staged.item_age[owner][item] =
+            (uint8_t)definition->transform_steps;
+    *game = staged;
+    return true;
+}
+
+static int advance_item_transformations(
+    game_state *game, bool announce)
+{
+    int transformed = 0;
+    int owner;
+    int item;
+    if (!game) return 0;
+    for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+        for (item = 0; item < PLEB_INVENTORY_COUNT; ++item) {
+            const pleb_item_def *definition = pleb_item(item);
+            const pleb_item_def *result;
+            if (!definition ||
+                definition->family != PLEB_ITEM_FAMILY_TRANSFORMING ||
+                game->personal_inventory[owner][item] < 1)
+                continue;
+            if (game->item_age[owner][item] > UINT8_C(0))
+                game->item_age[owner][item]--;
+            if (game->item_age[owner][item] != UINT8_C(0) ||
+                !transform_inventory_item(game, owner, item))
+                continue;
+            result = pleb_item(definition->transform_result);
+            transformed++;
+            if (announce)
+                (void)snprintf(
+                    game->message, sizeof game->message,
+                    "%s's %s became %s exactly once.",
+                    game_party_name(owner), definition->name,
+                    result ? result->name : "something fresher");
+        }
+    }
+    return transformed;
+}
+
+static int repair_intellect(const game_state *game)
+{
+    const pleb_party_member *beryl;
+    if (!game ||
+        (game->joined_mask &
+         (UINT32_C(1) << PLEB_ROLE_INVENTOR)) == UINT32_C(0))
+        return 0;
+    beryl = &game->party[PLEB_ROLE_INVENTOR];
+    if (beryl->hp <= 0) return 0;
+    return minimum_int(20, 2 + beryl->level + beryl->bond);
+}
+
+static int advance_item_repairs(game_state *game)
+{
+    int repaired = 0;
+    int intellect = repair_intellect(game);
+    int owner;
+    int item;
+    if (!game || intellect < 1) return 0;
+    for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+        for (item = 0; item < PLEB_INVENTORY_COUNT; ++item) {
+            const pleb_item_def *definition = pleb_item(item);
+            int progress;
+            int chance;
+            bool success;
+            game_state staged;
+            if (!definition || definition->repair_result < 0 ||
+                game->personal_inventory[owner][item] < 1)
+                continue;
+            progress = minimum_int(
+                definition->repair_threshold,
+                (int)game->repair_progress[owner][item] + intellect);
+            game->repair_progress[owner][item] = (uint8_t)progress;
+            chance = minimum_int(
+                75, 10 + intellect * 4 +
+                    progress * 30 /
+                    maximum_int(1, definition->repair_threshold));
+            success =
+                progress >= definition->repair_threshold ||
+                (int)(next_random(game) % UINT32_C(100)) < chance;
+            if (!success) continue;
+            staged = *game;
+            if (!inventory_remove(&staged, owner, item, 1) ||
+                !inventory_add(
+                    &staged, owner, definition->repair_result, 1))
+                continue;
+            if (game_inventory_quantity(&staged, owner, item) > 0)
+                staged.repair_progress[owner][item] = UINT8_C(0);
+            *game = staged;
+            repaired++;
+        }
+    }
+    return repaired;
 }
 
 static int inventory_recipient(
@@ -2431,6 +2585,7 @@ static game_event complete_battle(game_state *game)
     game->last_battle_outcome = peaceful ?
         PLEB_BATTLE_OUTCOME_SURRENDER : PLEB_BATTLE_OUTCOME_VICTORY;
     game->event_serial++;
+    (void)advance_item_transformations(game, false);
     if (peaceful)
         (void)snprintf(game->message, sizeof game->message,
                        "Everyone backs down. The party earns %d XP and $%d.",
@@ -3149,6 +3304,8 @@ void game_init(game_state *game)
     game->dialogue_object = -1;
     game->cinematic_index = -1;
     game->scripted_battle_object = -1;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        game->selected_modifier[index] = -1;
     initialize_field_enemies(game);
     rejoin_followers(game);
     clear_battle_order(game);
@@ -3501,6 +3658,7 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     game_event field_event;
     game_event hazard_event;
     bool control_disrupted;
+    bool transformed = false;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
     ensure_follower_leader_synced(game);
     control_disrupted = adjust_field_movement(game, &dx, &dy);
@@ -3540,10 +3698,13 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
                 follower_leader_state(game);
         } else {
             advance_followers(game, previous_x, previous_y);
+            (void)advance_item_transformations(game, false);
         }
         return encounter_event;
     }
     advance_followers(game, previous_x, previous_y);
+    transformed =
+        advance_item_transformations(game, true) > 0;
     tile = area->tiles[next_y][next_x];
     hazard = field_hazard_at(game->area, next_x, next_y);
     hazard_event = apply_field_hazard(game, hazard);
@@ -3551,6 +3712,8 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
         if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O') {
             set_message(
                 game, "Something nearby seems interactable. Press Enter.");
+        } else if (transformed) {
+            /* The lifecycle helper already supplied the useful message. */
         } else if (control_disrupted) {
             set_message(game, "DIZZY turns the requested step clockwise.");
         } else {
@@ -3643,47 +3806,146 @@ static bool begin_actor_turn(game_state *game, int actor_index)
     return true;
 }
 
+static int next_battle_recovery(
+    const game_state *game, int owner, int start)
+{
+    int offset;
+    for (offset = 0; offset < PLEB_INVENTORY_COUNT; ++offset) {
+        int candidate = (start + offset) % PLEB_INVENTORY_COUNT;
+        const pleb_item_def *definition = pleb_item(candidate);
+        if (definition &&
+            definition->family == PLEB_ITEM_FAMILY_RECOVERY &&
+            item_has_policy(definition, PLEB_ITEM_BATTLE_USE) &&
+            game_inventory_quantity(game, owner, candidate) > 0)
+            return candidate;
+    }
+    return -1;
+}
+
 static game_event use_inventory_item(game_state *game, bool consumes_turn)
 {
     const pleb_item_def *item = pleb_item(game->selected_item);
+    const pleb_item_def *modifier = NULL;
     pleb_party_member *member;
     int *equipment_slot = NULL;
     pleb_equipment_preview preview;
+    pleb_item_policy required_policy =
+        consumes_turn ? PLEB_ITEM_BATTLE_USE : PLEB_ITEM_FIELD_USE;
     int owner =
         consumes_turn ? game->active_member : game->inventory_owner;
     int target = consumes_turn ? game->selected_party : owner;
+    int modifier_item = -1;
+    int modifier_percent = 100;
+    int next_hp;
+    int next_pp;
+    pleb_condition next_condition;
     int previous_item;
+    bool useful;
     if (!item || owner < 0 || owner >= PLEB_PARTY_COUNT ||
         target < 0 || target >= PLEB_PARTY_COUNT ||
         game_inventory_quantity(game, owner, game->selected_item) <= 0) {
         set_message(game, "That inventory slot contains only potential.");
         return GAME_EVENT_ERROR;
     }
+    if (!item_has_policy(item, required_policy)) {
+        set_message(
+            game,
+            consumes_turn ?
+            "That item's policy forbids battle use." :
+            "That item's policy forbids field use.");
+        return GAME_EVENT_ERROR;
+    }
+    if (item->family == PLEB_ITEM_FAMILY_MODIFIER) {
+        if (game->selected_modifier[owner] == game->selected_item) {
+            game->selected_modifier[owner] = -1;
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s puts %s away.", game_party_name(owner), item->name);
+        } else {
+            int recovery;
+            game->selected_modifier[owner] = game->selected_item;
+            recovery = consumes_turn ?
+                next_battle_recovery(
+                    game, owner, game->selected_item + 1) : -1;
+            if (recovery >= 0) game->selected_item = recovery;
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s arms %s for the next compatible food.",
+                game_party_name(owner), item->name);
+        }
+        if (consumes_turn) {
+            push_battle_log(game);
+            advance_action_order(game);
+        }
+        return GAME_EVENT_ITEM;
+    }
     member = &game->party[target];
-    if (item->kind == PLEB_ITEM_CONSUMABLE) {
-        bool useful = false;
-        if (item->heal_hp > 0 && member->target_hp < member->max_hp) {
-            member->target_hp = minimum_int(member->max_hp,
-                                             member->target_hp + item->heal_hp);
-            useful = true;
+    if (item->family == PLEB_ITEM_FAMILY_RECOVERY) {
+        modifier_item = game->selected_modifier[owner];
+        if (modifier_item >= 0) {
+            modifier = pleb_item(modifier_item);
+            if (!modifier ||
+                modifier->family != PLEB_ITEM_FAMILY_MODIFIER ||
+                game_inventory_quantity(
+                    game, owner, modifier_item) <= 0) {
+                game->selected_modifier[owner] = -1;
+                set_message(
+                    game,
+                    "The armed modifier is depleted and cannot combine.");
+                return GAME_EVENT_ERROR;
+            }
+            if (item->accepted_modifier == PLEB_MODIFIER_NONE ||
+                item->accepted_modifier != modifier->modifier_kind ||
+                modifier->modifier_percent[target] <= 0) {
+                (void)snprintf(
+                    game->message, sizeof game->message,
+                    "%s finds %s incompatible with %s.",
+                    game_party_name(target), modifier->name, item->name);
+                return GAME_EVENT_ERROR;
+            }
+            modifier_percent = modifier->modifier_percent[target];
         }
-        if (item->heal_pp > 0 && member->pp < member->max_pp) {
-            member->pp = minimum_int(member->max_pp,
-                                     member->pp + item->heal_pp);
-            useful = true;
-        }
+        next_hp = member->target_hp;
+        next_pp = member->pp;
+        next_condition = member->condition;
+        if (item->heal_hp > 0)
+            next_hp = minimum_int(
+                member->max_hp,
+                member->target_hp +
+                    item->heal_hp * modifier_percent / 100);
+        if (item->heal_pp > 0)
+            next_pp = minimum_int(
+                member->max_pp,
+                member->pp +
+                    item->heal_pp * modifier_percent / 100);
         if (item->cures_condition &&
-            member->condition != PLEB_CONDITION_NONE) {
-            member->condition = PLEB_CONDITION_NONE;
-            useful = true;
-        }
+            next_condition != PLEB_CONDITION_NONE)
+            next_condition = PLEB_CONDITION_NONE;
+        useful =
+            next_hp != member->target_hp ||
+            next_pp != member->pp ||
+            next_condition != member->condition;
         if (!useful) {
             set_message(game, "That item would accomplish almost nothing.");
             return GAME_EVENT_ERROR;
         }
-        if (!inventory_remove(game, owner, game->selected_item, 1))
+        if (item_has_policy(item, PLEB_ITEM_CONSUMES) &&
+            !inventory_remove(game, owner, game->selected_item, 1))
             return GAME_EVENT_ERROR;
-        if (owner == target)
+        if (modifier &&
+            item_has_policy(modifier, PLEB_ITEM_CONSUMES) &&
+            !inventory_remove(game, owner, modifier_item, 1))
+            return GAME_EVENT_ERROR;
+        member->target_hp = next_hp;
+        member->pp = next_pp;
+        member->condition = next_condition;
+        if (modifier)
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s combines %s + %s for %d%% recovery.",
+                game_party_name(target), item->name, modifier->name,
+                modifier_percent);
+        else if (owner == target)
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s uses %s.", game_party_name(owner), item->name);
@@ -3699,13 +3961,17 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
         }
         return GAME_EVENT_HEAL;
     }
+    if (item->family != PLEB_ITEM_FAMILY_EQUIPMENT) {
+        set_message(game, "That item's use policy has no runtime effect.");
+        return GAME_EVENT_ERROR;
+    }
     if (consumes_turn) {
         set_message(game, "Equipment changes wait until the field.");
         return GAME_EVENT_ERROR;
     }
     if (!game_equipment_preview(
             game, target, game->selected_item, &preview)) {
-        set_message(game, "Key items equip themselves to the plot.");
+        set_message(game, "That good does not fit an equipment slot.");
         return GAME_EVENT_ERROR;
     }
     if (!preview.eligible) {
@@ -3745,6 +4011,12 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
 static game_event give_inventory_item(game_state *game)
 {
     const pleb_item_def *item = pleb_item(game->selected_item);
+    game_state previous;
+    uint8_t source_age;
+    uint8_t source_progress;
+    uint8_t target_age;
+    uint8_t target_progress;
+    int target_quantity;
     int owner;
     int target;
     if (!game || !item) return GAME_EVENT_ERROR;
@@ -3764,13 +4036,32 @@ static game_event give_inventory_item(game_state *game)
         set_message(game, "That handoff has no safe destination slot.");
         return GAME_EVENT_ERROR;
     }
+    previous = *game;
+    source_age = game->item_age[owner][game->selected_item];
+    source_progress =
+        game->repair_progress[owner][game->selected_item];
+    target_age = game->item_age[target][game->selected_item];
+    target_progress =
+        game->repair_progress[target][game->selected_item];
+    target_quantity =
+        game->personal_inventory[target][game->selected_item];
     if (!inventory_remove(game, owner, game->selected_item, 1))
         return GAME_EVENT_ERROR;
     if (!inventory_add(game, target, game->selected_item, 1)) {
-        (void)inventory_add(game, owner, game->selected_item, 1);
+        *game = previous;
         set_message(game, "The handoff rolls back without losing the item.");
         return GAME_EVENT_ERROR;
     }
+    if (item->family == PLEB_ITEM_FAMILY_TRANSFORMING) {
+        game->item_age[target][game->selected_item] =
+            target_quantity > 0 ?
+            (uint8_t)minimum_int((int)target_age, (int)source_age) :
+            source_age;
+    }
+    if (item->repair_result >= 0)
+        game->repair_progress[target][game->selected_item] =
+            (uint8_t)maximum_int(
+                (int)target_progress, (int)source_progress);
     (void)snprintf(
         game->message, sizeof game->message,
         "%s gives %s to %s.",
@@ -3784,8 +4075,8 @@ static game_event drop_inventory_item(game_state *game)
     int owner;
     if (!game || !item) return GAME_EVENT_ERROR;
     owner = game->inventory_owner;
-    if (inventory_item_group_owned(game->selected_item)) {
-        set_message(game, "Protected group goods cannot be dropped.");
+    if (!item_has_policy(item, PLEB_ITEM_DROPPABLE)) {
+        set_message(game, "That item's policy forbids dropping it.");
         return GAME_EVENT_ERROR;
     }
     if (!inventory_remove(game, owner, game->selected_item, 1)) {
@@ -3801,10 +4092,37 @@ static game_event drop_inventory_item(game_state *game)
 static game_event help_inventory_item(game_state *game)
 {
     const pleb_item_def *item = pleb_item(game->selected_item);
+    int owner;
     if (!game || !item) return GAME_EVENT_ERROR;
-    (void)snprintf(
-        game->message, sizeof game->message,
-        "HELP // %s", item->description);
+    owner = game->inventory_owner;
+    if (item->family == PLEB_ITEM_FAMILY_TRANSFORMING &&
+        game_inventory_quantity(game, owner, game->selected_item) > 0) {
+        uint8_t age = game->item_age[owner][game->selected_item];
+        if (age > UINT8_C(0))
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "HELP // %s // changes in %u accepted step%s.",
+                item->description, (unsigned int)age,
+                age == UINT8_C(1) ? "" : "s");
+        else
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "HELP // %s // ready; transformation waits for space.",
+                item->description);
+    } else if (
+        item->repair_result >= 0 &&
+        game_inventory_quantity(game, owner, game->selected_item) > 0) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "HELP // %s // repair %u/%d at rest.",
+            item->description,
+            (unsigned int)game->repair_progress[
+                owner][game->selected_item],
+            item->repair_threshold);
+    } else
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "HELP // %s", item->description);
     return GAME_EVENT_CONFIRM;
 }
 
@@ -4647,14 +4965,15 @@ static game_event battle_command(game_state *game, pleb_command command,
         for (offset = 0; offset < PLEB_INVENTORY_COUNT; ++offset) {
             int candidate = (start + offset) % PLEB_INVENTORY_COUNT;
             const pleb_item_def *item = pleb_item(candidate);
-            if (item && item->kind == PLEB_ITEM_CONSUMABLE &&
+            if (item &&
+                item_has_policy(item, PLEB_ITEM_BATTLE_USE) &&
                 game_inventory_quantity(
                     game, actor_index, candidate) > 0) {
                 game->selected_item = candidate;
                 return use_inventory_item(game, true);
             }
         }
-        set_message(game, "No usable consumable is available.");
+        set_message(game, "No policy-approved battle item is available.");
         return GAME_EVENT_ERROR;
     } else if (command == PLEB_COMMAND_TALK) {
         int calm = 12 + actor->bond + grade * 5;
@@ -4741,6 +5060,56 @@ static bool object_already_done(const game_state *game,
     return object->once && story_flag_is_set(game, object->flag);
 }
 
+static game_event use_rest_service(
+    game_state *game, const pleb_object_def *object)
+{
+    game_state previous;
+    int transformed;
+    int repaired;
+    int index;
+    if (!game || !object || object->script != PLEB_SCRIPT_REST ||
+        !object->service_id || object->service_price < 1)
+        return GAME_EVENT_ERROR;
+    if (game->cash < object->service_price) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Lodging costs $%d; the party has $%d.",
+            object->service_price, game->cash);
+        return GAME_EVENT_ERROR;
+    }
+    previous = *game;
+    game->cash -= object->service_price;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        pleb_party_member *member = &game->party[index];
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)index)) == UINT32_C(0))
+            continue;
+        member->hp = member->max_hp;
+        member->target_hp = member->max_hp;
+        member->pp = member->max_pp;
+        member->condition = PLEB_CONDITION_NONE;
+        member->guarding = false;
+    }
+    if (game->guest.active)
+        game->guest.hp = game->guest.max_hp;
+    game->rest_count++;
+    game->event_serial++;
+    transformed = advance_item_transformations(game, false);
+    repaired = advance_item_repairs(game);
+    if (!game_validate(game, NULL, 0u)) {
+        *game = previous;
+        set_message(
+            game,
+            "The lodging transaction rolled back without charging anyone.");
+        return GAME_EVENT_ERROR;
+    }
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "REST #%u // HP/PP restored; $%d paid; %d transformed, %d repaired.",
+        game->rest_count, object->service_price, transformed, repaired);
+    return GAME_EVENT_HEAL;
+}
+
 static game_event resolve_object(game_state *game, int object_index)
 {
     const pleb_object_def *object = pleb_object(object_index);
@@ -4779,6 +5148,8 @@ static game_event resolve_object(game_state *game, int object_index)
         set_message(game, "The phone records this exact point in the weirdness.");
         return GAME_EVENT_PHONE;
     }
+    if (object->script == PLEB_SCRIPT_REST)
+        return use_rest_service(game, object);
     if (object->script == PLEB_SCRIPT_SHOP) {
         reward = pleb_item(object->reward_item);
         reward_owner = reward ?
@@ -5894,7 +6265,20 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                 game->personal_inventory[owner][index] >
                     PLEB_ITEM_STACK_LIMIT ||
                 (group_owned &&
-                 game->personal_inventory[owner][index] != 0))
+                 game->personal_inventory[owner][index] != 0) ||
+                (game->personal_inventory[owner][index] == 0 &&
+                 (game->item_age[owner][index] != UINT8_C(0) ||
+                  game->repair_progress[owner][index] !=
+                      UINT8_C(0))) ||
+                (pleb_item(index)->family ==
+                     PLEB_ITEM_FAMILY_TRANSFORMING ?
+                 game->item_age[owner][index] >
+                     (uint8_t)pleb_item(index)->transform_steps :
+                 game->item_age[owner][index] != UINT8_C(0)) ||
+                (pleb_item(index)->repair_result >= 0 ?
+                 game->repair_progress[owner][index] >
+                     (uint8_t)pleb_item(index)->repair_threshold :
+                 game->repair_progress[owner][index] != UINT8_C(0)))
                 message = "personal inventory quantity is invalid";
     }
     if (!message &&
@@ -5904,6 +6288,17 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         if (game_inventory_used_slots(game, index) >
             PLEB_PERSONAL_INVENTORY_SLOTS)
             message = "personal inventory exceeds its slot capacity";
+    for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_item_def *modifier =
+            pleb_item(game->selected_modifier[index]);
+        if (game->selected_modifier[index] < -1 ||
+            (game->selected_modifier[index] >= 0 &&
+             (!modifier ||
+              modifier->family != PLEB_ITEM_FAMILY_MODIFIER ||
+              game->personal_inventory[index][
+                  game->selected_modifier[index]] < 1)))
+            message = "armed item modifier is invalid";
+    }
     for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index) {
         const pleb_party_member *member = &game->party[index];
         if (member->level < 1 || member->level > PLEB_MAX_LEVEL ||
@@ -6226,7 +6621,7 @@ static bool write_sparse_inventory(
 static bool read_sparse_inventory(
     const uint8_t *payload, size_t size, size_t *offset,
     int inventory[PLEB_INVENTORY_COUNT], size_t slot_count,
-    bool group_owned)
+    bool group_owned, int item_limit)
 {
     bool empty_seen = false;
     int previous_item = -1;
@@ -6252,7 +6647,8 @@ static bool read_sparse_inventory(
         }
         item = (int)encoded_item - 1;
         if (empty_seen || item <= previous_item ||
-            item < 0 || item >= PLEB_INVENTORY_COUNT ||
+            item < 0 || item >= item_limit ||
+            item >= PLEB_INVENTORY_COUNT ||
             encoded_count > PLEB_ITEM_STACK_LIMIT ||
             inventory_item_group_owned(item) != group_owned)
             return false;
@@ -6296,6 +6692,7 @@ size_t game_save_encode(const game_state *game,
     size_t offset = 0u;
     uint16_t encoded_heads = UINT16_C(0);
     uint8_t inventory_state;
+    size_t lifecycle_written = 0u;
     int owner;
     int index;
     if (!game || !payload || !game_validate(game, NULL, 0u)) return 0u;
@@ -6441,7 +6838,36 @@ size_t game_save_encode(const game_state *game,
     }
     write_byte(payload, &offset, (uint8_t)encoded_heads);
     write_byte(payload, &offset, (uint8_t)(encoded_heads >> 8));
-    return offset == GAME_V15_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+        int modifier = game->selected_modifier[owner];
+        write_byte(
+            payload, &offset,
+            modifier < 0 ? UINT8_C(0) : (uint8_t)(modifier + 1));
+    }
+    write_field(payload, &offset, game->rest_count);
+    for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+        for (index = 0; index < PLEB_INVENTORY_COUNT; ++index) {
+            uint8_t age = game->item_age[owner][index];
+            uint8_t progress = game->repair_progress[owner][index];
+            if (age == UINT8_C(0) && progress == UINT8_C(0))
+                continue;
+            if (lifecycle_written >= GAME_V16_LIFECYCLE_SLOTS)
+                return 0u;
+            write_byte(payload, &offset, (uint8_t)(owner + 1));
+            write_byte(payload, &offset, (uint8_t)(index + 1));
+            write_byte(payload, &offset, age);
+            write_byte(payload, &offset, progress);
+            lifecycle_written++;
+        }
+    }
+    while (lifecycle_written < GAME_V16_LIFECYCLE_SLOTS) {
+        write_byte(payload, &offset, UINT8_C(0));
+        write_byte(payload, &offset, UINT8_C(0));
+        write_byte(payload, &offset, UINT8_C(0));
+        write_byte(payload, &offset, UINT8_C(0));
+        lifecycle_written++;
+    }
+    return offset == GAME_V16_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -6586,7 +7012,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 15.");
+    set_message(&restored, "Version-1 save migrated into campaign version 16.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -6681,7 +7107,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 15.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 16.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -6858,6 +7284,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
     int owner;
     int index;
     size_t padding;
+    bool has_lifecycle_metadata =
+        expected_version == GAME_V16_VERSION;
     if (!game || !payload ||
         payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
@@ -6976,7 +7404,10 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         if (!read_sparse_inventory(
                 payload, payload_size, &offset,
                 restored.group_inventory,
-                GAME_V15_GROUP_STACK_SLOTS, true))
+                GAME_V15_GROUP_STACK_SLOTS, true,
+                expected_version == GAME_V15_VERSION ?
+                    GAME_V15_INVENTORY_COUNT :
+                    PLEB_INVENTORY_COUNT))
             return false;
     } else
         for (index = 0;
@@ -7149,7 +7580,10 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                 if (!read_sparse_inventory(
                         payload, payload_size, &offset,
                         restored.personal_inventory[owner],
-                        PLEB_PERSONAL_INVENTORY_SLOTS, false))
+                        PLEB_PERSONAL_INVENTORY_SLOTS, false,
+                        expected_version == GAME_V15_VERSION ?
+                            GAME_V15_INVENTORY_COUNT :
+                            PLEB_INVENTORY_COUNT))
                     return false;
             if (!read_byte(payload, payload_size, &offset, &raw) ||
                 (raw & UINT8_C(0xc0)) != UINT8_C(0))
@@ -7200,10 +7634,68 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             restored.inventory_verb = (pleb_inventory_verb)raw;
         }
     }
+    if (has_lifecycle_metadata) {
+        bool empty_seen = false;
+        int previous_key = -1;
+        size_t slot;
+        uint8_t raw;
+        for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+            if (!read_byte(payload, payload_size, &offset, &raw))
+                return false;
+            restored.selected_modifier[owner] =
+                raw == UINT8_C(0) ? -1 : (int)raw - 1;
+        }
+        if (!read_u32(
+                payload, payload_size, &offset,
+                &restored.rest_count))
+            return false;
+        for (slot = 0u;
+             slot < GAME_V16_LIFECYCLE_SLOTS; ++slot) {
+            uint8_t encoded_owner;
+            uint8_t encoded_item;
+            uint8_t age;
+            uint8_t progress;
+            int key;
+            if (!read_byte(
+                    payload, payload_size, &offset, &encoded_owner) ||
+                !read_byte(
+                    payload, payload_size, &offset, &encoded_item) ||
+                !read_byte(payload, payload_size, &offset, &age) ||
+                !read_byte(payload, payload_size, &offset, &progress))
+                return false;
+            if (encoded_owner == UINT8_C(0) ||
+                encoded_item == UINT8_C(0)) {
+                if (encoded_owner != UINT8_C(0) ||
+                    encoded_item != UINT8_C(0) ||
+                    age != UINT8_C(0) ||
+                    progress != UINT8_C(0))
+                    return false;
+                empty_seen = true;
+                continue;
+            }
+            owner = (int)encoded_owner - 1;
+            index = (int)encoded_item - 1;
+            key = owner * (int)UINT8_MAX + index;
+            if (empty_seen || owner < 0 ||
+                owner >= PLEB_PARTY_COUNT ||
+                index < 0 || index >= PLEB_INVENTORY_COUNT ||
+                key <= previous_key ||
+                (age == UINT8_C(0) &&
+                 progress == UINT8_C(0)) ||
+                restored.personal_inventory[owner][index] < 1 ||
+                inventory_item_group_owned(index))
+                return false;
+            restored.item_age[owner][index] = age;
+            restored.repair_progress[owner][index] = progress;
+            previous_key = key;
+        }
+    }
     restored.quit = false;
     if (!has_field_metadata)
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_sparse_inventory_metadata ?
+    if (offset != (has_lifecycle_metadata ?
+                       GAME_V16_USED_BYTES :
+                   has_sparse_inventory_metadata ?
                        GAME_V15_USED_BYTES :
                    has_personal_inventory_metadata ?
                        GAME_V14_USED_BYTES :
@@ -7235,6 +7727,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             "Destination Fold restored with the selected route intact.");
     } else {
         set_message(&restored,
+                    has_lifecycle_metadata ?
+                    "Campaign version 16 restored with item lifecycles." :
                     has_sparse_inventory_metadata ?
                     "Campaign version 15 restored with complete equipment." :
                     has_personal_inventory_metadata ?
@@ -7339,7 +7833,7 @@ static bool decode_v12(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V12_VERSION, GAME_SAVE_BYTES,
+                         GAME_V12_VERSION, GAME_V12_BYTES,
                          true, true, true, true, true, true, true,
                          true, false, false, false);
 }
@@ -7348,7 +7842,7 @@ static bool decode_v13(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V13_VERSION, GAME_SAVE_BYTES,
+                         GAME_V13_VERSION, GAME_V13_BYTES,
                          true, true, true, true, true, true, true,
                          true, true, false, false);
 }
@@ -7357,7 +7851,7 @@ static bool decode_v14(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V14_VERSION, GAME_SAVE_BYTES,
+                         GAME_V14_VERSION, GAME_V14_BYTES,
                          true, true, true, true, true, true, true,
                          true, true, true, false);
 }
@@ -7366,7 +7860,16 @@ static bool decode_v15(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         GAME_V15_VERSION, GAME_SAVE_BYTES,
+                         GAME_V15_VERSION, GAME_V15_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true, true, true);
+}
+
+static bool decode_v16(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V16_VERSION, GAME_SAVE_BYTES,
                          true, true, true, true, true, true, true,
                          true, true, true, true);
 }
@@ -7488,6 +7991,13 @@ static bool migrate_v15(kilixstate_reader *reader, void *context)
         decode_v15(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v16(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v16(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -7503,10 +8013,11 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V9_VERSION, GAME_V9_BYTES - 4u, false, migrate_v9},
         {GAME_V10_VERSION, GAME_V10_BYTES - 4u, false, migrate_v10},
         {GAME_V11_VERSION, GAME_V11_BYTES - 4u, false, migrate_v11},
-        {GAME_V12_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v12},
-        {GAME_V13_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v13},
-        {GAME_V14_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v14},
-        {GAME_V15_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v15}
+        {GAME_V12_VERSION, GAME_V12_BYTES - 4u, false, migrate_v12},
+        {GAME_V13_VERSION, GAME_V13_BYTES - 4u, false, migrate_v13},
+        {GAME_V14_VERSION, GAME_V14_BYTES - 4u, false, migrate_v14},
+        {GAME_V15_VERSION, GAME_V15_BYTES - 4u, false, migrate_v15},
+        {GAME_V16_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v16}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -9439,9 +9950,20 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 ((FIELD_FUZZ_ACTIONS_PER_SEED +
                   FIELD_FUZZ_TRAP_INTERVAL - 1) /
                  FIELD_FUZZ_TRAP_INTERVAL) ||
-        result.hash != GAME_EXPECTED_FIELD_REPLAY_CRC)
-        return fail_test(error, error_size,
-                         "field replay coverage is incomplete");
+        result.hash != GAME_EXPECTED_FIELD_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "field replay mismatch hash=%08" PRIx32
+                " contacts=%d joins=%d instant=%d followers=%d/%d "
+                "hazards=%d travel=%d respawns=%d fuzz=%d/%d/%d",
+                result.hash, result.contacts, result.joins,
+                result.instant_victories, result.follower_steps,
+                result.follower_transitions, result.hazard_activations,
+                result.travels, result.respawns, result.fuzz_actions,
+                result.fuzz_roundtrips, result.fuzz_respawns);
+        return false;
+    }
     if (report) *report = result;
     if (error && error_size) error[0] = '\0';
     return true;
@@ -9458,10 +9980,20 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     int legacy[PLEB_INVENTORY_COUNT] = {
         11, 12, 13, 14, 15, 16, 17, 18
     };
+    int mustard = pleb_item_index("pocket_mustard");
+    int dough = pleb_item_index("pocket_dough");
+    int bread = pleb_item_index("pocket_bread");
+    int broken = pleb_item_index("busted_beeper");
+    int repaired = pleb_item_index("courtesy_beeper");
+    int rest_object = pleb_object_index("receipt_motel");
     int owner;
     int item;
 
     result.hash = UINT32_C(0x811c9dc5);
+    if (mustard < 0 || dough < 0 || bread < 0 ||
+        broken < 0 || repaired < 0 || rest_object < 0)
+        return fail_test(error, error_size,
+                         "item lifecycle stable ids are missing");
     game_init(&game);
     if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
         return fail_test(error, error_size,
@@ -9955,6 +10487,15 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     game.personal_inventory[PLEB_ROLE_ODDBALL][3] = 2;
     game.personal_inventory[PLEB_ROLE_INVENTOR][4] = 1;
     game.personal_inventory[PLEB_ROLE_INVENTOR][8] = 2;
+    if (!inventory_add(&game, PLEB_ROLE_PAL, mustard, 2) ||
+        !inventory_add(&game, PLEB_ROLE_INVENTOR, dough, 1) ||
+        !inventory_add(&game, PLEB_ROLE_INVENTOR, broken, 1))
+        return fail_test(error, error_size,
+                         "v16 lifecycle save setup exceeded capacity");
+    game.selected_modifier[PLEB_ROLE_PAL] = mustard;
+    game.item_age[PLEB_ROLE_INVENTOR][dough] = UINT8_C(3);
+    game.repair_progress[PLEB_ROLE_INVENTOR][broken] = UINT8_C(6);
+    game.rest_count = UINT32_C(7);
     game.group_inventory[6] = 3;
     game.group_inventory[7] = 1;
     game.party[PLEB_ROLE_KID].head = 9;
@@ -9979,6 +10520,14 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
         restored.personal_inventory[PLEB_ROLE_ODDBALL][3] != 2 ||
         restored.personal_inventory[PLEB_ROLE_INVENTOR][4] != 1 ||
         restored.personal_inventory[PLEB_ROLE_INVENTOR][8] != 2 ||
+        restored.personal_inventory[PLEB_ROLE_PAL][mustard] != 2 ||
+        restored.personal_inventory[PLEB_ROLE_INVENTOR][dough] != 1 ||
+        restored.personal_inventory[PLEB_ROLE_INVENTOR][broken] != 1 ||
+        restored.selected_modifier[PLEB_ROLE_PAL] != mustard ||
+        restored.item_age[PLEB_ROLE_INVENTOR][dough] != UINT8_C(3) ||
+        restored.repair_progress[PLEB_ROLE_INVENTOR][broken] !=
+            UINT8_C(6) ||
+        restored.rest_count != UINT32_C(7) ||
         restored.group_inventory[6] != 3 ||
         restored.group_inventory[7] != 1 ||
         restored.party[PLEB_ROLE_KID].head != 9 ||
@@ -9988,7 +10537,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
         game_save_encode(&restored, roundtrip) != GAME_SAVE_BYTES ||
         memcmp(payload, roundtrip, sizeof payload) != 0)
         return fail_test(error, error_size,
-                         "v15 sparse inventory did not round-trip exactly");
+                         "v16 item lifecycles did not round-trip exactly");
     result.operations += 2;
     result.roundtrips++;
     result.coverage_mask |= GAME_REPLAY_INVENTORY_SAVE;
@@ -10026,12 +10575,51 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
         return fail_test(error, error_size,
                          "decoder accepted duplicate sparse item ids");
     (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    roundtrip[GAME_V15_USED_BYTES] = (uint8_t)(dough + 1);
+    if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
+        return fail_test(error, error_size,
+                         "decoder armed a non-modifier item");
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    roundtrip[
+        GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + 2u] =
+        (uint8_t)(PLEB_ITEMS[dough].transform_steps + 1);
+    if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
+        return fail_test(error, error_size,
+                         "decoder accepted an oversized item deadline");
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    roundtrip[
+        GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u] =
+        UINT8_C(0);
+    if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
+        return fail_test(error, error_size,
+                         "decoder accepted a partial lifecycle record");
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    roundtrip[
+        GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + 4u] =
+        roundtrip[
+            GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u];
+    roundtrip[
+        GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + 5u] =
+        roundtrip[
+            GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + 1u];
+    if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
+        return fail_test(error, error_size,
+                         "decoder accepted duplicate lifecycle records");
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
+    (void)memset(
+        roundtrip + GAME_V15_USED_BYTES +
+            PLEB_PARTY_COUNT + 4u,
+        0, 4u);
+    if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
+        return fail_test(error, error_size,
+                         "decoder accepted a lifecycle record gap");
+    (void)memcpy(roundtrip, payload, sizeof roundtrip);
     roundtrip[GAME_SAVE_BYTES - 1u] = 1u;
     if (game_save_decode(&restored, roundtrip, sizeof roundtrip))
         return fail_test(error, error_size,
-                         "decoder accepted nonzero v15 padding");
-    result.operations += 6;
-    result.codec_samples += 7;
+                         "decoder accepted nonzero v16 padding");
+    result.operations += 11;
+    result.codec_samples += 12;
     result.coverage_mask |= GAME_REPLAY_INVENTORY_CODEC;
 
     game_init(&game);
@@ -10097,6 +10685,422 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
                          "validator accepted a personal item as group goods");
     result.operations += 2;
 
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_KID, mustard, 1))
+        return fail_test(error, error_size,
+                         "preferred modifier setup exceeded capacity");
+    game.party[PLEB_ROLE_KID].target_hp -= 70;
+    game.selected_item = mustard;
+    if (game_apply_control(
+            &game, PLEB_CONTROL_INVENTORY) != GAME_EVENT_CONFIRM ||
+        game_apply_control(
+            &game, PLEB_CONTROL_USE) != GAME_EVENT_CONFIRM ||
+        game_apply_control(
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_ITEM ||
+        game.selected_modifier[PLEB_ROLE_KID] != mustard ||
+        game.personal_inventory[PLEB_ROLE_KID][mustard] != 1)
+        return fail_test(error, error_size,
+                         "controller could not arm a food modifier");
+    result.controller_steps += 3;
+    for (item = 0; item < 5; ++item) {
+        if (game_apply_control(
+                &game, PLEB_CONTROL_DOWN) != GAME_EVENT_CONFIRM)
+            return fail_test(error, error_size,
+                             "controller could not reach modified food");
+        result.controller_steps++;
+    }
+    if (game.selected_item != 0 ||
+        game_apply_control(
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].target_hp !=
+            game.party[PLEB_ROLE_KID].max_hp - 10 ||
+        game.personal_inventory[PLEB_ROLE_KID][0] != 2 ||
+        game.personal_inventory[PLEB_ROLE_KID][mustard] != 0 ||
+        game.selected_modifier[PLEB_ROLE_KID] != -1)
+        return fail_test(error, error_size,
+                         "preferred modifier did not apply 150 percent");
+    result.controller_steps++;
+    game.selected_item = mustard;
+    if (game_apply_control(
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_ERROR ||
+        game.personal_inventory[PLEB_ROLE_KID][0] != 2)
+        return fail_test(error, error_size,
+                         "depleted modifier was accepted");
+    result.controller_steps++;
+    result.modifier_samples += 3;
+    result.operations += 10;
+
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_PAL, mustard, 1) ||
+        !inventory_add(&game, PLEB_ROLE_PAL, 0, 1))
+        return fail_test(error, error_size,
+                         "neutral modifier setup exceeded capacity");
+    game.mode = GAME_MODE_INVENTORY;
+    game.return_mode = GAME_MODE_WORLD;
+    game.inventory_owner = PLEB_ROLE_PAL;
+    game.inventory_target = PLEB_ROLE_PAL;
+    game.selected_party = PLEB_ROLE_PAL;
+    game.selected_item = mustard;
+    game.party[PLEB_ROLE_PAL].target_hp -= 60;
+    if (use_inventory_item(&game, false) != GAME_EVENT_ITEM)
+        return fail_test(error, error_size,
+                         "neutral modifier could not arm");
+    game.selected_item = 0;
+    if (use_inventory_item(&game, false) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_PAL].target_hp !=
+            game.party[PLEB_ROLE_PAL].max_hp - 20 ||
+        game.personal_inventory[PLEB_ROLE_PAL][mustard] != 0)
+        return fail_test(error, error_size,
+                         "neutral modifier did not apply 100 percent");
+    result.modifier_samples += 2;
+    result.operations += 2;
+
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_ODDBALL, mustard, 1) ||
+        !inventory_add(&game, PLEB_ROLE_ODDBALL, 0, 1))
+        return fail_test(error, error_size,
+                         "reduced modifier setup exceeded capacity");
+    game.mode = GAME_MODE_INVENTORY;
+    game.return_mode = GAME_MODE_WORLD;
+    game.inventory_owner = PLEB_ROLE_ODDBALL;
+    game.inventory_target = PLEB_ROLE_ODDBALL;
+    game.selected_party = PLEB_ROLE_ODDBALL;
+    game.selected_item = mustard;
+    game.party[PLEB_ROLE_ODDBALL].target_hp -= 60;
+    if (use_inventory_item(&game, false) != GAME_EVENT_ITEM)
+        return fail_test(error, error_size,
+                         "reduced modifier could not arm");
+    game.selected_item = 0;
+    if (use_inventory_item(&game, false) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_ODDBALL].target_hp !=
+            game.party[PLEB_ROLE_ODDBALL].max_hp - 30 ||
+        game.personal_inventory[PLEB_ROLE_ODDBALL][mustard] != 0)
+        return fail_test(error, error_size,
+                         "reduced modifier did not apply 75 percent");
+    result.modifier_samples += 2;
+    result.operations += 2;
+
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !inventory_add(&game, PLEB_ROLE_INVENTOR, mustard, 1) ||
+        !inventory_add(&game, PLEB_ROLE_INVENTOR, 0, 1))
+        return fail_test(error, error_size,
+                         "incompatible modifier setup failed");
+    game.mode = GAME_MODE_INVENTORY;
+    game.return_mode = GAME_MODE_WORLD;
+    game.inventory_owner = PLEB_ROLE_INVENTOR;
+    game.inventory_target = PLEB_ROLE_INVENTOR;
+    game.selected_party = PLEB_ROLE_INVENTOR;
+    game.selected_item = mustard;
+    game.party[PLEB_ROLE_INVENTOR].target_hp -= 50;
+    if (use_inventory_item(&game, false) != GAME_EVENT_ITEM)
+        return fail_test(error, error_size,
+                         "incompatible modifier could not arm");
+    game.selected_item = 0;
+    if (use_inventory_item(&game, false) != GAME_EVENT_ERROR ||
+        game.party[PLEB_ROLE_INVENTOR].target_hp !=
+            game.party[PLEB_ROLE_INVENTOR].max_hp - 50 ||
+        game.personal_inventory[PLEB_ROLE_INVENTOR][0] != 1 ||
+        game.personal_inventory[PLEB_ROLE_INVENTOR][mustard] != 1)
+        return fail_test(error, error_size,
+                         "incompatible modifier mutated recovery goods");
+    result.modifier_samples += 2;
+    result.operations += 2;
+
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_KID, mustard, 1) ||
+        game_begin_group(&game, 0, -1) != GAME_EVENT_ENCOUNTER)
+        return fail_test(error, error_size,
+                         "battle modifier setup failed");
+    game.transition_ticks = 0;
+    game.active_member = PLEB_ROLE_KID;
+    game.selected_party = PLEB_ROLE_KID;
+    game.selected_item = mustard;
+    if (use_inventory_item(&game, true) != GAME_EVENT_ITEM ||
+        game.selected_modifier[PLEB_ROLE_KID] != mustard ||
+        game.personal_inventory[PLEB_ROLE_KID][mustard] != 1)
+        return fail_test(error, error_size,
+                         "battle-use modifier policy was not honored");
+    result.modifier_samples++;
+    result.operations++;
+    result.coverage_mask |= GAME_REPLAY_INVENTORY_MODIFIER;
+
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_KID, dough, 1) ||
+        game.item_age[PLEB_ROLE_KID][dough] !=
+            (uint8_t)PLEB_ITEMS[dough].transform_steps)
+        return fail_test(error, error_size,
+                         "transforming item did not start its counter");
+    game.item_age[PLEB_ROLE_KID][dough] = UINT8_C(2);
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.item_age[PLEB_ROLE_KID][dough] != UINT8_C(2) ||
+        restored.personal_inventory[PLEB_ROLE_KID][dough] != 1)
+        return fail_test(error, error_size,
+                         "transform counter did not survive save/load");
+    result.roundtrips++;
+    result.transform_samples += 2;
+    restored.item_age[PLEB_ROLE_KID][dough] = UINT8_C(1);
+    if (game_move(&restored, 1, 0) == GAME_EVENT_ERROR ||
+        restored.personal_inventory[PLEB_ROLE_KID][dough] != 0 ||
+        restored.personal_inventory[PLEB_ROLE_KID][bread] != 1)
+        return fail_test(error, error_size,
+                         "accepted field step did not transform goods");
+    if (game_move(&restored, 1, 0) == GAME_EVENT_ERROR ||
+        restored.personal_inventory[PLEB_ROLE_KID][bread] != 1)
+        return fail_test(error, error_size,
+                         "transformed goods duplicated on a later step");
+    result.transform_samples += 2;
+    result.operations += 4;
+
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_KID, dough, 2) ||
+        !inventory_add(&game, PLEB_ROLE_KID, 2, 1))
+        return fail_test(error, error_size,
+                         "capacity-bound transformation setup failed");
+    game.item_age[PLEB_ROLE_KID][dough] = UINT8_C(1);
+    if (game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
+        game.personal_inventory[PLEB_ROLE_KID][dough] != 2 ||
+        game.personal_inventory[PLEB_ROLE_KID][bread] != 0 ||
+        game.item_age[PLEB_ROLE_KID][dough] != UINT8_C(0))
+        return fail_test(error, error_size,
+                         "blocked transformation lost goods or deadline");
+    if (!inventory_remove(&game, PLEB_ROLE_KID, 2, 1) ||
+        game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
+        game.personal_inventory[PLEB_ROLE_KID][dough] != 1 ||
+        game.personal_inventory[PLEB_ROLE_KID][bread] != 1 ||
+        game.item_age[PLEB_ROLE_KID][dough] !=
+            (uint8_t)PLEB_ITEMS[dough].transform_steps)
+        return fail_test(error, error_size,
+                         "due transformation did not retry atomically");
+    result.transform_samples += 2;
+    result.operations += 3;
+
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_KID, dough, 1) ||
+        game_begin_group(&game, 0, -1) != GAME_EVENT_ENCOUNTER)
+        return fail_test(error, error_size,
+                         "battle transformation setup failed");
+    game.item_age[PLEB_ROLE_KID][dough] = UINT8_C(1);
+    for (item = 0; item < game.enemy_count; ++item)
+        game.enemies[item].hp = 0;
+    if (complete_battle(&game) != GAME_EVENT_VICTORY ||
+        game.personal_inventory[PLEB_ROLE_KID][dough] != 0 ||
+        game.personal_inventory[PLEB_ROLE_KID][bread] != 1)
+        return fail_test(error, error_size,
+                         "battle completion did not advance item time");
+    result.transform_samples++;
+    result.operations++;
+    result.coverage_mask |= GAME_REPLAY_INVENTORY_TRANSFORM;
+
+    {
+        uint32_t family_mask = UINT32_C(0);
+        uint32_t policy_mask = UINT32_C(0);
+        const uint32_t all_policies =
+            PLEB_ITEM_FIELD_USE |
+            PLEB_ITEM_BATTLE_USE |
+            PLEB_ITEM_CONSUMES |
+            PLEB_ITEM_REUSABLE |
+            PLEB_ITEM_SELLABLE |
+            PLEB_ITEM_DROPPABLE |
+            PLEB_ITEM_DELIVERY_RESTRICTED;
+        if (!pleb_content_validate(NULL, 0u))
+            return fail_test(error, error_size,
+                             "compiled item policy schema is invalid");
+        for (item = 0; item < PLEB_INVENTORY_COUNT; ++item) {
+            family_mask |=
+                UINT32_C(1) <<
+                (unsigned int)PLEB_ITEMS[item].family;
+            policy_mask |= PLEB_ITEMS[item].policies;
+            result.policy_samples++;
+        }
+        if (family_mask !=
+                ((UINT32_C(1) << PLEB_ITEM_FAMILY_COUNT) -
+                 UINT32_C(1)) ||
+            policy_mask != all_policies ||
+            (PLEB_ITEMS[broken].policies &
+             PLEB_ITEM_DELIVERY_RESTRICTED) == UINT32_C(0) ||
+            (PLEB_ITEMS[broken].policies &
+             PLEB_ITEM_DROPPABLE) == UINT32_C(0) ||
+            (PLEB_ITEMS[6].policies &
+             PLEB_ITEM_DROPPABLE) != UINT32_C(0))
+            return fail_test(error, error_size,
+                             "explicit item policy families are incomplete");
+    }
+    game_init(&game);
+    if (!inventory_add(&game, PLEB_ROLE_KID, dough, 1))
+        return fail_test(error, error_size,
+                         "forbidden-use policy setup failed");
+    game.mode = GAME_MODE_INVENTORY;
+    game.return_mode = GAME_MODE_WORLD;
+    game.selected_item = dough;
+    if (use_inventory_item(&game, false) != GAME_EVENT_ERROR ||
+        game.personal_inventory[PLEB_ROLE_KID][dough] != 1)
+        return fail_test(error, error_size,
+                         "non-usable transforming goods were consumed");
+    result.policy_samples++;
+    result.operations += PLEB_INVENTORY_COUNT + 1;
+    result.coverage_mask |= GAME_REPLAY_INVENTORY_POLICY;
+
+    {
+        const pleb_object_def *lodging = pleb_object(rest_object);
+        uint32_t previous_event;
+        if (!lodging)
+            return fail_test(error, error_size,
+                             "lodging service definition is missing");
+        game_init(&game);
+        game.cash = 300;
+        if (!inventory_add(&game, PLEB_ROLE_KID, broken, 1))
+            return fail_test(error, error_size,
+                             "repair eligibility setup exceeded capacity");
+        game.party[PLEB_ROLE_KID].hp = 1;
+        game.party[PLEB_ROLE_KID].target_hp = 7;
+        game.party[PLEB_ROLE_KID].pp = 0;
+        game.party[PLEB_ROLE_KID].condition =
+            PLEB_CONDITION_NAUSEOUS;
+        previous_event = game.event_serial;
+        if (use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.cash != 300 - lodging->service_price ||
+            game.party[PLEB_ROLE_KID].hp !=
+                game.party[PLEB_ROLE_KID].max_hp ||
+            game.party[PLEB_ROLE_KID].target_hp !=
+                game.party[PLEB_ROLE_KID].max_hp ||
+            game.party[PLEB_ROLE_KID].pp !=
+                game.party[PLEB_ROLE_KID].max_pp ||
+            game.party[PLEB_ROLE_KID].condition !=
+                PLEB_CONDITION_NONE ||
+            game.rest_count != UINT32_C(1) ||
+            game.event_serial != previous_event + UINT32_C(1) ||
+            game.repair_progress[PLEB_ROLE_KID][broken] !=
+                UINT8_C(0))
+            return fail_test(error, error_size,
+                             "rest recovery or repair eligibility drifted");
+        result.rest_samples += 2;
+        result.repair_samples++;
+        if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+            return fail_test(error, error_size,
+                             "Beryl could not join repair test");
+        game.rng = UINT32_C(1);
+        if (use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.repair_progress[PLEB_ROLE_KID][broken] !=
+                UINT8_C(3) ||
+            use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.repair_progress[PLEB_ROLE_KID][broken] !=
+                UINT8_C(6) ||
+            use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.repair_progress[PLEB_ROLE_KID][broken] !=
+                UINT8_C(9) ||
+            use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.personal_inventory[PLEB_ROLE_KID][broken] != 0 ||
+            game.personal_inventory[PLEB_ROLE_KID][repaired] != 1)
+            return fail_test(error, error_size,
+                             "bounded repair progress did not finish exactly");
+        result.rest_samples += 4;
+        result.repair_samples += 4;
+        result.operations += 6;
+    }
+
+    {
+        const pleb_object_def *lodging = pleb_object(rest_object);
+        int cash;
+        int hp;
+        int pp;
+        pleb_condition condition;
+        uint32_t rests;
+        uint32_t event;
+        uint32_t rng;
+        game_init(&game);
+        game.cash = lodging->service_price - 1;
+        game.party[PLEB_ROLE_KID].hp = 4;
+        game.party[PLEB_ROLE_KID].target_hp = 5;
+        game.party[PLEB_ROLE_KID].pp = 1;
+        game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_BLUE;
+        cash = game.cash;
+        hp = game.party[PLEB_ROLE_KID].hp;
+        pp = game.party[PLEB_ROLE_KID].pp;
+        condition = game.party[PLEB_ROLE_KID].condition;
+        rests = game.rest_count;
+        event = game.event_serial;
+        rng = game.rng;
+        if (use_rest_service(&game, lodging) != GAME_EVENT_ERROR ||
+            game.cash != cash ||
+            game.party[PLEB_ROLE_KID].hp != hp ||
+            game.party[PLEB_ROLE_KID].pp != pp ||
+            game.party[PLEB_ROLE_KID].condition != condition ||
+            game.rest_count != rests ||
+            game.event_serial != event ||
+            game.rng != rng)
+            return fail_test(error, error_size,
+                             "unaffordable rest was not atomic");
+        result.rest_samples++;
+        result.operations++;
+    }
+
+    {
+        game_init(&game);
+        game.cash = 100;
+        if (!inventory_add(&game, PLEB_ROLE_KID, dough, 1))
+            return fail_test(error, error_size,
+                             "rest transformation setup failed");
+        game.item_age[PLEB_ROLE_KID][dough] = UINT8_C(1);
+        if (!interact_object_for_test(&game, rest_object) ||
+            game.rest_count != UINT32_C(1) ||
+            game.personal_inventory[PLEB_ROLE_KID][dough] != 0 ||
+            game.personal_inventory[PLEB_ROLE_KID][bread] != 1)
+            return fail_test(error, error_size,
+                             "authored rest did not advance transforming goods");
+        result.rest_samples++;
+        result.transform_samples++;
+        result.operations++;
+    }
+
+    {
+        const pleb_object_def *lodging = pleb_object(rest_object);
+        game_init(&game);
+        game.cash = 100;
+        if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+            return fail_test(error, error_size,
+                             "capacity repair setup could not join Beryl");
+        (void)memset(
+            game.personal_inventory[PLEB_ROLE_KID], 0,
+            sizeof game.personal_inventory[PLEB_ROLE_KID]);
+        (void)memset(
+            game.item_age[PLEB_ROLE_KID], 0,
+            sizeof game.item_age[PLEB_ROLE_KID]);
+        (void)memset(
+            game.repair_progress[PLEB_ROLE_KID], 0,
+            sizeof game.repair_progress[PLEB_ROLE_KID]);
+        if (!inventory_add(&game, PLEB_ROLE_KID, broken, 2) ||
+            !inventory_add(&game, PLEB_ROLE_KID, 0, 1) ||
+            !inventory_add(&game, PLEB_ROLE_KID, 1, 1) ||
+            !inventory_add(&game, PLEB_ROLE_KID, 2, 1))
+            return fail_test(error, error_size,
+                             "capacity repair inventory setup failed");
+        game.repair_progress[PLEB_ROLE_KID][broken] =
+            (uint8_t)(PLEB_ITEMS[broken].repair_threshold -
+                      repair_intellect(&game));
+        if (use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.personal_inventory[PLEB_ROLE_KID][broken] != 2 ||
+            game.personal_inventory[PLEB_ROLE_KID][repaired] != 0 ||
+            game.repair_progress[PLEB_ROLE_KID][broken] !=
+                (uint8_t)PLEB_ITEMS[broken].repair_threshold)
+            return fail_test(error, error_size,
+                             "blocked repair lost or duplicated a gadget");
+        if (!inventory_remove(&game, PLEB_ROLE_KID, 2, 1) ||
+            use_rest_service(&game, lodging) != GAME_EVENT_HEAL ||
+            game.personal_inventory[PLEB_ROLE_KID][broken] != 1 ||
+            game.personal_inventory[PLEB_ROLE_KID][repaired] != 1 ||
+            game.repair_progress[PLEB_ROLE_KID][broken] != UINT8_C(0))
+            return fail_test(error, error_size,
+                             "blocked repair did not retry without duplication");
+        result.repair_samples += 2;
+        result.rest_samples += 2;
+        result.operations += 3;
+    }
+    result.coverage_mask |=
+        GAME_REPLAY_INVENTORY_REPAIR |
+        GAME_REPLAY_INVENTORY_REST;
+
     result.hash = replay_hash_step(
         result.hash, result.coverage_mask);
     result.hash = replay_hash_step(
@@ -10112,29 +11116,48 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.codec_samples);
     result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.modifier_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.transform_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.repair_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.policy_samples);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.rest_samples);
+    result.hash = replay_hash_step(
         result.hash, (uint32_t)PLEB_PERSONAL_INVENTORY_SLOTS);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)PLEB_ITEM_STACK_LIMIT);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)PLEB_INVENTORY_COUNT);
     if (result.coverage_mask != GAME_REPLAY_INVENTORY_ALL ||
-        result.operations < 50 ||
+        result.operations != 151 ||
         result.capacity_samples != PLEB_PARTY_COUNT * 3 ||
-        result.roundtrips != 1 ||
-        result.controller_steps != 24 ||
+        result.roundtrips != 2 ||
+        result.controller_steps != 34 ||
         result.preview_samples != 6 ||
-        result.codec_samples != 7 ||
+        result.codec_samples != 12 ||
+        result.modifier_samples != 10 ||
+        result.transform_samples != 8 ||
+        result.repair_samples != 7 ||
+        result.policy_samples != PLEB_INVENTORY_COUNT + 1 ||
+        result.rest_samples != 10 ||
         result.hash != GAME_EXPECTED_INVENTORY_REPLAY_CRC) {
         if (error && error_size) {
             (void)snprintf(
                 error, error_size,
                 "inventory replay mismatch: mask=%" PRIu32
                 " operations=%d capacity=%d roundtrips=%d controller=%d "
-                "previews=%d codec=%d hash=%08" PRIx32,
+                "previews=%d codec=%d modifiers=%d transforms=%d "
+                "repairs=%d policies=%d rests=%d hash=%08" PRIx32,
                 result.coverage_mask, result.operations,
                 result.capacity_samples, result.roundtrips,
                 result.controller_steps, result.preview_samples,
-                result.codec_samples, result.hash);
+                result.codec_samples, result.modifier_samples,
+                result.transform_samples, result.repair_samples,
+                result.policy_samples, result.rest_samples,
+                result.hash);
         }
         return false;
     }

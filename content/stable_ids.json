@@ -35,7 +35,12 @@
     "bus_pass",
     "moon_token",
     "forecast_cap",
-    "courtesy_crown"
+    "courtesy_crown",
+    "pocket_mustard",
+    "pocket_dough",
+    "pocket_bread",
+    "busted_beeper",
+    "courtesy_beeper"
   ],
   "conditions": [
     "none",

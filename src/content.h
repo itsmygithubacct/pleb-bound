@@ -19,6 +19,32 @@ typedef enum pleb_item_kind {
     PLEB_ITEM_KEY
 } pleb_item_kind;
 
+typedef enum pleb_item_family {
+    PLEB_ITEM_FAMILY_RECOVERY = 0,
+    PLEB_ITEM_FAMILY_EQUIPMENT,
+    PLEB_ITEM_FAMILY_KEY,
+    PLEB_ITEM_FAMILY_MODIFIER,
+    PLEB_ITEM_FAMILY_TRANSFORMING,
+    PLEB_ITEM_FAMILY_GADGET,
+    PLEB_ITEM_FAMILY_COUNT
+} pleb_item_family;
+
+typedef enum pleb_item_policy {
+    PLEB_ITEM_FIELD_USE = UINT32_C(1) << 0,
+    PLEB_ITEM_BATTLE_USE = UINT32_C(1) << 1,
+    PLEB_ITEM_CONSUMES = UINT32_C(1) << 2,
+    PLEB_ITEM_REUSABLE = UINT32_C(1) << 3,
+    PLEB_ITEM_SELLABLE = UINT32_C(1) << 4,
+    PLEB_ITEM_DROPPABLE = UINT32_C(1) << 5,
+    PLEB_ITEM_DELIVERY_RESTRICTED = UINT32_C(1) << 6
+} pleb_item_policy;
+
+typedef enum pleb_modifier_kind {
+    PLEB_MODIFIER_NONE = 0,
+    PLEB_MODIFIER_SAVORY,
+    PLEB_MODIFIER_KIND_COUNT
+} pleb_modifier_kind;
+
 typedef enum pleb_psi_effect {
     PLEB_PSI_DAMAGE = 0,
     PLEB_PSI_HEAL,
@@ -53,6 +79,7 @@ typedef enum pleb_object_kind {
     PLEB_OBJECT_PHONE,
     PLEB_OBJECT_PROP,
     PLEB_OBJECT_SHOP,
+    PLEB_OBJECT_SERVICE,
     PLEB_OBJECT_BOSS,
     PLEB_OBJECT_ENDING
 } pleb_object_kind;
@@ -63,6 +90,7 @@ typedef enum pleb_script_kind {
     PLEB_SCRIPT_DOOR,
     PLEB_SCRIPT_PHONE,
     PLEB_SCRIPT_SHOP,
+    PLEB_SCRIPT_REST,
     PLEB_SCRIPT_SURREAL,
     PLEB_SCRIPT_ARC,
     PLEB_SCRIPT_BOSS,
@@ -96,6 +124,8 @@ typedef struct pleb_item_def {
     const char *name;
     const char *description;
     pleb_item_kind kind;
+    pleb_item_family family;
+    uint32_t policies;
     int price;
     int power;
     int defense;
@@ -108,6 +138,13 @@ typedef struct pleb_item_def {
     uint32_t eligible_members;
     int icon_row;
     int icon_column;
+    pleb_modifier_kind accepted_modifier;
+    pleb_modifier_kind modifier_kind;
+    int modifier_percent[PLEB_PARTY_COUNT];
+    int transform_result;
+    int transform_steps;
+    int repair_result;
+    int repair_threshold;
     bool cures_condition;
 } pleb_item_def;
 
@@ -216,6 +253,8 @@ typedef struct pleb_object_def {
     int join_actor;
     int leave_actor;
     int encounter_group;
+    const char *service_id;
+    int service_price;
     const char *dialogue[PLEB_MAX_DIALOGUE_LINES];
     int dialogue_count;
 } pleb_object_def;
@@ -242,6 +281,7 @@ extern const uint32_t PLEB_CONTENT_CRC;
 
 const pleb_area_def *pleb_area(int index);
 const pleb_item_def *pleb_item(int index);
+int pleb_item_index(const char *id);
 const pleb_psi_def *pleb_psi(int index);
 const pleb_enemy_def *pleb_enemy(int index);
 const pleb_group_def *pleb_group(int index);
@@ -249,6 +289,7 @@ const pleb_field_enemy_def *pleb_field_enemy(int index);
 const pleb_movement_mode_def *pleb_movement_mode_definition(int index);
 const pleb_hazard_def *pleb_hazard_for_tile(char tile);
 const pleb_object_def *pleb_object(int index);
+int pleb_object_index(const char *id);
 int pleb_object_near(int area, int x, int y);
 int pleb_psi_for_member(int member, int ordinal);
 int pleb_psi_count_for_member(int member);

@@ -19,7 +19,7 @@ MAX_DIALOGUE = 4
 MAX_ENEMIES = 3
 MIN_FIELD_ENEMIES = 7
 MAX_FIELD_ENEMIES = 8
-EXPECTED_ITEMS = 10
+EXPECTED_ITEMS = 15
 MIN_ENEMIES = 8
 MIN_GROUPS = 6
 MIN_OBJECTS = 12
@@ -44,6 +44,27 @@ ITEM_KINDS = {
     "key": "PLEB_ITEM_KEY",
 }
 EQUIPMENT_KINDS = {"weapon", "body", "head", "charm"}
+ITEM_FAMILIES = {
+    "recovery": "PLEB_ITEM_FAMILY_RECOVERY",
+    "equipment": "PLEB_ITEM_FAMILY_EQUIPMENT",
+    "key": "PLEB_ITEM_FAMILY_KEY",
+    "modifier": "PLEB_ITEM_FAMILY_MODIFIER",
+    "transforming": "PLEB_ITEM_FAMILY_TRANSFORMING",
+    "gadget": "PLEB_ITEM_FAMILY_GADGET",
+}
+ITEM_POLICIES = {
+    "field_use": "PLEB_ITEM_FIELD_USE",
+    "battle_use": "PLEB_ITEM_BATTLE_USE",
+    "consumable": "PLEB_ITEM_CONSUMES",
+    "reusable": "PLEB_ITEM_REUSABLE",
+    "sellable": "PLEB_ITEM_SELLABLE",
+    "droppable": "PLEB_ITEM_DROPPABLE",
+    "delivery_restricted": "PLEB_ITEM_DELIVERY_RESTRICTED",
+}
+MODIFIER_KINDS = {
+    "none": "PLEB_MODIFIER_NONE",
+    "savory": "PLEB_MODIFIER_SAVORY",
+}
 PSI_EFFECTS = {
     "damage": "PLEB_PSI_DAMAGE",
     "heal": "PLEB_PSI_HEAL",
@@ -120,6 +141,7 @@ OBJECT_KINDS = {
     "phone": "PLEB_OBJECT_PHONE",
     "prop": "PLEB_OBJECT_PROP",
     "shop": "PLEB_OBJECT_SHOP",
+    "service": "PLEB_OBJECT_SERVICE",
     "boss": "PLEB_OBJECT_BOSS",
     "ending": "PLEB_OBJECT_ENDING",
 }
@@ -129,6 +151,7 @@ SCRIPTS = {
     "door": "PLEB_SCRIPT_DOOR",
     "phone": "PLEB_SCRIPT_PHONE",
     "shop": "PLEB_SCRIPT_SHOP",
+    "rest": "PLEB_SCRIPT_REST",
     "surreal": "PLEB_SCRIPT_SURREAL",
     "arc": "PLEB_SCRIPT_ARC",
     "boss": "PLEB_SCRIPT_BOSS",
@@ -258,14 +281,44 @@ def validate(data: object) -> dict:
     items = data["items"]
     if len(items) != EXPECTED_ITEMS:
         fail(f"campaign must define exactly {EXPECTED_ITEMS} inventory items")
+    item_ids = {
+        item["id"]: index
+        for index, item in enumerate(items)
+    }
+    represented_families: set[str] = set()
+    represented_policies: set[str] = set()
     for item_index, item in enumerate(items):
         context = f"item {identifier(item, 'item')}"
         require_string(item, "name", context)
         require_string(item, "description", context)
         kind = item.get("kind")
+        family = item.get("family")
+        policies = item.get("policies")
         if kind not in ITEM_KINDS:
             fail(f"{context}.kind is invalid")
-        bounded_integer(item, "price", 0, MAX_CASH)
+        if family not in ITEM_FAMILIES:
+            fail(f"{context}.family is invalid")
+        represented_families.add(family)
+        if (
+            not isinstance(policies, list)
+            or any(
+                not isinstance(policy, str)
+                or policy not in ITEM_POLICIES
+                for policy in policies
+            )
+            or len(policies) != len(set(policies))
+        ):
+            fail(f"{context}.policies is invalid")
+        policy_set = set(policies)
+        represented_policies.update(policy_set)
+        if {"consumable", "reusable"} <= policy_set:
+            fail(f"{context} cannot be consumable and reusable")
+        usable = bool({"field_use", "battle_use"} & policy_set)
+        if usable != bool({"consumable", "reusable"} & policy_set):
+            fail(f"{context} use and lifecycle policies contradict")
+        price = bounded_integer(item, "price", 0, MAX_CASH)
+        if "sellable" in policy_set and price == 0:
+            fail(f"{context} sellable goods need a positive price")
         for field in ("power", "defense", "heal_hp", "heal_pp"):
             bounded_integer(item, field, 0, MAX_STAT)
         bounded_integer(item, "accuracy", 0, 100)
@@ -305,11 +358,134 @@ def validate(data: object) -> dict:
             item, "icon_column", 0, 7,
             item_index if item_index < 8 else -1,
         )
+        accepted_modifier = item.get("accepted_modifier", "none")
+        modifier_kind = item.get("modifier_kind", "none")
+        if accepted_modifier not in MODIFIER_KINDS:
+            fail(f"{context}.accepted_modifier is invalid")
+        if modifier_kind not in MODIFIER_KINDS:
+            fail(f"{context}.modifier_kind is invalid")
+        modifier_percent = item.get("modifier_percent", [])
+        if family == "modifier":
+            if (
+                modifier_kind == "none"
+                or not isinstance(modifier_percent, list)
+                or len(modifier_percent) != 4
+                or any(
+                    not is_integer(percent)
+                    or percent < 0
+                    or percent > 200
+                    for percent in modifier_percent
+                )
+                or 0 not in modifier_percent
+                or 100 not in modifier_percent
+                or not any(percent > 100 for percent in modifier_percent)
+            ):
+                fail(f"{context}.modifier_percent is invalid")
+        elif modifier_kind != "none" or "modifier_percent" in item:
+            fail(f"{context} modifier effects require modifier family")
+        transform_result = item.get("transform_result")
+        transform_steps = bounded_integer(
+            item, "transform_steps", 0, 255
+        )
+        repair_result = item.get("repair_result")
+        repair_threshold = bounded_integer(
+            item, "repair_threshold", 0, 255
+        )
+        if family == "recovery":
+            if (
+                kind != "consumable"
+                or not (
+                    integer(item, "heal_hp") > 0
+                    or integer(item, "heal_pp") > 0
+                    or item.get("cures_condition", False)
+                )
+                or not {
+                    "field_use", "battle_use", "consumable"
+                } <= policy_set
+                or transform_result is not None
+                or transform_steps != 0
+                or repair_result is not None
+                or repair_threshold != 0
+            ):
+                fail(f"{context} recovery metadata is invalid")
+        elif family == "equipment":
+            if (
+                kind not in EQUIPMENT_KINDS
+                or not {"field_use", "reusable"} <= policy_set
+                or "battle_use" in policy_set
+                or accepted_modifier != "none"
+                or transform_result is not None
+                or transform_steps != 0
+                or repair_result is not None
+                or repair_threshold != 0
+            ):
+                fail(f"{context} equipment family metadata is invalid")
+        elif family == "key":
+            if (
+                kind != "key"
+                or policy_set != {"delivery_restricted"}
+                or accepted_modifier != "none"
+                or transform_result is not None
+                or transform_steps != 0
+                or repair_result is not None
+                or repair_threshold != 0
+            ):
+                fail(f"{context} key policy metadata is invalid")
+        elif family == "modifier":
+            if (
+                kind != "consumable"
+                or not {
+                    "field_use", "battle_use", "consumable"
+                } <= policy_set
+                or accepted_modifier != "none"
+                or transform_result is not None
+                or transform_steps != 0
+                or repair_result is not None
+                or repair_threshold != 0
+            ):
+                fail(f"{context} modifier family metadata is invalid")
+        elif family == "transforming":
+            if (
+                kind != "consumable"
+                or usable
+                or accepted_modifier != "none"
+                or not isinstance(transform_result, str)
+                or transform_result not in item_ids
+                or transform_result == item["id"]
+                or transform_steps < 1
+                or repair_result is not None
+                or repair_threshold != 0
+            ):
+                fail(f"{context} transformation metadata is invalid")
+            if items[item_ids[transform_result]].get("family") != "recovery":
+                fail(f"{context}.transform_result must be recovery goods")
+        elif family == "gadget":
+            if (
+                kind != "consumable"
+                or usable
+                or accepted_modifier != "none"
+                or transform_result is not None
+                or transform_steps != 0
+            ):
+                fail(f"{context} gadget family metadata is invalid")
+            if repair_result is None:
+                if repair_threshold != 0:
+                    fail(f"{context} repaired gadget has stray progress")
+            elif (
+                not isinstance(repair_result, str)
+                or repair_result not in item_ids
+                or repair_result == item["id"]
+                or repair_threshold < 1
+                or items[item_ids[repair_result]].get("family") != "gadget"
+            ):
+                fail(f"{context} repair metadata is invalid")
+        if family != "recovery" and accepted_modifier != "none":
+            fail(f"{context} accepted modifiers require recovery family")
+    if represented_families != set(ITEM_FAMILIES):
+        fail("campaign must represent every item family")
+    if represented_policies != set(ITEM_POLICIES):
+        fail("campaign must represent every item policy")
 
-    item_ids = {
-        item["id"]: index
-        for index, item in enumerate(items)
-    }
     movement_modes = data["movement_modes"]
     if len(movement_modes) != EXPECTED_MOVEMENT_MODES:
         fail(
@@ -563,7 +739,9 @@ def validate(data: object) -> dict:
         if location in positions:
             fail(f"{context}.position is already occupied")
         positions.add(location)
-        if obj.get("kind") not in OBJECT_KINDS or obj.get("script") not in SCRIPTS:
+        kind = obj.get("kind")
+        script = obj.get("script")
+        if kind not in OBJECT_KINDS or script not in SCRIPTS:
             fail(f"{context} kind or script is invalid")
         dialogue = obj.get("dialogue", [])
         if not isinstance(dialogue, list) or not 1 <= len(dialogue) <= MAX_DIALOGUE or not all(isinstance(v, str) and v for v in dialogue):
@@ -605,9 +783,27 @@ def validate(data: object) -> dict:
         if join_actor >= 0 and leave_actor >= 0:
             fail(f"{context} cannot join and leave a member together")
         if obj.get("script") == "shop" and (
-            reward_item < 0 or items[reward_item]["price"] <= 0
+            kind != "shop"
+            or reward_item < 0
+            or items[reward_item]["price"] <= 0
+            or "sellable" not in items[reward_item]["policies"]
         ):
             fail(f"{context} shop reward is invalid")
+        service_id = obj.get("service_id")
+        service_price = bounded_integer(
+            obj, "service_price", 0, MAX_CASH
+        )
+        if script == "rest":
+            if (
+                kind != "service"
+                or service_id != "overnight_lodging"
+                or service_price < 1
+                or reward_item >= 0
+                or encounter_group >= 0
+            ):
+                fail(f"{context} rest service metadata is invalid")
+        elif service_id is not None or service_price != 0:
+            fail(f"{context} has service metadata without a service script")
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
 
@@ -755,6 +951,10 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_AREA_COUNT = {len(areas)}u;", ""])
 
+    item_ids = {
+        item["id"]: index
+        for index, item in enumerate(data["items"])
+    }
     lines.append("const pleb_item_def PLEB_ITEMS[] = {")
     for item_index, item in enumerate(data["items"]):
         immunity_terms = [
@@ -765,10 +965,25 @@ def emit(data: dict, source_bytes: bytes) -> str:
         eligible_mask = sum(
             1 << member for member in item.get("eligible_members", [])
         )
+        policy_terms = [
+            ITEM_POLICIES[policy]
+            for policy in item["policies"]
+        ]
+        policy_mask = " | ".join(policy_terms) or "UINT32_C(0)"
+        modifier_percent = item.get("modifier_percent", [0, 0, 0, 0])
+        transform_result = item.get("transform_result")
+        repair_result = item.get("repair_result")
         lines.append("    {")
         lines.append(f"        .id = {c_string(item['id'])}, .name = {c_string(item['name'])},")
         lines.append(f"        .description = {c_string(item['description'])},")
-        lines.append(f"        .kind = {ITEM_KINDS[item['kind']]}, .price = {integer(item, 'price')},")
+        lines.append(
+            f"        .kind = {ITEM_KINDS[item['kind']]}, "
+            f".family = {ITEM_FAMILIES[item['family']]},"
+        )
+        lines.append(
+            f"        .policies = {policy_mask}, "
+            f".price = {integer(item, 'price')},"
+        )
         lines.append(f"        .power = {integer(item, 'power')}, .defense = {integer(item, 'defense')},")
         lines.append(f"        .accuracy = {integer(item, 'accuracy')}, .evasion = {integer(item, 'evasion')},")
         lines.append(f"        .resistance = {integer(item, 'resistance')}, .condition_immunities = {immunity_mask},")
@@ -779,6 +994,26 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"{integer(item, 'icon_column', item_index)},"
         )
         lines.append(f"        .heal_hp = {integer(item, 'heal_hp')}, .heal_pp = {integer(item, 'heal_pp')},")
+        lines.append(
+            f"        .accepted_modifier = "
+            f"{MODIFIER_KINDS[item.get('accepted_modifier', 'none')]}, "
+            f".modifier_kind = "
+            f"{MODIFIER_KINDS[item.get('modifier_kind', 'none')]},"
+        )
+        lines.append(
+            f"        .modifier_percent = "
+            f"{{{', '.join(map(str, modifier_percent))}}},"
+        )
+        lines.append(
+            f"        .transform_result = "
+            f"{item_ids[transform_result] if transform_result else -1}, "
+            f".transform_steps = {integer(item, 'transform_steps')},"
+        )
+        lines.append(
+            f"        .repair_result = "
+            f"{item_ids[repair_result] if repair_result else -1}, "
+            f".repair_threshold = {integer(item, 'repair_threshold')},"
+        )
         lines.append(f"        .cures_condition = {'true' if item.get('cures_condition', False) else 'false'}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_ITEM_COUNT = {len(data['items'])}u;", ""])
@@ -872,10 +1107,6 @@ def emit(data: dict, source_bytes: bytes) -> str:
         "",
     ])
 
-    item_ids = {
-        item["id"]: index
-        for index, item in enumerate(data["items"])
-    }
     lines.append("const pleb_movement_mode_def PLEB_MOVEMENT_MODES[] = {")
     for mode in data["movement_modes"]:
         required_item = mode.get("required_item")
@@ -955,6 +1186,11 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .actor = {integer(obj, 'actor', -1)},")
         lines.append(f"        .join_actor = {integer(obj, 'join_actor', -1)}, .leave_actor = {integer(obj, 'leave_actor', -1)},")
         lines.append(f"        .encounter_group = {integer(obj, 'encounter_group', -1)},")
+        lines.append(
+            f"        .service_id = "
+            f"{c_string(obj['service_id']) if obj.get('service_id') else 'NULL'}, "
+            f".service_price = {integer(obj, 'service_price')},"
+        )
         lines.append(f"        .dialogue = {{{dialogue_c}}}, .dialogue_count = {len(obj['dialogue'])}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_OBJECT_COUNT = {len(data['objects'])}u;", ""])

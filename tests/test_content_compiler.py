@@ -38,6 +38,13 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn("const pleb_hazard_def PLEB_HAZARDS[]", first)
         self.assertIn("const size_t PLEB_HAZARD_COUNT = 3u", first)
         self.assertIn(".kind = PLEB_ITEM_HEAD", first)
+        self.assertIn(
+            ".family = PLEB_ITEM_FAMILY_MODIFIER", first
+        )
+        self.assertIn("PLEB_ITEM_DELIVERY_RESTRICTED", first)
+        self.assertIn(".transform_steps = 6", first)
+        self.assertIn(".repair_threshold = 12", first)
+        self.assertIn(".script = PLEB_SCRIPT_REST", first)
         self.assertIn(".eligible_members = UINT32_C(0x0000000c)", first)
         self.assertIn(".icon_row = 2, .icon_column = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
@@ -262,6 +269,40 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["items"][8]["icon_column"] = 8
         with self.assertRaisesRegex(ValueError, "icon_column must be between"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_explicit_item_policies(self) -> None:
+        data = deepcopy(self.data)
+        del data["items"][0]["policies"]
+        with self.assertRaisesRegex(ValueError, "policies is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_consumable_reusable_contradiction(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][0]["policies"].append("reusable")
+        with self.assertRaisesRegex(
+            ValueError, "cannot be consumable and reusable"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_transform_cycle(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][11]["transform_result"] = "pocket_dough"
+        with self.assertRaisesRegex(
+            ValueError, "transformation metadata is invalid"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_incomplete_modifier_preferences(self) -> None:
+        data = deepcopy(self.data)
+        data["items"][10]["modifier_percent"] = [150, 75, 75, 0]
+        with self.assertRaisesRegex(ValueError, "modifier_percent is invalid"):
+            COMPILER.validate(data)
+
+    def test_rejects_free_rest_service(self) -> None:
+        data = deepcopy(self.data)
+        data["objects"][-1]["service_price"] = 0
+        with self.assertRaisesRegex(ValueError, "rest service metadata"):
             COMPILER.validate(data)
 
     def test_rejects_duplicate_hazard_tile(self) -> None:

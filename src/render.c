@@ -299,6 +299,10 @@ static bool draw_world_object_asset(ki_td_soft_renderer *renderer,
         return draw_atlas_cell(renderer, view, graphics,
                                GAME_GRAPHICS_ITEMS_EFFECTS, 3, 2,
                                px + 1.0f, py - 2.0f, 12, 12, alpha);
+    if (object->kind == PLEB_OBJECT_SERVICE)
+        return draw_atlas_cell(renderer, view, graphics,
+                               GAME_GRAPHICS_ITEMS_EFFECTS, 2, 7,
+                               px + 1.0f, py - 2.0f, 12, 12, alpha);
     if (object->kind == PLEB_OBJECT_BOSS && object->encounter_group >= 0) {
         const pleb_group_def *group = pleb_group(object->encounter_group);
         if (group && group->enemy_count > 0)
@@ -1096,11 +1100,19 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             game, game->inventory_owner, index);
         bool equipment = game_equipment_preview(
             game, game->inventory_owner, index, &preview);
-        bool enabled =
-            game->inventory_verb == PLEB_INVENTORY_HELP ||
-            (quantity > 0 &&
-             (game->inventory_verb == PLEB_INVENTORY_USE ||
-              (item && item->kind != PLEB_ITEM_KEY)));
+        bool enabled = game->inventory_verb == PLEB_INVENTORY_HELP;
+        if (quantity > 0 && item) {
+            if (game->inventory_verb == PLEB_INVENTORY_USE)
+                enabled =
+                    (item->policies & PLEB_ITEM_FIELD_USE) !=
+                    UINT32_C(0);
+            else if (game->inventory_verb == PLEB_INVENTORY_GIVE)
+                enabled = item->kind != PLEB_ITEM_KEY;
+            else if (game->inventory_verb == PLEB_INVENTORY_DROP)
+                enabled =
+                    (item->policies & PLEB_ITEM_DROPPABLE) !=
+                    UINT32_C(0);
+        }
         if (equipment && game->inventory_verb == PLEB_INVENTORY_USE)
             enabled = quantity > 0 && preview.eligible &&
                       preview.return_fits;
@@ -1131,6 +1143,36 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                 preview.evasion_after - preview.evasion_before,
                 preview.resistance_after - preview.resistance_before,
                 immunity_delta);
+        } else if (
+            item &&
+            item->family == PLEB_ITEM_FAMILY_TRANSFORMING &&
+            quantity > 0) {
+            uint8_t age = game->item_age[game->inventory_owner][index];
+            if (age > UINT8_C(0))
+                (void)snprintf(
+                    details[index], sizeof details[index],
+                    "CHANGES IN %u STEP%s // %s",
+                    (unsigned int)age,
+                    age == UINT8_C(1) ? "" : "S",
+                    item->description);
+            else
+                (void)snprintf(
+                    details[index], sizeof details[index],
+                    "READY; NEEDS SPACE // %s", item->description);
+        } else if (item && item->repair_result >= 0 && quantity > 0) {
+            (void)snprintf(
+                details[index], sizeof details[index],
+                "REPAIR %u/%d // %s",
+                (unsigned int)game->repair_progress[
+                    game->inventory_owner][index],
+                item->repair_threshold, item->description);
+        } else if (
+            item &&
+            item->family == PLEB_ITEM_FAMILY_MODIFIER &&
+            game->selected_modifier[game->inventory_owner] == index) {
+            (void)snprintf(
+                details[index], sizeof details[index],
+                "ARMED // %s", item->description);
         } else {
             (void)snprintf(
                 details[index], sizeof details[index], "%s",
@@ -1160,14 +1202,26 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             game_inventory_used_slots(game, game->inventory_owner),
             PLEB_PERSONAL_INVENTORY_SLOTS,
             game_party_name(game->inventory_target));
-    else
-        (void)snprintf(
-            heading, sizeof heading,
-            "%s  %d/%d SLOTS  // %s",
-            game_party_name(game->inventory_owner),
-            game_inventory_used_slots(game, game->inventory_owner),
-            PLEB_PERSONAL_INVENTORY_SLOTS,
-            verb_names[game->inventory_verb]);
+    else {
+        const pleb_item_def *modifier =
+            pleb_item(game->selected_modifier[game->inventory_owner]);
+        if (modifier)
+            (void)snprintf(
+                heading, sizeof heading,
+                "%s %d/%d // %s // +%s",
+                game_party_name(game->inventory_owner),
+                game_inventory_used_slots(game, game->inventory_owner),
+                PLEB_PERSONAL_INVENTORY_SLOTS,
+                verb_names[game->inventory_verb], modifier->name);
+        else
+            (void)snprintf(
+                heading, sizeof heading,
+                "%s  %d/%d SLOTS  // %s",
+                game_party_name(game->inventory_owner),
+                game_inventory_used_slots(game, game->inventory_owner),
+                PLEB_PERSONAL_INVENTORY_SLOTS,
+                verb_names[game->inventory_verb]);
+    }
     ki_td_soft_fill_rect(
         renderer, view, 25.0f, 35.0f, 270.0f, 11.0f,
         palette->panel, game->high_contrast ? 1.0f : 0.88f);

@@ -436,13 +436,17 @@ family.
 
 The field menu keeps an explicit owner, Give recipient, selected good, and
 verb. Up/Down changes the good. Left/Right changes the owner for Use, Drop, and
-Help, or the recipient for Give. Use applies a consumable to its owner in the
-field and lets the active battle member use only their own carried
-consumables. Give transfers one unit only after recipient capacity succeeds.
-Drop removes one ordinary unit. Help is non-mutating and remains available for
-an empty slot. Give and Drop reject shared keys without changing their count.
-Keyboard mappings and deterministic input fixtures both enter these operations
-through the same mode-aware abstract control path.
+Help, or the recipient for Give. Every authored good explicitly declares
+field-use, battle-use, consumable, reusable, sellable, droppable, and
+delivery-restricted policy bits. Consumable and reusable are mutually
+exclusive, and either one requires an allowed use context. Use and Drop consult
+those bits instead of inferring behavior from an item's name or structural
+kind. The active battle member can use only their own policy-approved goods.
+Give transfers one unit only after recipient capacity succeeds. Help is
+non-mutating and remains available for an empty slot. Protected keys reject
+Give and Drop without changing their count. Keyboard mappings and deterministic
+input fixtures both enter these operations through the same mode-aware
+abstract control path.
 
 Weapon, body, head, and charm equipment is owned outside carried capacity.
 Every equipment record declares a nonempty set of eligible members. The menu
@@ -455,20 +459,58 @@ authored actor when that member has room; other gifts, purchases, and encounter
 drops choose a joined recipient with room. Mandatory one-shot rewards validate
 capacity before applying their story transition.
 
-The deterministic inventory replay performs 89 checked operations across 13
+Pocket Mustard is a separately carried modifier. Arming it does not consume a
+unit. The next compatible recovery good reads the target member's authored
+percentage from the modifier record, scales HP/PP recovery, and consumes one
+food and one modifier atomically. A zero percentage is an explicit
+incompatibility and preserves both stacks. The shipped preference row covers
+preferred (150 percent), neutral (100 percent), reduced (75 percent), and
+incompatible (zero) outcomes; consuming the last modifier clears its armed ID.
+
+Pocket Dough owns a per-stack countdown initialized to six. Every accepted
+field cell, completed battle, and paid rest advances it once. At zero, one unit
+becomes Pocket Bread. If the source stack still occupies a slot and the result
+would be a fifth distinct stack, the deadline remains zero and retries after a
+later time boundary; no source is removed until the destination can be added.
+After one unit transforms, a remaining source stack receives a fresh six-step
+deadline. Help and the inventory row expose both the remaining deadline and
+the capacity-blocked ready state.
+
+A Busted Beeper owns bounded repair progress. On each paid rest with Beryl
+joined, Beryl's repair intellect is
+`min(20, 2 + level + bond)`. Progress increases by that amount up to the
+authored threshold. Before the threshold, success uses the deterministic
+campaign RNG with chance
+`min(75, 10 + 4 × intellect + 30 × progress / threshold)` percent; reaching
+the threshold guarantees success. Replacement is staged as one source removal
+plus one repaired-result addition, so full capacity leaves the source and
+threshold progress intact for retry. A remaining broken stack restarts at zero
+progress.
+
+The Receipt Motel charges its authored price before restoring every joined
+member's current and target HP, PP, and ordinary condition, then increments the
+rest/event counters and advances transformations and repairs. The whole
+operation is validated as one state transition; insufficient funds or invalid
+state changes none of those values. The authored object reaches this same path
+after its dialogue.
+
+The deterministic inventory replay performs 151 checked operations across 18
 coverage families. It fills every member to the four-stack limit, tests
 existing-stack and 99-count boundaries, successful and rejected transfers,
 every verb, transactional equipment, protected keys, leave/rejoin/knockout
-retention, and legacy distribution. Twenty-four abstract controller inputs
-cover successful Use, Give, Drop, Help, and Equip, cancellation, a full
-recipient, and forbidden key dropping. Six compare fixtures cover all four
-equipment slots, member restrictions, immunity/Resistance effects, and full
-replacement rollback. One byte-exact v15 round trip plus seven codec samples
-check canonical sparse encoding and malformed-state rejection.
+retention, legacy distribution, all modifier preference boundaries,
+step/battle/rest transformations, progress/chance/capacity repair boundaries,
+every explicit policy family, and atomic lodging. Thirty-four abstract
+controller inputs cover successful Use, Give, Drop, Help, Equip, modifier
+arming and depletion, cancellation, a full recipient, and forbidden key
+dropping. Six compare fixtures cover all four equipment slots, member
+restrictions, immunity/Resistance effects, and full replacement rollback. Two
+byte-exact v16 round trips plus twelve codec samples check canonical sparse and
+lifecycle encoding and malformed-state rejection.
 
 ## Save policy
 
-Version 15 is a canonical 1024-byte little-endian payload. It stores the full
+Version 16 is a canonical 2048-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -485,20 +527,28 @@ repeated run attempts, persistent Auto state, physical and ability shield
 strength/lifetime, counter strength/charges, reflection charges, and the last
 terminal battle outcome.
 
-Version 15 reuses the former 32-byte group-goods region as 16 canonical sparse
+The version-15-compatible prefix reuses the former 32-byte group-goods region
+as 16 canonical sparse
 `(item ID + 1, count)` pairs. Four later per-member regions each store exactly
 four such pairs, preserving the four-distinct-stack rule while removing the
 version-14 catalog-size ceiling. Pairs are sorted by item ID, followed only by
 zero pairs, and must match the item's personal/group ownership class. One byte
 packs the two-bit inventory owner, two-bit recipient, and two-bit verb. Two
 more bytes store one four-bit head-kind ordinal per member; the unchanged base
-member records continue to store weapon, body, and charm. The canonical state
-uses 1,019 bytes; the final five envelope bytes must be zero, so alternate or
-partially written encodings are rejected.
+member records continue to store weapon, body, and charm.
+
+Version 16 appends one byte per member for an armed modifier ID, a 32-bit rest
+counter, and 16 fixed lifecycle slots. A nonempty lifecycle slot is four bytes:
+`(owner + 1, item + 1, remaining transform steps, repair progress)`. Records
+are owner/item sorted and unique, must refer to an existing personal stack,
+and must carry at least one nonzero counter. Empty records are all-zero and may
+only trail nonempty records. Transform and repair values are checked against
+the referenced item's authored family and bounds. The canonical state uses
+1,091 bytes; all final 957 envelope bytes must be zero.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. They consume no additional version-15 metadata and require no legacy
+state. They consume no additional version-16 metadata and require no legacy
 migration.
 
 The decoder dispatches only exact known layouts:
@@ -518,6 +568,8 @@ The decoder dispatches only exact known layouts:
 - v13: 1024-byte campaign state with movement mode and destination discovery
 - v14: 1024-byte campaign state with bounded personal and protected group goods
 - v15: 1024-byte campaign state with sparse goods and head equipment
+- v16: 2048-byte campaign state with item modifiers, lifecycle counters, and
+  rest progression
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -535,7 +587,8 @@ stable member order, using no more than four distinct stacks per member. V14
 preserves its exact eight-item group and per-member counts plus menu state. V1
 through v14 initialize every head slot empty; v15 is the first layout to store
 head equipment. V1 through v13 select a joined menu owner, the next joined
-recipient, and Use.
+recipient, and Use. V1 through v15 initialize all armed modifiers, transform
+deadlines, repair progress, and the rest counter to empty defaults.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -550,8 +603,8 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v14
-preserve their role-practice mask. Each v1-v14 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v15
+preserve their role-practice mask. Each v1-v15 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
@@ -563,7 +616,10 @@ active mount, an empty or out-of-range discovery mask, an unknown selected
 destination, and a travel menu whose token, threat, or return state is invalid.
 Version 15 additionally rejects sparse gaps, duplicate or descending item IDs,
 mismatched empty pairs, reserved packed-menu bits, invalid head ordinals, and
-equipment that violates its slot or member eligibility.
+equipment that violates its slot or member eligibility. Version 16 additionally
+rejects non-modifier selections, partial/gapped/duplicate lifecycle records,
+counters attached to the wrong family, out-of-range deadlines or progress, and
+nonzero expanded-envelope padding.
 
 Standard-attack presentation uses a canonical inactive state of zero remaining
 ticks and actor/target `-1`. An active pose lasts at most 12 fixed updates and
