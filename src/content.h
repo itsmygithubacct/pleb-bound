@@ -11,6 +11,10 @@
 #define PLEB_MAX_DIALOGUE_LINES 4
 #define PLEB_MAX_STORE_STOCK 8
 #define PLEB_MAX_SERVICE_HINTS 4
+#define PLEB_CAMPAIGN_MILESTONE_LIMIT 8
+#define PLEB_CAMPAIGN_FLAG_LIMIT 64
+#define PLEB_CAMPAIGN_VARIABLE_LIMIT 8
+#define PLEB_CAMPAIGN_INSTRUCTION_LIMIT 24
 
 typedef struct pleb_growth_curve {
     int base;
@@ -433,6 +437,78 @@ typedef struct pleb_object_def {
     int dialogue_count;
 } pleb_object_def;
 
+typedef enum pleb_campaign_opcode {
+    PLEB_CAMPAIGN_END = 0,
+    PLEB_CAMPAIGN_DIALOGUE,
+    PLEB_CAMPAIGN_CAMERA,
+    PLEB_CAMPAIGN_WAIT,
+    PLEB_CAMPAIGN_AUDIO,
+    PLEB_CAMPAIGN_EFFECT,
+    PLEB_CAMPAIGN_CINEMATIC,
+    PLEB_CAMPAIGN_JOIN_PARTY,
+    PLEB_CAMPAIGN_LEAVE_PARTY,
+    PLEB_CAMPAIGN_SET_FLAG,
+    PLEB_CAMPAIGN_CLEAR_FLAG,
+    PLEB_CAMPAIGN_SET_VARIABLE,
+    PLEB_CAMPAIGN_ADD_VARIABLE,
+    PLEB_CAMPAIGN_SET_STAGE,
+    PLEB_CAMPAIGN_MILESTONE,
+    PLEB_CAMPAIGN_DISCOVER_DESTINATION,
+    PLEB_CAMPAIGN_CHOICE,
+    PLEB_CAMPAIGN_GIVE_ITEM,
+    PLEB_CAMPAIGN_SET_CONDITION,
+    PLEB_CAMPAIGN_MOVE,
+    PLEB_CAMPAIGN_TRANSITION,
+    PLEB_CAMPAIGN_BATTLE,
+    PLEB_CAMPAIGN_GIVE_CASH,
+    PLEB_CAMPAIGN_COMPLETE,
+    PLEB_CAMPAIGN_OPCODE_COUNT
+} pleb_campaign_opcode;
+
+typedef enum pleb_campaign_effect {
+    PLEB_CAMPAIGN_EFFECT_NONE = 0,
+    PLEB_CAMPAIGN_EFFECT_FADE,
+    PLEB_CAMPAIGN_EFFECT_PULSE,
+    PLEB_CAMPAIGN_EFFECT_SHAKE,
+    PLEB_CAMPAIGN_EFFECT_COUNT
+} pleb_campaign_effect;
+
+typedef struct pleb_campaign_instruction {
+    pleb_campaign_opcode opcode;
+    int a;
+    int b;
+    int c;
+    const char *text;
+    const char *alternate;
+} pleb_campaign_instruction;
+
+typedef struct pleb_campaign_program_def {
+    const char *id;
+    bool skippable;
+    pleb_campaign_instruction
+        instructions[PLEB_CAMPAIGN_INSTRUCTION_LIMIT];
+    int instruction_count;
+} pleb_campaign_program_def;
+
+typedef struct pleb_campaign_milestone_def {
+    const char *id;
+    const char *name;
+    const char *objective;
+    uint32_t prerequisites;
+    int program;
+} pleb_campaign_milestone_def;
+
+typedef struct pleb_campaign_overlay_def {
+    const char *id;
+    int area;
+    int x;
+    int y;
+    char base_tile;
+    char tile;
+    uint32_t requires;
+    uint32_t forbids;
+} pleb_campaign_overlay_def;
+
 extern const pleb_area_def PLEB_AREAS[];
 extern const size_t PLEB_AREA_COUNT;
 extern const pleb_progression_def PLEB_PROGRESSION;
@@ -458,6 +534,16 @@ extern const pleb_hazard_def PLEB_HAZARDS[];
 extern const size_t PLEB_HAZARD_COUNT;
 extern const pleb_object_def PLEB_OBJECTS[];
 extern const size_t PLEB_OBJECT_COUNT;
+extern const char *const PLEB_CAMPAIGN_FLAGS[];
+extern const size_t PLEB_CAMPAIGN_FLAG_COUNT;
+extern const char *const PLEB_CAMPAIGN_VARIABLES[];
+extern const size_t PLEB_CAMPAIGN_VARIABLE_COUNT;
+extern const pleb_campaign_milestone_def PLEB_CAMPAIGN_MILESTONES[];
+extern const size_t PLEB_CAMPAIGN_MILESTONE_COUNT;
+extern const pleb_campaign_program_def PLEB_CAMPAIGN_PROGRAMS[];
+extern const size_t PLEB_CAMPAIGN_PROGRAM_COUNT;
+extern const pleb_campaign_overlay_def PLEB_CAMPAIGN_OVERLAYS[];
+extern const size_t PLEB_CAMPAIGN_OVERLAY_COUNT;
 extern const uint32_t PLEB_CONTENT_CRC;
 
 const pleb_area_def *pleb_area(int index);
@@ -480,6 +566,11 @@ const pleb_hazard_def *pleb_hazard_for_tile(char tile);
 const pleb_object_def *pleb_object(int index);
 int pleb_object_index(const char *id);
 int pleb_object_near(int area, int x, int y);
+const pleb_campaign_milestone_def *pleb_campaign_milestone(int index);
+int pleb_campaign_milestone_index(const char *id);
+const pleb_campaign_program_def *pleb_campaign_program(int index);
+int pleb_campaign_program_index(const char *id);
+const pleb_campaign_overlay_def *pleb_campaign_overlay(int index);
 int pleb_psi_for_member(int member, int ordinal);
 int pleb_psi_count_for_member(int member);
 const char *pleb_attack_kind_name(pleb_attack_kind kind);

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cinematics.h"
 #include "generated_campaign.h"
 
 static bool close_to(int left_x, int left_y, int right_x, int right_y)
@@ -175,6 +176,45 @@ int pleb_object_near(int area, int x, int y)
     return -1;
 }
 
+const pleb_campaign_milestone_def *pleb_campaign_milestone(int index)
+{
+    return index >= 0 &&
+           (size_t)index < PLEB_CAMPAIGN_MILESTONE_COUNT ?
+           &PLEB_CAMPAIGN_MILESTONES[index] : NULL;
+}
+
+int pleb_campaign_milestone_index(const char *id)
+{
+    size_t index;
+    if (!id) return -1;
+    for (index = 0u; index < PLEB_CAMPAIGN_MILESTONE_COUNT; ++index)
+        if (strcmp(PLEB_CAMPAIGN_MILESTONES[index].id, id) == 0)
+            return (int)index;
+    return -1;
+}
+
+const pleb_campaign_program_def *pleb_campaign_program(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_CAMPAIGN_PROGRAM_COUNT ?
+           &PLEB_CAMPAIGN_PROGRAMS[index] : NULL;
+}
+
+int pleb_campaign_program_index(const char *id)
+{
+    size_t index;
+    if (!id) return -1;
+    for (index = 0u; index < PLEB_CAMPAIGN_PROGRAM_COUNT; ++index)
+        if (strcmp(PLEB_CAMPAIGN_PROGRAMS[index].id, id) == 0)
+            return (int)index;
+    return -1;
+}
+
+const pleb_campaign_overlay_def *pleb_campaign_overlay(int index)
+{
+    return index >= 0 && (size_t)index < PLEB_CAMPAIGN_OVERLAY_COUNT ?
+           &PLEB_CAMPAIGN_OVERLAYS[index] : NULL;
+}
+
 int pleb_psi_for_member(int member, int ordinal)
 {
     size_t index;
@@ -241,7 +281,15 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
         PLEB_CONDITION_DATA_COUNT != (size_t)PLEB_CONDITION_COUNT ||
         PLEB_HAZARD_COUNT < 3u ||
-        PLEB_OBJECT_COUNT < 12u)
+        PLEB_OBJECT_COUNT < 12u ||
+        PLEB_CAMPAIGN_FLAG_COUNT > PLEB_CAMPAIGN_FLAG_LIMIT ||
+        PLEB_CAMPAIGN_VARIABLE_COUNT == 0u ||
+        PLEB_CAMPAIGN_VARIABLE_COUNT > PLEB_CAMPAIGN_VARIABLE_LIMIT ||
+        PLEB_CAMPAIGN_MILESTONE_COUNT !=
+            PLEB_CAMPAIGN_MILESTONE_LIMIT ||
+        PLEB_CAMPAIGN_PROGRAM_COUNT !=
+            PLEB_CAMPAIGN_MILESTONE_LIMIT ||
+        PLEB_CAMPAIGN_OVERLAY_COUNT == 0u)
         message = "compiled campaign is incomplete";
     for (index = 0u;
          !message && index < PLEB_CONDITION_DATA_COUNT;
@@ -1142,6 +1190,219 @@ bool pleb_content_validate(char *error, size_t error_size)
                     object->hint_count != 0)) {
             message = "non-service object has service metadata";
         }
+    }
+    {
+        uint32_t valid_milestones =
+            (UINT32_C(1) <<
+             (unsigned int)PLEB_CAMPAIGN_MILESTONE_COUNT) -
+            UINT32_C(1);
+        uint32_t resolved = UINT32_C(0);
+        bool progress = true;
+        for (index = 0u;
+             !message && index < PLEB_CAMPAIGN_MILESTONE_COUNT;
+             ++index) {
+            const pleb_campaign_milestone_def *milestone =
+                &PLEB_CAMPAIGN_MILESTONES[index];
+            if (!milestone->id || !milestone->name ||
+                !milestone->objective ||
+                milestone->program < 0 ||
+                (size_t)milestone->program >=
+                    PLEB_CAMPAIGN_PROGRAM_COUNT ||
+                (milestone->prerequisites & ~valid_milestones) !=
+                    UINT32_C(0) ||
+                (milestone->prerequisites &
+                 (UINT32_C(1) << (unsigned int)index)) != UINT32_C(0))
+                message = "compiled campaign milestone is invalid";
+        }
+        while (!message && progress && resolved != valid_milestones) {
+            progress = false;
+            for (index = 0u;
+                 index < PLEB_CAMPAIGN_MILESTONE_COUNT;
+                 ++index) {
+                uint32_t bit =
+                    UINT32_C(1) << (unsigned int)index;
+                if ((resolved & bit) == UINT32_C(0) &&
+                    (PLEB_CAMPAIGN_MILESTONES[index].prerequisites &
+                     ~resolved) == UINT32_C(0)) {
+                    resolved |= bit;
+                    progress = true;
+                }
+            }
+        }
+        if (!message && resolved != valid_milestones)
+            message = "compiled campaign milestone graph is cyclic";
+    }
+    for (index = 0u;
+         !message && index < PLEB_CAMPAIGN_PROGRAM_COUNT;
+         ++index) {
+        const pleb_campaign_program_def *program =
+            &PLEB_CAMPAIGN_PROGRAMS[index];
+        int instruction_index;
+        int milestone_count = 0;
+        bool has_battle = false;
+        if (!program->id || program->instruction_count < 1 ||
+            program->instruction_count >
+                PLEB_CAMPAIGN_INSTRUCTION_LIMIT ||
+            program->instructions[
+                program->instruction_count - 1].opcode !=
+                PLEB_CAMPAIGN_END)
+            message = "compiled campaign program is invalid";
+        for (instruction_index = 0;
+             !message &&
+             instruction_index < program->instruction_count;
+             ++instruction_index) {
+            const pleb_campaign_instruction *instruction =
+                &program->instructions[instruction_index];
+            if (instruction->opcode < PLEB_CAMPAIGN_END ||
+                instruction->opcode >= PLEB_CAMPAIGN_OPCODE_COUNT)
+                message = "compiled campaign opcode is invalid";
+            switch (instruction->opcode) {
+            case PLEB_CAMPAIGN_DIALOGUE:
+                if (!instruction->text || instruction->text[0] == '\0')
+                    message = "compiled campaign dialogue is invalid";
+                break;
+            case PLEB_CAMPAIGN_CAMERA:
+                if (instruction->a < -8 || instruction->a > 8 ||
+                    instruction->b < -8 || instruction->b > 8 ||
+                    instruction->c < 1 || instruction->c > 600)
+                    message = "compiled campaign camera is invalid";
+                break;
+            case PLEB_CAMPAIGN_WAIT:
+                if (instruction->a < 1 || instruction->a > 600)
+                    message = "compiled campaign wait is invalid";
+                break;
+            case PLEB_CAMPAIGN_AUDIO:
+                if (instruction->a < GAME_EVENT_NONE ||
+                    instruction->a > GAME_EVENT_INSTANT_VICTORY)
+                    message = "compiled campaign audio cue is invalid";
+                break;
+            case PLEB_CAMPAIGN_EFFECT:
+                if (instruction->a <= PLEB_CAMPAIGN_EFFECT_NONE ||
+                    instruction->a >= PLEB_CAMPAIGN_EFFECT_COUNT ||
+                    instruction->b < 1 || instruction->b > 600)
+                    message = "compiled campaign effect is invalid";
+                break;
+            case PLEB_CAMPAIGN_CINEMATIC:
+                if (instruction->a < 0 ||
+                    instruction->a >= GAME_CINEMATIC_COUNT)
+                    message = "compiled campaign cinematic is invalid";
+                break;
+            case PLEB_CAMPAIGN_JOIN_PARTY:
+            case PLEB_CAMPAIGN_LEAVE_PARTY:
+                if (instruction->a < 1 ||
+                    instruction->a >= PLEB_PARTY_COUNT)
+                    message = "compiled campaign party change is invalid";
+                break;
+            case PLEB_CAMPAIGN_SET_FLAG:
+            case PLEB_CAMPAIGN_CLEAR_FLAG:
+                if (instruction->a < 0 ||
+                    (size_t)instruction->a >=
+                        PLEB_CAMPAIGN_FLAG_COUNT)
+                    message = "compiled campaign flag is invalid";
+                break;
+            case PLEB_CAMPAIGN_SET_VARIABLE:
+            case PLEB_CAMPAIGN_ADD_VARIABLE:
+                if (instruction->a < 0 ||
+                    (size_t)instruction->a >=
+                        PLEB_CAMPAIGN_VARIABLE_COUNT ||
+                    instruction->b < -PLEB_MAX_CASH ||
+                    instruction->b > PLEB_MAX_CASH)
+                    message = "compiled campaign variable is invalid";
+                break;
+            case PLEB_CAMPAIGN_SET_STAGE:
+                if (instruction->a < 0 || instruction->a > 20)
+                    message = "compiled campaign stage is invalid";
+                break;
+            case PLEB_CAMPAIGN_MILESTONE:
+                milestone_count++;
+                if (instruction->a < 0 ||
+                    (size_t)instruction->a >=
+                        PLEB_CAMPAIGN_MILESTONE_COUNT)
+                    message = "compiled milestone opcode is invalid";
+                break;
+            case PLEB_CAMPAIGN_DISCOVER_DESTINATION:
+                if (!pleb_area(instruction->a))
+                    message = "compiled destination opcode is invalid";
+                break;
+            case PLEB_CAMPAIGN_CHOICE:
+                if (instruction->a < 0 ||
+                    (size_t)instruction->a >=
+                        PLEB_CAMPAIGN_VARIABLE_COUNT ||
+                    !instruction->text || !instruction->alternate)
+                    message = "compiled campaign choice is invalid";
+                break;
+            case PLEB_CAMPAIGN_GIVE_ITEM:
+                if (!pleb_item(instruction->a) ||
+                    instruction->b < 0 ||
+                    instruction->b >= PLEB_PARTY_COUNT)
+                    message = "compiled campaign item grant is invalid";
+                break;
+            case PLEB_CAMPAIGN_SET_CONDITION:
+                if (instruction->a < 0 ||
+                    instruction->a >= PLEB_PARTY_COUNT ||
+                    !pleb_condition_definition(
+                        (pleb_condition)instruction->b))
+                    message = "compiled condition opcode is invalid";
+                break;
+            case PLEB_CAMPAIGN_MOVE:
+                if (instruction->a < 0 ||
+                    instruction->a >= GAME_WORLD_COLUMNS ||
+                    instruction->b < 0 ||
+                    instruction->b >= GAME_WORLD_ROWS)
+                    message = "compiled campaign move is invalid";
+                break;
+            case PLEB_CAMPAIGN_TRANSITION:
+                if (!pleb_area(instruction->a) ||
+                    instruction->b < 0 ||
+                    instruction->b >= GAME_WORLD_COLUMNS ||
+                    instruction->c < 0 ||
+                    instruction->c >= GAME_WORLD_ROWS ||
+                    PLEB_AREAS[instruction->a]
+                        .tiles[instruction->c][instruction->b] != '.')
+                    message = "compiled campaign transition is invalid";
+                break;
+            case PLEB_CAMPAIGN_BATTLE:
+                has_battle = true;
+                if (!pleb_group(instruction->a) ||
+                    PLEB_GROUPS[instruction->a].boss)
+                    message = "compiled campaign battle is invalid";
+                break;
+            case PLEB_CAMPAIGN_GIVE_CASH:
+                if (instruction->a < 1 ||
+                    instruction->a > PLEB_MAX_CASH)
+                    message = "compiled campaign cash grant is invalid";
+                break;
+            case PLEB_CAMPAIGN_COMPLETE:
+            case PLEB_CAMPAIGN_END:
+            case PLEB_CAMPAIGN_OPCODE_COUNT:
+                break;
+            }
+        }
+        if (!message &&
+            (milestone_count != 1 || (has_battle && program->skippable)))
+            message = "compiled campaign program contract is invalid";
+    }
+    for (index = 0u;
+         !message && index < PLEB_CAMPAIGN_OVERLAY_COUNT;
+         ++index) {
+        const pleb_campaign_overlay_def *overlay =
+            &PLEB_CAMPAIGN_OVERLAYS[index];
+        const pleb_area_def *area = pleb_area(overlay->area);
+        uint32_t valid =
+            (UINT32_C(1) <<
+             (unsigned int)PLEB_CAMPAIGN_MILESTONE_COUNT) -
+            UINT32_C(1);
+        if (!overlay->id || !area ||
+            overlay->x < 0 || overlay->x >= GAME_WORLD_COLUMNS ||
+            overlay->y < 0 || overlay->y >= GAME_WORLD_ROWS ||
+            area->tiles[overlay->y][overlay->x] !=
+                overlay->base_tile ||
+            (overlay->tile != 'X' && overlay->tile != '=') ||
+            overlay->requires == UINT32_C(0) ||
+            (overlay->requires & ~valid) != UINT32_C(0) ||
+            (overlay->forbids & ~valid) != UINT32_C(0) ||
+            (overlay->requires & overlay->forbids) != UINT32_C(0))
+            message = "compiled campaign overlay is invalid";
     }
     if (message && error && error_size)
         (void)snprintf(error, error_size, "%s", message);

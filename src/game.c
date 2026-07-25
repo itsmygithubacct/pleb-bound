@@ -81,6 +81,12 @@
 #define GAME_V17_STORAGE_BYTES (PLEB_STORAGE_SLOTS * 4u)
 #define GAME_V17_USED_BYTES \
     (GAME_V16_USED_BYTES + 11u * 4u + GAME_V17_STORAGE_BYTES)
+#define GAME_V18_VERSION UINT32_C(18)
+#define GAME_V18_CAMPAIGN_FIELDS 13u
+#define GAME_V18_USED_BYTES \
+    (GAME_V17_USED_BYTES + \
+     GAME_CAMPAIGN_VARIABLE_SLOTS * 4u + \
+     GAME_V18_CAMPAIGN_FIELDS * 4u)
 #define GAME_MODERN_PARTY_OFFSET 192u
 #define GAME_MODERN_MEMBER_BYTES 52u
 #define GAME_MODERN_MEMBER_XP_OFFSET 16u
@@ -220,14 +226,28 @@
 #define GAME_REPLAY_CONDITION_SAVE UINT32_C(256)
 #define GAME_REPLAY_CONDITION_VITAL UINT32_C(512)
 #define GAME_REPLAY_CONDITION_ALL UINT32_C(1023)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_DIALOGUE UINT32_C(1)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_WAIT UINT32_C(2)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_CHOICE UINT32_C(4)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_CINEMATIC UINT32_C(8)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_BATTLE UINT32_C(16)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_SEPARATION UINT32_C(32)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_COMPLETE UINT32_C(64)
+#define GAME_REPLAY_CAMPAIGN_BOUNDARY_ALL UINT32_C(127)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
-    (uint32_t)GAME_SAVE_VERSION == GAME_V17_VERSION,
-    "current save version must match the v17 codec");
+    (uint32_t)GAME_SAVE_VERSION == GAME_V18_VERSION,
+    "current save version must match the v18 codec");
 _Static_assert(
     GAME_V17_USED_BYTES <= GAME_SAVE_BYTES,
     "v17 save metadata must fit the fixed save payload");
+_Static_assert(
+    GAME_V18_USED_BYTES <= GAME_SAVE_BYTES,
+    "v18 save metadata must fit the fixed save payload");
+_Static_assert(
+    GAME_CAMPAIGN_VARIABLE_SLOTS == PLEB_CAMPAIGN_VARIABLE_LIMIT,
+    "campaign variable save slots must match the content ABI");
 _Static_assert(
     GAME_V15_USED_BYTES <= GAME_V15_BYTES,
     "v15 save metadata must fit its legacy payload");
@@ -284,6 +304,7 @@ static void select_default_role_target(
 static void select_auto_role_technique(
     game_state *game, int actor_index);
 static game_event confirm_role_technique(game_state *game);
+static game_event continue_campaign(game_state *game);
 
 static bool mode_is_battle(game_mode mode)
 {
@@ -1372,12 +1393,34 @@ static bool area_world_grid_init(int area_index, kilix_world_grid *grid)
                area_cell_walkable, NULL, NULL) == KILIX_WORLD_OK;
 }
 
-static bool tile_walkable_in_area(int area_index, int x, int y)
+char game_world_tile(const game_state *game, int area_index, int x, int y)
 {
-    kilix_world_grid grid;
-    return area_world_grid_init(area_index, &grid) &&
-           kilix_world_cell_walkable(
-               &grid, (kilix_world_cell){(int32_t)x, (int32_t)y});
+    const pleb_area_def *area = pleb_area(area_index);
+    char tile;
+    size_t index;
+    if (!area || x < 0 || x >= GAME_WORLD_COLUMNS ||
+        y < 0 || y >= GAME_WORLD_ROWS)
+        return '\0';
+    tile = area->tiles[y][x];
+    if (!game) return tile;
+    for (index = 0u; index < PLEB_CAMPAIGN_OVERLAY_COUNT; ++index) {
+        const pleb_campaign_overlay_def *overlay =
+            &PLEB_CAMPAIGN_OVERLAYS[index];
+        if (overlay->area == area_index &&
+            overlay->x == x && overlay->y == y &&
+            (game->milestone_flags & overlay->requires) ==
+                overlay->requires &&
+            (game->milestone_flags & overlay->forbids) == UINT32_C(0))
+            tile = overlay->tile;
+    }
+    return tile;
+}
+
+static bool tile_walkable_for_game(
+    const game_state *game, int area_index, int x, int y)
+{
+    char tile = game_world_tile(game, area_index, x, y);
+    return tile != '\0' && tile != '#' && tile != '~' && tile != 'X';
 }
 
 static const pleb_hazard_def *field_hazard_at(
@@ -1473,7 +1516,7 @@ static void rejoin_followers(game_state *game)
 static bool relocate_party(game_state *game, int area_index, int x, int y)
 {
     if (!game || !pleb_area(area_index) ||
-        !tile_walkable_in_area(area_index, x, y))
+        !tile_walkable_for_game(game, area_index, x, y))
         return false;
     game->area = area_index;
     game->player_x = x;
@@ -1596,7 +1639,8 @@ static bool follower_train_valid(const game_state *game)
                 return false;
             continue;
         }
-        if (!tile_walkable_in_area(game->area, follower->x, follower->y))
+        if (!tile_walkable_for_game(
+                game, game->area, follower->x, follower->y))
             return false;
         if (slot == PLEB_ROLE_KID) {
             if (follower->x != leader.x || follower->y != leader.y ||
@@ -1654,8 +1698,9 @@ static bool field_enemy_active(const pleb_field_enemy_state *field)
     return field && field->mode != PLEB_FIELD_DESPAWN;
 }
 
-static bool field_cells_visible(int area_index, int start_x, int start_y,
-                                int end_x, int end_y)
+static bool field_cells_visible(
+    const game_state *game, int area_index, int start_x, int start_y,
+    int end_x, int end_y)
 {
     int delta_x = start_x < end_x ? end_x - start_x : start_x - end_x;
     int step_x = start_x < end_x ? 1 : -1;
@@ -1677,7 +1722,7 @@ static bool field_cells_visible(int area_index, int start_x, int start_y,
             y += step_y;
         }
         if (x == end_x && y == end_y) return true;
-        if (!tile_walkable_in_area(area_index, x, y) ||
+        if (!tile_walkable_for_game(game, area_index, x, y) ||
             field_cell_reserved(area_index, x, y))
             return false;
     }
@@ -1698,9 +1743,9 @@ static bool field_join_geometry(const game_state *game, int source_index,
     return field_distance(
                source_state->x, source_state->y,
                candidate_state->x, candidate_state->y) <=
-               PLEB_FIELD_JOIN_RADIUS &&
+           PLEB_FIELD_JOIN_RADIUS &&
            field_cells_visible(
-               source->area, source_state->x, source_state->y,
+               game, source->area, source_state->x, source_state->y,
                candidate_state->x, candidate_state->y);
 }
 
@@ -1754,7 +1799,9 @@ static bool field_navigation_walkable(void *context, kilix_world_cell cell)
     if (!navigation || !navigation->game) return false;
     definition = pleb_field_enemy(navigation->field_index);
     if (!definition ||
-        !tile_walkable_in_area(definition->area, (int)cell.x, (int)cell.y))
+        !tile_walkable_for_game(
+            navigation->game, definition->area,
+            (int)cell.x, (int)cell.y))
         return false;
     if (field_hazard_at(
             definition->area, (int)cell.x, (int)cell.y))
@@ -2139,7 +2186,7 @@ static bool field_neighbor_available(const game_state *game, int field_index,
 {
     const pleb_field_enemy_def *definition = pleb_field_enemy(field_index);
     return definition &&
-           tile_walkable_in_area(definition->area, x, y) &&
+           tile_walkable_for_game(game, definition->area, x, y) &&
            !field_hazard_at(definition->area, x, y) &&
            !field_cell_reserved(definition->area, x, y) &&
            field_enemy_at(game, definition->area, x, y, field_index) < 0 &&
@@ -2722,6 +2769,15 @@ static void recover_party(game_state *game)
         game->mode == GAME_MODE_ENCOUNTER || !party_conscious(game);
     int lost_cash = defeated ? game->cash / 2 : 0;
     int index;
+    if (defeated && game->campaign_program >= 0 &&
+        game->campaign_pc > 0) {
+        const pleb_campaign_program_def *program =
+            pleb_campaign_program(game->campaign_program);
+        if (program && game->campaign_pc <= program->instruction_count &&
+            program->instructions[
+                game->campaign_pc - 1].opcode == PLEB_CAMPAIGN_BATTLE)
+            game->campaign_pc--;
+    }
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         pleb_party_member *member = &game->party[index];
         if ((game->joined_mask &
@@ -2754,8 +2810,8 @@ static void recover_party(game_state *game)
     }
     area = pleb_area(game->checkpoint_area);
     if (area &&
-        tile_walkable_in_area(
-            game->checkpoint_area,
+        tile_walkable_for_game(
+            game, game->checkpoint_area,
             game->checkpoint_x, game->checkpoint_y))
         (void)transition_party(
             game, game->checkpoint_area,
@@ -2777,6 +2833,12 @@ static void recover_party(game_state *game)
             lost_cash);
     else
         set_message(game, "The party regroups at its last safe checkpoint.");
+    if (defeated && game->campaign_program >= 0) {
+        game->mode = GAME_MODE_CAMPAIGN;
+        set_message(
+            game,
+            "The party regroups. Enter retries the unfinished event battle.");
+    }
 }
 
 static bool story_flag_is_set(const game_state *game, int flag)
@@ -3001,7 +3063,428 @@ static game_event complete_battle(game_state *game)
                        xp, cash,
                        PLEB_PROGRESSION.unconscious_xp_percent,
                        PLEB_PROGRESSION.catch_up_xp_percent);
+    if (game->campaign_program >= 0) {
+        game_event event = continue_campaign(game);
+        return event == GAME_EVENT_NONE ? GAME_EVENT_VICTORY : event;
+    }
     return GAME_EVENT_VICTORY;
+}
+
+static uint32_t campaign_milestone_mask_all(void)
+{
+    return (UINT32_C(1) <<
+            (unsigned int)PLEB_CAMPAIGN_MILESTONE_COUNT) -
+           UINT32_C(1);
+}
+
+int game_campaign_next_milestone(const game_state *game)
+{
+    size_t index;
+    if (!game) return -1;
+    for (index = 0u; index < PLEB_CAMPAIGN_MILESTONE_COUNT; ++index) {
+        const pleb_campaign_milestone_def *milestone =
+            &PLEB_CAMPAIGN_MILESTONES[index];
+        uint32_t bit = UINT32_C(1) << (unsigned int)index;
+        if ((game->milestone_flags & bit) == UINT32_C(0) &&
+            (game->milestone_flags & milestone->prerequisites) ==
+                milestone->prerequisites)
+            return (int)index;
+    }
+    return -1;
+}
+
+const char *game_campaign_objective(const game_state *game)
+{
+    int index = game_campaign_next_milestone(game);
+    const pleb_campaign_milestone_def *milestone =
+        pleb_campaign_milestone(index);
+    if (milestone) return milestone->objective;
+    return game && game->campaign_complete ?
+        "The route is complete. The neighborhood remains explorable." :
+        "No reachable objective is available.";
+}
+
+static bool campaign_story_action(
+    game_state *game, kilix_story_action_op opcode, int index, int value)
+{
+    kilix_story_action action;
+    kilix_story_state story;
+    if (!game || index < 0) return false;
+    if (kilix_story_state_bind(
+            &story, &game->story_flags, 1u,
+            game->campaign_variables,
+            PLEB_CAMPAIGN_VARIABLE_COUNT) != KILIX_STORY_OK)
+        return false;
+    action.op = opcode;
+    action.index = (uint32_t)index;
+    action.value = (int32_t)value;
+    return kilix_story_apply_actions(&story, &action, 1u) ==
+           KILIX_STORY_OK;
+}
+
+static bool campaign_give_item(
+    game_state *game, int item, int preferred_actor)
+{
+    int recipient;
+    int selected;
+    if (!game || !pleb_item(item) ||
+        preferred_actor < 0 ||
+        preferred_actor >= PLEB_PARTY_COUNT)
+        return false;
+    if (inventory_item_group_owned(item)) {
+        if (inventory_add(game, preferred_actor, item, 1))
+            return true;
+        return game_inventory_quantity(
+                   game, preferred_actor, item) > 0;
+    }
+    recipient = inventory_recipient(
+        game, preferred_actor, item, 1);
+    if (recipient >= 0)
+        return inventory_add(game, recipient, item, 1);
+    recipient =
+        (game->joined_mask &
+         (UINT32_C(1) <<
+          (unsigned int)preferred_actor)) != UINT32_C(0) ?
+        preferred_actor : first_joined(game);
+    if (recipient < 0) return false;
+    selected = game->selected_item;
+    if (selected < 0 || selected >= PLEB_INVENTORY_COUNT ||
+        game->personal_inventory[recipient][selected] < 1) {
+        for (selected = 0;
+             selected < PLEB_INVENTORY_COUNT;
+             ++selected)
+            if (game->personal_inventory[recipient][selected] > 0)
+                break;
+        if (selected >= PLEB_INVENTORY_COUNT) return false;
+    }
+    game->selected_party = recipient;
+    game->selected_item = selected;
+    game->inventory_owner = recipient;
+    game->inventory_target = next_joined(game, recipient, 1);
+    game->inventory_verb = PLEB_INVENTORY_USE;
+    game->return_mode = GAME_MODE_CAMPAIGN;
+    game->mode = GAME_MODE_INVENTORY;
+    set_message(
+        game,
+        "Campaign delivery needs room. Use or drop one stack, then close.");
+    return false;
+}
+
+static bool apply_campaign_mutation(
+    game_state *game, const pleb_campaign_instruction *instruction)
+{
+    const pleb_campaign_milestone_def *milestone;
+    uint32_t bit;
+    int destination;
+    if (!game || !instruction) return false;
+    switch (instruction->opcode) {
+    case PLEB_CAMPAIGN_JOIN_PARTY:
+        return game_party_join(game, instruction->a);
+    case PLEB_CAMPAIGN_LEAVE_PARTY:
+        return game_party_leave(game, instruction->a);
+    case PLEB_CAMPAIGN_SET_FLAG:
+        return campaign_story_action(
+            game, KILIX_STORY_ACTION_SET_FLAG,
+            instruction->a, 0);
+    case PLEB_CAMPAIGN_CLEAR_FLAG:
+        return campaign_story_action(
+            game, KILIX_STORY_ACTION_CLEAR_FLAG,
+            instruction->a, 0);
+    case PLEB_CAMPAIGN_SET_VARIABLE:
+        return campaign_story_action(
+            game, KILIX_STORY_ACTION_SET_COUNTER,
+            instruction->a, instruction->b);
+    case PLEB_CAMPAIGN_ADD_VARIABLE:
+        return campaign_story_action(
+            game, KILIX_STORY_ACTION_ADD_COUNTER,
+            instruction->a, instruction->b);
+    case PLEB_CAMPAIGN_SET_STAGE:
+        if (instruction->a > game->story_stage) {
+            game->story_stage = instruction->a;
+            refresh_party_psi(game);
+        }
+        return true;
+    case PLEB_CAMPAIGN_MILESTONE:
+        milestone = pleb_campaign_milestone(instruction->a);
+        if (!milestone ||
+            milestone->program != game->campaign_program ||
+            (game->milestone_flags & milestone->prerequisites) !=
+                milestone->prerequisites)
+            return false;
+        bit = UINT32_C(1) << (unsigned int)instruction->a;
+        game->milestone_flags |= bit;
+        return true;
+    case PLEB_CAMPAIGN_DISCOVER_DESTINATION:
+        destination = instruction->a;
+        if (!pleb_area(destination) || destination < 0 ||
+            destination >= 32)
+            return false;
+        game->known_destinations |=
+            UINT32_C(1) << (unsigned int)destination;
+        if (!game_destination_known(game, game->selected_destination))
+            game->selected_destination = destination;
+        return true;
+    case PLEB_CAMPAIGN_GIVE_ITEM:
+        return campaign_give_item(
+            game, instruction->a, instruction->b);
+    case PLEB_CAMPAIGN_SET_CONDITION:
+        if (instruction->a < 0 ||
+            instruction->a >= PLEB_PARTY_COUNT ||
+            !pleb_condition_definition(
+                (pleb_condition)instruction->b))
+            return false;
+        game->party[instruction->a].condition =
+            (pleb_condition)instruction->b;
+        return true;
+    case PLEB_CAMPAIGN_MOVE:
+        if (!tile_walkable_for_game(
+                game, game->area, instruction->a, instruction->b))
+            return false;
+        game->player_x = instruction->a;
+        game->player_y = instruction->b;
+        rejoin_followers(game);
+        return true;
+    case PLEB_CAMPAIGN_TRANSITION:
+        return transition_party(
+            game, instruction->a, instruction->b, instruction->c);
+    case PLEB_CAMPAIGN_GIVE_CASH:
+        game->cash = capped_add(
+            game->cash, instruction->a, PLEB_MAX_CASH);
+        return true;
+    case PLEB_CAMPAIGN_COMPLETE:
+        if (game->milestone_flags != campaign_milestone_mask_all())
+            return false;
+        game->campaign_complete = true;
+        return true;
+    case PLEB_CAMPAIGN_DIALOGUE:
+    case PLEB_CAMPAIGN_CAMERA:
+    case PLEB_CAMPAIGN_WAIT:
+    case PLEB_CAMPAIGN_AUDIO:
+    case PLEB_CAMPAIGN_EFFECT:
+    case PLEB_CAMPAIGN_CINEMATIC:
+    case PLEB_CAMPAIGN_CHOICE:
+    case PLEB_CAMPAIGN_BATTLE:
+    case PLEB_CAMPAIGN_END:
+    case PLEB_CAMPAIGN_OPCODE_COUNT:
+        return true;
+    }
+    return false;
+}
+
+static void finish_campaign_program(game_state *game)
+{
+    int completed_program;
+    if (!game) return;
+    completed_program = game->campaign_program;
+    if (completed_program >= 0 && completed_program < 64)
+        game->campaign_seen |=
+            UINT64_C(1) << (unsigned int)completed_program;
+    game->campaign_program = -1;
+    game->campaign_pc = 0;
+    game->campaign_wait_ticks = 0;
+    game->campaign_choice = 0;
+    game->cinematic_index = -1;
+    game->mode = game->campaign_complete ?
+        GAME_MODE_COMPLETE : GAME_MODE_WORLD;
+    game->return_mode = GAME_MODE_WORLD;
+    if (game->campaign_complete)
+        set_message(
+            game,
+            "The listening route remains open. Enter recalls each scene.");
+    else
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "MILESTONE COMPLETE // %s",
+            game_campaign_objective(game));
+}
+
+static game_event continue_campaign(game_state *game)
+{
+    const pleb_campaign_program_def *program;
+    game_event pending_event = GAME_EVENT_NONE;
+    if (!game) return GAME_EVENT_NONE;
+    program = pleb_campaign_program(game->campaign_program);
+    if (!program) return GAME_EVENT_ERROR;
+    while (game->campaign_pc >= 0 &&
+           game->campaign_pc < program->instruction_count) {
+        const pleb_campaign_instruction *instruction =
+            &program->instructions[game->campaign_pc];
+        uint64_t program_bit =
+            UINT64_C(1) << (unsigned int)game->campaign_program;
+        switch (instruction->opcode) {
+        case PLEB_CAMPAIGN_DIALOGUE:
+            game->campaign_pc++;
+            game->campaign_seen |= program_bit;
+            game->dialogue_object = -1;
+            game->dialogue_line = 0;
+            game->return_mode = GAME_MODE_CAMPAIGN;
+            game->mode = GAME_MODE_DIALOGUE;
+            set_message(game, instruction->text);
+            return GAME_EVENT_DIALOGUE;
+        case PLEB_CAMPAIGN_CAMERA:
+            if (game->reduced_motion) {
+                game->campaign_camera_x = 0;
+                game->campaign_camera_y = 0;
+                game->campaign_camera_ticks = 0;
+            } else {
+                game->campaign_camera_x = instruction->a;
+                game->campaign_camera_y = instruction->b;
+                game->campaign_camera_ticks = instruction->c;
+            }
+            game->campaign_pc++;
+            break;
+        case PLEB_CAMPAIGN_WAIT:
+            game->campaign_wait_ticks =
+                game->reduced_motion ? 1 : instruction->a;
+            game->campaign_pc++;
+            game->mode = GAME_MODE_CAMPAIGN;
+            return pending_event;
+        case PLEB_CAMPAIGN_AUDIO:
+            pending_event = (game_event)instruction->a;
+            game->campaign_pc++;
+            break;
+        case PLEB_CAMPAIGN_EFFECT:
+            game->campaign_effect = game->reduced_motion ?
+                PLEB_CAMPAIGN_EFFECT_NONE : instruction->a;
+            game->campaign_effect_ticks =
+                game->reduced_motion ? 0 : instruction->b;
+            game->campaign_pc++;
+            break;
+        case PLEB_CAMPAIGN_CINEMATIC:
+            game->campaign_pc++;
+            game->campaign_seen |= program_bit;
+            game->cinematic_index = instruction->a;
+            game->cinematic_flags |=
+                UINT32_C(1) << (unsigned int)instruction->a;
+            game->mode = GAME_MODE_CINEMATIC;
+            return pending_event != GAME_EVENT_NONE ?
+                pending_event : GAME_EVENT_CONFIRM;
+        case PLEB_CAMPAIGN_CHOICE:
+            game->campaign_choice = 0;
+            game->campaign_seen |= program_bit;
+            game->mode = GAME_MODE_CAMPAIGN;
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "> %s     %s", instruction->text,
+                instruction->alternate);
+            return pending_event;
+        case PLEB_CAMPAIGN_BATTLE:
+            game->campaign_pc++;
+            game->mode = GAME_MODE_WORLD;
+            return game_begin_group(game, instruction->a, -1);
+        case PLEB_CAMPAIGN_END:
+            game->campaign_pc++;
+            finish_campaign_program(game);
+            return pending_event;
+        case PLEB_CAMPAIGN_JOIN_PARTY:
+        case PLEB_CAMPAIGN_LEAVE_PARTY:
+        case PLEB_CAMPAIGN_SET_FLAG:
+        case PLEB_CAMPAIGN_CLEAR_FLAG:
+        case PLEB_CAMPAIGN_SET_VARIABLE:
+        case PLEB_CAMPAIGN_ADD_VARIABLE:
+        case PLEB_CAMPAIGN_SET_STAGE:
+        case PLEB_CAMPAIGN_MILESTONE:
+        case PLEB_CAMPAIGN_DISCOVER_DESTINATION:
+        case PLEB_CAMPAIGN_GIVE_ITEM:
+        case PLEB_CAMPAIGN_SET_CONDITION:
+        case PLEB_CAMPAIGN_MOVE:
+        case PLEB_CAMPAIGN_TRANSITION:
+        case PLEB_CAMPAIGN_GIVE_CASH:
+        case PLEB_CAMPAIGN_COMPLETE:
+            if (!apply_campaign_mutation(game, instruction)) {
+                if (game->mode == GAME_MODE_INVENTORY)
+                    return GAME_EVENT_CONFIRM;
+                game->mode = GAME_MODE_CAMPAIGN;
+                set_message(
+                    game,
+                    "The event paused because its next state is not safe.");
+                return GAME_EVENT_ERROR;
+            }
+            game->campaign_pc++;
+            break;
+        case PLEB_CAMPAIGN_OPCODE_COUNT:
+            return GAME_EVENT_ERROR;
+        }
+    }
+    return GAME_EVENT_ERROR;
+}
+
+bool game_campaign_start(game_state *game, int milestone_index)
+{
+    const pleb_campaign_milestone_def *milestone =
+        pleb_campaign_milestone(milestone_index);
+    uint32_t bit;
+    if (!game || !milestone || game->mode != GAME_MODE_WORLD ||
+        game->campaign_program >= 0)
+        return false;
+    bit = UINT32_C(1) << (unsigned int)milestone_index;
+    if ((game->milestone_flags & bit) != UINT32_C(0) ||
+        (game->milestone_flags & milestone->prerequisites) !=
+            milestone->prerequisites)
+        return false;
+    dismount_party(game);
+    game->campaign_program = milestone->program;
+    game->campaign_pc = 0;
+    game->campaign_wait_ticks = 0;
+    game->campaign_choice = 0;
+    game->mode = GAME_MODE_CAMPAIGN;
+    game->return_mode = GAME_MODE_WORLD;
+    (void)continue_campaign(game);
+    return true;
+}
+
+game_event game_campaign_skip(game_state *game)
+{
+    const pleb_campaign_program_def *program;
+    game_state staged;
+    int pc;
+    if (!game) return GAME_EVENT_NONE;
+    program = pleb_campaign_program(game->campaign_program);
+    if (!program || !program->skippable ||
+        game->campaign_program < 0 || game->campaign_program >= 64 ||
+        (game->campaign_seen &
+         (UINT64_C(1) <<
+          (unsigned int)game->campaign_program)) == UINT64_C(0))
+        return GAME_EVENT_ERROR;
+    staged = *game;
+    for (pc = staged.campaign_pc;
+         pc < program->instruction_count; ++pc) {
+        const pleb_campaign_instruction *instruction =
+            &program->instructions[pc];
+        if (instruction->opcode == PLEB_CAMPAIGN_BATTLE)
+            return GAME_EVENT_ERROR;
+        if (instruction->opcode == PLEB_CAMPAIGN_CHOICE) {
+            if (!campaign_story_action(
+                    &staged, KILIX_STORY_ACTION_SET_COUNTER,
+                    instruction->a,
+                    staged.campaign_choice == 0 ?
+                        instruction->b : instruction->c))
+                return GAME_EVENT_ERROR;
+        } else if (
+            instruction->opcode == PLEB_CAMPAIGN_JOIN_PARTY ||
+            instruction->opcode == PLEB_CAMPAIGN_LEAVE_PARTY ||
+            instruction->opcode == PLEB_CAMPAIGN_SET_FLAG ||
+            instruction->opcode == PLEB_CAMPAIGN_CLEAR_FLAG ||
+            instruction->opcode == PLEB_CAMPAIGN_SET_VARIABLE ||
+            instruction->opcode == PLEB_CAMPAIGN_ADD_VARIABLE ||
+            instruction->opcode == PLEB_CAMPAIGN_SET_STAGE ||
+            instruction->opcode == PLEB_CAMPAIGN_MILESTONE ||
+            instruction->opcode == PLEB_CAMPAIGN_DISCOVER_DESTINATION ||
+            instruction->opcode == PLEB_CAMPAIGN_GIVE_ITEM ||
+            instruction->opcode == PLEB_CAMPAIGN_SET_CONDITION ||
+            instruction->opcode == PLEB_CAMPAIGN_MOVE ||
+            instruction->opcode == PLEB_CAMPAIGN_TRANSITION ||
+            instruction->opcode == PLEB_CAMPAIGN_GIVE_CASH ||
+            instruction->opcode == PLEB_CAMPAIGN_COMPLETE) {
+            if (!apply_campaign_mutation(&staged, instruction))
+                return GAME_EVENT_ERROR;
+        }
+    }
+    staged.campaign_pc = program->instruction_count;
+    finish_campaign_program(&staged);
+    staged.event_serial++;
+    *game = staged;
+    return GAME_EVENT_CONFIRM;
 }
 
 static int conscious_target_by_roll(const game_state *game, uint32_t roll)
@@ -3772,6 +4255,7 @@ void game_init(game_state *game)
     game->encounter_group = -1;
     game->dialogue_object = -1;
     game->cinematic_index = -1;
+    game->campaign_program = -1;
     game->scripted_battle_object = -1;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index)
         game->selected_modifier[index] = -1;
@@ -3821,6 +4305,24 @@ void game_update(game_state *game)
             clear_enemy_attack(game);
     }
     if (game->transition_ticks > 0) game->transition_ticks--;
+    if (game->campaign_camera_ticks > 0) {
+        game->campaign_camera_ticks--;
+        if (game->campaign_camera_ticks == 0) {
+            game->campaign_camera_x = 0;
+            game->campaign_camera_y = 0;
+        }
+    }
+    if (game->campaign_effect_ticks > 0) {
+        game->campaign_effect_ticks--;
+        if (game->campaign_effect_ticks == 0)
+            game->campaign_effect = PLEB_CAMPAIGN_EFFECT_NONE;
+    }
+    if (game->mode == GAME_MODE_CAMPAIGN &&
+        game->campaign_wait_ticks > 0) {
+        game->campaign_wait_ticks--;
+        if (game->campaign_wait_ticks == 0)
+            (void)continue_campaign(game);
+    }
     if (game->walk_ticks > 0u) {
         game->walk_ticks--;
         game->walk_phase++;
@@ -4218,7 +4720,7 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     if (!area) return GAME_EVENT_NONE;
     next_x = game->player_x + dx;
     next_y = game->player_y + dy;
-    if (!tile_walkable_in_area(game->area, next_x, next_y)) {
+    if (!tile_walkable_for_game(game, game->area, next_x, next_y)) {
         set_message(
             game, control_disrupted ?
             "DIZZY turns that step into extremely normal architecture." :
@@ -4255,7 +4757,7 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     transformed =
         advance_item_transformations(game, true) > 0;
     condition_event = apply_field_condition_ticks(game);
-    tile = area->tiles[next_y][next_x];
+    tile = game_world_tile(game, game->area, next_x, next_y);
     hazard = field_hazard_at(game->area, next_x, next_y);
     hazard_event = apply_field_hazard(game, hazard);
     if (hazard_event == GAME_EVENT_NONE &&
@@ -6387,6 +6889,10 @@ static const char *objective_hint(const game_state *game)
 {
     size_t object_index;
     if (!game) return "The objective signal is unavailable.";
+    if (game->campaign_program >= 0 ||
+        game->milestone_flags != UINT32_C(0) ||
+        game->story_stage >= 6)
+        return game_campaign_objective(game);
     for (object_index = 0u;
          object_index < PLEB_OBJECT_COUNT; ++object_index) {
         const pleb_object_def *object = &PLEB_OBJECTS[object_index];
@@ -7023,9 +7529,9 @@ static game_event resolve_object(game_state *game, int object_index)
     }
     if (object->script == PLEB_SCRIPT_DOOR) {
         const pleb_area_def *area = pleb_area(object->target_area);
-        if (!area || !tile_walkable_in_area(object->target_area,
-                                            object->target_x,
-                                            object->target_y)) {
+        if (!area || !tile_walkable_for_game(
+                game, object->target_area,
+                object->target_x, object->target_y)) {
             set_message(game, "That door leads to invalid municipal planning.");
             return GAME_EVENT_ERROR;
         }
@@ -7128,10 +7634,13 @@ static game_event resolve_object(game_state *game, int object_index)
         return GAME_EVENT_STRANGE;
     }
     if (object->script == PLEB_SCRIPT_ENDING) {
-        game->campaign_complete = true;
-        game->mode = GAME_MODE_COMPLETE;
-        set_message(game, "THE END? The mailboxes have filed an appeal.");
-        return GAME_EVENT_VICTORY;
+        int milestone = game_campaign_next_milestone(game);
+        if (milestone >= 0 && game_campaign_start(game, milestone))
+            return GAME_EVENT_DIALOGUE;
+        set_message(
+            game,
+            "The finale remains gated until every reachable milestone closes.");
+        return GAME_EVENT_ERROR;
     }
     if (object->script == PLEB_SCRIPT_ARC && reward)
         (void)snprintf(
@@ -7417,6 +7926,32 @@ game_event game_action(game_state *game)
         return resolve_service_action(game);
     if (game->mode == GAME_MODE_POWER)
         return use_field_power(game);
+    if (game->mode == GAME_MODE_CINEMATIC) {
+        game->cinematic_index = -1;
+        game->mode = GAME_MODE_CAMPAIGN;
+        return continue_campaign(game);
+    }
+    if (game->mode == GAME_MODE_CAMPAIGN) {
+        const pleb_campaign_program_def *program =
+            pleb_campaign_program(game->campaign_program);
+        if (game->campaign_wait_ticks > 0)
+            return GAME_EVENT_NONE;
+        if (program && game->campaign_pc >= 0 &&
+            game->campaign_pc < program->instruction_count) {
+            const pleb_campaign_instruction *instruction =
+                &program->instructions[game->campaign_pc];
+            if (instruction->opcode == PLEB_CAMPAIGN_CHOICE) {
+                int value = game->campaign_choice == 0 ?
+                    instruction->b : instruction->c;
+                if (!campaign_story_action(
+                        game, KILIX_STORY_ACTION_SET_COUNTER,
+                        instruction->a, value))
+                    return GAME_EVENT_ERROR;
+                game->campaign_pc++;
+            }
+        }
+        return continue_campaign(game);
+    }
     if (game->mode == GAME_MODE_COMPLETE) {
         const game_cinematic_def *cinematic;
         if (game->cinematic_index + 1 >= GAME_CINEMATIC_COUNT) {
@@ -7431,6 +7966,11 @@ game_event game_action(game_state *game)
         return GAME_EVENT_CONFIRM;
     }
     if (game->mode == GAME_MODE_DIALOGUE) {
+        if (game->campaign_program >= 0 &&
+            game->dialogue_object == -1) {
+            game->mode = GAME_MODE_CAMPAIGN;
+            return continue_campaign(game);
+        }
         object = pleb_object(game->dialogue_object);
         if (!object) {
             game->mode = GAME_MODE_WORLD;
@@ -7447,6 +7987,12 @@ game_event game_action(game_state *game)
                                     game->player_y);
     object = pleb_object(object_index);
     if (!object) {
+        int milestone = game_campaign_next_milestone(game);
+        if ((game->story_stage >= 6 ||
+             game->milestone_flags != UINT32_C(0)) &&
+            milestone >= 0 &&
+            game_campaign_start(game, milestone))
+            return GAME_EVENT_DIALOGUE;
         set_message(game, "Nobody nearby has useful gossip.");
         return GAME_EVENT_CONFIRM;
     }
@@ -8249,6 +8795,27 @@ game_event game_apply_control(game_state *game, pleb_control control)
         return game_power_move(game, dx, dy);
     if (game->mode == GAME_MODE_ROLE)
         return game_role_move(game, dx, dy);
+    if (game->mode == GAME_MODE_CAMPAIGN) {
+        const pleb_campaign_program_def *program =
+            pleb_campaign_program(game->campaign_program);
+        if (program && game->campaign_pc >= 0 &&
+            game->campaign_pc < program->instruction_count &&
+            program->instructions[game->campaign_pc].opcode ==
+                PLEB_CAMPAIGN_CHOICE && dx != 0) {
+            const pleb_campaign_instruction *instruction =
+                &program->instructions[game->campaign_pc];
+            game->campaign_choice = dx < 0 ? 0 : 1;
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%c %s     %c %s",
+                game->campaign_choice == 0 ? '>' : ' ',
+                instruction->text,
+                game->campaign_choice == 1 ? '>' : ' ',
+                instruction->alternate);
+            return GAME_EVENT_CONFIRM;
+        }
+        return GAME_EVENT_NONE;
+    }
     if (game->mode == GAME_MODE_ENCOUNTER) {
         if (dx != 0) return game_target_next(game, dx);
         if (dy != 0) return game_cycle_psi(game, dy);
@@ -8329,6 +8896,8 @@ game_event game_back(game_state *game)
 {
     if (!game) return GAME_EVENT_NONE;
     if (game->mode == GAME_MODE_DIALOGUE) {
+        if (game->campaign_program >= 0)
+            return game_campaign_skip(game);
         game->mode = game->return_mode;
         game->dialogue_object = -1;
         set_message(game, "Conversation paused before it became a podcast.");
@@ -8346,6 +8915,9 @@ game_event game_back(game_state *game)
         return game_toggle_power(game);
     if (game->mode == GAME_MODE_ROLE)
         return game_toggle_role(game);
+    if (game->mode == GAME_MODE_CAMPAIGN ||
+        game->mode == GAME_MODE_CINEMATIC)
+        return game_campaign_skip(game);
     if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
         game->cinematic_index = -1;
         set_message(game, "THE END? The mailboxes have filed an appeal.");
@@ -8367,6 +8939,15 @@ void game_autopilot(game_state *game)
     if (!game) return;
     if (game->mode == GAME_MODE_DIALOGUE) {
         (void)game_action(game);
+        return;
+    }
+    if (game->mode == GAME_MODE_CINEMATIC) {
+        (void)game_action(game);
+        return;
+    }
+    if (game->mode == GAME_MODE_CAMPAIGN) {
+        if (game->campaign_wait_ticks == 0)
+            (void)game_action(game);
         return;
     }
     if (game->mode == GAME_MODE_INVENTORY) {
@@ -8604,8 +9185,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     if (!message && !pleb_content_validate(NULL, 0u))
         message = "compiled campaign data is invalid";
     if (!message && !pleb_area(game->area)) message = "area is invalid";
-    if (!message && !tile_walkable_in_area(game->area, game->player_x,
-                                            game->player_y))
+    if (!message && !tile_walkable_for_game(
+            game, game->area, game->player_x, game->player_y))
         message = "player occupies a blocked tile";
     if (!message && (game->cash < 0 || game->cash > PLEB_MAX_CASH ||
                      game->bank_balance < 0 ||
@@ -8619,8 +9200,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "campaign progression is invalid";
     if (!message &&
         (!pleb_area(game->checkpoint_area) ||
-         !tile_walkable_in_area(
-             game->checkpoint_area,
+         !tile_walkable_for_game(
+             game, game->checkpoint_area,
              game->checkpoint_x, game->checkpoint_y) ||
          game->remote_service_uses >
              PLEB_REMOTE_SERVICE_LIMIT))
@@ -8659,8 +9240,8 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                 field->wait_steps < 0 || field->wait_steps > 99 ||
                 field->respawn_steps < 0 ||
                 field->respawn_steps > definition->respawn_steps ||
-                !tile_walkable_in_area(
-                    definition->area, field->x, field->y) ||
+                !tile_walkable_for_game(
+                    game, definition->area, field->x, field->y) ||
                 field_distance(
                     field->x, field->y, definition->x, definition->y) >
                     definition->leash_radius ||
@@ -8876,8 +9457,116 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "temporary guest state is invalid";
     if (!message && !party_conscious(game)) message = "the party is unconscious";
     if (!message && (game->mode < GAME_MODE_WORLD ||
-                     game->mode > GAME_MODE_ROLE))
+                     game->mode > GAME_MODE_CINEMATIC))
         message = "game mode is invalid";
+    if (!message) {
+        uint32_t valid_milestones = campaign_milestone_mask_all();
+        uint64_t valid_programs =
+            (UINT64_C(1) <<
+             (unsigned int)PLEB_CAMPAIGN_PROGRAM_COUNT) -
+            UINT64_C(1);
+        uint64_t valid_flags =
+            PLEB_CAMPAIGN_FLAG_COUNT == 64u ?
+            UINT64_MAX :
+            (UINT64_C(1) <<
+             (unsigned int)PLEB_CAMPAIGN_FLAG_COUNT) -
+                UINT64_C(1);
+        uint32_t valid_cinematics =
+            (UINT32_C(1) <<
+             (unsigned int)GAME_CINEMATIC_COUNT) -
+            UINT32_C(1);
+        const pleb_campaign_program_def *program =
+            pleb_campaign_program(game->campaign_program);
+        if ((game->milestone_flags & ~valid_milestones) != UINT32_C(0) ||
+            (game->story_flags & ~valid_flags) != UINT64_C(0) ||
+            (game->campaign_seen & ~valid_programs) != UINT64_C(0) ||
+            (game->cinematic_flags & ~valid_cinematics) != UINT32_C(0))
+            message = "campaign masks contain unknown stable ids";
+        for (index = 0;
+             !message && index < GAME_CAMPAIGN_VARIABLE_SLOTS;
+             ++index)
+            if (game->campaign_variables[index] < -PLEB_MAX_CASH ||
+                game->campaign_variables[index] > PLEB_MAX_CASH ||
+                ((size_t)index >= PLEB_CAMPAIGN_VARIABLE_COUNT &&
+                 game->campaign_variables[index] != 0))
+                message = "campaign variable state is invalid";
+        if (!message &&
+            (game->campaign_choice < 0 ||
+             game->campaign_choice > 1 ||
+             game->campaign_wait_ticks < 0 ||
+             game->campaign_wait_ticks > 600 ||
+             game->campaign_camera_x < -8 ||
+             game->campaign_camera_x > 8 ||
+             game->campaign_camera_y < -8 ||
+             game->campaign_camera_y > 8 ||
+             game->campaign_camera_ticks < 0 ||
+             game->campaign_camera_ticks > 600 ||
+             game->campaign_effect < PLEB_CAMPAIGN_EFFECT_NONE ||
+             game->campaign_effect >= PLEB_CAMPAIGN_EFFECT_COUNT ||
+             game->campaign_effect_ticks < 0 ||
+             game->campaign_effect_ticks > 600 ||
+             (game->campaign_camera_ticks == 0 &&
+              (game->campaign_camera_x != 0 ||
+               game->campaign_camera_y != 0)) ||
+             (game->campaign_effect_ticks == 0 &&
+              game->campaign_effect != PLEB_CAMPAIGN_EFFECT_NONE)))
+            message = "campaign presentation state is invalid";
+        if (!message && game->campaign_program < 0) {
+            if (game->campaign_program != -1 ||
+                game->campaign_pc != 0 ||
+                game->campaign_wait_ticks != 0 ||
+                game->mode == GAME_MODE_CAMPAIGN ||
+                game->mode == GAME_MODE_CINEMATIC)
+                message = "inactive campaign program state is invalid";
+        } else if (!message) {
+            bool active_mode =
+                game->mode == GAME_MODE_DIALOGUE ||
+                game->mode == GAME_MODE_CAMPAIGN ||
+                game->mode == GAME_MODE_CINEMATIC ||
+                game->mode == GAME_MODE_INVENTORY ||
+                mode_is_battle(game->mode);
+            if (!program || game->campaign_pc < 0 ||
+                game->campaign_pc >= program->instruction_count ||
+                !active_mode ||
+                (game->mode == GAME_MODE_DIALOGUE &&
+                 game->dialogue_object != -1) ||
+                (game->mode == GAME_MODE_CINEMATIC &&
+                 game->cinematic_index < 0) ||
+                (game->campaign_wait_ticks > 0 &&
+                 game->mode != GAME_MODE_CAMPAIGN))
+                message = "active campaign program state is invalid";
+            if (!message) {
+                const pleb_campaign_instruction *previous =
+                    game->campaign_pc > 0 ?
+                    &program->instructions[game->campaign_pc - 1] :
+                    NULL;
+                const pleb_campaign_instruction *current =
+                    &program->instructions[game->campaign_pc];
+                if ((game->mode == GAME_MODE_DIALOGUE &&
+                     (!previous ||
+                      previous->opcode != PLEB_CAMPAIGN_DIALOGUE)) ||
+                    (game->mode == GAME_MODE_CINEMATIC &&
+                     (!previous ||
+                      previous->opcode != PLEB_CAMPAIGN_CINEMATIC ||
+                      previous->a != game->cinematic_index)) ||
+                    (game->mode == GAME_MODE_CAMPAIGN &&
+                     ((game->campaign_wait_ticks > 0 &&
+                       (!previous ||
+                        previous->opcode != PLEB_CAMPAIGN_WAIT)) ||
+                      (game->campaign_wait_ticks == 0 &&
+                       current->opcode != PLEB_CAMPAIGN_CHOICE))) ||
+                    (game->mode == GAME_MODE_INVENTORY &&
+                     (game->return_mode != GAME_MODE_CAMPAIGN ||
+                      current->opcode != PLEB_CAMPAIGN_GIVE_ITEM)) ||
+                    (mode_is_battle(game->mode) &&
+                     (!previous ||
+                      previous->opcode != PLEB_CAMPAIGN_BATTLE ||
+                      previous->a != game->encounter_group)))
+                    message =
+                        "campaign mode does not match its instruction boundary";
+            }
+        }
+    }
     if (!message && game->mode == GAME_MODE_POWER) {
         const pleb_psi_def *power =
             game->active_member >= 0 &&
@@ -9008,10 +9697,13 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                      game->cinematic_index >= GAME_CINEMATIC_COUNT))
         message = "cinematic selection is invalid";
     if (!message && game->cinematic_index >= 0 &&
-        (!game->campaign_complete || game->mode != GAME_MODE_COMPLETE))
+        !((game->campaign_complete &&
+           game->mode == GAME_MODE_COMPLETE) ||
+          (game->campaign_program >= 0 &&
+           game->mode == GAME_MODE_CINEMATIC)))
         message = "cinematic state is inconsistent";
     if (!message && (game->return_mode < GAME_MODE_WORLD ||
-                     game->return_mode > GAME_MODE_COMPLETE ||
+                     game->return_mode > GAME_MODE_CINEMATIC ||
                      game->timing_pattern < PLEB_TIMING_CENTER ||
                      game->timing_pattern > PLEB_TIMING_DOUBLE ||
                      game->timing_grade < 0 ||
@@ -9060,11 +9752,18 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
               game->guest.active)) ||
            game->enemy_attack_damage < 0))))
         message = "enemy attack presentation is invalid";
-    if (!message && game->mode == GAME_MODE_DIALOGUE &&
-        (!pleb_object(game->dialogue_object) || game->dialogue_line < 0 ||
-         game->dialogue_line >=
-         pleb_object(game->dialogue_object)->dialogue_count))
-        message = "dialogue state is invalid";
+    if (!message && game->mode == GAME_MODE_DIALOGUE) {
+        const pleb_object_def *dialogue =
+            pleb_object(game->dialogue_object);
+        if (game->campaign_program >= 0) {
+            if (game->dialogue_object != -1 ||
+                game->return_mode != GAME_MODE_CAMPAIGN)
+                message = "campaign dialogue state is invalid";
+        } else if (!dialogue || game->dialogue_line < 0 ||
+                   game->dialogue_line >= dialogue->dialogue_count) {
+            message = "dialogue state is invalid";
+        }
+    }
     if (!message && mode_is_battle(game->mode)) {
         if (!pleb_group(game->encounter_group) || game->enemy_count < 1 ||
             game->enemy_count > PLEB_ENEMY_SLOTS || game->target_enemy < 0 ||
@@ -9083,7 +9782,9 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     if (!message && !encounter_metadata_valid(game))
         message = "encounter source or reward metadata is invalid";
     if (!message && game->campaign_complete &&
-        (game->story_stage < 5 || game->mode != GAME_MODE_COMPLETE))
+        (game->story_stage < 5 ||
+         game->mode != GAME_MODE_COMPLETE ||
+         game->milestone_flags != campaign_milestone_mask_all()))
         message = "campaign ended before its final chapter";
     if (!message && !game->campaign_complete &&
         game->mode == GAME_MODE_COMPLETE)
@@ -9494,7 +10195,24 @@ size_t game_save_encode(const game_state *game,
         write_byte(payload, &offset, UINT8_C(0));
         storage_written++;
     }
-    return offset == GAME_V17_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    write_field(payload, &offset, game->milestone_flags);
+    for (index = 0; index < GAME_CAMPAIGN_VARIABLE_SLOTS; ++index)
+        write_int(
+            payload, &offset, (int)game->campaign_variables[index]);
+    write_field(payload, &offset, (uint32_t)game->campaign_seen);
+    write_field(
+        payload, &offset, (uint32_t)(game->campaign_seen >> 32));
+    write_field(payload, &offset, game->cinematic_flags);
+    write_int(payload, &offset, game->campaign_program);
+    write_int(payload, &offset, game->campaign_pc);
+    write_int(payload, &offset, game->campaign_wait_ticks);
+    write_int(payload, &offset, game->campaign_choice);
+    write_int(payload, &offset, game->campaign_camera_x);
+    write_int(payload, &offset, game->campaign_camera_y);
+    write_int(payload, &offset, game->campaign_camera_ticks);
+    write_int(payload, &offset, game->campaign_effect);
+    write_int(payload, &offset, game->campaign_effect_ticks);
+    return offset == GAME_V18_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -9560,6 +10278,28 @@ static void migrate_movement_defaults(game_state *restored)
         restored->area >= 0 &&
         (size_t)restored->area < PLEB_AREA_COUNT ?
         restored->area : 0;
+}
+
+static void migrate_campaign_defaults(game_state *restored)
+{
+    if (!restored) return;
+    restored->story_flags = UINT64_C(0);
+    restored->milestone_flags = restored->campaign_complete ?
+        campaign_milestone_mask_all() : UINT32_C(0);
+    (void)memset(
+        restored->campaign_variables, 0,
+        sizeof restored->campaign_variables);
+    restored->campaign_seen = UINT64_C(0);
+    restored->cinematic_flags = UINT32_C(0);
+    restored->campaign_program = -1;
+    restored->campaign_pc = 0;
+    restored->campaign_wait_ticks = 0;
+    restored->campaign_choice = 0;
+    restored->campaign_camera_x = 0;
+    restored->campaign_camera_y = 0;
+    restored->campaign_camera_ticks = 0;
+    restored->campaign_effect = PLEB_CAMPAIGN_EFFECT_NONE;
+    restored->campaign_effect_ticks = 0;
 }
 
 static bool migrate_legacy_inventory(
@@ -9638,8 +10378,9 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     migrate_encounter_reward_defaults(&restored);
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
+    migrate_campaign_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 17.");
+    set_message(&restored, "Version-1 save migrated into campaign version 18.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -9733,10 +10474,11 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     migrate_encounter_reward_defaults(&restored);
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
+    migrate_campaign_defaults(&restored);
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 17.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 18.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -9868,6 +10610,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     migrate_encounter_reward_defaults(&restored);
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
+    migrate_campaign_defaults(&restored);
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
@@ -9919,6 +10662,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         expected_version >= GAME_V16_VERSION;
     bool has_service_metadata =
         expected_version >= GAME_V17_VERSION;
+    bool has_campaign_metadata =
+        expected_version >= GAME_V18_VERSION;
     if (!game || !payload ||
         payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
@@ -10408,10 +11153,61 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             restored.selected_party : first_joined(&restored);
         restored.service_action = PLEB_SERVICE_PRIMARY;
     }
+    if (has_campaign_metadata) {
+        if (!read_u32(
+                payload, payload_size, &offset,
+                &restored.milestone_flags))
+            return false;
+        for (index = 0;
+             index < GAME_CAMPAIGN_VARIABLE_SLOTS; ++index) {
+            if (!read_int(payload, payload_size, &offset, &value))
+                return false;
+            restored.campaign_variables[index] = (int32_t)value;
+        }
+        if (!read_u32(payload, payload_size, &offset, &low) ||
+            !read_u32(payload, payload_size, &offset, &high) ||
+            !read_u32(
+                payload, payload_size, &offset,
+                &restored.cinematic_flags) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_program) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_pc) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_wait_ticks) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_choice) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_camera_x) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_camera_y) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_camera_ticks) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_effect) ||
+            !read_int(
+                payload, payload_size, &offset,
+                &restored.campaign_effect_ticks))
+            return false;
+        restored.campaign_seen =
+            (uint64_t)low | (uint64_t)high << 32;
+    } else {
+        migrate_campaign_defaults(&restored);
+    }
     restored.quit = false;
     if (!has_field_metadata)
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_service_metadata ?
+    if (offset != (has_campaign_metadata ?
+                       GAME_V18_USED_BYTES :
+                   has_service_metadata ?
                        GAME_V17_USED_BYTES :
                    has_lifecycle_metadata ?
                        GAME_V16_USED_BYTES :
@@ -10434,11 +11230,60 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         if (payload[padding] != 0u) return false;
     if (!game_validate(&restored, NULL, 0u)) return false;
     if (restored.mode == GAME_MODE_DIALOGUE) {
-        const pleb_object_def *object = pleb_object(restored.dialogue_object);
-        set_message(&restored, object->dialogue[restored.dialogue_line]);
+        if (restored.campaign_program >= 0) {
+            const pleb_campaign_program_def *program =
+                pleb_campaign_program(restored.campaign_program);
+            const pleb_campaign_instruction *instruction =
+                program && restored.campaign_pc > 0 ?
+                &program->instructions[restored.campaign_pc - 1] : NULL;
+            set_message(
+                &restored,
+                instruction &&
+                instruction->opcode == PLEB_CAMPAIGN_DIALOGUE ?
+                    instruction->text :
+                    "The campaign conversation resumes.");
+        } else {
+            const pleb_object_def *object =
+                pleb_object(restored.dialogue_object);
+            set_message(
+                &restored,
+                object->dialogue[restored.dialogue_line]);
+        }
     } else if (restored.mode == GAME_MODE_ENCOUNTER) {
         set_message(&restored, "The unresolved encounter resumes.");
         push_battle_log(&restored);
+    } else if (restored.mode == GAME_MODE_CINEMATIC) {
+        const game_cinematic_def *cinematic =
+            game_cinematic(restored.cinematic_index);
+        set_message(
+            &restored,
+            cinematic ? cinematic->caption :
+            "The campaign cinematic resumes.");
+    } else if (restored.mode == GAME_MODE_CAMPAIGN) {
+        const pleb_campaign_program_def *program =
+            pleb_campaign_program(restored.campaign_program);
+        const pleb_campaign_instruction *instruction =
+            program && restored.campaign_pc >= 0 &&
+            restored.campaign_pc < program->instruction_count ?
+            &program->instructions[restored.campaign_pc] : NULL;
+        if (restored.campaign_wait_ticks > 0)
+            set_message(&restored, "The campaign wait resumes.");
+        else if (instruction &&
+                 instruction->opcode == PLEB_CAMPAIGN_CHOICE)
+            (void)snprintf(
+                restored.message, sizeof restored.message,
+                "%c %s     %c %s",
+                restored.campaign_choice == 0 ? '>' : ' ',
+                instruction->text,
+                restored.campaign_choice == 1 ? '>' : ' ',
+                instruction->alternate);
+        else
+            set_message(&restored, "The campaign event resumes.");
+    } else if (restored.mode == GAME_MODE_INVENTORY &&
+               restored.campaign_program >= 0) {
+        set_message(
+            &restored,
+            "Campaign delivery still needs room. Use or drop one stack.");
     } else if (restored.mode == GAME_MODE_COMPLETE) {
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
     } else if (restored.mode == GAME_MODE_TRAVEL) {
@@ -10451,6 +11296,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             "Service desk restored with no transaction repeated.");
     } else {
         set_message(&restored,
+                    has_campaign_metadata ?
+                    "Campaign version 18 restored at an exact event boundary." :
                     has_service_metadata ?
                     "Campaign version 17 restored with service economy state." :
                     has_lifecycle_metadata ?
@@ -10609,6 +11456,15 @@ static bool decode_v17(game_state *game, const uint8_t *payload,
                          true, true, true, true);
 }
 
+static bool decode_v18(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V18_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true, true, true);
+}
+
 typedef struct save_decode_context {
     game_state *game;
     const uint8_t *payload;
@@ -10740,6 +11596,13 @@ static bool migrate_v17(kilixstate_reader *reader, void *context)
         decode_v17(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v18(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v18(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -10760,7 +11623,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V14_VERSION, GAME_V14_BYTES - 4u, false, migrate_v14},
         {GAME_V15_VERSION, GAME_V15_BYTES - 4u, false, migrate_v15},
         {GAME_V16_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v16},
-        {GAME_V17_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v17}
+        {GAME_V17_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v17},
+        {GAME_V18_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v18}
     };
     save_decode_context context = {game, payload, payload_size};
     kilixstate_codec_result result;
@@ -10829,9 +11693,54 @@ static bool settle_test_battle(game_state *game)
     return game->mode != GAME_MODE_ENCOUNTER;
 }
 
+static bool settle_campaign_event_for_test(
+    game_state *game, bool peaceful_battles)
+{
+    int guard = 0;
+    while (game && game->campaign_program >= 0 && guard++ < 512) {
+        if (game->mode == GAME_MODE_DIALOGUE ||
+            game->mode == GAME_MODE_CINEMATIC) {
+            (void)game_action(game);
+        } else if (game->mode == GAME_MODE_CAMPAIGN) {
+            if (game->campaign_wait_ticks > 0)
+                game_update(game);
+            else
+                (void)game_action(game);
+        } else if (game->mode == GAME_MODE_ENCOUNTER) {
+            game->transition_ticks = 0;
+            if (peaceful_battles) {
+                int target = first_active_enemy(game);
+                if (target < 0) return false;
+                game->target_enemy = target;
+                game->enemies[target].mood = 0;
+                (void)game_battle_command(
+                    game, PLEB_COMMAND_TALK);
+            } else {
+                int enemy;
+                game_event event;
+                for (enemy = 0; enemy < game->enemy_count; ++enemy) {
+                    game->enemies[enemy].hp = 0;
+                    game->enemies[enemy].condition =
+                        PLEB_ENEMY_NORMAL;
+                }
+                event = complete_battle(game);
+                if (event == GAME_EVENT_NONE ||
+                    event == GAME_EVENT_ERROR)
+                    return false;
+            }
+        } else if (game->mode == GAME_MODE_ROLE) {
+            (void)game_back(game);
+        } else {
+            return false;
+        }
+    }
+    return game && game->campaign_program == -1;
+}
+
 static bool run_authored_campaign(game_state *game)
 {
     const pleb_object_def *mall_door;
+    int next;
     if (!game) return false;
     game_init(game);
     if (!interact_object_for_test(game, 0)) return false;
@@ -10852,8 +11761,19 @@ static bool run_authored_campaign(game_state *game)
         game->area != 3 || !interact_object_for_test(game, 18) ||
         game_inventory_quantity(game, PLEB_ROLE_ODDBALL, 8) != 1 ||
         !interact_object_for_test(game, 20) || !settle_test_battle(game) ||
-        game->story_stage != 5 || !interact_object_for_test(game, 21) ||
-        !game->campaign_complete || game->mode != GAME_MODE_COMPLETE)
+        game->story_stage != 5 || !interact_object_for_test(game, 21))
+        return false;
+    while (game->campaign_program >= 0 ||
+           (next = game_campaign_next_milestone(game)) >= 0) {
+        if (game->campaign_program < 0 &&
+            !game_campaign_start(game, next))
+            return false;
+        if (!settle_campaign_event_for_test(game, true))
+            return false;
+    }
+    if (!game->campaign_complete ||
+        game->mode != GAME_MODE_COMPLETE ||
+        game->milestone_flags != campaign_milestone_mask_all())
         return false;
     return true;
 }
@@ -12409,7 +13329,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
             game.field_enemies[1].x, game.field_enemies[1].y) <=
             PLEB_FIELD_JOIN_RADIUS ||
         !field_cells_visible(
-            0, game.field_enemies[0].x, game.field_enemies[0].y,
+            &game, 0, game.field_enemies[0].x, game.field_enemies[0].y,
             game.field_enemies[1].x, game.field_enemies[1].y) ||
         game_field_enemies_can_join(&game, 0, 1))
         return fail_test(error, error_size,
@@ -12426,7 +13346,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
             game.field_enemies[1].x, game.field_enemies[1].y) >
             PLEB_FIELD_JOIN_RADIUS ||
         field_cells_visible(
-            0, game.field_enemies[0].x, game.field_enemies[0].y,
+            &game, 0, game.field_enemies[0].x, game.field_enemies[0].y,
             game.field_enemies[1].x, game.field_enemies[1].y) ||
         game_field_enemies_can_join(&game, 0, 1))
         return fail_test(error, error_size,
@@ -19383,8 +20303,19 @@ static bool run_balance_route(game_state *game, int style)
             game, pleb_object_index("moon_principal")) ||
         !settle_balance_battle(game, second_peaceful) ||
         !interact_object_for_test(
-            game, pleb_object_index("laundry_console")) ||
-        !game->campaign_complete ||
+            game, pleb_object_index("laundry_console")))
+        return false;
+    while (game->campaign_program >= 0 ||
+           game_campaign_next_milestone(game) >= 0) {
+        int next = game_campaign_next_milestone(game);
+        if (game->campaign_program < 0 &&
+            !game_campaign_start(game, next))
+            return false;
+        if (!settle_campaign_event_for_test(
+                game, style >= 2))
+            return false;
+    }
+    if (!game->campaign_complete ||
         game->mode != GAME_MODE_COMPLETE)
         return false;
     return true;
@@ -19405,7 +20336,7 @@ bool game_balance_replay_test(
     static const int expected_route_bonds[3][PLEB_PARTY_COUNT] = {
         {0, 2, 2, 0},
         {3, 5, 5, 3},
-        {4, 6, 6, 4}
+        {5, 7, 7, 5}
     };
     pleb_balance_replay_report result = {0};
     game_state game;
@@ -20313,6 +21244,458 @@ bool game_balance_replay_test(
     return true;
 }
 
+static bool campaign_replay_roundtrip(
+    game_state *game, pleb_campaign_replay_report *report,
+    uint32_t boundary, char *error, size_t error_size)
+{
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t encoded[GAME_SAVE_BYTES];
+    game_state restored;
+    if (!game || !report ||
+        game_save_encode(game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        game_save_encode(&restored, encoded) != GAME_SAVE_BYTES ||
+        memcmp(payload, encoded, sizeof payload) != 0)
+        return fail_test(
+            error, error_size,
+            "campaign event boundary did not round-trip exactly");
+    *game = restored;
+    report->roundtrips++;
+    report->boundary_mask |= boundary;
+    report->hash = replay_hash_step(
+        report->hash, kilixstate_crc32(payload, sizeof payload));
+    return true;
+}
+
+static bool campaign_semantic_outcome_matches(
+    const game_state *left, const game_state *right)
+{
+    int index;
+    if (!left || !right ||
+        left->area != right->area ||
+        left->player_x != right->player_x ||
+        left->player_y != right->player_y ||
+        left->cash != right->cash ||
+        left->story_stage != right->story_stage ||
+        left->story_flags != right->story_flags ||
+        left->milestone_flags != right->milestone_flags ||
+        left->known_destinations != right->known_destinations ||
+        left->joined_mask != right->joined_mask ||
+        left->campaign_complete != right->campaign_complete ||
+        left->campaign_program != right->campaign_program)
+        return false;
+    for (index = 0; index < GAME_CAMPAIGN_VARIABLE_SLOTS; ++index)
+        if (left->campaign_variables[index] !=
+            right->campaign_variables[index])
+            return false;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        if (left->party[index].condition !=
+                right->party[index].condition ||
+            memcmp(
+                left->personal_inventory[index],
+                right->personal_inventory[index],
+                sizeof left->personal_inventory[index]) != 0)
+            return false;
+    }
+    return true;
+}
+
+bool game_campaign_replay_test(
+    pleb_campaign_replay_report *report,
+    char *error, size_t error_size)
+{
+    pleb_campaign_replay_report result = {0};
+    game_state game;
+    game_state normal;
+    game_state skipped;
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t encoded[GAME_SAVE_BYTES];
+    game_state restored;
+    uint32_t expected_opcodes =
+        (UINT32_C(1) <<
+         (unsigned int)PLEB_CAMPAIGN_OPCODE_COUNT) -
+        UINT32_C(1);
+    uint32_t dot_bit =
+        UINT32_C(1) << (unsigned int)PLEB_ROLE_ODDBALL;
+    int dot_item = 2;
+    int dot_quantity;
+    pleb_condition dot_condition = PLEB_CONDITION_DROWSY;
+    size_t program_index;
+    int owner;
+    int next;
+
+    result.hash = UINT32_C(2166136261);
+    if (!pleb_content_validate(NULL, 0u) ||
+        PLEB_CAMPAIGN_MILESTONE_COUNT !=
+            PLEB_CAMPAIGN_MILESTONE_LIMIT ||
+        PLEB_CAMPAIGN_PROGRAM_COUNT !=
+            PLEB_CAMPAIGN_MILESTONE_LIMIT ||
+        PLEB_CAMPAIGN_VARIABLE_COUNT != 4u ||
+        PLEB_CAMPAIGN_FLAG_COUNT != 9u ||
+        PLEB_CAMPAIGN_OVERLAY_COUNT != 8u)
+        return fail_test(
+            error, error_size,
+            "campaign catalog does not match the bounded runtime ABI");
+    for (program_index = 0u;
+         program_index < PLEB_CAMPAIGN_PROGRAM_COUNT;
+         ++program_index) {
+        const pleb_campaign_program_def *program =
+            &PLEB_CAMPAIGN_PROGRAMS[program_index];
+        const pleb_campaign_milestone_def *milestone =
+            &PLEB_CAMPAIGN_MILESTONES[program_index];
+        int instruction_index;
+        if (milestone->program < 0 ||
+            (size_t)milestone->program >=
+                PLEB_CAMPAIGN_PROGRAM_COUNT)
+            return fail_test(
+                error, error_size,
+                "campaign milestone points outside the program catalog");
+        result.programs++;
+        for (instruction_index = 0;
+             instruction_index < program->instruction_count;
+             ++instruction_index) {
+            pleb_campaign_opcode opcode =
+                program->instructions[instruction_index].opcode;
+            if (opcode < PLEB_CAMPAIGN_END ||
+                opcode >= PLEB_CAMPAIGN_OPCODE_COUNT)
+                return fail_test(
+                    error, error_size,
+                    "campaign replay found an invalid opcode");
+            result.opcode_mask |=
+                UINT32_C(1) << (unsigned int)opcode;
+            result.instructions++;
+        }
+    }
+    if (result.opcode_mask != expected_opcodes ||
+        result.programs != PLEB_CAMPAIGN_MILESTONE_LIMIT ||
+        result.instructions != 78)
+        return fail_test(
+            error, error_size,
+            "campaign opcode fixture does not cover the full catalog");
+    result.coverage_mask |=
+        GAME_REPLAY_CAMPAIGN_CATALOG |
+        GAME_REPLAY_CAMPAIGN_OPCODES;
+
+    game_init(&game);
+    if (strcmp(
+            game_campaign_objective(&game),
+            PLEB_CAMPAIGN_MILESTONES[0].objective) != 0 ||
+        game_campaign_start(&game, 1) ||
+        game_world_tile(&game, 0, 6, 6) != '#')
+        return fail_test(
+            error, error_size,
+            "campaign root gate, objective, or base overlay is invalid");
+    result.overlay_mask |= UINT32_C(1);
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_OBJECTIVE;
+
+    if (!game_campaign_start(&game, 0) ||
+        game.mode != GAME_MODE_DIALOGUE ||
+        !campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_DIALOGUE,
+            error, error_size))
+        return false;
+    if (game_action(&game) != GAME_EVENT_DIALOGUE ||
+        game.mode != GAME_MODE_CAMPAIGN ||
+        game.campaign_wait_ticks != 3 ||
+        game.campaign_camera_ticks != 4 ||
+        !campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_WAIT,
+            error, error_size))
+        return fail_test(
+            error, error_size,
+            "campaign audio, camera, or wait boundary failed");
+    while (game.mode == GAME_MODE_CAMPAIGN &&
+           game.campaign_wait_ticks > 0)
+        game_update(&game);
+    if (game.mode != GAME_MODE_CINEMATIC ||
+        game.cinematic_index !=
+            GAME_CINEMATIC_DUSK_BUS_EXCHANGE ||
+        !campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_CINEMATIC,
+            error, error_size) ||
+        game_action(&game) == GAME_EVENT_ERROR ||
+        game.campaign_program != -1 ||
+        (game.milestone_flags & UINT32_C(1)) == UINT32_C(0) ||
+        game_world_tile(&game, 0, 6, 6) != 'X')
+        return fail_test(
+            error, error_size,
+            "dusk milestone did not produce its closed route variant");
+    result.overlay_mask |= UINT32_C(2);
+
+    restored = game;
+    for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+        if ((restored.joined_mask &
+             (UINT32_C(1) << (unsigned int)owner)) == UINT32_C(0))
+            continue;
+        (void)memset(
+            restored.personal_inventory[owner], 0,
+            sizeof restored.personal_inventory[owner]);
+        (void)memset(
+            restored.item_age[owner], 0,
+            sizeof restored.item_age[owner]);
+        (void)memset(
+            restored.repair_progress[owner], 0,
+            sizeof restored.repair_progress[owner]);
+        for (next = 0; next < PLEB_PERSONAL_INVENTORY_SLOTS; ++next)
+            if (!inventory_add(&restored, owner, next, 1))
+                return fail_test(
+                    error, error_size,
+                    "campaign delivery capacity setup failed");
+    }
+    if (!game_campaign_start(&restored, 1) ||
+        game_action(&restored) == GAME_EVENT_ERROR ||
+        game_action(&restored) == GAME_EVENT_ERROR ||
+        restored.mode != GAME_MODE_INVENTORY ||
+        restored.return_mode != GAME_MODE_CAMPAIGN ||
+        game_save_encode(&restored, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        game_save_encode(&restored, encoded) != GAME_SAVE_BYTES ||
+        memcmp(payload, encoded, sizeof payload) != 0)
+        return fail_test(
+            error, error_size,
+            "full campaign delivery did not pause and resume canonically");
+    restored.inventory_verb = PLEB_INVENTORY_DROP;
+    if (game_action(&restored) == GAME_EVENT_ERROR ||
+        game_toggle_inventory(&restored) != GAME_EVENT_CANCEL ||
+        game_action(&restored) == GAME_EVENT_ERROR ||
+        !settle_campaign_event_for_test(&restored, true) ||
+        (restored.milestone_flags &
+         (UINT32_C(1) << 1)) == UINT32_C(0))
+        return fail_test(
+            error, error_size,
+            "campaign delivery did not recover after making room");
+
+    if (game_campaign_next_milestone(&game) != 1 ||
+        !game_campaign_start(&game, 2))
+        return fail_test(
+            error, error_size,
+            "independent prerequisite branches lost order flexibility");
+    if (!inventory_add(
+            &game, PLEB_ROLE_ODDBALL, dot_item, 1))
+        return fail_test(
+            error, error_size,
+            "party separation inventory setup failed");
+    game.party[PLEB_ROLE_ODDBALL].condition = dot_condition;
+    dot_quantity = game_inventory_quantity(
+        &game, PLEB_ROLE_ODDBALL, dot_item);
+    if (game_action(&game) == GAME_EVENT_ERROR ||
+        game.mode != GAME_MODE_CAMPAIGN ||
+        game.campaign_wait_ticks != 4 ||
+        (game.joined_mask & dot_bit) != UINT32_C(0) ||
+        !campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_SEPARATION,
+            error, error_size))
+        return fail_test(
+            error, error_size,
+            "temporary party separation did not persist safely");
+    if (!settle_campaign_event_for_test(&game, true) ||
+        (game.joined_mask & dot_bit) == UINT32_C(0) ||
+        game_inventory_quantity(
+            &game, PLEB_ROLE_ODDBALL, dot_item) != dot_quantity ||
+        game.party[PLEB_ROLE_ODDBALL].condition != dot_condition)
+        return fail_test(
+            error, error_size,
+            "party reunion changed personal inventory or condition state");
+    result.separations++;
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_SEPARATION;
+
+    normal = game;
+    skipped = game;
+    if (!game_campaign_start(&normal, 1) ||
+        !game_campaign_start(&skipped, 1) ||
+        normal.mode != GAME_MODE_DIALOGUE ||
+        skipped.mode != GAME_MODE_DIALOGUE ||
+        game_action(&normal) == GAME_EVENT_ERROR ||
+        game_action(&skipped) == GAME_EVENT_ERROR ||
+        normal.mode != GAME_MODE_CAMPAIGN ||
+        skipped.mode != GAME_MODE_CAMPAIGN ||
+        !campaign_replay_roundtrip(
+            &normal, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_CHOICE,
+            error, error_size) ||
+        game_apply_control(
+            &normal, PLEB_CONTROL_RIGHT) != GAME_EVENT_CONFIRM ||
+        game_apply_control(
+            &skipped, PLEB_CONTROL_RIGHT) != GAME_EVENT_CONFIRM ||
+        game_action(&normal) == GAME_EVENT_ERROR ||
+        normal.campaign_variables[2] != 1 ||
+        !settle_campaign_event_for_test(&normal, true) ||
+        game_campaign_skip(&skipped) != GAME_EVENT_CONFIRM ||
+        !campaign_semantic_outcome_matches(&normal, &skipped))
+        return fail_test(
+            error, error_size,
+            "selected-choice skip or item/condition program failed");
+    game = normal;
+    result.skips++;
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_SKIP;
+    if (game_campaign_next_milestone(&game) != 3)
+        return fail_test(
+            error, error_size,
+            "campaign prerequisite merge did not unlock open route");
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_GRAPH;
+
+    if (!game_campaign_start(&game, 3) ||
+        game_action(&game) == GAME_EVENT_ERROR ||
+        game.mode != GAME_MODE_CINEMATIC ||
+        game.area != 1 || game.player_x != 2 || game.player_y != 9 ||
+        !campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_CINEMATIC,
+            error, error_size) ||
+        !settle_campaign_event_for_test(&game, true) ||
+        game_world_tile(&game, 0, 6, 6) != '=')
+        return fail_test(
+            error, error_size,
+            "scripted travel or open route overlay failed");
+    result.overlay_mask |= UINT32_C(4);
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_OVERLAYS;
+
+    if (!game_campaign_start(&game, 4) ||
+        game_action(&game) == GAME_EVENT_ERROR ||
+        game.mode != GAME_MODE_ENCOUNTER ||
+        !campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_BATTLE,
+            error, error_size) ||
+        !settle_campaign_event_for_test(&game, true))
+        return fail_test(
+            error, error_size,
+            "scripted campaign battle did not resume its event");
+    result.battles++;
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_BATTLE;
+
+    if (!game_campaign_start(&game, 5) ||
+        game.mode != GAME_MODE_DIALOGUE ||
+        !settle_campaign_event_for_test(&game, true))
+        return fail_test(
+            error, error_size,
+            "public-comment event did not complete");
+    if (!campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_COMPLETE,
+            error, error_size))
+        return false;
+
+    if (!game_campaign_start(&game, 6) ||
+        !settle_campaign_event_for_test(&game, true) ||
+        game.party[PLEB_ROLE_INVENTOR].condition !=
+            PLEB_CONDITION_BLUE ||
+        game.campaign_variables[3] != 1)
+        return fail_test(
+            error, error_size,
+            "dead-letter callback state did not persist");
+
+    if (!game_campaign_start(&game, 7) ||
+        game_action(&game) == GAME_EVENT_ERROR ||
+        game.mode != GAME_MODE_CAMPAIGN ||
+        game_apply_control(
+            &game, PLEB_CONTROL_RIGHT) != GAME_EVENT_CONFIRM ||
+        game_action(&game) == GAME_EVENT_ERROR ||
+        !settle_campaign_event_for_test(&game, true) ||
+        !game.campaign_complete ||
+        game.mode != GAME_MODE_COMPLETE ||
+        game.milestone_flags != campaign_milestone_mask_all() ||
+        game.story_flags != UINT64_C(0x00000000000000ff) ||
+        game.campaign_seen != UINT64_C(0x00000000000000ff) ||
+        game.story_stage != 13 ||
+        game.campaign_variables[0] != 3 ||
+        game.campaign_variables[1] != 2 ||
+        game.campaign_variables[2] != 2 ||
+        game.campaign_variables[3] != 1 ||
+        strcmp(
+            game_campaign_objective(&game),
+            "The route is complete. The neighborhood remains explorable.") !=
+            0)
+        return fail_test(
+            error, error_size,
+            "critical path did not satisfy the data-defined finale gate");
+    result.milestone_mask = game.milestone_flags;
+    result.coverage_mask |=
+        GAME_REPLAY_CAMPAIGN_STATE |
+        GAME_REPLAY_CAMPAIGN_FINALE;
+
+    if (!campaign_replay_roundtrip(
+            &game, &result,
+            GAME_REPLAY_CAMPAIGN_BOUNDARY_COMPLETE,
+            error, error_size) ||
+        game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        !restored.campaign_complete ||
+        restored.milestone_flags != campaign_milestone_mask_all() ||
+        restored.mode != GAME_MODE_COMPLETE)
+        return fail_test(
+            error, error_size,
+            "final campaign save did not reload as concluded");
+    restored.milestone_flags &= ~UINT32_C(1);
+    if (game_validate(&restored, NULL, 0u) ||
+        game_save_encode(&restored, payload) != 0u)
+        return fail_test(
+            error, error_size,
+            "finale state accepted a missing required milestone");
+    result.coverage_mask |= GAME_REPLAY_CAMPAIGN_RESUME;
+
+    for (next = 0; next < GAME_CAMPAIGN_VARIABLE_SLOTS; ++next)
+        result.hash = replay_hash_step(
+            result.hash,
+            (uint32_t)game.campaign_variables[next]);
+    result.hash = replay_hash_step(result.hash, PLEB_CONTENT_CRC);
+    result.hash = replay_hash_step(result.hash, result.coverage_mask);
+    result.hash = replay_hash_step(result.hash, result.opcode_mask);
+    result.hash = replay_hash_step(result.hash, result.milestone_mask);
+    result.hash = replay_hash_step(result.hash, result.overlay_mask);
+    result.hash = replay_hash_step(result.hash, result.boundary_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.programs);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.instructions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.separations);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.skips);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.battles);
+
+    if (result.coverage_mask != GAME_REPLAY_CAMPAIGN_ALL ||
+        result.opcode_mask != expected_opcodes ||
+        result.milestone_mask != UINT32_C(0xff) ||
+        result.overlay_mask != UINT32_C(7) ||
+        result.boundary_mask != GAME_REPLAY_CAMPAIGN_BOUNDARY_ALL ||
+        result.programs != 8 ||
+        result.instructions != 78 ||
+        result.roundtrips != 9 ||
+        result.separations != 1 ||
+        result.skips != 1 ||
+        result.battles != 1 ||
+        result.hash != GAME_EXPECTED_CAMPAIGN_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "campaign replay mismatch coverage=%08" PRIx32
+                " opcodes=%08" PRIx32
+                " milestones=%08" PRIx32
+                " overlays=%08" PRIx32
+                " boundaries=%08" PRIx32
+                " programs=%d instructions=%d saves=%d "
+                "separations=%d skips=%d battles=%d hash=%08" PRIx32,
+                result.coverage_mask, result.opcode_mask,
+                result.milestone_mask, result.overlay_mask,
+                result.boundary_mask, result.programs,
+                result.instructions, result.roundtrips,
+                result.separations, result.skips,
+                result.battles, result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
 bool game_genre_selftest(char *error, size_t error_size)
 {
     game_state game;
@@ -20712,7 +22095,8 @@ bool game_genre_selftest(char *error, size_t error_size)
         !game_power_replay_test(NULL, error, error_size) ||
         !game_condition_replay_test(NULL, error, error_size) ||
         !game_role_replay_test(NULL, error, error_size) ||
-        !game_balance_replay_test(NULL, error, error_size))
+        !game_balance_replay_test(NULL, error, error_size) ||
+        !game_campaign_replay_test(NULL, error, error_size))
         return false;
     if (error && error_size) error[0] = '\0';
     return true;

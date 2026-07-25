@@ -330,7 +330,8 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
     uint32_t base = palette->ground;
     bool terrain_drawn;
     int object;
-    if (tile == '#') base = palette->wall;
+    if (tile == '#' || tile == 'X') base = palette->wall;
+    else if (tile == '=') base = palette->accent;
     else if (tile == '~') base = palette->hazard;
     else if (tile == '!') base = palette->hazard;
     else if (tile == '?') base = palette->panel;
@@ -343,11 +344,26 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
         environment_column(game->area, tile, x, y), px, py,
         (int)TILE_W - 1, (int)TILE_H - 1,
         game->high_contrast ? 0.58f : 0.94f);
-    if (tile == '#') {
+    if (tile == '#' || tile == 'X') {
         ki_td_soft_fill_rect(renderer, view, px + 1.0f, py + 1.0f,
                              TILE_W - 3.0f, 2.0f,
                              palette->background,
                              terrain_drawn ? 0.42f : 0.32f);
+        if (tile == 'X') {
+            ki_td_soft_line(renderer, view, px + 2.0f, py + 2.0f,
+                            px + 11.0f, py + 8.0f, 1.2f,
+                            palette->accent, 1.0f);
+            ki_td_soft_line(renderer, view, px + 11.0f, py + 2.0f,
+                            px + 2.0f, py + 8.0f, 1.2f,
+                            palette->accent, 1.0f);
+        }
+    } else if (tile == '=') {
+        ki_td_soft_line(renderer, view, px + 1.0f, py + 3.0f,
+                        px + 12.0f, py + 3.0f, 1.0f,
+                        palette->text, 0.75f);
+        ki_td_soft_line(renderer, view, px + 1.0f, py + 7.0f,
+                        px + 12.0f, py + 7.0f, 1.0f,
+                        palette->text, 0.75f);
     } else if (tile == '~') {
         ki_td_soft_line(renderer, view, px + 2.0f, py + 3.0f,
                         px + 7.0f, py + 3.0f, 1.0f,
@@ -676,7 +692,7 @@ static void draw_world(ki_td_soft_renderer *renderer,
         for (x = visible.first_column;
              x < visible.first_column + visible.column_count; ++x)
             draw_tile(renderer, view, game, graphics, palette,
-                      area->tiles[y][x], x, y);
+                      game_world_tile(game, game->area, x, y), x, y);
     draw_field_enemies(renderer, view, game, graphics, palette);
     if (game->guest.active)
         draw_world_guest(
@@ -1883,8 +1899,30 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
     text_at(canvas, view, 8.0f, 198.0f, first, palette->text, 1);
     if (second[0] != '\0')
         text_at(canvas, view, 8.0f, 209.0f, second, palette->text, 1);
-    text_at(canvas, view, 56.0f, 228.0f,
-            "ENTER NEXT  ESC RETURN  F5 SAVE", palette->text, 1);
+    text_at(
+        canvas, view, 44.0f, 228.0f,
+        game->mode == GAME_MODE_CINEMATIC ?
+            "ENTER CONTINUE  ESC SKIP  F5 SAVE" :
+            "ENTER NEXT  ESC RETURN  F5 SAVE",
+        palette->text, 1);
+}
+
+static void draw_campaign_effect(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const render_palette *palette)
+{
+    float alpha;
+    if (!game || game->campaign_effect_ticks <= 0) return;
+    alpha = 0.08f +
+        (float)(game->campaign_effect_ticks % 4) * 0.06f;
+    if (game->campaign_effect == PLEB_CAMPAIGN_EFFECT_FADE)
+        ki_td_soft_fill_rect(
+            renderer, view, 0.0f, 0.0f, 320.0f, 240.0f,
+            palette->background, alpha);
+    else if (game->campaign_effect == PLEB_CAMPAIGN_EFFECT_PULSE)
+        ki_td_soft_fill_rect(
+            renderer, view, 4.0f, 4.0f, 312.0f, 232.0f,
+            palette->accent, alpha);
 }
 
 bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
@@ -1904,6 +1942,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     kilix_ui_style frame_style;
     kilix_ui_style header_style;
     kilix_ui_style status_style;
+    int world_offset_x = 0;
+    int world_offset_y = 0;
     int index;
     if (!renderer || !game ||
         !ki_td_fit_spec_init(&spec, GAME_LOGICAL_WIDTH,
@@ -1917,14 +1957,31 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     if (!ki_td_view_fit(&ui_view, &spec)) return false;
     world_view = ui_view;
     palette = palette_for(game);
-    if (!game->reduced_motion && game->flash_ticks > 0) {
-        int x = ki_td_shake_axis(game->tick, 4.0f, UINT32_C(0x77));
-        int y = ki_td_shake_axis(game->tick, 3.0f, UINT32_C(0x19));
-        ki_td_view_set_offset(&world_view, x, y);
+    if (!game->reduced_motion && game->campaign_camera_ticks > 0) {
+        world_offset_x += game->campaign_camera_x * 3;
+        world_offset_y += game->campaign_camera_y * 3;
     }
+    if (!game->reduced_motion && game->flash_ticks > 0) {
+        world_offset_x +=
+            ki_td_shake_axis(game->tick, 4.0f, UINT32_C(0x77));
+        world_offset_y +=
+            ki_td_shake_axis(game->tick, 3.0f, UINT32_C(0x19));
+    }
+    if (!game->reduced_motion &&
+        game->campaign_effect == PLEB_CAMPAIGN_EFFECT_SHAKE &&
+        game->campaign_effect_ticks > 0) {
+        world_offset_x +=
+            ki_td_shake_axis(game->tick, 3.0f, UINT32_C(0x35));
+        world_offset_y +=
+            ki_td_shake_axis(game->tick, 2.0f, UINT32_C(0x91));
+    }
+    ki_td_view_set_offset(&world_view, world_offset_x, world_offset_y);
     ki_td_soft_clear(renderer, palette.background);
-    if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
+    if ((game->mode == GAME_MODE_COMPLETE ||
+         game->mode == GAME_MODE_CINEMATIC) &&
+        game->cinematic_index >= 0) {
         draw_cinematic(renderer, &ui_view, game, graphics, &palette);
+        draw_campaign_effect(renderer, &ui_view, game, &palette);
         return ki_td_soft_pack_rgba(renderer) != NULL;
     }
     frame_style = game_ui_style(&palette, palette.panel, palette.wall);
@@ -1984,7 +2041,9 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
             &dialogue_style, NULL,
             ki_td_rgba8_is_valid(&portrait) ? &portrait : NULL,
             "CONVERSATION", lines, second[0] != '\0' ? 2u : 1u,
-            "ENTER CONTINUE  ESC PAUSE");
+            game->campaign_program >= 0 ?
+                "ENTER CONTINUE  ESC SKIP" :
+                "ENTER CONTINUE  ESC PAUSE");
     } else if (game->mode == GAME_MODE_ENCOUNTER) {
         int log_index;
         int line_count = game->battle_log_count > 0 ?
@@ -2084,9 +2143,17 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "UD POWER LR TARGET P CASTER ENTER USE ESC CLOSE // NO WASTE",
                 palette.text, 1);
+    else if (game->mode == GAME_MODE_CAMPAIGN)
+        text_at(
+            canvas, &ui_view, 22.0f, 211.0f,
+            game->campaign_wait_ticks > 0 ?
+                "EVENT WAIT // F5 SAVE // ESC SKIP AFTER VIEWING" :
+                "LR CHOICE ENTER CONFIRM // ESC SKIP AFTER VIEWING",
+            palette.text, 1);
     else
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "CAMPAIGN COMPLETE // F5 SAVE // Q QUIT",
                 palette.text, 1);
+    draw_campaign_effect(renderer, &ui_view, game, &palette);
     return ki_td_soft_pack_rgba(renderer) != NULL;
 }

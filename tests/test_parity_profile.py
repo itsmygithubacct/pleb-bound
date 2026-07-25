@@ -39,17 +39,22 @@ class ParityProfileTests(unittest.TestCase):
         second = VALIDATOR.validate_all()
         self.assertEqual(first, second)
         self.assertEqual(first["requirement_count"], 87)
-        self.assertEqual(first["implementation_phase"], 5)
+        self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 52, "PARTIAL": 16, "MISSING": 19},
+            {"DONE": 62, "PARTIAL": 12, "MISSING": 13},
         )
-        self.assertEqual(first["evidence_links"], 477)
+        self.assertEqual(first["evidence_links"], 574)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
         self.assertEqual(first["stable_id_counts"]["goods"], 15)
         self.assertEqual(first["stable_id_counts"]["conditions"], 11)
+        self.assertEqual(first["stable_id_counts"]["milestones"], 8)
+        self.assertEqual(first["stable_id_counts"]["campaign_flags"], 9)
+        self.assertEqual(first["stable_id_counts"]["campaign_variables"], 4)
+        self.assertEqual(first["stable_id_counts"]["campaign_programs"], 8)
+        self.assertEqual(first["stable_id_counts"]["world_overlays"], 8)
         self.assertEqual(first["stable_id_counts"]["services"], 9)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)

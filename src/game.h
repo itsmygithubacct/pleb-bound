@@ -15,9 +15,10 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 17u
+#define GAME_SAVE_VERSION 18u
 #define GAME_SAVE_BYTES 2048u
 #define GAME_AUDIO_CUE_COUNT 25u
+#define GAME_CAMPAIGN_VARIABLE_SLOTS 8
 #define PLEB_PARTY_COUNT 4
 #define PLEB_FOLLOWER_SLOTS (PLEB_PARTY_COUNT + 1)
 #define PLEB_GUEST_FOLLOWER_SLOT PLEB_PARTY_COUNT
@@ -44,18 +45,19 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1e08538d)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8e11e59e)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x8a312987)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1dd324a9)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x740a6db3)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x6c4819ef)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
-#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x45549321)
-#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x99cbbf07)
-#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x2f2215b3)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xf9fbc08b)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xe63d69b0)
+#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xa50edc35)
+#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x5d5df8c3)
+#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9d94f12f)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x209766d3)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x08f22bfa)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x51d2737e)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xfcd3d9c7)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xc91f2fb4)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -67,7 +69,9 @@ typedef enum game_mode {
     GAME_MODE_TRAVEL = 6,
     GAME_MODE_SERVICE = 7,
     GAME_MODE_POWER = 8,
-    GAME_MODE_ROLE = 9
+    GAME_MODE_ROLE = 9,
+    GAME_MODE_CAMPAIGN = 10,
+    GAME_MODE_CINEMATIC = 11
 } game_mode;
 
 typedef enum game_player_facing {
@@ -404,6 +408,10 @@ typedef struct game_state {
     int cash;
     int story_stage;
     uint64_t story_flags;
+    uint32_t milestone_flags;
+    int32_t campaign_variables[GAME_CAMPAIGN_VARIABLE_SLOTS];
+    uint64_t campaign_seen;
+    uint32_t cinematic_flags;
     uint64_t object_flags;
     uint32_t steps;
     uint32_t tick;
@@ -467,6 +475,15 @@ typedef struct game_state {
     int dialogue_object;
     int dialogue_line;
     int cinematic_index;
+    int campaign_program;
+    int campaign_pc;
+    int campaign_wait_ticks;
+    int campaign_choice;
+    int campaign_camera_x;
+    int campaign_camera_y;
+    int campaign_camera_ticks;
+    int campaign_effect;
+    int campaign_effect_ticks;
     int scripted_battle_object;
     int flash_ticks;
     int standard_attack_ticks;
@@ -648,6 +665,21 @@ typedef struct pleb_balance_replay_report {
     int route_samples;
 } pleb_balance_replay_report;
 
+typedef struct pleb_campaign_replay_report {
+    uint32_t coverage_mask;
+    uint32_t opcode_mask;
+    uint32_t milestone_mask;
+    uint32_t overlay_mask;
+    uint32_t boundary_mask;
+    uint32_t hash;
+    int programs;
+    int instructions;
+    int roundtrips;
+    int separations;
+    int skips;
+    int battles;
+} pleb_campaign_replay_report;
+
 #define GAME_REPLAY_ROLE_CATALOG UINT32_C(1)
 #define GAME_REPLAY_ROLE_UNLOCKS UINT32_C(2)
 #define GAME_REPLAY_ROLE_TARGETS UINT32_C(4)
@@ -671,6 +703,19 @@ typedef struct pleb_balance_replay_report {
 #define GAME_REPLAY_BALANCE_ROUTE UINT32_C(256)
 #define GAME_REPLAY_BALANCE_UI UINT32_C(512)
 #define GAME_REPLAY_BALANCE_ALL UINT32_C(1023)
+
+#define GAME_REPLAY_CAMPAIGN_CATALOG UINT32_C(1)
+#define GAME_REPLAY_CAMPAIGN_GRAPH UINT32_C(2)
+#define GAME_REPLAY_CAMPAIGN_OPCODES UINT32_C(4)
+#define GAME_REPLAY_CAMPAIGN_STATE UINT32_C(8)
+#define GAME_REPLAY_CAMPAIGN_OVERLAYS UINT32_C(16)
+#define GAME_REPLAY_CAMPAIGN_SEPARATION UINT32_C(32)
+#define GAME_REPLAY_CAMPAIGN_SKIP UINT32_C(64)
+#define GAME_REPLAY_CAMPAIGN_RESUME UINT32_C(128)
+#define GAME_REPLAY_CAMPAIGN_BATTLE UINT32_C(256)
+#define GAME_REPLAY_CAMPAIGN_FINALE UINT32_C(512)
+#define GAME_REPLAY_CAMPAIGN_OBJECTIVE UINT32_C(1024)
+#define GAME_REPLAY_CAMPAIGN_ALL UINT32_C(2047)
 
 typedef struct game_audio {
     kilix_game_audio runtime;
@@ -730,6 +775,9 @@ bool game_field_instant_victory_eligible(
     const game_state *game, int field_index,
     pleb_encounter_advantage advantage);
 bool game_destination_known(const game_state *game, int destination);
+char game_world_tile(const game_state *game, int area, int x, int y);
+int game_campaign_next_milestone(const game_state *game);
+const char *game_campaign_objective(const game_state *game);
 int game_inventory_quantity(const game_state *game, int owner, int item);
 int game_inventory_used_slots(const game_state *game, int owner);
 int game_storage_used_slots(const game_state *game);
@@ -770,6 +818,8 @@ game_event game_travel_move(game_state *game, int direction);
 game_event game_toggle_formation(game_state *game);
 game_event game_formation_move(game_state *game, int dx, int dy);
 game_event game_toggle_accessibility(game_state *game, int option);
+bool game_campaign_start(game_state *game, int milestone);
+game_event game_campaign_skip(game_state *game);
 bool game_party_join(game_state *game, int member_index);
 bool game_party_leave(game_state *game, int member_index);
 bool game_guest_join(game_state *game, pleb_guest_kind kind);
@@ -801,6 +851,9 @@ bool game_role_replay_test(
     char *error, size_t error_size);
 bool game_balance_replay_test(
     pleb_balance_replay_report *report,
+    char *error, size_t error_size);
+bool game_campaign_replay_test(
+    pleb_campaign_replay_report *report,
     char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

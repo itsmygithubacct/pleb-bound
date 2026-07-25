@@ -45,6 +45,10 @@ REGISTRY_KEYS = {
     "goods",
     "conditions",
     "milestones",
+    "campaign_flags",
+    "campaign_variables",
+    "campaign_programs",
+    "world_overlays",
     "services",
     "destinations",
     "movement_modes",
@@ -118,6 +122,31 @@ def validate_registry(registry: object, campaign: object,
         campaign.get("conditions"), "campaign conditions"
     ):
         fail("condition stable ids do not match campaign condition ids")
+    runtime_campaign = campaign.get("campaign")
+    if not isinstance(runtime_campaign, dict):
+        fail("campaign runtime root must be an object")
+    if registry["milestones"] != id_list(
+        runtime_campaign.get("milestones"), "campaign milestones"
+    ):
+        fail("milestone stable ids do not match campaign milestone ids")
+    if registry["campaign_programs"] != id_list(
+        runtime_campaign.get("programs"), "campaign programs"
+    ):
+        fail("campaign-program stable ids do not match runtime programs")
+    if registry["world_overlays"] != id_list(
+        runtime_campaign.get("overlays"), "campaign overlays"
+    ):
+        fail("world-overlay stable ids do not match runtime overlays")
+    for registry_key, campaign_key in (
+        ("campaign_flags", "flags"),
+        ("campaign_variables", "variables"),
+    ):
+        values = runtime_campaign.get(campaign_key)
+        if not isinstance(values, list) or registry[registry_key] != values:
+            fail(
+                f"{registry_key.replace('_', '-')} stable ids "
+                "do not match the runtime campaign"
+            )
     if registry["destinations"] != id_list(
         campaign.get("areas"), "campaign areas"
     ):

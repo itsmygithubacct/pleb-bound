@@ -77,6 +77,91 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn('.family = "curb_pulse", .tier = 4', first)
         self.assertIn(".contexts = PLEB_POWER_FIELD_USE", first)
         self.assertIn(".unlock_stage = 4", first)
+        self.assertIn(
+            "const pleb_campaign_milestone_def "
+            "PLEB_CAMPAIGN_MILESTONES[]",
+            first,
+        )
+        self.assertIn(
+            "const pleb_campaign_program_def PLEB_CAMPAIGN_PROGRAMS[]",
+            first,
+        )
+        self.assertIn(
+            "const pleb_campaign_overlay_def PLEB_CAMPAIGN_OVERLAYS[]",
+            first,
+        )
+        self.assertIn(".opcode = PLEB_CAMPAIGN_BATTLE", first)
+        self.assertIn("const size_t PLEB_CAMPAIGN_MILESTONE_COUNT = 8u", first)
+
+    def test_rejects_campaign_milestone_cycle(self) -> None:
+        data = deepcopy(self.data)
+        data["campaign"]["milestones"][0]["prerequisites"] = [
+            "listening_vote"
+        ]
+        with self.assertRaisesRegex(ValueError, "contain a cycle"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_campaign_opcode(self) -> None:
+        data = deepcopy(self.data)
+        data["campaign"]["programs"][0]["instructions"][0]["op"] = "warp"
+        with self.assertRaisesRegex(ValueError, "unknown opcode"):
+            COMPILER.validate(data)
+
+    def test_rejects_skippable_campaign_battle(self) -> None:
+        data = deepcopy(self.data)
+        data["campaign"]["programs"][4]["skippable"] = True
+        with self.assertRaisesRegex(ValueError, "cannot be skippable"):
+            COMPILER.validate(data)
+
+    def test_rejects_campaign_program_without_final_end(self) -> None:
+        data = deepcopy(self.data)
+        data["campaign"]["programs"][0]["instructions"].pop()
+        with self.assertRaisesRegex(ValueError, "one final end"):
+            COMPILER.validate(data)
+
+    def test_rejects_campaign_program_milestone_mismatch(self) -> None:
+        data = deepcopy(self.data)
+        milestone = next(
+            operation
+            for operation in
+            data["campaign"]["programs"][0]["instructions"]
+            if operation["op"] == "milestone"
+        )
+        milestone["id"] = "raincheck_ledger"
+        with self.assertRaisesRegex(ValueError, "matching milestone"):
+            COMPILER.validate(data)
+
+    def test_rejects_early_campaign_completion(self) -> None:
+        data = deepcopy(self.data)
+        instructions = data["campaign"]["programs"][-1]["instructions"]
+        completion = instructions.pop(-2)
+        instructions.insert(1, completion)
+        with self.assertRaisesRegex(ValueError, "follow the final milestone"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_campaign_cinematic(self) -> None:
+        data = deepcopy(self.data)
+        cinematic = next(
+            operation
+            for operation in
+            data["campaign"]["programs"][0]["instructions"]
+            if operation["op"] == "cinematic"
+        )
+        cinematic["id"] = "cin_missing"
+        with self.assertRaisesRegex(ValueError, "id is unknown"):
+            COMPILER.validate(data)
+
+    def test_rejects_campaign_overlay_base_mismatch(self) -> None:
+        data = deepcopy(self.data)
+        data["campaign"]["overlays"][0]["base_tile"] = "."
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            COMPILER.validate(data)
+
+    def test_rejects_simultaneous_campaign_overlays(self) -> None:
+        data = deepcopy(self.data)
+        data["campaign"]["overlays"][0]["forbids"] = []
+        with self.assertRaisesRegex(ValueError, "overlaps another"):
+            COMPILER.validate(data)
 
     def test_rejects_reordered_party_member_data(self) -> None:
         data = deepcopy(self.data)

@@ -7,6 +7,173 @@
     "catch_up_level_gap": 2,
     "catch_up_xp_percent": 150
   },
+  "campaign": {
+    "flags": [
+      "arrived_dusk",
+      "shared_ledger",
+      "spoke_plain_forecast",
+      "opened_route",
+      "revised_plan",
+      "filed_public_comment",
+      "answered_dead_letter",
+      "cast_listening_vote",
+      "temporary_route_notice"
+    ],
+    "variables": [
+      "routes_opened",
+      "public_comments",
+      "finale_route",
+      "callbacks_seen"
+    ],
+    "milestones": [
+      {"id": "dusk_arrival", "name": "Dusk Arrival", "objective": "Reach the old exchange and preserve one forgotten route.", "prerequisites": [], "program": "milestone_dusk_arrival"},
+      {"id": "raincheck_ledger", "name": "Raincheck Ledger", "objective": "Share the remaining work without assigning one answer to everyone.", "prerequisites": ["dusk_arrival"], "program": "milestone_raincheck_ledger"},
+      {"id": "plain_forecast", "name": "Plain Forecast", "objective": "Reopen distinct climates and let Dot state an uncertain forecast.", "prerequisites": ["dusk_arrival"], "program": "milestone_plain_forecast"},
+      {"id": "open_route", "name": "Open Route", "objective": "Reconnect the routes that stayed responsible to late returns.", "prerequisites": ["raincheck_ledger", "plain_forecast"], "program": "milestone_open_route"},
+      {"id": "second_plan", "name": "Second Plan", "objective": "Revise a failed shortcut without abandoning the people following it.", "prerequisites": ["open_route"], "program": "milestone_second_plan"},
+      {"id": "public_comment", "name": "Public Comment", "objective": "Put four distinct refusals into the Office record.", "prerequisites": ["open_route"], "program": "milestone_public_comment"},
+      {"id": "dead_letter", "name": "Dead Letter", "objective": "Build return routes for messages that lost their recipients.", "prerequisites": ["second_plan", "public_comment"], "program": "milestone_dead_letter"},
+      {"id": "listening_vote", "name": "Listening Vote", "objective": "Confront the single-answer machine with every completed Counterclaim.", "prerequisites": ["dead_letter"], "program": "milestone_listening_vote"}
+    ],
+    "programs": [
+      {
+        "id": "milestone_dusk_arrival",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "The old exchange keeps one route lit for people the schedule forgot."},
+          {"op": "audio", "cue": "dialogue"},
+          {"op": "camera", "offset": [2, 0], "ticks": 4},
+          {"op": "wait", "ticks": 3},
+          {"op": "effect", "effect": "fade", "ticks": 4},
+          {"op": "cinematic", "id": "cin_dusk_arrival"},
+          {"op": "transition", "area": "maple_loop", "position": [2, 3]},
+          {"op": "join_party", "actor": 3},
+          {"op": "set_flag", "flag": "arrived_dusk"},
+          {"op": "set_flag", "flag": "temporary_route_notice"},
+          {"op": "set_variable", "variable": "routes_opened", "value": 1},
+          {"op": "set_stage", "stage": 6},
+          {"op": "milestone", "id": "dusk_arrival"},
+          {"op": "discover_destination", "area": "maple_loop"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_raincheck_ledger",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "Mo chooses two jobs. The neighborhood chooses the rest."},
+          {"op": "choice", "variable": "finale_route", "labels": ["SHARE WORK", "SET A LIMIT"], "values": [0, 1]},
+          {"op": "give_item", "item": "pocket_bread", "actor": 1},
+          {"op": "set_condition", "actor": 1, "condition": "inspired"},
+          {"op": "add_variable", "variable": "routes_opened", "value": 1},
+          {"op": "cinematic", "id": "cin_raincheck_ledger"},
+          {"op": "set_flag", "flag": "shared_ledger"},
+          {"op": "set_stage", "stage": 7},
+          {"op": "milestone", "id": "raincheck_ledger"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_plain_forecast",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "Four greenhouse rooms reopen without agreeing on one climate."},
+          {"op": "leave_party", "actor": 2},
+          {"op": "wait", "ticks": 4},
+          {"op": "join_party", "actor": 2},
+          {"op": "cinematic", "id": "cin_glasshouse_plain_forecast"},
+          {"op": "set_flag", "flag": "spoke_plain_forecast"},
+          {"op": "add_variable", "variable": "routes_opened", "value": 1},
+          {"op": "set_stage", "stage": 8},
+          {"op": "milestone", "id": "plain_forecast"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_open_route",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "A late return becomes proof that the route remained open."},
+          {"op": "move", "position": [3, 3]},
+          {"op": "transition", "area": "corner_mart", "position": [2, 9]},
+          {"op": "discover_destination", "area": "corner_mart"},
+          {"op": "cinematic", "id": "cin_library_open_route"},
+          {"op": "clear_flag", "flag": "temporary_route_notice"},
+          {"op": "set_flag", "flag": "opened_route"},
+          {"op": "set_stage", "stage": 9},
+          {"op": "milestone", "id": "open_route"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_second_plan",
+        "skippable": false,
+        "instructions": [
+          {"op": "dialogue", "text": "Pip names the failed shortcut before proposing a second plan."},
+          {"op": "battle", "group": "weather_committee"},
+          {"op": "cinematic", "id": "cin_fair_second_plan"},
+          {"op": "set_flag", "flag": "revised_plan"},
+          {"op": "add_variable", "variable": "public_comments", "value": 1},
+          {"op": "set_stage", "stage": 10},
+          {"op": "milestone", "id": "second_plan"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_public_comment",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "The public record keeps four answers instead of averaging them away."},
+          {"op": "give_cash", "amount": 12},
+          {"op": "cinematic", "id": "cin_office_public_comment"},
+          {"op": "set_flag", "flag": "filed_public_comment"},
+          {"op": "add_variable", "variable": "public_comments", "value": 1},
+          {"op": "set_stage", "stage": 11},
+          {"op": "milestone", "id": "public_comment"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_dead_letter",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "Unsent messages become roads only after somebody agrees to receive them."},
+          {"op": "set_condition", "actor": 3, "condition": "blue"},
+          {"op": "cinematic", "id": "cin_dead_letter_arrival"},
+          {"op": "set_flag", "flag": "answered_dead_letter"},
+          {"op": "set_variable", "variable": "callbacks_seen", "value": 1},
+          {"op": "set_stage", "stage": 12},
+          {"op": "milestone", "id": "dead_letter"},
+          {"op": "end"}
+        ]
+      },
+      {
+        "id": "milestone_listening_vote",
+        "skippable": true,
+        "instructions": [
+          {"op": "dialogue", "text": "The machine asks for one answer. The party submits a route back instead."},
+          {"op": "choice", "variable": "finale_route", "labels": ["LISTEN", "PATCHWORK"], "values": [0, 2]},
+          {"op": "cinematic", "id": "cin_unanimous_confrontation"},
+          {"op": "cinematic", "id": "cin_ending_listening"},
+          {"op": "set_flag", "flag": "cast_listening_vote"},
+          {"op": "set_stage", "stage": 13},
+          {"op": "milestone", "id": "listening_vote"},
+          {"op": "complete_campaign"},
+          {"op": "end"}
+        ]
+      }
+    ],
+    "overlays": [
+      {"id": "maple_route_closed_0", "area": "maple_loop", "position": [6, 6], "base_tile": "#", "tile": "X", "requires": ["dusk_arrival"], "forbids": ["open_route"]},
+      {"id": "maple_route_closed_1", "area": "maple_loop", "position": [7, 6], "base_tile": "#", "tile": "X", "requires": ["dusk_arrival"], "forbids": ["open_route"]},
+      {"id": "maple_route_closed_2", "area": "maple_loop", "position": [8, 6], "base_tile": "#", "tile": "X", "requires": ["dusk_arrival"], "forbids": ["open_route"]},
+      {"id": "maple_route_closed_3", "area": "maple_loop", "position": [9, 6], "base_tile": "#", "tile": "X", "requires": ["dusk_arrival"], "forbids": ["open_route"]},
+      {"id": "maple_route_open_0", "area": "maple_loop", "position": [6, 6], "base_tile": "#", "tile": "=", "requires": ["open_route"], "forbids": []},
+      {"id": "maple_route_open_1", "area": "maple_loop", "position": [7, 6], "base_tile": "#", "tile": "=", "requires": ["open_route"], "forbids": []},
+      {"id": "maple_route_open_2", "area": "maple_loop", "position": [8, 6], "base_tile": "#", "tile": "=", "requires": ["open_route"], "forbids": []},
+      {"id": "maple_route_open_3", "area": "maple_loop", "position": [9, 6], "base_tile": "#", "tile": "=", "requires": ["open_route"], "forbids": []}
+    ]
+  },
   "conditions": [
     {"id": "none", "name": "OK", "description": "No persistent condition.", "contexts": [], "ticks": [], "effect": "none", "cure": "none", "resistible": false, "magnitude": 0, "period": 0},
     {"id": "blue", "name": "BLUE", "description": "A low mood may interrupt a battle turn.", "contexts": ["battle"], "ticks": ["turn"], "effect": "hesitate", "cure": "ordinary", "resistible": true, "magnitude": 0, "period": 4},

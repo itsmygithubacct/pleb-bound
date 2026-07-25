@@ -15,9 +15,16 @@ abilities, persistent-condition lifecycles, member identities and growth
 curves, XP policy, enemies, groups,
 dialogue, NPCs, doors, phone/checkpoints, stores, banking, storage, clinics,
 hints, companion scenes, surreal props, bosses, and the ending.
+Its campaign section also authors nine stable flags, four named variables,
+eight prerequisite-linked milestones, eight bounded event programs, and eight
+world-overlay records. The programs currently execute 78 instructions across
+the complete 24-opcode VM: dialogue, camera, wait, audio, effect, cinematic,
+party, flag, variable, stage, milestone, travel discovery, choice, goods,
+conditions, movement, transition, battle, cash, and finale operations.
 `tools/compile_content.py` strictly validates cross-references, dimensions, and
-safe actor placement, then deterministically generates a C header under
-`build/`. Generated content is never checked in.
+safe actor placement, plus the milestone graph, event operands, finale gate,
+skip policy, and mutually exclusive overlays, then deterministically generates
+a C header under `build/`. Generated content is never checked in.
 
 The game-local compiler owns game rules and campaign data. `kilix-content`
 retains its narrower security boundary: it validates immutable installation and
@@ -184,23 +191,28 @@ schema or scripting runtime.
   and Cover occupy descending recovery bands; emergency healing may cross
   Auto's four-PP reserve, while ordinary offense and support preserve it.
   Three start-to-ending styles—direct, social, and de-escalating—reach Bond
-  bands `0/2/2/0`, `3/5/5/3`, and `4/6/6/4` through authored scenes and boss
+  bands `0/2/2/0`, `3/5/5/3`, and `5/7/7/5` through authored scenes and boss
   outcomes, without repeated encounter farming. The last band reaches every
   tier-three role Bond gate.
-- Scripted dialogue drives gifts, purchases, lodging, companion scenes, doors,
-  phone saves, strange events, bosses, chapter gates, jokes, and the campaign
-  ending.
+- A bounded, save-resumable campaign VM drives dialogue, choices, movement,
+  camera offsets, waits, audio/effects, packaged cinematics, party
+  separation/reunion, goods, conditions, battles, travel, world overlays,
+  milestone prerequisites, and the finale. Viewed non-battle events may be
+  skipped transactionally to the same semantic result; authored battle events
+  remain playable. A personal-item delivery tries every joined recipient and
+  pauses at a saveable inventory boundary if the whole party is full.
 
 ## Presentation and accessibility
 
 The renderer loads the bundled graphics pack at runtime and uses its area
 tiles, animated party and enemy sprites, item/PSI/status icons, portraits,
 scrapbook UI pieces, battle backdrops, and thirteen illustrated story plates
-throughout world, dialogue, inventory, encounter, ending, and postgame
-reminiscence states. Original code-native pixel shapes and a neutral cinematic
-panel remain deterministic per-asset fallbacks if an installed image is
-missing or invalid. F2 toggles reduced motion, F3 toggles high contrast, and
-F4 widens timing windows. These settings are stored in the campaign save.
+throughout world, dialogue, inventory, encounter, live VM cinematic, ending,
+and postgame reminiscence states. Original code-native pixel shapes and a
+neutral cinematic panel remain deterministic per-asset fallbacks if an
+installed image is missing or invalid. F2 toggles reduced motion, F3 toggles
+high contrast, and F4 widens timing windows. These settings are stored in the
+campaign save.
 
 The bundled sound bank maps 25 semantic runtime roles onto the approved
 `quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
@@ -267,8 +279,9 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-21 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-17 save storage, a seeded field replay covering all seven
+22 mandatory asset-backed render-state goldens, including a VM-triggered
+illustrated scene, plus code-native fallback coverage, version-18 save storage,
+a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
@@ -282,11 +295,11 @@ ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption; a dedicated progression replay covering 100 level samples,
 640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
 boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
-800 exhaustive Nerve lethal-survival samples, and an exact v17 round trip; a
+800 exhaustive Nerve lethal-survival samples, and an exact v18 round trip; a
 dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
-an exact transient-menu v17 round trip; a dedicated condition replay covering
+an exact transient-menu v18 round trip; a dedicated condition replay covering
 all 11 stable records plus unconsciousness, 11 application paths, nine
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
@@ -298,6 +311,11 @@ same-level identity/field-utility samples, 10 PP/resource choices, all four
 recovery goods, five rolling-rescue boundaries, five HP/Mood and boss-policy
 samples, six condition interactions, all 12 role techniques at their authored
 unlock boundaries, 30 Bond samples, and three start-to-ending play styles; and
+a campaign replay covering every one of the 24 event opcodes, all eight
+milestones, base/marked/open world overlays, nine exact blocking-state save
+round trips, one separation/reunion, one normal-versus-skip equivalence,
+one resumable scripted battle, order-flexible prerequisites, and a reloaded
+final save; and
 a 151-operation inventory replay
 covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
@@ -312,7 +330,7 @@ calls, six campaign-phase defeats, three service-state codec boundaries, and
 256 economy-friction cycles; runtime
 graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-16 migration fixtures,
+version-1 through version-17 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -326,7 +344,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 2048-byte version-17 payload. In addition to the
+Campaign saves use a fixed 2048-byte version-18 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -345,7 +363,7 @@ without a dense catalog-sized payload.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
-at tier one. Persistent New/Practiced progress remains part of v17, and a
+at tier one. Persistent New/Practiced progress remains part of v18, and a
 decode/re-encode produces identical bytes.
 
 Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
@@ -364,14 +382,26 @@ mismatches, impossible modifier or lifecycle values, invalid checkpoint and
 service state, excess remote use, reserved bits, invalid head ordinals, and
 nonzero padding.
 
+Version 18 appends the milestone mask, eight signed campaign-variable slots,
+the viewed-program mask, viewed-cinematic mask, active program and instruction
+cursor, wait and choice state, and bounded camera/effect presentation. The
+complete canonical state uses 1,251 bytes and requires the remaining 797
+envelope bytes to be zero. Dialogue, waits, choices, cinematics, and scripted
+battles can therefore reload at their exact event boundary without replaying a
+mutation. Version 1 through version 17 migration clears new campaign state,
+except that an already-completed legacy save receives the complete milestone
+mask so its ending remains concluded; the frozen v17 fixture proves the
+boundary.
+
 Member growth curves, derived combat stats, reward percentages, and Nerve
 probabilities are immutable authored rules. Existing level, XP, bond,
 equipment, condition, HP, and PP fields reproduce them after load, so this
-progression milestone requires no save-version change or additional v17 bytes.
+earlier progression milestone required no save-layout change.
 The curves preserve or raise every prior v17 HP/PP ceiling, and loading a
 prior level-20 surplus canonicalizes it to the documented `XP MAX` state.
 
-The loader explicitly migrates the exact 2048-byte version-16 lifecycle state,
+The loader explicitly migrates the exact 2048-byte version-17 service state,
+version-16 lifecycle state,
 1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,
 version-13 movement state,
 version-12 follower-train state, version-11 encounter-link state, version-10
@@ -383,7 +413,8 @@ dispatcher selects each exact layout. Legacy shared goods become protected
 group keys or are distributed losslessly into personal inventories in stable
 member order. Legacy saves begin with an empty bank and locker, no used remote
 calls, battle-income routing off, and their restored position as the recovery
-checkpoint. A golden fixture for every legacy version lives in
+checkpoint. They also begin with no milestone, variable, viewed-program, or
+campaign-presentation state. A golden fixture for every legacy version lives in
 `tests/fixtures/`.
 The precise rolling-HP and migration policy is documented in
 `docs/STATE_MODEL.md`.
@@ -392,8 +423,9 @@ The precise rolling-HP and migration policy is documented in
 
 `packaging/full-parity.json` tracks all 87 public parity requirements without
 claiming unfinished rows. `content/stable_ids.json` freezes shipped gameplay and
-cinematic identifiers. `make test-content` cross-checks both against runtime
-content and writes a deterministic evidence summary under `build/`.
+cinematic identifiers, including campaign flags, variables, programs,
+milestones, and world overlays. `make test-content` cross-checks both against
+runtime content and writes a deterministic evidence summary under `build/`.
 
 ## Shared stack
 

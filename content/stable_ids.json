@@ -95,6 +95,43 @@
     "dead_letter",
     "listening_vote"
   ],
+  "campaign_flags": [
+    "arrived_dusk",
+    "shared_ledger",
+    "spoke_plain_forecast",
+    "opened_route",
+    "revised_plan",
+    "filed_public_comment",
+    "answered_dead_letter",
+    "cast_listening_vote",
+    "temporary_route_notice"
+  ],
+  "campaign_variables": [
+    "routes_opened",
+    "public_comments",
+    "finale_route",
+    "callbacks_seen"
+  ],
+  "campaign_programs": [
+    "milestone_dusk_arrival",
+    "milestone_raincheck_ledger",
+    "milestone_plain_forecast",
+    "milestone_open_route",
+    "milestone_second_plan",
+    "milestone_public_comment",
+    "milestone_dead_letter",
+    "milestone_listening_vote"
+  ],
+  "world_overlays": [
+    "maple_route_closed_0",
+    "maple_route_closed_1",
+    "maple_route_closed_2",
+    "maple_route_closed_3",
+    "maple_route_open_0",
+    "maple_route_open_1",
+    "maple_route_open_2",
+    "maple_route_open_3"
+  ],
   "services": [
     "checkpoint_phone",
     "corner_mart_shop",

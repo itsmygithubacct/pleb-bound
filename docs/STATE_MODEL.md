@@ -3,7 +3,8 @@
 This document fixes the runtime rules that must remain stable while the compact
 campaign grows. `content/stable_ids.json` is the canonical registry for party,
 ability, goods, condition, milestone, service, destination, field-enemy,
-hazard, movement-mode, and cinematic IDs. IDs may gain new records, but a
+hazard, movement-mode, cinematic, campaign-flag, campaign-variable,
+campaign-program, and world-overlay IDs. IDs may gain new records, but a
 shipped ID cannot be silently renamed or reused for a different meaning.
 
 ## Rolling HP timing
@@ -70,7 +71,7 @@ all earlier condition ordinals and requires no save-version change.
 The deterministic condition replay covers all 11 catalog records plus
 unconsciousness: 11 application paths, nine resistance/immunity paths, 13 tick
 paths, 12 UI boundaries, 12 exact save/load boundaries, 11 battle fixtures,
-three field fixtures, and ten cures. Its golden hash is `2f2215b3`.
+three field fixtures, and ten cures. Its golden hash is `9d94f12f`.
 
 ## Follower train policy
 
@@ -332,7 +333,7 @@ thresholds plus the cap endpoint), all 80 member/level pairs, 640 stat values,
 168 derived-resource and mechanic samples, 16 reward-policy boundaries, 880
 level/Bond ability-unlock combinations, the Nerve critical formula, 800
 exhaustive Nerve lethal-survival samples, the displayed Nerve explanation, and
-a byte-identical v17 save round trip. Curves and policies are immutable
+a byte-identical v18 save round trip. Curves and policies are immutable
 content; the existing saved level, XP, Bond, equipment, condition, HP, and PP
 fields reproduce every derived value, so no save-layout change is required.
 The decoder accepts and discards a prior v17 level-20 XP surplus, producing the
@@ -381,11 +382,11 @@ closes the menu.
 The power menu is presentation state rather than a new save boundary. Encoding
 while it is open canonicalizes mode and return mode to world while preserving
 the selected stable ability and target/destination state; decoding and
-re-encoding produces the same v17 bytes. No save-version change is required.
+re-encoding produces the same v18 bytes.
 The deterministic power replay checks all 32 records, eight categories, 28
 families, four tier steps, 104 exact and immediately-below unlock boundaries,
 16 battle fixtures, 13 field fixtures, seven recovery boundaries, 15 PP-policy
-boundaries, and one exact v17 round trip. Its golden hash is `99cbbf07`.
+boundaries, and one exact v18 round trip. Its golden hash is `5d5df8c3`.
 
 ## Battle sequence policy
 
@@ -595,7 +596,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `f9fbc08b`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `209766d3`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -604,8 +605,7 @@ The selected family tier is presentation state rather than persistent campaign
 state. Encoding while the role menu is open canonicalizes it to encounter mode
 with a world return, while preserving the current action token, targets,
 battle state, and persistent practice mask. Decoding initializes every family
-to tier one, and encoding the restored state reproduces the same v17 bytes. No
-save-version change is required.
+to tier one, and encoding the restored state reproduces the same v18 bytes.
 
 ## Cross-system balance and Bond policy
 
@@ -653,7 +653,7 @@ encounter farming:
 |---|---:|---:|---:|
 | Direct | 0 | 0 | `0/2/2/0` |
 | Social | 4 | 1 | `3/5/5/3` |
-| De-escalating | 4 | 2 | `4/6/6/4` |
+| De-escalating | 4 | 3 | `5/7/7/5` |
 
 The direct route proves Bond is not a campaign gate. The de-escalating route
 reaches all four tier-three role Bond requirements through finite authored
@@ -665,8 +665,8 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `e63d69b0`. These rules derive from existing campaign
-fields, so this balance milestone requires no save-version change.
+Its checked hash is `08f22bfa`. These rules derive from existing campaign
+fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
 and perfect critical vectors, equipment Accuracy, enemy Evasion, and derived
@@ -761,7 +761,7 @@ controller inputs cover successful Use, Give, Drop, Help, Equip, modifier
 arming and depletion, cancellation, a full recipient, and forbidden key
 dropping. Six compare fixtures cover all four equipment slots, member
 restrictions, immunity/Resistance effects, and full replacement rollback. Two
-byte-exact v17 round trips plus twelve codec samples check canonical sparse and
+byte-exact v18 round trips plus twelve codec samples check canonical sparse and
 lifecycle encoding and malformed-state rejection.
 
 ## Economy and service policy
@@ -832,9 +832,73 @@ scenarios, four hint stages, three successful remote calls plus failure and
 refresh boundaries, six defeat stages, three exact/corrupt save boundaries,
 and 256 buy/refund economy cycles with periodic bank and storage transfers.
 
+## Campaign VM and milestone policy
+
+The nested campaign catalog owns nine stable flags, four named variables,
+eight milestones, eight matching programs, and eight Maple Loop overlay cells.
+The runtime reserves eight signed variable slots and a 64-bit viewed-program
+mask so those append-only catalogs can grow without changing the v18 layout.
+Milestones form a compiler-checked acyclic prerequisite graph. Every milestone
+has exactly one matching program, and the finale operation is legal only after
+all eight milestone bits are set. The objective service selects the first
+reachable incomplete milestone and reports a concluded, still-explorable state
+after the finale.
+
+Each program contains at most 24 instructions and ends with exactly one final
+`end`. The shipped fixture has 78 instructions and exercises all 24 opcodes:
+dialogue, camera, wait, audio, effect, cinematic, party join/leave, flag
+set/clear, variable set/add, stage, milestone, destination discovery, choice,
+goods, condition, move, transition, battle, cash, campaign completion, and
+end. The compiler checks every operand against its stable catalog, rejects
+cycles and early completion, requires a program's milestone instruction to
+match its owner, and forbids skippable programs from containing battles.
+Runtime validation repeats the bounded program, graph, overlay, and state
+invariants against generated C data.
+
+Dialogue, waits, choices, cinematics, and battles are explicit blocking
+boundaries. The active program and next instruction remain saved while those
+substates run, so a load resumes the presentation or encounter without
+reapplying prior mutations. Camera offsets and fade, pulse, or shake effects
+are bounded presentation state; reduced motion canonicalizes them to neutral.
+Campaign cinematics use the stable game-owned index and the packaged
+illustrated plates during normal play, with the same deterministic fallback
+used by the completion gallery.
+
+A personal-item delivery prefers its authored member and then any other joined
+member with capacity. If every joined personal inventory is full, the program
+remains parked on the delivery instruction and opens a saveable inventory
+boundary. Using or dropping a stack, closing the inventory, and confirming
+retries the same delivery without duplicating earlier mutations. A group-owned
+item already present at its stack cap counts as delivered, so a protected key
+cannot deadlock the campaign.
+
+Reaching an event's authored presentation marks its program as seen. Escape
+may then skip a program declared skippable. Skip runs the remaining semantic
+mutations against a staged copy with the current/default choice and commits
+only if the complete post-event state validates. Dialogue, waits, camera,
+audio, effects, and cinematic presentation are omitted; goods, party,
+conditions, flags, variables, stage, travel, milestones, and finale state
+match normal completion. Programs containing a battle cannot be skipped.
+
+World overlays are evaluated in authored order from the immutable base tile.
+Maple Loop's four route cells therefore have three validated states: base
+walls before Dusk Arrival, marked closed `X` cells after arrival, and walkable
+`=` cells after Open Route. The same resolved tile feeds rendering, player and
+follower collision, field-enemy pathing, scripted movement, safe transitions,
+and save validation, preventing visual and physical state from diverging.
+
+The deterministic campaign replay covers mask `000007ff`, every opcode bit
+`00ffffff`, milestone mask `000000ff`, all three overlay-state bits, and all
+seven boundary bits. It executes eight programs and 78 instructions, performs
+nine byte-exact save/decode/re-encode checks, takes two prerequisite branches
+in non-default order, separates and rejoins Dot without changing personal
+state, compares one normal and skipped outcome, resumes one scripted battle,
+validates the finale gate, and reloads the concluded save. Its golden hash is
+`51d2737e`.
+
 ## Save policy
 
-Version 17 is a canonical 2048-byte little-endian payload. It stores the full
+Version 18 is a canonical 2048-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -880,11 +944,19 @@ progress)`. Nonempty records are ascending and unique, observe the authored
 storage policy and lifecycle bounds, and precede all-zero records. The
 version-17 state uses 1,167 bytes and requires its final 881 bytes to be zero.
 
+Version 18 appends the 32-bit milestone mask, eight signed 32-bit campaign
+variables, the 64-bit viewed-program mask, the 32-bit viewed-cinematic mask,
+and nine signed fields for active program, instruction cursor, wait, choice,
+camera X/Y/duration, and effect kind/duration. The active program is absent as
+`-1`; otherwise its cursor and current dialogue, wait, choice, cinematic, or
+battle mode must agree with the authored instruction boundary. The
+version-18 state uses 1,251 bytes and requires its final 797 bytes to be zero.
+
 Member identity, growth curves, maximum-resource formulas, Accuracy, Evasion,
 Defense, Speed, critical and Nerve-hold probabilities, Resistance, XP/reward
 policy, ability requirements, condition immunities, attack hit count, variance,
 and dispel are authored or derived values, not mutable campaign state. They
-consume no additional version-17 metadata and require no legacy migration.
+require no additional serialized metadata or legacy migration.
 
 The decoder dispatches only exact known layouts:
 
@@ -907,6 +979,8 @@ The decoder dispatches only exact known layouts:
   rest progression
 - v17: 2048-byte campaign state with bank, storage, checkpoints, defeat count,
   remote allowance, income routing, and resumable service menus
+- v18: 2048-byte campaign state with milestones, variables, viewed events,
+  viewed cinematics, and resumable event presentation
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -929,6 +1003,11 @@ deadlines, repair progress, and the rest counter to empty defaults. V1 through
 v16 initialize the bank and storage empty, remote use and defeat counts at
 zero, battle-income routing off, service mode inactive, and the restored player
 cell as the recovery checkpoint.
+V1 through v17 also clear the formerly unused campaign-flag field and
+initialize variables, viewed programs/cinematics, and event presentation to
+their canonical empty state. An incomplete legacy campaign receives no
+milestones; an already-completed legacy campaign receives the full milestone
+mask so it remains concluded.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -943,8 +1022,8 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v16
-preserve their role-practice mask. Each v1-v16 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v17
+preserve their role-practice mask. Each v1-v17 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
@@ -964,6 +1043,10 @@ checkpoint, excess remote use, impossible service menu state, over-cap bank or
 storage counts, stored group or delivery-restricted goods, malformed storage
 lifecycle values, duplicate or descending storage IDs, storage gaps, and
 nonzero final padding.
+Version 18 additionally rejects unknown milestone or viewed bits, out-of-range
+variables, an impossible active program/cursor, inconsistent blocking modes,
+invalid choice/camera/effect state, and a finale that lacks all required
+milestones.
 
 Standard-attack presentation uses a canonical inactive state of zero remaining
 ticks and actor/target `-1`. An active pose lasts at most 12 fixed updates and

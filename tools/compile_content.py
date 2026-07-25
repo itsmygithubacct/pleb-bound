@@ -18,6 +18,10 @@ MAX_AREA_GROUPS = 4
 MAX_DIALOGUE = 4
 MAX_STORE_STOCK = 8
 MAX_SERVICE_HINTS = 4
+MAX_CAMPAIGN_INSTRUCTIONS = 24
+EXPECTED_CAMPAIGN_MILESTONES = 8
+MAX_CAMPAIGN_FLAGS = 64
+MAX_CAMPAIGN_VARIABLES = 8
 MAX_ENEMIES = 3
 MIN_FIELD_ENEMIES = 7
 MAX_FIELD_ENEMIES = 8
@@ -40,6 +44,69 @@ ROLE_TECHNIQUE_COUNT = PARTY_COUNT * ROLE_TECHNIQUES_PER_MEMBER
 OBJECT_TILE_CHARS = set("NDPO")
 HAZARD_TILE_CHARS = set("!?+")
 TILE_CHARS = set("#.~") | OBJECT_TILE_CHARS | HAZARD_TILE_CHARS
+CAMPAIGN_OVERLAY_TILES = set("X=")
+
+CAMPAIGN_OPCODES = {
+    "dialogue": "PLEB_CAMPAIGN_DIALOGUE",
+    "camera": "PLEB_CAMPAIGN_CAMERA",
+    "wait": "PLEB_CAMPAIGN_WAIT",
+    "audio": "PLEB_CAMPAIGN_AUDIO",
+    "effect": "PLEB_CAMPAIGN_EFFECT",
+    "cinematic": "PLEB_CAMPAIGN_CINEMATIC",
+    "join_party": "PLEB_CAMPAIGN_JOIN_PARTY",
+    "leave_party": "PLEB_CAMPAIGN_LEAVE_PARTY",
+    "set_flag": "PLEB_CAMPAIGN_SET_FLAG",
+    "clear_flag": "PLEB_CAMPAIGN_CLEAR_FLAG",
+    "set_variable": "PLEB_CAMPAIGN_SET_VARIABLE",
+    "add_variable": "PLEB_CAMPAIGN_ADD_VARIABLE",
+    "set_stage": "PLEB_CAMPAIGN_SET_STAGE",
+    "milestone": "PLEB_CAMPAIGN_MILESTONE",
+    "discover_destination": "PLEB_CAMPAIGN_DISCOVER_DESTINATION",
+    "choice": "PLEB_CAMPAIGN_CHOICE",
+    "give_item": "PLEB_CAMPAIGN_GIVE_ITEM",
+    "set_condition": "PLEB_CAMPAIGN_SET_CONDITION",
+    "move": "PLEB_CAMPAIGN_MOVE",
+    "transition": "PLEB_CAMPAIGN_TRANSITION",
+    "battle": "PLEB_CAMPAIGN_BATTLE",
+    "give_cash": "PLEB_CAMPAIGN_GIVE_CASH",
+    "complete_campaign": "PLEB_CAMPAIGN_COMPLETE",
+    "end": "PLEB_CAMPAIGN_END",
+}
+CAMPAIGN_EFFECTS = {
+    "fade": "PLEB_CAMPAIGN_EFFECT_FADE",
+    "pulse": "PLEB_CAMPAIGN_EFFECT_PULSE",
+    "shake": "PLEB_CAMPAIGN_EFFECT_SHAKE",
+}
+CAMPAIGN_AUDIO = {
+    "dialogue": "GAME_EVENT_DIALOGUE",
+    "party": "GAME_EVENT_PARTY",
+    "notice": "GAME_EVENT_NOTICE",
+}
+CAMPAIGN_MILESTONE_IDS = [
+    "dusk_arrival",
+    "raincheck_ledger",
+    "plain_forecast",
+    "open_route",
+    "second_plan",
+    "public_comment",
+    "dead_letter",
+    "listening_vote",
+]
+CAMPAIGN_CINEMATIC_IDS = [
+    "cin_dusk_arrival",
+    "cin_raincheck_ledger",
+    "cin_glasshouse_plain_forecast",
+    "cin_wqst_ten_seconds",
+    "cin_library_open_route",
+    "cin_fair_second_plan",
+    "cin_office_public_comment",
+    "cin_dead_letter_arrival",
+    "cin_unanimous_confrontation",
+    "cin_ending_listening",
+    "cin_ending_rebuild",
+    "cin_ending_patchwork",
+    "cin_dinner_coda",
+]
 
 ITEM_KINDS = {
     "consumable": "PLEB_ITEM_CONSUMABLE",
@@ -319,6 +386,23 @@ def unique_ids(records: list[dict], context: str) -> None:
         fail(f"{context} ids must be unique")
 
 
+def identifier_list(value: object, context: str) -> list[str]:
+    if (
+        not isinstance(value, list)
+        or not value
+        or any(
+            not isinstance(item, str)
+            or not item
+            or not item.replace("_", "").isalnum()
+            for item in value
+        )
+    ):
+        fail(f"{context} must be a non-empty identifier array")
+    if len(value) != len(set(value)):
+        fail(f"{context} ids must be unique")
+    return value
+
+
 def require_string(record: dict, key: str, context: str) -> str:
     value = record.get(key)
     if not isinstance(value, str) or not value:
@@ -357,12 +441,419 @@ def curve_value(curve: dict, level: int, max_level: int = MAX_LEVEL) -> int:
     )
 
 
+def validate_campaign(data: dict) -> None:
+    campaign = data.get("campaign")
+    if not isinstance(campaign, dict) or set(campaign) != {
+        "flags", "variables", "milestones", "programs", "overlays"
+    }:
+        fail("campaign runtime keys do not match schema")
+
+    flags = identifier_list(campaign["flags"], "campaign.flags")
+    variables = identifier_list(
+        campaign["variables"], "campaign.variables"
+    )
+    if len(flags) > MAX_CAMPAIGN_FLAGS:
+        fail(f"campaign.flags may contain at most {MAX_CAMPAIGN_FLAGS} ids")
+    if len(variables) > MAX_CAMPAIGN_VARIABLES:
+        fail(
+            "campaign.variables may contain at most "
+            f"{MAX_CAMPAIGN_VARIABLES} ids"
+        )
+    flag_ids = {value: index for index, value in enumerate(flags)}
+    variable_ids = {
+        value: index for index, value in enumerate(variables)
+    }
+
+    milestones = campaign.get("milestones")
+    if (
+        not isinstance(milestones, list)
+        or len(milestones) != EXPECTED_CAMPAIGN_MILESTONES
+    ):
+        fail(
+            "campaign must define exactly "
+            f"{EXPECTED_CAMPAIGN_MILESTONES} milestones"
+        )
+    unique_ids(milestones, "campaign milestones")
+    if [record["id"] for record in milestones] != CAMPAIGN_MILESTONE_IDS:
+        fail("campaign milestones must preserve the stable runtime order")
+    milestone_ids = {
+        record["id"]: index for index, record in enumerate(milestones)
+    }
+    program_links: set[str] = set()
+    prerequisite_masks: list[int] = []
+    for milestone in milestones:
+        milestone_id = identifier(milestone, "campaign milestone")
+        context = f"campaign milestone {milestone_id}"
+        if set(milestone) != {
+            "id", "name", "objective", "prerequisites", "program"
+        }:
+            fail(f"{context} keys do not match schema")
+        require_string(milestone, "name", context)
+        objective = require_string(milestone, "objective", context)
+        if len(objective) > 127:
+            fail(f"{context}.objective exceeds the runtime text bound")
+        prerequisites = milestone["prerequisites"]
+        if (
+            not isinstance(prerequisites, list)
+            or len(prerequisites) != len(set(prerequisites))
+            or any(
+                not isinstance(value, str) or value not in milestone_ids
+                for value in prerequisites
+            )
+        ):
+            fail(f"{context}.prerequisites contains an unknown milestone")
+        if milestone_id in prerequisites:
+            fail(f"{context} cannot depend on itself")
+        mask = 0
+        for value in prerequisites:
+            mask |= 1 << milestone_ids[value]
+        prerequisite_masks.append(mask)
+        program = require_string(milestone, "program", context)
+        if not program.replace("_", "").isalnum():
+            fail(f"{context}.program must be an identifier")
+        if program in program_links:
+            fail("each campaign milestone must reference a unique program")
+        program_links.add(program)
+
+    resolved = 0
+    pending = set(range(len(milestones)))
+    while pending:
+        ready = {
+            index for index in pending
+            if prerequisite_masks[index] & ~resolved == 0
+        }
+        if not ready:
+            fail("campaign milestone prerequisites contain a cycle")
+        for index in ready:
+            resolved |= 1 << index
+        pending -= ready
+    if prerequisite_masks[0] != 0:
+        fail("the first campaign milestone must be immediately reachable")
+    for index in range(1, len(milestones)):
+        if prerequisite_masks[index] == 0:
+            fail("only the first campaign milestone may omit prerequisites")
+
+    programs = campaign.get("programs")
+    if (
+        not isinstance(programs, list)
+        or len(programs) != EXPECTED_CAMPAIGN_MILESTONES
+    ):
+        fail(
+            "campaign must define exactly "
+            f"{EXPECTED_CAMPAIGN_MILESTONES} programs"
+        )
+    unique_ids(programs, "campaign programs")
+    program_ids = {record["id"] for record in programs}
+    if program_ids != program_links:
+        fail("campaign milestone program references are not one-to-one")
+    milestone_for_program = {
+        record["program"]: index for index, record in enumerate(milestones)
+    }
+    area_ids = {
+        record["id"]: index for index, record in enumerate(data["areas"])
+    }
+    item_ids = {
+        record["id"]: index for index, record in enumerate(data["items"])
+    }
+    group_ids = {
+        record["id"]: index for index, record in enumerate(data["groups"])
+    }
+    condition_ids = {
+        record["id"]: index
+        for index, record in enumerate(data["conditions"])
+    }
+    cinematic_ids = {
+        value: index
+        for index, value in enumerate(CAMPAIGN_CINEMATIC_IDS)
+    }
+    represented_ops: set[str] = set()
+
+    for program in programs:
+        program_id = identifier(program, "campaign program")
+        context = f"campaign program {program_id}"
+        if set(program) != {"id", "skippable", "instructions"}:
+            fail(f"{context} keys do not match schema")
+        if not isinstance(program["skippable"], bool):
+            fail(f"{context}.skippable must be boolean")
+        instructions = program["instructions"]
+        if (
+            not isinstance(instructions, list)
+            or not 1 <= len(instructions) <= MAX_CAMPAIGN_INSTRUCTIONS
+        ):
+            fail(
+                f"{context}.instructions must contain one to "
+                f"{MAX_CAMPAIGN_INSTRUCTIONS} operations"
+            )
+        if any(not isinstance(instruction, dict) for instruction in instructions):
+            fail(f"{context}.instructions must contain objects")
+        ops = [instruction.get("op") for instruction in instructions]
+        if any(op not in CAMPAIGN_OPCODES for op in ops):
+            fail(f"{context} contains an unknown opcode")
+        if ops.count("end") != 1 or ops[-1] != "end":
+            fail(f"{context} must contain one final end opcode")
+        if "battle" in ops and program["skippable"]:
+            fail(f"{context} battle programs cannot be skippable")
+        milestone_index = milestone_for_program[program_id]
+        milestone_id = milestones[milestone_index]["id"]
+        milestone_ops = [
+            instruction for instruction in instructions
+            if instruction["op"] == "milestone"
+        ]
+        if (
+            len(milestone_ops) != 1
+            or milestone_ops[0].get("id") != milestone_id
+        ):
+            fail(f"{context} must complete its matching milestone exactly once")
+        completion_count = ops.count("complete_campaign")
+        if milestone_index == len(milestones) - 1:
+            if completion_count != 1:
+                fail("the final campaign program must complete the campaign")
+            if ops.index("complete_campaign") < ops.index("milestone"):
+                fail("campaign completion must follow the final milestone")
+        elif completion_count:
+            fail("only the final campaign program may complete the campaign")
+
+        for instruction_index, instruction in enumerate(instructions):
+            op = instruction["op"]
+            represented_ops.add(op)
+            instruction_context = (
+                f"{context} instruction {instruction_index} ({op})"
+            )
+            if op == "dialogue":
+                if set(instruction) != {"op", "text"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                text = require_string(instruction, "text", instruction_context)
+                if len(text) > 127:
+                    fail(f"{instruction_context}.text exceeds the runtime bound")
+            elif op == "camera":
+                if set(instruction) != {"op", "offset", "ticks"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                offset = instruction["offset"]
+                if (
+                    not isinstance(offset, list)
+                    or len(offset) != 2
+                    or not all(is_integer(value) for value in offset)
+                    or any(abs(value) > 8 for value in offset)
+                ):
+                    fail(f"{instruction_context}.offset is invalid")
+                bounded_integer(instruction, "ticks", 1, 600)
+            elif op == "wait":
+                if set(instruction) != {"op", "ticks"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                bounded_integer(instruction, "ticks", 1, 600)
+            elif op == "audio":
+                if set(instruction) != {"op", "cue"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("cue") not in CAMPAIGN_AUDIO:
+                    fail(f"{instruction_context}.cue is unknown")
+            elif op == "effect":
+                if set(instruction) != {"op", "effect", "ticks"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("effect") not in CAMPAIGN_EFFECTS:
+                    fail(f"{instruction_context}.effect is unknown")
+                bounded_integer(instruction, "ticks", 1, 600)
+            elif op == "cinematic":
+                if set(instruction) != {"op", "id"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("id") not in cinematic_ids:
+                    fail(f"{instruction_context}.id is unknown")
+            elif op in {"join_party", "leave_party"}:
+                if set(instruction) != {"op", "actor"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                bounded_integer(instruction, "actor", 1, PARTY_COUNT - 1)
+            elif op in {"set_flag", "clear_flag"}:
+                if set(instruction) != {"op", "flag"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("flag") not in flag_ids:
+                    fail(f"{instruction_context}.flag is unknown")
+            elif op in {"set_variable", "add_variable"}:
+                if set(instruction) != {"op", "variable", "value"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("variable") not in variable_ids:
+                    fail(f"{instruction_context}.variable is unknown")
+                bounded_integer(
+                    instruction, "value", -MAX_CASH, MAX_CASH
+                )
+            elif op == "set_stage":
+                if set(instruction) != {"op", "stage"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                bounded_integer(instruction, "stage", 0, MAX_STAGE)
+            elif op == "milestone":
+                if set(instruction) != {"op", "id"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("id") not in milestone_ids:
+                    fail(f"{instruction_context}.id is unknown")
+            elif op == "discover_destination":
+                if set(instruction) != {"op", "area"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("area") not in area_ids:
+                    fail(f"{instruction_context}.area is unknown")
+            elif op == "choice":
+                if set(instruction) != {
+                    "op", "variable", "labels", "values"
+                }:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("variable") not in variable_ids:
+                    fail(f"{instruction_context}.variable is unknown")
+                labels = instruction["labels"]
+                values = instruction["values"]
+                if (
+                    not isinstance(labels, list)
+                    or len(labels) != 2
+                    or any(
+                        not isinstance(label, str)
+                        or not label
+                        or len(label) > 31
+                        for label in labels
+                    )
+                    or not isinstance(values, list)
+                    or len(values) != 2
+                    or not all(
+                        is_integer(value) and -MAX_CASH <= value <= MAX_CASH
+                        for value in values
+                    )
+                    or values[0] == values[1]
+                ):
+                    fail(f"{instruction_context} choice payload is invalid")
+            elif op == "give_item":
+                if set(instruction) != {"op", "item", "actor"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                if instruction.get("item") not in item_ids:
+                    fail(f"{instruction_context}.item is unknown")
+                bounded_integer(instruction, "actor", 0, PARTY_COUNT - 1)
+            elif op == "set_condition":
+                if set(instruction) != {"op", "actor", "condition"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                bounded_integer(instruction, "actor", 0, PARTY_COUNT - 1)
+                if instruction.get("condition") not in condition_ids:
+                    fail(f"{instruction_context}.condition is unknown")
+            elif op == "move":
+                if set(instruction) != {"op", "position"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                position = instruction["position"]
+                if (
+                    not isinstance(position, list)
+                    or len(position) != 2
+                    or not all(is_integer(value) for value in position)
+                    or not (0 <= position[0] < COLUMNS)
+                    or not (0 <= position[1] < ROWS)
+                ):
+                    fail(f"{instruction_context}.position is invalid")
+            elif op == "transition":
+                if set(instruction) != {"op", "area", "position"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                area_id = instruction.get("area")
+                position = instruction["position"]
+                if (
+                    area_id not in area_ids
+                    or not isinstance(position, list)
+                    or len(position) != 2
+                    or not all(is_integer(value) for value in position)
+                ):
+                    fail(f"{instruction_context} transition target is invalid")
+                x, y = position
+                if (
+                    not (0 <= x < COLUMNS and 0 <= y < ROWS)
+                    or data["areas"][area_ids[area_id]]["map"][y][x] != "."
+                ):
+                    fail(f"{instruction_context} transition target is blocked")
+            elif op == "battle":
+                if set(instruction) != {"op", "group"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                group = instruction.get("group")
+                if (
+                    group not in group_ids
+                    or data["groups"][group_ids[group]].get("boss", False)
+                ):
+                    fail(f"{instruction_context}.group is invalid")
+            elif op == "give_cash":
+                if set(instruction) != {"op", "amount"}:
+                    fail(f"{instruction_context} keys do not match schema")
+                bounded_integer(instruction, "amount", 1, MAX_CASH)
+            elif op in {"complete_campaign", "end"}:
+                if set(instruction) != {"op"}:
+                    fail(f"{instruction_context} keys do not match schema")
+
+    if represented_ops != set(CAMPAIGN_OPCODES):
+        missing = sorted(set(CAMPAIGN_OPCODES) - represented_ops)
+        fail(
+            "campaign programs must exercise every runtime opcode"
+            + (f": missing {', '.join(missing)}" if missing else "")
+        )
+
+    overlays = campaign.get("overlays")
+    if not isinstance(overlays, list) or not overlays:
+        fail("campaign.overlays must be a non-empty array")
+    unique_ids(overlays, "campaign overlays")
+    overlays_by_position: dict[tuple[int, int, int], list[tuple[int, int]]] = {}
+    for overlay in overlays:
+        overlay_id = identifier(overlay, "campaign overlay")
+        context = f"campaign overlay {overlay_id}"
+        if set(overlay) != {
+            "id", "area", "position", "base_tile", "tile",
+            "requires", "forbids"
+        }:
+            fail(f"{context} keys do not match schema")
+        area_id = overlay.get("area")
+        position = overlay.get("position")
+        base_tile = overlay.get("base_tile")
+        tile = overlay.get("tile")
+        if (
+            area_id not in area_ids
+            or not isinstance(position, list)
+            or len(position) != 2
+            or not all(is_integer(value) for value in position)
+        ):
+            fail(f"{context} position is invalid")
+        x, y = position
+        area_index = area_ids[area_id]
+        if not (0 <= x < COLUMNS and 0 <= y < ROWS):
+            fail(f"{context} position is invalid")
+        if (
+            not isinstance(base_tile, str)
+            or len(base_tile) != 1
+            or data["areas"][area_index]["map"][y][x] != base_tile
+        ):
+            fail(f"{context}.base_tile does not match the authored map")
+        if not isinstance(tile, str) or tile not in CAMPAIGN_OVERLAY_TILES:
+            fail(f"{context}.tile is not a campaign overlay tile")
+        requires = overlay["requires"]
+        forbids = overlay["forbids"]
+        if (
+            not isinstance(requires, list)
+            or not requires
+            or len(requires) != len(set(requires))
+            or any(value not in milestone_ids for value in requires)
+            or not isinstance(forbids, list)
+            or len(forbids) != len(set(forbids))
+            or any(value not in milestone_ids for value in forbids)
+            or set(requires) & set(forbids)
+        ):
+            fail(f"{context} milestone conditions are invalid")
+        require_mask = 0
+        forbid_mask = 0
+        for value in requires:
+            require_mask |= 1 << milestone_ids[value]
+        for value in forbids:
+            forbid_mask |= 1 << milestone_ids[value]
+        location = (area_index, x, y)
+        previous = overlays_by_position.setdefault(location, [])
+        for other_require, other_forbid in previous:
+            if not (
+                require_mask & other_forbid
+                or other_require & forbid_mask
+            ):
+                fail(f"{context} overlaps another active overlay")
+        previous.append((require_mask, forbid_mask))
+
+
 def validate(data: object) -> dict:
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         fail("campaign schema_version must be 1")
     required = {
         "schema_version",
         "progression",
+        "campaign",
         "conditions",
         "members",
         "role_techniques",
@@ -378,7 +869,7 @@ def validate(data: object) -> dict:
     }
     if set(data) != required:
         fail("campaign top-level keys do not match schema")
-    for key in required - {"schema_version", "progression"}:
+    for key in required - {"schema_version", "progression", "campaign"}:
         if not isinstance(data[key], list) or not data[key]:
             fail(f"{key} must be a non-empty array")
         unique_ids(data[key], key)
@@ -1624,6 +2115,7 @@ def validate(data: object) -> dict:
                 f"destination for {area['id']} is unreachable "
                 f"from {area['id']}.start"
             )
+    validate_campaign(data)
     return data
 
 
@@ -2063,6 +2555,201 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .dialogue = {{{dialogue_c}}}, .dialogue_count = {len(obj['dialogue'])}")
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_OBJECT_COUNT = {len(data['objects'])}u;", ""])
+
+    campaign = data["campaign"]
+    campaign_flag_ids = {
+        value: index for index, value in enumerate(campaign["flags"])
+    }
+    campaign_variable_ids = {
+        value: index for index, value in enumerate(campaign["variables"])
+    }
+    campaign_milestone_ids = {
+        record["id"]: index
+        for index, record in enumerate(campaign["milestones"])
+    }
+    campaign_program_ids = {
+        record["id"]: index
+        for index, record in enumerate(campaign["programs"])
+    }
+    area_ids = {
+        record["id"]: index for index, record in enumerate(data["areas"])
+    }
+    group_ids = {
+        record["id"]: index for index, record in enumerate(data["groups"])
+    }
+    condition_ids = {
+        record["id"]: index
+        for index, record in enumerate(data["conditions"])
+    }
+    cinematic_ids = {
+        value: index
+        for index, value in enumerate(CAMPAIGN_CINEMATIC_IDS)
+    }
+
+    lines.extend([
+        "const char *const PLEB_CAMPAIGN_FLAGS[] = {",
+        "    " + ", ".join(
+            c_string(value) for value in campaign["flags"]
+        ),
+        "};",
+        f"const size_t PLEB_CAMPAIGN_FLAG_COUNT = "
+        f"{len(campaign['flags'])}u;",
+        "",
+        "const char *const PLEB_CAMPAIGN_VARIABLES[] = {",
+        "    " + ", ".join(
+            c_string(value) for value in campaign["variables"]
+        ),
+        "};",
+        f"const size_t PLEB_CAMPAIGN_VARIABLE_COUNT = "
+        f"{len(campaign['variables'])}u;",
+        "",
+        "const pleb_campaign_milestone_def PLEB_CAMPAIGN_MILESTONES[] = {",
+    ])
+    for milestone in campaign["milestones"]:
+        prerequisite_mask = sum(
+            1 << campaign_milestone_ids[value]
+            for value in milestone["prerequisites"]
+        )
+        lines.extend([
+            "    {",
+            f"        .id = {c_string(milestone['id'])}, "
+            f".name = {c_string(milestone['name'])},",
+            f"        .objective = {c_string(milestone['objective'])},",
+            f"        .prerequisites = "
+            f"UINT32_C(0x{prerequisite_mask:08x}), "
+            f".program = {campaign_program_ids[milestone['program']]}",
+            "    },",
+        ])
+    lines.extend([
+        "};",
+        f"const size_t PLEB_CAMPAIGN_MILESTONE_COUNT = "
+        f"{len(campaign['milestones'])}u;",
+        "",
+        "const pleb_campaign_program_def PLEB_CAMPAIGN_PROGRAMS[] = {",
+    ])
+    for program in campaign["programs"]:
+        lines.extend([
+            "    {",
+            f"        .id = {c_string(program['id'])}, "
+            f".skippable = {'true' if program['skippable'] else 'false'},",
+            "        .instructions = {",
+        ])
+        for instruction in program["instructions"]:
+            op = instruction["op"]
+            fields = [f".opcode = {CAMPAIGN_OPCODES[op]}"]
+            if op == "dialogue":
+                fields.append(f".text = {c_string(instruction['text'])}")
+            elif op == "camera":
+                fields.extend([
+                    f".a = {instruction['offset'][0]}",
+                    f".b = {instruction['offset'][1]}",
+                    f".c = {instruction['ticks']}",
+                ])
+            elif op == "wait":
+                fields.append(f".a = {instruction['ticks']}")
+            elif op == "audio":
+                fields.append(f".a = {CAMPAIGN_AUDIO[instruction['cue']]}")
+            elif op == "effect":
+                fields.extend([
+                    f".a = {CAMPAIGN_EFFECTS[instruction['effect']]}",
+                    f".b = {instruction['ticks']}",
+                ])
+            elif op == "cinematic":
+                fields.append(f".a = {cinematic_ids[instruction['id']]}")
+            elif op in {"join_party", "leave_party"}:
+                fields.append(f".a = {instruction['actor']}")
+            elif op in {"set_flag", "clear_flag"}:
+                fields.append(
+                    f".a = {campaign_flag_ids[instruction['flag']]}"
+                )
+            elif op in {"set_variable", "add_variable"}:
+                fields.extend([
+                    f".a = "
+                    f"{campaign_variable_ids[instruction['variable']]}",
+                    f".b = {instruction['value']}",
+                ])
+            elif op == "set_stage":
+                fields.append(f".a = {instruction['stage']}")
+            elif op == "milestone":
+                fields.append(
+                    f".a = {campaign_milestone_ids[instruction['id']]}"
+                )
+            elif op == "discover_destination":
+                fields.append(f".a = {area_ids[instruction['area']]}")
+            elif op == "choice":
+                fields.extend([
+                    f".a = "
+                    f"{campaign_variable_ids[instruction['variable']]}",
+                    f".b = {instruction['values'][0]}",
+                    f".c = {instruction['values'][1]}",
+                    f".text = {c_string(instruction['labels'][0])}",
+                    f".alternate = {c_string(instruction['labels'][1])}",
+                ])
+            elif op == "give_item":
+                fields.extend([
+                    f".a = {item_ids[instruction['item']]}",
+                    f".b = {instruction['actor']}",
+                ])
+            elif op == "set_condition":
+                fields.extend([
+                    f".a = {instruction['actor']}",
+                    f".b = {condition_ids[instruction['condition']]}",
+                ])
+            elif op == "move":
+                fields.extend([
+                    f".a = {instruction['position'][0]}",
+                    f".b = {instruction['position'][1]}",
+                ])
+            elif op == "transition":
+                fields.extend([
+                    f".a = {area_ids[instruction['area']]}",
+                    f".b = {instruction['position'][0]}",
+                    f".c = {instruction['position'][1]}",
+                ])
+            elif op == "battle":
+                fields.append(f".a = {group_ids[instruction['group']]}")
+            elif op == "give_cash":
+                fields.append(f".a = {instruction['amount']}")
+            lines.append("            {" + ", ".join(fields) + "},")
+        lines.extend([
+            "        },",
+            f"        .instruction_count = {len(program['instructions'])}",
+            "    },",
+        ])
+    lines.extend([
+        "};",
+        f"const size_t PLEB_CAMPAIGN_PROGRAM_COUNT = "
+        f"{len(campaign['programs'])}u;",
+        "",
+        "const pleb_campaign_overlay_def PLEB_CAMPAIGN_OVERLAYS[] = {",
+    ])
+    for overlay in campaign["overlays"]:
+        require_mask = sum(
+            1 << campaign_milestone_ids[value]
+            for value in overlay["requires"]
+        )
+        forbid_mask = sum(
+            1 << campaign_milestone_ids[value]
+            for value in overlay["forbids"]
+        )
+        lines.extend([
+            "    {",
+            f"        .id = {c_string(overlay['id'])}, "
+            f".area = {area_ids[overlay['area']]}, "
+            f".x = {overlay['position'][0]}, "
+            f".y = {overlay['position'][1]},",
+            f"        .base_tile = '{overlay['base_tile']}', "
+            f".tile = '{overlay['tile']}', "
+            f".requires = UINT32_C(0x{require_mask:08x}), "
+            f".forbids = UINT32_C(0x{forbid_mask:08x})",
+            "    },",
+        ])
+    lines.extend([
+        "};",
+        f"const size_t PLEB_CAMPAIGN_OVERLAY_COUNT = "
+        f"{len(campaign['overlays'])}u;",
+        "",
+    ])
     lines.append(f"const uint32_t PLEB_CONTENT_CRC = UINT32_C(0x{zlib.crc32(source_bytes) & 0xffffffff:08x});")
     lines.extend(["", "#endif", ""])
     return "\n".join(lines)

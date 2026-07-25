@@ -1,5 +1,6 @@
 #include "game.h"
 
+#include "cinematics.h"
 #include "content.h"
 #include "graphics.h"
 
@@ -30,6 +31,8 @@ _Static_assert(GAME_EXPECTED_ROLE_REPLAY_CRC != 0u,
                "role-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_BALANCE_REPLAY_CRC != 0u,
                "balance-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_CAMPAIGN_REPLAY_CRC != 0u,
+               "campaign-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -162,7 +165,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[84];
+    uint8_t suite_bytes[88];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -179,6 +182,7 @@ static int render_test(const char *path)
     char inventory_path[PATH_MAX];
     char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
+    char cinematic_path[PATH_MAX];
     int path_length;
     int advantage;
     int member;
@@ -623,6 +627,33 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
+    if (!game_campaign_start(&game, 0) ||
+        game.mode != GAME_MODE_DIALOGUE ||
+        game_action(&game) == GAME_EVENT_ERROR)
+        goto fail;
+    while (game.campaign_wait_ticks > 0)
+        game_update(&game);
+    if (game.mode != GAME_MODE_CINEMATIC ||
+        game.cinematic_index != GAME_CINEMATIC_DUSK_BUS_EXCHANGE ||
+        !game_render(&renderer, &game, NULL) ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        cinematic_path, sizeof cinematic_path,
+        "%s.cinematic.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof cinematic_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), cinematic_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
     game.reduced_motion = true;
     game.high_contrast = true;
     game.timing_assist = true;
@@ -644,7 +675,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=21 file=%s\n",
+                 "suite=%08x states=22 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -806,11 +837,12 @@ static int fixture_test(const char *directory)
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
-        "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex"
+        "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex",
+        "save-v17.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u
+        1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u, 2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -879,14 +911,24 @@ static int fixture_test(const char *directory)
             game.selected_modifier[PLEB_ROLE_ODDBALL] != -1 ||
             game.selected_modifier[PLEB_ROLE_INVENTOR] != -1 ||
             game.rest_count != UINT32_C(0) ||
-            game.bank_balance != 0 ||
+            game.bank_balance != (index >= 16u ? 57 : 0) ||
             game.checkpoint_area != game.area ||
             game.checkpoint_x != game.player_x ||
             game.checkpoint_y != game.player_y ||
-            game.defeat_count != UINT32_C(0) ||
-            game.remote_service_uses != UINT32_C(0) ||
-            game.auto_deposit ||
+            game.defeat_count !=
+                (index >= 16u ? UINT32_C(2) : UINT32_C(0)) ||
+            game.remote_service_uses !=
+                (index >= 16u ? UINT32_C(1) : UINT32_C(0)) ||
+            game.auto_deposit != (index >= 16u) ||
             game.service_object != -1 ||
+            game.storage_inventory[11] != (index >= 16u ? 1 : 0) ||
+            game.storage_age[11] !=
+                (index >= 16u ? UINT8_C(3) : UINT8_C(0)) ||
+            game.story_flags != UINT64_C(0) ||
+            game.milestone_flags != UINT32_C(0) ||
+            game.campaign_seen != UINT64_C(0) ||
+            game.cinematic_flags != UINT32_C(0) ||
+            game.campaign_program != -1 ||
             game.movement_mode !=
                 (index >= 12u ?
                  PLEB_MOVEMENT_PARCEL_SCOOTER :
@@ -956,7 +998,8 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 target=%u\n",
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17 "
+        "target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -1201,6 +1244,30 @@ static int balance_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int campaign_replay_test(void)
+{
+    pleb_campaign_replay_report report;
+    char error[320];
+    if (!game_campaign_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL campaign-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS campaign-replay coverage=%08x opcodes=%08x "
+        "milestones=%08x overlays=%08x boundaries=%08x "
+        "programs=%d instructions=%d saves=%d separations=%d "
+        "skips=%d battles=%d hash=%08x\n",
+        report.coverage_mask, report.opcode_mask,
+        report.milestone_mask, report.overlay_mask,
+        report.boundary_mask, report.programs,
+        report.instructions, report.roundtrips,
+        report.separations, report.skips,
+        report.battles, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1435,6 +1502,7 @@ static void usage(const char *program)
         "--condition-replay-test | "
         "--role-replay-test | "
         "--balance-replay-test | "
+        "--campaign-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1474,6 +1542,8 @@ int main(int argc, char **argv)
         return role_replay_test();
     if (argc == 2 && strcmp(argv[1], "--balance-replay-test") == 0)
         return balance_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--campaign-replay-test") == 0)
+        return campaign_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
