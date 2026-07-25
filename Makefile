@@ -97,7 +97,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign test-fixtures test-long test-content \
+test: $(BIN) test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -140,6 +140,9 @@ test-balance: $(BIN)
 
 test-campaign: $(BIN)
 	./$(BIN) --campaign-replay-test
+
+test-enemy-ai: $(BIN)
+	./$(BIN) --enemy-ai-replay-test
 
 test-fixtures: $(BIN)
 	./$(BIN) --fixture-test tests/fixtures
@@ -354,7 +357,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign test-long test-fixtures \
+.PHONY: all test test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package release-smoke clean

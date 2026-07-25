@@ -263,6 +263,19 @@ DISPEL_KINDS = {
     "ability": "PLEB_DISPEL_ABILITY",
     "all": "PLEB_DISPEL_ALL",
 }
+ENEMY_TARGET_POLICIES = {
+    "random": "PLEB_ENEMY_TARGET_RANDOM",
+    "lowest_hp": "PLEB_ENEMY_TARGET_LOWEST_HP",
+    "highest_pp": "PLEB_ENEMY_TARGET_HIGHEST_PP",
+    "front": "PLEB_ENEMY_TARGET_FRONT",
+    "back": "PLEB_ENEMY_TARGET_BACK",
+}
+ENEMY_DEFEAT_EFFECTS = {
+    "none": "PLEB_ENEMY_DEFEAT_NONE",
+    "soften": "PLEB_ENEMY_DEFEAT_SOFTEN",
+    "fortify": "PLEB_ENEMY_DEFEAT_FORTIFY",
+    "harden": "PLEB_ENEMY_DEFEAT_HARDEN",
+}
 CONDITIONS = {
     "none": "PLEB_CONDITION_NONE",
     "blue": "PLEB_CONDITION_BLUE",
@@ -875,6 +888,7 @@ def validate(data: object) -> dict:
         "areas",
         "items",
         "psi",
+        "enemy_ai_profiles",
         "enemies",
         "groups",
         "field_enemies",
@@ -1786,21 +1800,73 @@ def validate(data: object) -> dict:
     if not four_tier_family:
         fail("one PSI family must demonstrate all four authored tiers")
 
+    enemy_ai_profiles = data["enemy_ai_profiles"]
+    if len(enemy_ai_profiles) < len(ENEMY_TARGET_POLICIES):
+        fail(
+            "enemy AI needs at least one reusable profile per "
+            "target policy"
+        )
+    profile_ids = {
+        profile["id"]: index
+        for index, profile in enumerate(enemy_ai_profiles)
+    }
+    represented_targets: set[str] = set()
+    represented_actions: set[str] = set()
+    for profile in enemy_ai_profiles:
+        context = f"enemy AI profile {identifier(profile, 'profile')}"
+        if set(profile) != {
+            "id", "target", "strike_weight",
+            "mend_weight", "rally_weight",
+        }:
+            fail(f"{context} keys do not match the AI schema")
+        target = profile.get("target")
+        if target not in ENEMY_TARGET_POLICIES:
+            fail(f"{context}.target is invalid")
+        represented_targets.add(target)
+        weights = {
+            action: bounded_integer(
+                profile, f"{action}_weight", 0, 100
+            )
+            for action in ("strike", "mend", "rally")
+        }
+        if sum(weights.values()) != 100 or weights["strike"] < 1:
+            fail(f"{context} action weights must total 100 with a strike")
+        represented_actions.update(
+            action for action, weight in weights.items() if weight > 0
+        )
+    if represented_targets != set(ENEMY_TARGET_POLICIES):
+        fail("enemy AI profiles must cover every target policy")
+    if represented_actions != {"strike", "mend", "rally"}:
+        fail("enemy AI profiles must cover every weighted action")
+
     enemies = data["enemies"]
+    used_profiles: set[str] = set()
+    represented_defeat_effects: set[str] = set()
+    phased_enemies = 0
     for enemy in enemies:
         context = f"enemy {identifier(enemy, 'enemy')}"
         require_string(enemy, "name", context)
         immunities = enemy.get("psi_immunities", [])
         inflicts = enemy.get("inflicts", "none")
+        ai_profile = enemy.get("ai_profile")
+        phase_profile = enemy.get("phase_profile")
+        defeat_effect = enemy.get("defeat_effect")
+        if enemy.get("timing") not in TIMING:
+            fail(f"{context} timing pattern is invalid")
+        if inflicts not in CONDITIONS:
+            fail(f"{context} condition is invalid")
+        if enemy.get("attack_kind", "physical") not in ATTACK_KINDS:
+            fail(f"{context} attack kind is invalid")
+        if enemy.get("dispel", "none") not in DISPEL_KINDS:
+            fail(f"{context} dispel kind is invalid")
         if (
-            enemy.get("timing") not in TIMING
-            or inflicts not in CONDITIONS
-            or enemy.get("attack_kind", "physical") not in ATTACK_KINDS
-            or enemy.get("dispel", "none") not in DISPEL_KINDS
+            ai_profile not in profile_ids
+            or phase_profile not in profile_ids
+            or defeat_effect not in ENEMY_DEFEAT_EFFECTS
         ):
-            fail(
-                f"{context} timing, attack kind, dispel, or condition is invalid"
-            )
+            fail(f"{context} AI or defeat metadata is invalid")
+        used_profiles.update((ai_profile, phase_profile))
+        represented_defeat_effects.add(defeat_effect)
         if (
             not isinstance(immunities, list)
             or any(
@@ -1822,6 +1888,35 @@ def validate(data: object) -> dict:
         status_chance = bounded_integer(enemy, "status_chance", 0, 95)
         bounded_integer(enemy, "status_resistance", 0, 95)
         bounded_integer(enemy, "surrender_threshold", 0, mood)
+        phase_hp_percent = bounded_integer(
+            enemy, "phase_hp_percent", 0, 99
+        )
+        support_power = bounded_integer(enemy, "support_power", 0, 99)
+        defeat_power = bounded_integer(enemy, "defeat_power", 0, 99)
+        if phase_profile != ai_profile:
+            if phase_hp_percent < 1:
+                fail(f"{context} phase profile needs an HP threshold")
+            phased_enemies += 1
+        elif phase_hp_percent != 0:
+            fail(f"{context} has a threshold without a phase change")
+        selected_profiles = (
+            enemy_ai_profiles[profile_ids[ai_profile]],
+            enemy_ai_profiles[profile_ids[phase_profile]],
+        )
+        if (
+            any(
+                profile["mend_weight"] > 0
+                or profile["rally_weight"] > 0
+                for profile in selected_profiles
+            )
+            and support_power < 1
+        ):
+            fail(f"{context} support AI needs positive support power")
+        if (
+            (defeat_effect == "none" and defeat_power != 0)
+            or (defeat_effect != "none" and defeat_power < 1)
+        ):
+            fail(f"{context} defeat effect power is invalid")
         if inflicts == "none":
             if status_chance != 0:
                 fail(f"{context} has status chance without a condition")
@@ -1832,6 +1927,15 @@ def validate(data: object) -> dict:
             or status_chance < 1
         ):
             fail(f"{context} battle condition source metadata is invalid")
+    if used_profiles != set(profile_ids):
+        fail("every enemy AI profile needs an authored user")
+    if phased_enemies < 1:
+        fail("enemy catalog needs at least one low-HP phase change")
+    if represented_defeat_effects != set(ENEMY_DEFEAT_EFFECTS):
+        fail("enemy catalog must cover every defeat effect")
+    enemy_ids = {
+        enemy["id"]: index for index, enemy in enumerate(enemies)
+    }
     applied_conditions = {
         enemy.get("inflicts", "none")
         for enemy in enemies
@@ -1854,13 +1958,29 @@ def validate(data: object) -> dict:
             fail(f"{context}.join_family must be an identifier")
         if not isinstance(members, list) or not 1 <= len(members) <= MAX_ENEMIES:
             fail(f"{context}.enemies must contain one to {MAX_ENEMIES} ids")
-        if not all(is_integer(v) and 0 <= v < len(enemies) for v in members):
+        if not all(
+            isinstance(value, str) and value in enemy_ids
+            for value in members
+        ):
             fail(f"{context}.enemies contains an unknown enemy")
         bounded_integer(group, "cash", 0, MAX_CASH)
         bounded_integer(group, "xp", 0, MAX_CASH)
         for field in ("boss", "dangerous", "status_critical"):
             if not isinstance(group.get(field, False), bool):
                 fail(f"{context}.{field} must be boolean")
+        reinforcement = group.get("reinforcement")
+        if reinforcement is not None:
+            if (
+                not isinstance(reinforcement, dict)
+                or set(reinforcement) != {"enemy", "round"}
+                or reinforcement.get("enemy") not in enemy_ids
+            ):
+                fail(f"{context}.reinforcement is invalid")
+            bounded_integer(reinforcement, "round", 2, 20)
+            if len(members) >= MAX_ENEMIES:
+                fail(
+                    f"{context} cannot reinforce a full opening group"
+                )
     for area in areas:
         if not all(0 <= value < len(groups) for value in area["encounter_groups"]):
             fail(f"area {area['id']} references an unknown group")
@@ -2398,6 +2518,33 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_PSI_COUNT = {len(data['psi'])}u;", ""])
 
+    enemy_ai_ids = {
+        profile["id"]: index
+        for index, profile in enumerate(data["enemy_ai_profiles"])
+    }
+    lines.append(
+        "const pleb_enemy_ai_def PLEB_ENEMY_AI_PROFILES[] = {"
+    )
+    for profile in data["enemy_ai_profiles"]:
+        lines.append("    {")
+        lines.append(
+            f"        .id = {c_string(profile['id'])}, "
+            f".target = "
+            f"{ENEMY_TARGET_POLICIES[profile['target']]},"
+        )
+        lines.append(
+            f"        .strike_weight = {profile['strike_weight']}, "
+            f".mend_weight = {profile['mend_weight']}, "
+            f".rally_weight = {profile['rally_weight']}"
+        )
+        lines.append("    },")
+    lines.extend([
+        "};",
+        f"const size_t PLEB_ENEMY_AI_PROFILE_COUNT = "
+        f"{len(data['enemy_ai_profiles'])}u;",
+        "",
+    ])
+
     lines.append("const pleb_enemy_def PLEB_ENEMIES[] = {")
     for enemy in data["enemies"]:
         immunity_terms = [
@@ -2416,13 +2563,47 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .dispel = {DISPEL_KINDS[enemy.get('dispel', 'none')]},")
         lines.append(f"        .timing = {TIMING[enemy['timing']]}, .inflicts = {CONDITIONS[enemy.get('inflicts', 'none')]},")
         lines.append(f"        .status_chance = {enemy['status_chance']}, .status_resistance = {enemy['status_resistance']},")
-        lines.append(f"        .surrender_threshold = {enemy['surrender_threshold']}")
+        lines.append(
+            f"        .surrender_threshold = "
+            f"{enemy['surrender_threshold']},"
+        )
+        lines.append(
+            f"        .ai_profile = "
+            f"{enemy_ai_ids[enemy['ai_profile']]}, "
+            f".phase_profile = "
+            f"{enemy_ai_ids[enemy['phase_profile']]},"
+        )
+        lines.append(
+            f"        .phase_hp_percent = "
+            f"{enemy['phase_hp_percent']}, "
+            f".support_power = {enemy['support_power']},"
+        )
+        lines.append(
+            f"        .defeat_effect = "
+            f"{ENEMY_DEFEAT_EFFECTS[enemy['defeat_effect']]}, "
+            f".defeat_power = {enemy['defeat_power']}"
+        )
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_ENEMY_COUNT = {len(data['enemies'])}u;", ""])
 
+    enemy_ids = {
+        enemy["id"]: index
+        for index, enemy in enumerate(data["enemies"])
+    }
     lines.append("const pleb_group_def PLEB_GROUPS[] = {")
     for group in data["groups"]:
-        members = list(group["enemies"]) + [-1] * (MAX_ENEMIES - len(group["enemies"]))
+        members = [
+            enemy_ids[enemy_id] for enemy_id in group["enemies"]
+        ] + [-1] * (MAX_ENEMIES - len(group["enemies"]))
+        reinforcement = group.get("reinforcement")
+        reinforcement_enemy = (
+            enemy_ids[reinforcement["enemy"]]
+            if reinforcement is not None else -1
+        )
+        reinforcement_round = (
+            reinforcement["round"]
+            if reinforcement is not None else 0
+        )
         lines.append("    {")
         lines.append(
             f"        .id = {c_string(group['id'])}, "
@@ -2438,7 +2619,11 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"        .dangerous = "
             f"{'true' if group.get('dangerous', False) else 'false'}, "
             f".status_critical = "
-            f"{'true' if group.get('status_critical', False) else 'false'}"
+            f"{'true' if group.get('status_critical', False) else 'false'},"
+        )
+        lines.append(
+            f"        .reinforcement_enemy = {reinforcement_enemy}, "
+            f".reinforcement_round = {reinforcement_round}"
         )
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_GROUP_COUNT = {len(data['groups'])}u;", ""])

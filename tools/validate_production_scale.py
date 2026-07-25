@@ -35,6 +35,15 @@ AREA_KINDS = {"town", "road", "interior", "dungeon", "special"}
 ENVIRONMENTS = {"neighborhood", "mercantile", "civic", "uncanny"}
 EQUIPMENT_KINDS = {"weapon", "body", "head", "charm"}
 SERVICE_SCRIPTS = {"shop", "rest", "service"}
+ENEMY_TARGET_POLICIES = {
+    "random", "lowest_hp", "highest_pp", "front", "back",
+}
+ENEMY_DEFEAT_EFFECTS = {"none", "soften", "fortify", "harden"}
+ENEMY_ACTION_WEIGHTS = {
+    "strike": "strike_weight",
+    "mend": "mend_weight",
+    "rally": "rally_weight",
+}
 
 
 def fail(message: str) -> None:
@@ -92,7 +101,7 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         fail("campaign root must be an object")
     required = {
         "members", "areas", "enemies", "groups", "items", "psi",
-        "objects", "campaign",
+        "objects", "enemy_ai_profiles", "campaign",
     }
     if not required.issubset(value):
         fail("campaign omits a production-scale catalog")
@@ -109,6 +118,7 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
     objects = value["objects"]
     groups = value["groups"]
     items = value["items"]
+    enemy_ai_profiles = value["enemy_ai_profiles"]
     kinds = {
         area.get("kind") for area in areas
         if isinstance(area, dict)
@@ -121,6 +131,25 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         ENVIRONMENTS
     ):
         fail("campaign contains an unknown area production profile")
+    enemy_targets = {
+        profile.get("target") for profile in enemy_ai_profiles
+        if isinstance(profile, dict)
+    }
+    defeat_effects = {
+        enemy.get("defeat_effect") for enemy in value["enemies"]
+        if isinstance(enemy, dict)
+    }
+    if not enemy_targets.issubset(ENEMY_TARGET_POLICIES):
+        fail("campaign contains an unknown enemy target policy")
+    if not defeat_effects.issubset(ENEMY_DEFEAT_EFFECTS):
+        fail("campaign contains an unknown enemy defeat effect")
+    enemy_actions = {
+        action
+        for profile in enemy_ai_profiles
+        if isinstance(profile, dict)
+        for action, field in ENEMY_ACTION_WEIGHTS.items()
+        if isinstance(profile.get(field), int) and profile[field] > 0
+    }
 
     role_families = {
         group.get("join_family") for group in groups
@@ -181,7 +210,21 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
     coverage = {
         "area_kinds": sorted(kinds),
         "environment_profiles": sorted(environments),
+        "enemy_ai_actions": sorted(enemy_actions),
+        "enemy_ai_profiles": sorted(
+            profile["id"] for profile in enemy_ai_profiles
+            if isinstance(profile, dict)
+            and isinstance(profile.get("id"), str)
+        ),
+        "enemy_defeat_effects": sorted(defeat_effects),
         "enemy_role_families": sorted(role_families),
+        "enemy_target_policies": sorted(enemy_targets),
+        "reinforcement_groups": sorted(
+            group["id"] for group in groups
+            if isinstance(group, dict)
+            and isinstance(group.get("id"), str)
+            and isinstance(group.get("reinforcement"), dict)
+        ),
         "callback_regions": sorted(arc_regions),
     }
     return counts, coverage

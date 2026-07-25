@@ -75,6 +75,18 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn(".hint_count = 4", first)
         self.assertIn(".eligible_members = UINT32_C(0x0000000c)", first)
         self.assertIn(".icon_row = 2, .icon_column = 5", first)
+        self.assertIn(
+            "const pleb_enemy_ai_def PLEB_ENEMY_AI_PROFILES[]",
+            first,
+        )
+        self.assertIn(
+            "const size_t PLEB_ENEMY_AI_PROFILE_COUNT = 6u", first
+        )
+        self.assertIn(".target = PLEB_ENEMY_TARGET_HIGHEST_PP", first)
+        self.assertIn(".defeat_effect = PLEB_ENEMY_DEFEAT_FORTIFY", first)
+        self.assertIn("const size_t PLEB_ENEMY_COUNT = 24u", first)
+        self.assertIn("const size_t PLEB_GROUP_COUNT = 24u", first)
+        self.assertIn(".reinforcement_enemy = 5", first)
         self.assertIn('.join_family = "neighborhood"', first)
         self.assertIn(".status_critical = true", first)
         self.assertIn("const size_t PLEB_PSI_COUNT = 32u", first)
@@ -639,7 +651,9 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_condition_without_apply_source(self) -> None:
         data = deepcopy(self.data)
-        data["enemies"][5]["inflicts"] = "blue"
+        for enemy in data["enemies"]:
+            if enemy["inflicts"] == "drowsy":
+                enemy["inflicts"] = "blue"
         with self.assertRaisesRegex(ValueError, "authored apply source"):
             COMPILER.validate(data)
 
@@ -728,6 +742,39 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["enemies"][0]["attack_kind"] = "paperwork"
         with self.assertRaisesRegex(ValueError, "attack kind"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_enemy_ai_weights(self) -> None:
+        data = deepcopy(self.data)
+        data["enemy_ai_profiles"][0]["strike_weight"] = 99
+        with self.assertRaisesRegex(ValueError, "weights must total 100"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_enemy_phase_profile(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][0]["phase_profile"] = "panic_button"
+        with self.assertRaisesRegex(ValueError, "AI or defeat metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_phase_without_threshold(self) -> None:
+        data = deepcopy(self.data)
+        data["enemies"][0]["phase_hp_percent"] = 0
+        with self.assertRaisesRegex(ValueError, "HP threshold"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_group_enemy_id(self) -> None:
+        data = deepcopy(self.data)
+        data["groups"][0]["enemies"][0] = "unfiled_grievance"
+        with self.assertRaisesRegex(ValueError, "unknown enemy"):
+            COMPILER.validate(data)
+
+    def test_rejects_reinforcement_on_full_group(self) -> None:
+        data = deepcopy(self.data)
+        data["groups"][4]["reinforcement"] = {
+            "enemy": "parking_meter",
+            "round": 3,
+        }
+        with self.assertRaisesRegex(ValueError, "full opening group"):
             COMPILER.validate(data)
 
     def test_rejects_unknown_field_enemy_group(self) -> None:

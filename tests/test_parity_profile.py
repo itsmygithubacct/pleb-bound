@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 63, "PARTIAL": 11, "MISSING": 13},
+            {"DONE": 64, "PARTIAL": 10, "MISSING": 13},
         )
-        self.assertEqual(first["evidence_links"], 586)
+        self.assertEqual(first["evidence_links"], 600)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -57,6 +57,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["world_overlays"], 8)
         self.assertEqual(first["stable_id_counts"]["services"], 9)
         self.assertEqual(first["stable_id_counts"]["destinations"], 12)
+        self.assertEqual(first["stable_id_counts"]["enemy_ai_profiles"], 6)
+        self.assertEqual(first["stable_id_counts"]["enemies"], 24)
+        self.assertEqual(first["stable_id_counts"]["encounter_groups"], 24)
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 8)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
         self.assertEqual(first["stable_id_counts"]["movement_modes"], 3)
@@ -139,6 +142,42 @@ class ParityProfileTests(unittest.TestCase):
             registry["field_enemies"][0],
         )
         with self.assertRaisesRegex(ValueError, "field-enemy stable ids"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_enemy_ai_profiles(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["enemy_ai_profiles"][0], registry["enemy_ai_profiles"][1] = (
+            registry["enemy_ai_profiles"][1],
+            registry["enemy_ai_profiles"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "enemy-AI stable ids"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_enemy_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["enemies"][0], registry["enemies"][1] = (
+            registry["enemies"][1],
+            registry["enemies"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "enemy stable ids"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_encounter_group_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        (
+            registry["encounter_groups"][0],
+            registry["encounter_groups"][1],
+        ) = (
+            registry["encounter_groups"][1],
+            registry["encounter_groups"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "encounter-group stable ids"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
             )

@@ -115,6 +115,13 @@ const pleb_psi_def *pleb_psi(int index)
            &PLEB_PSI[index] : NULL;
 }
 
+const pleb_enemy_ai_def *pleb_enemy_ai_profile(int index)
+{
+    return index >= 0 &&
+           (size_t)index < PLEB_ENEMY_AI_PROFILE_COUNT ?
+           &PLEB_ENEMY_AI_PROFILES[index] : NULL;
+}
+
 const pleb_enemy_def *pleb_enemy(int index)
 {
     return index >= 0 && (size_t)index < PLEB_ENEMY_COUNT ?
@@ -267,6 +274,10 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t condition_sources = UINT32_C(0);
     uint32_t represented_area_kinds = UINT32_C(0);
     uint32_t represented_environments = UINT32_C(0);
+    uint32_t represented_enemy_targets = UINT32_C(0);
+    uint32_t represented_enemy_actions = UINT32_C(0);
+    uint32_t represented_defeat_effects = UINT32_C(0);
+    uint32_t used_enemy_ai_profiles = UINT32_C(0);
     int power_categories[PLEB_POWER_CATEGORY_COUNT] = {0};
     int power_owners[PLEB_PARTY_COUNT] = {0};
     bool four_tier_power_family = false;
@@ -277,7 +288,11 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
         PLEB_ROLE_TECHNIQUE_DATA_COUNT !=
             (size_t)PLEB_ROLE_TECHNIQUE_COUNT ||
-        PLEB_PSI_COUNT != 32u || PLEB_ENEMY_COUNT < 8u ||
+        PLEB_PSI_COUNT != 32u ||
+        PLEB_ENEMY_AI_PROFILE_COUNT <
+            (size_t)PLEB_ENEMY_TARGET_POLICY_COUNT ||
+        PLEB_ENEMY_AI_PROFILE_COUNT > 32u ||
+        PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
         PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
@@ -1002,6 +1017,42 @@ bool pleb_content_validate(char *error, size_t error_size)
             message = "compiled PSI categories are incomplete";
     if (!message && !four_tier_power_family)
         message = "compiled four-tier PSI family is missing";
+    for (index = 0u;
+         !message && index < PLEB_ENEMY_AI_PROFILE_COUNT;
+         ++index) {
+        const pleb_enemy_ai_def *profile =
+            &PLEB_ENEMY_AI_PROFILES[index];
+        if (!profile->id ||
+            profile->target < PLEB_ENEMY_TARGET_RANDOM ||
+            profile->target >= PLEB_ENEMY_TARGET_POLICY_COUNT ||
+            profile->strike_weight < 1 ||
+            profile->strike_weight > 100 ||
+            profile->mend_weight < 0 ||
+            profile->mend_weight > 100 ||
+            profile->rally_weight < 0 ||
+            profile->rally_weight > 100 ||
+            profile->strike_weight +
+                profile->mend_weight +
+                profile->rally_weight != 100)
+            message = "compiled enemy AI profile is invalid";
+        if (!message) {
+            represented_enemy_targets |=
+                UINT32_C(1) << (unsigned int)profile->target;
+            if (profile->strike_weight > 0)
+                represented_enemy_actions |= UINT32_C(1);
+            if (profile->mend_weight > 0)
+                represented_enemy_actions |= UINT32_C(2);
+            if (profile->rally_weight > 0)
+                represented_enemy_actions |= UINT32_C(4);
+        }
+    }
+    if (!message &&
+        (represented_enemy_targets !=
+             (UINT32_C(1) <<
+              (unsigned int)PLEB_ENEMY_TARGET_POLICY_COUNT) -
+                 UINT32_C(1) ||
+         represented_enemy_actions != UINT32_C(7)))
+        message = "compiled enemy AI coverage is incomplete";
     for (index = 0u; !message && index < PLEB_ENEMY_COUNT; ++index) {
         const pleb_enemy_def *enemy = &PLEB_ENEMIES[index];
         const pleb_condition_def *condition =
@@ -1031,6 +1082,20 @@ bool pleb_content_validate(char *error, size_t error_size)
             enemy->dispel >= PLEB_DISPEL_KIND_COUNT ||
             enemy->inflicts < PLEB_CONDITION_NONE ||
             enemy->inflicts >= PLEB_CONDITION_COUNT ||
+            !pleb_enemy_ai_profile(enemy->ai_profile) ||
+            !pleb_enemy_ai_profile(enemy->phase_profile) ||
+            enemy->phase_hp_percent < 0 ||
+            enemy->phase_hp_percent > 99 ||
+            ((enemy->phase_profile == enemy->ai_profile) !=
+             (enemy->phase_hp_percent == 0)) ||
+            enemy->support_power < 0 ||
+            enemy->support_power > 99 ||
+            enemy->defeat_effect < PLEB_ENEMY_DEFEAT_NONE ||
+            enemy->defeat_effect >= PLEB_ENEMY_DEFEAT_EFFECT_COUNT ||
+            enemy->defeat_power < 0 ||
+            enemy->defeat_power > 99 ||
+            ((enemy->defeat_effect == PLEB_ENEMY_DEFEAT_NONE) !=
+             (enemy->defeat_power == 0)) ||
             (has_condition &&
              (!condition || !condition->resistible ||
               (condition->contexts & PLEB_CONDITION_BATTLE) ==
@@ -1040,6 +1105,25 @@ bool pleb_content_validate(char *error, size_t error_size)
             (enemy->psi_immunities &
              ~valid_immunities) != 0u)
             message = "compiled enemy attack or immunity is invalid";
+        if (!message) {
+            const pleb_enemy_ai_def *primary =
+                pleb_enemy_ai_profile(enemy->ai_profile);
+            const pleb_enemy_ai_def *phase =
+                pleb_enemy_ai_profile(enemy->phase_profile);
+            used_enemy_ai_profiles |=
+                UINT32_C(1) << (unsigned int)enemy->ai_profile;
+            used_enemy_ai_profiles |=
+                UINT32_C(1) << (unsigned int)enemy->phase_profile;
+            represented_defeat_effects |=
+                UINT32_C(1) << (unsigned int)enemy->defeat_effect;
+            if ((primary->mend_weight > 0 ||
+                 primary->rally_weight > 0 ||
+                 phase->mend_weight > 0 ||
+                 phase->rally_weight > 0) &&
+                enemy->support_power < 1)
+                message =
+                    "compiled support enemy has no support power";
+        }
         if (!message && has_condition) {
             uint32_t bit =
                 UINT32_C(1) <<
@@ -1047,6 +1131,16 @@ bool pleb_content_validate(char *error, size_t error_size)
             condition_sources |= bit;
         }
     }
+    if (!message &&
+        (used_enemy_ai_profiles !=
+             (UINT32_C(1) <<
+              (unsigned int)PLEB_ENEMY_AI_PROFILE_COUNT) -
+                 UINT32_C(1) ||
+         represented_defeat_effects !=
+             (UINT32_C(1) <<
+              (unsigned int)PLEB_ENEMY_DEFEAT_EFFECT_COUNT) -
+                 UINT32_C(1)))
+        message = "compiled enemy behavior coverage is incomplete";
     if (!message) {
         uint32_t expected_condition_sources =
             ((UINT32_C(1) <<
@@ -1067,7 +1161,14 @@ bool pleb_content_validate(char *error, size_t error_size)
             group->enemy_count < 1 ||
             group->enemy_count > PLEB_ENEMY_SLOTS ||
             group->cash < 0 || group->cash > PLEB_MAX_CASH ||
-            group->xp < 0 || group->xp > PLEB_MAX_XP)
+            group->xp < 0 || group->xp > PLEB_MAX_XP ||
+            ((group->reinforcement_enemy < 0) !=
+             (group->reinforcement_round == 0)) ||
+            (group->reinforcement_enemy >= 0 &&
+             (!pleb_enemy(group->reinforcement_enemy) ||
+              group->enemy_count >= PLEB_ENEMY_SLOTS ||
+              group->reinforcement_round < 2 ||
+              group->reinforcement_round > 20)))
             message = "compiled encounter group is invalid";
     }
     for (index = 0u; !message && index < PLEB_FIELD_ENEMY_COUNT; ++index) {

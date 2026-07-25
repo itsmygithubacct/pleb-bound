@@ -172,6 +172,23 @@ typedef enum pleb_dispel_kind {
     PLEB_DISPEL_KIND_COUNT
 } pleb_dispel_kind;
 
+typedef enum pleb_enemy_target_policy {
+    PLEB_ENEMY_TARGET_RANDOM = 0,
+    PLEB_ENEMY_TARGET_LOWEST_HP,
+    PLEB_ENEMY_TARGET_HIGHEST_PP,
+    PLEB_ENEMY_TARGET_FRONT,
+    PLEB_ENEMY_TARGET_BACK,
+    PLEB_ENEMY_TARGET_POLICY_COUNT
+} pleb_enemy_target_policy;
+
+typedef enum pleb_enemy_defeat_effect {
+    PLEB_ENEMY_DEFEAT_NONE = 0,
+    PLEB_ENEMY_DEFEAT_SOFTEN,
+    PLEB_ENEMY_DEFEAT_FORTIFY,
+    PLEB_ENEMY_DEFEAT_HARDEN,
+    PLEB_ENEMY_DEFEAT_EFFECT_COUNT
+} pleb_enemy_defeat_effect;
+
 typedef enum pleb_object_kind {
     PLEB_OBJECT_NPC = 0,
     PLEB_OBJECT_DOOR,
@@ -351,6 +368,14 @@ typedef struct pleb_psi_def {
     pleb_target_mode target;
 } pleb_psi_def;
 
+typedef struct pleb_enemy_ai_def {
+    const char *id;
+    pleb_enemy_target_policy target;
+    int strike_weight;
+    int mend_weight;
+    int rally_weight;
+} pleb_enemy_ai_def;
+
 typedef struct pleb_enemy_def {
     const char *id;
     const char *name;
@@ -371,6 +396,12 @@ typedef struct pleb_enemy_def {
     int status_chance;
     int status_resistance;
     int surrender_threshold;
+    int ai_profile;
+    int phase_profile;
+    int phase_hp_percent;
+    int support_power;
+    pleb_enemy_defeat_effect defeat_effect;
+    int defeat_power;
 } pleb_enemy_def;
 
 typedef struct pleb_group_def {
@@ -383,6 +414,8 @@ typedef struct pleb_group_def {
     bool boss;
     bool dangerous;
     bool status_critical;
+    int reinforcement_enemy;
+    int reinforcement_round;
 } pleb_group_def;
 
 typedef struct pleb_field_enemy_def {
@@ -541,6 +574,8 @@ extern const pleb_item_def PLEB_ITEMS[];
 extern const size_t PLEB_ITEM_COUNT;
 extern const pleb_psi_def PLEB_PSI[];
 extern const size_t PLEB_PSI_COUNT;
+extern const pleb_enemy_ai_def PLEB_ENEMY_AI_PROFILES[];
+extern const size_t PLEB_ENEMY_AI_PROFILE_COUNT;
 extern const pleb_enemy_def PLEB_ENEMIES[];
 extern const size_t PLEB_ENEMY_COUNT;
 extern const pleb_group_def PLEB_GROUPS[];
@@ -577,6 +612,7 @@ int pleb_xp_for_level(int level);
 const pleb_item_def *pleb_item(int index);
 int pleb_item_index(const char *id);
 const pleb_psi_def *pleb_psi(int index);
+const pleb_enemy_ai_def *pleb_enemy_ai_profile(int index);
 const pleb_enemy_def *pleb_enemy(int index);
 const pleb_group_def *pleb_group(int index);
 const pleb_field_enemy_def *pleb_field_enemy(int index);

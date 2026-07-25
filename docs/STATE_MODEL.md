@@ -2,10 +2,11 @@
 
 This document fixes the runtime rules that must remain stable while the compact
 campaign grows. `content/stable_ids.json` is the canonical registry for party,
-ability, goods, condition, milestone, service, destination, field-enemy,
-hazard, movement-mode, cinematic, campaign-flag, campaign-variable,
-campaign-program, and world-overlay IDs. IDs may gain new records, but a
-shipped ID cannot be silently renamed or reused for a different meaning.
+ability, goods, condition, milestone, service, destination, enemy-behavior,
+enemy, encounter-group, field-enemy, hazard, movement-mode, cinematic,
+campaign-flag, campaign-variable, campaign-program, and world-overlay IDs.
+IDs may gain new records, but a shipped ID cannot be silently renamed or
+reused for a different meaning.
 
 ## Rolling HP timing
 
@@ -69,9 +70,9 @@ and revival path. Appending Drowsy, Rerouted, and Chilled therefore preserves
 all earlier condition ordinals and requires no save-version change.
 
 The deterministic condition replay covers all 11 catalog records plus
-unconsciousness: 11 application paths, nine resistance/immunity paths, 13 tick
+unconsciousness: 12 application paths, ten resistance/immunity paths, 13 tick
 paths, 12 UI boundaries, 12 exact save/load boundaries, 11 battle fixtures,
-three field fixtures, and ten cures. Its golden hash is `9d94f12f`.
+three field fixtures, and ten cures. Its golden hash is `6a1e7877`.
 
 ## Follower train policy
 
@@ -558,6 +559,46 @@ protected recipients, attack-class mismatch, surrender, role-gadget
 availability, persistence, save/load, paced continuation, and both explicit
 and selection-driven interruption.
 
+## Enemy behavior policy
+
+Six append-only behavior profiles own a target policy and Strike, Mend, and
+Rally weights that total 100. The target policies are seeded random, lowest
+rolling target HP, highest PP, Front row, and Back row; a row policy falls back
+to a conscious seeded target when that row is empty. Strike runs the existing
+multi-hit attack pipeline. Mend restores the acting enemy by its authored
+support power, and Rally restores that amount of Mood to every active enemy
+without exceeding each record's authored maximum. An unavailable support
+action falls through to Strike rather than wasting a token.
+
+Every enemy record names a primary profile, a phase profile, and a low-HP
+threshold. At or below that percentage of maximum HP, the phase profile is
+selected before the token's seeded action and target are resolved. The content
+compiler requires all six profiles to be used, all five target policies and
+three actions to be represented, every weight vector to total 100, and support
+power whenever either profile can Mend or Rally.
+
+A physical defeat is processed exactly once. Quiet has no group mutation;
+Soften lowers the remaining enemies' Mood and may push them across their own
+surrender thresholds; Fortify restores remaining HP; and Harden restores
+remaining Mood. Surrender does not fire a physical-defeat effect. The
+`DEFEATED` enemy state is appended after the earlier serialized enemy
+conditions, and old zero-HP battle saves remain valid.
+
+An encounter group may author one reinforcement enemy and a round from 2
+through 20. The caller must begin with fewer than three enemies. At the
+configured round boundary the enemy is appended once, receives normal story
+scaling, joins the newly built action order, and cannot be called again.
+Presence is inferred from the bounded enemy count, so the complete reinforced
+battle reproduces in the existing v18 save layout without a new serialized
+flag.
+
+The deterministic enemy-behavior replay covers mask `000000ff`, all six
+profile bits, five target-policy bits, all three action bits, all four defeat
+bits, all 24 enemy phase records, one reinforcement, UI names, and one exact
+reinforced-battle round trip. Its golden hash is `8bdaf1bd`. The condition
+replay separately executes every authored adverse application and resistance
+source.
+
 ## Role practice policy
 
 Each core member owns one zero-PP role family with three catalog-authored
@@ -601,7 +642,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `9d6f49d4`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `093ac11a`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -670,7 +711,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `e9e2f423`. These rules derive from existing campaign
+Its checked hash is `3fa3d87d`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -901,7 +942,7 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`0200e997`.
+`a0738965`.
 
 ## Save policy
 

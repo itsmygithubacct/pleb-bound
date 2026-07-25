@@ -39,10 +39,10 @@ class ProductionScaleTests(unittest.TestCase):
             first["counts"]["reusable_public_interiors"], 3
         )
         self.assertEqual(first["counts"]["major_milestones"], 8)
-        self.assertEqual(first["counts"]["enemy_role_families"], 4)
-        self.assertEqual(first["counts"]["enemy_records"], 8)
-        self.assertEqual(first["counts"]["bosses_setpieces"], 2)
-        self.assertEqual(first["counts"]["encounter_groups"], 6)
+        self.assertEqual(first["counts"]["enemy_role_families"], 8)
+        self.assertEqual(first["counts"]["enemy_records"], 24)
+        self.assertEqual(first["counts"]["bosses_setpieces"], 4)
+        self.assertEqual(first["counts"]["encounter_groups"], 24)
         self.assertEqual(first["counts"]["goods"], 15)
         self.assertEqual(first["counts"]["equipment"], 5)
         self.assertEqual(first["counts"]["ability_records"], 32)
@@ -50,7 +50,7 @@ class ProductionScaleTests(unittest.TestCase):
             first["counts"]["stores_service_inventories"], 9
         )
         self.assertEqual(
-            first["counts"]["npc_object_interactions"], 81
+            first["counts"]["npc_object_interactions"], 83
         )
         self.assertEqual(first["counts"]["optional_side_stories"], 6)
         self.assertEqual(first["counts"]["regional_callbacks"], 4)
@@ -65,6 +65,20 @@ class ProductionScaleTests(unittest.TestCase):
             set(first["coverage"]["environment_profiles"]),
             VALIDATOR.ENVIRONMENTS,
         )
+        self.assertEqual(
+            set(first["coverage"]["enemy_ai_actions"]),
+            set(VALIDATOR.ENEMY_ACTION_WEIGHTS),
+        )
+        self.assertEqual(
+            set(first["coverage"]["enemy_target_policies"]),
+            VALIDATOR.ENEMY_TARGET_POLICIES,
+        )
+        self.assertEqual(
+            set(first["coverage"]["enemy_defeat_effects"]),
+            VALIDATOR.ENEMY_DEFEAT_EFFECTS,
+        )
+        self.assertEqual(len(first["coverage"]["enemy_ai_profiles"]), 6)
+        self.assertEqual(len(first["coverage"]["reinforcement_groups"]), 8)
 
     def test_rejects_reordered_target_contract(self) -> None:
         targets = deepcopy(self.targets)

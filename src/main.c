@@ -1286,6 +1286,30 @@ static int campaign_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int enemy_ai_replay_test(void)
+{
+    pleb_enemy_ai_replay_report report;
+    char error[384];
+    if (!game_enemy_ai_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL enemy-ai-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS enemy-ai-replay coverage=%08x profiles=%08x "
+        "targets=%08x actions=%08x defeats=%08x catalog=%d/%d "
+        "phases=%d target-samples=%d action-samples=%d "
+        "defeat-samples=%d calls=%d saves=%d hash=%08x\n",
+        report.coverage_mask, report.profile_mask,
+        report.target_mask, report.action_mask,
+        report.defeat_mask, report.profiles, report.enemies,
+        report.phases, report.target_samples,
+        report.action_samples, report.defeat_samples,
+        report.reinforcements, report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1521,6 +1545,7 @@ static void usage(const char *program)
         "--role-replay-test | "
         "--balance-replay-test | "
         "--campaign-replay-test | "
+        "--enemy-ai-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1562,6 +1587,8 @@ int main(int argc, char **argv)
         return balance_replay_test();
     if (argc == 2 && strcmp(argv[1], "--campaign-replay-test") == 0)
         return campaign_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--enemy-ai-replay-test") == 0)
+        return enemy_ai_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

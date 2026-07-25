@@ -45,19 +45,20 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x1dd324a9)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x7e568787)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x612e53ec)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x0b5bb414)
 #define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x51681e41)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xa50edc35)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x792f42e9)
-#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9d94f12f)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x9d6f49d4)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xe9e2f423)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x0200e997)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xb825421c)
+#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x6a1e7877)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x093ac11a)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x3fa3d87d)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xa0738965)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x8bdaf1bd)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x49ef61d8)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x835d4ba7)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -300,7 +301,8 @@ typedef enum pleb_enemy_condition {
     PLEB_ENEMY_NORMAL = 0,
     PLEB_ENEMY_CONFUSED,
     PLEB_ENEMY_ASLEEP,
-    PLEB_ENEMY_SURRENDERED
+    PLEB_ENEMY_SURRENDERED,
+    PLEB_ENEMY_DEFEATED
 } pleb_enemy_condition;
 
 typedef enum pleb_timing_pattern {
@@ -683,6 +685,23 @@ typedef struct pleb_campaign_replay_report {
     int traversal_steps;
 } pleb_campaign_replay_report;
 
+typedef struct pleb_enemy_ai_replay_report {
+    uint32_t coverage_mask;
+    uint32_t profile_mask;
+    uint32_t target_mask;
+    uint32_t action_mask;
+    uint32_t defeat_mask;
+    uint32_t hash;
+    int profiles;
+    int enemies;
+    int phases;
+    int target_samples;
+    int action_samples;
+    int defeat_samples;
+    int reinforcements;
+    int roundtrips;
+} pleb_enemy_ai_replay_report;
+
 #define GAME_REPLAY_ROLE_CATALOG UINT32_C(1)
 #define GAME_REPLAY_ROLE_UNLOCKS UINT32_C(2)
 #define GAME_REPLAY_ROLE_TARGETS UINT32_C(4)
@@ -720,6 +739,16 @@ typedef struct pleb_campaign_replay_report {
 #define GAME_REPLAY_CAMPAIGN_OBJECTIVE UINT32_C(1024)
 #define GAME_REPLAY_CAMPAIGN_TRAVERSAL UINT32_C(2048)
 #define GAME_REPLAY_CAMPAIGN_ALL UINT32_C(4095)
+
+#define GAME_REPLAY_ENEMY_AI_CATALOG UINT32_C(1)
+#define GAME_REPLAY_ENEMY_AI_TARGETS UINT32_C(2)
+#define GAME_REPLAY_ENEMY_AI_ACTIONS UINT32_C(4)
+#define GAME_REPLAY_ENEMY_AI_PHASES UINT32_C(8)
+#define GAME_REPLAY_ENEMY_AI_DEFEATS UINT32_C(16)
+#define GAME_REPLAY_ENEMY_AI_CALLS UINT32_C(32)
+#define GAME_REPLAY_ENEMY_AI_SAVE UINT32_C(64)
+#define GAME_REPLAY_ENEMY_AI_UI UINT32_C(128)
+#define GAME_REPLAY_ENEMY_AI_ALL UINT32_C(255)
 
 typedef struct game_audio {
     kilix_game_audio runtime;
@@ -858,6 +887,9 @@ bool game_balance_replay_test(
     char *error, size_t error_size);
 bool game_campaign_replay_test(
     pleb_campaign_replay_report *report,
+    char *error, size_t error_size);
+bool game_enemy_ai_replay_test(
+    pleb_enemy_ai_replay_report *report,
     char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

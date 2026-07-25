@@ -52,6 +52,9 @@ REGISTRY_KEYS = {
     "services",
     "destinations",
     "movement_modes",
+    "enemy_ai_profiles",
+    "enemies",
+    "encounter_groups",
     "field_enemies",
     "hazards",
     "cinematics",
@@ -155,6 +158,20 @@ def validate_registry(registry: object, campaign: object,
         campaign.get("movement_modes"), "campaign movement modes"
     ):
         fail("movement-mode stable ids do not match campaign mode ids")
+    if registry["enemy_ai_profiles"] != id_list(
+        campaign.get("enemy_ai_profiles"), "campaign enemy AI profiles"
+    ):
+        fail("enemy-AI stable ids do not match campaign profile ids")
+    if registry["enemies"] != id_list(
+        campaign.get("enemies"), "campaign enemies"
+    ):
+        fail("enemy stable ids do not match campaign enemy ids")
+    if registry["encounter_groups"] != id_list(
+        campaign.get("groups"), "campaign encounter groups"
+    ):
+        fail(
+            "encounter-group stable ids do not match campaign group ids"
+        )
     if registry["field_enemies"] != id_list(
         campaign.get("field_enemies"), "campaign field enemies"
     ):

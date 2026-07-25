@@ -13,7 +13,8 @@ and is implemented on the shared Kilix top-down stack.
 layers, encounter tables, visible field-enemy actors and behavior metadata,
 walkable environmental hazards, safe destinations, movement modes, items, PSI
 abilities, persistent-condition lifecycles, member identities and growth
-curves, XP policy, enemies, groups,
+curves, XP policy, six enemy-behavior profiles, 24 enemy records, 24 encounter
+groups,
 dialogue, NPCs, doors, phone/checkpoints, stores, banking, storage, clinics,
 hints, companion scenes, surreal props, bosses, and the ending.
 Its campaign section also authors nine stable flags, four named variables,
@@ -117,7 +118,12 @@ schema or scripting runtime.
   data; immune effects are reported without consuming an invalid Auto choice.
   Each enemy also declares a physical or ability attack class, one to three
   hits, damage variance, condition reliability/Resistance, and a defense-dispel
-  class. A three-line battle log explains misses, formula inputs, rolling
+  class. Six weighted behavior profiles select random, lowest-HP, highest-PP,
+  Front, or Back targets and choose between Strike, self-Mend, and group-Mood
+  Rally. Every enemy can switch profiles at an authored low-HP threshold.
+  Groups can call one bounded reinforcement, while an enemy's one-time defeat
+  effect can soften, heal, or harden its remaining allies. A three-line battle
+  log explains misses, formula inputs, rolling
   damage, applied/resisted/immune status, shielding, counters, reflection, and
   dispel. Hostile turns visibly use each enemy's authored attack pose and
   trace the hit to the targeted party or guest card, which holds its authored
@@ -302,7 +308,7 @@ dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
 an exact transient-menu v18 round trip; a dedicated condition replay covering
-all 11 stable records plus unconsciousness, 11 application paths, nine
+all 11 stable records plus unconsciousness, 12 application paths, ten
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
 dedicated role-family replay covering all 12 techniques, four owners and
@@ -318,7 +324,10 @@ milestones, base/marked/open world overlays, nine exact blocking-state save
 round trips, one separation/reunion, one normal-versus-skip equivalence,
 one resumable scripted battle, order-flexible prerequisites, all twelve
 regions, seven premature-gate rejections, 168 controller-driven traversal
-steps, and a reloaded final save; and
+steps, and a reloaded final save; a dedicated enemy-behavior replay covering
+all six profiles, five target policies, Strike/Mend/Rally, all 24 enemy phase
+records, all four defeat effects, a one-time reinforcement, UI metadata, and
+an exact reinforced-battle save round trip; and
 a 151-operation inventory replay
 covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
@@ -432,7 +441,9 @@ runtime content and writes a deterministic evidence summary under `build/`.
 `packaging/production-scale.json` separately freezes the original production
 minimums; its checked dashboard reports every current count and deficit and
 supports a stricter completion mode without treating a foundation as finished
-content.
+content. The current encounter batch contributes 24 enemies, 24 groups, eight
+role families, four boss/set pieces, and complete profile/action/target/defeat
+coverage while the remaining scale deficits stay explicit.
 
 ## Shared stack
 
