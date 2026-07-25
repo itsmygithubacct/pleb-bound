@@ -48,7 +48,10 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn(".catch_up_xp_percent = 150", first)
         self.assertIn('.id = "pip", .name = "PIP"', first)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
-        self.assertIn("const size_t PLEB_AREA_COUNT = 12u", first)
+        self.assertIn("const size_t PLEB_AREA_COUNT = 39u", first)
+        self.assertIn(".region = 11, .major_region = true", first)
+        self.assertIn(".public_interior = true", first)
+        self.assertIn(".fast_travel = false", first)
         self.assertIn(".kind = PLEB_AREA_ROAD", first)
         self.assertIn(
             ".environment = PLEB_ENVIRONMENT_UNCANNY", first
@@ -68,7 +71,7 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn("PLEB_ITEM_DELIVERY_RESTRICTED", first)
         self.assertIn("const size_t PLEB_ITEM_COUNT = 80u", first)
-        self.assertIn("const size_t PLEB_OBJECT_COUNT = 99u", first)
+        self.assertIn("const size_t PLEB_OBJECT_COUNT = 300u", first)
         self.assertIn(".transform_steps = 6", first)
         self.assertIn(".repair_threshold = 12", first)
         self.assertIn(".script = PLEB_SCRIPT_REST", first)
@@ -111,6 +114,26 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn(".opcode = PLEB_CAMPAIGN_BATTLE", first)
         self.assertIn("const size_t PLEB_CAMPAIGN_MILESTONE_COUNT = 8u", first)
+
+    def test_rejects_fast_travel_interior_instance(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][12]["fast_travel"] = True
+        with self.assertRaisesRegex(
+            ValueError, "reusable interior metadata"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_interior_without_reciprocal_door(self) -> None:
+        data = deepcopy(self.data)
+        entry = next(
+            obj for obj in data["objects"]
+            if obj["id"] == "maple_mailroom_door"
+        )
+        entry["target"] = [13, 2, 9]
+        with self.assertRaisesRegex(
+            ValueError, "maple_mailroom needs one regional entrance"
+        ):
+            COMPILER.validate(data)
 
     def test_rejects_campaign_milestone_cycle(self) -> None:
         data = deepcopy(self.data)

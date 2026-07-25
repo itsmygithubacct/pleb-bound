@@ -1556,8 +1556,14 @@ static void draw_travel(ki_td_soft_renderer *renderer,
         game_ui_style(palette, palette->panel, palette->accent);
     char label[96];
     int known = 0;
+    int total = 0;
     int slot = 0;
+    int current_destination = -1;
     size_t index;
+    {
+        const pleb_area_def *current = pleb_area(game->area);
+        if (current) current_destination = current->region;
+    }
     style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
     kilix_ui_draw_panel(renderer, view, (ki_td_rect){18, 34, 284, 128},
                         &style, NULL);
@@ -1573,6 +1579,7 @@ static void draw_travel(ki_td_soft_renderer *renderer,
         const pleb_area_def *area;
         float y;
         uint32_t border;
+        if (PLEB_AREAS[index].fast_travel) total++;
         if (!game_destination_known(game, (int)index)) continue;
         area = pleb_area((int)index);
         if (!area) continue;
@@ -1587,7 +1594,7 @@ static void draw_travel(ki_td_soft_renderer *renderer,
             label, sizeof label, "%c %s%s",
             (int)index == game->selected_destination ? '>' : ' ',
             area->name,
-            (int)index == game->area ? " // HERE" : "");
+            (int)index == current_destination ? " // HERE" : "");
         text_at(
             canvas, view, 43.0f, y + 2.0f, label,
             (int)index == game->selected_destination ?
@@ -1597,8 +1604,8 @@ static void draw_travel(ki_td_soft_renderer *renderer,
     }
     (void)snprintf(
         label, sizeof label,
-        "%d/%zu DESTINATIONS KNOWN // SAFE PARTY LANDING",
-        known, PLEB_AREA_COUNT);
+        "%d/%d DESTINATIONS KNOWN // SAFE PARTY LANDING",
+        known, total);
     text_at(canvas, view, 34.0f, 148.0f,
             label, palette->text, 1);
 }

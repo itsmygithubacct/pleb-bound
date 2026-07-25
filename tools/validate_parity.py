@@ -150,10 +150,17 @@ def validate_registry(registry: object, campaign: object,
                 f"{registry_key.replace('_', '-')} stable ids "
                 "do not match the runtime campaign"
             )
+    areas = campaign.get("areas")
+    if not isinstance(areas, list):
+        fail("campaign areas must be an array")
+    destinations = [
+        area for area in areas
+        if isinstance(area, dict) and area.get("fast_travel") is True
+    ]
     if registry["destinations"] != id_list(
-        campaign.get("areas"), "campaign areas"
+        destinations, "campaign destination areas"
     ):
-        fail("destination stable ids do not match campaign area ids")
+        fail("destination stable ids do not match fast-travel area ids")
     if registry["movement_modes"] != id_list(
         campaign.get("movement_modes"), "campaign movement modes"
     ):

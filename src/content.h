@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define PLEB_MAX_AREAS 64
 #define PLEB_MAX_AREA_GROUPS 5
 #define PLEB_MAX_DIALOGUE_LINES 4
 #define PLEB_MAX_STORE_STOCK 8
@@ -313,6 +314,10 @@ typedef struct pleb_area_def {
     const char *location;
     pleb_area_kind kind;
     pleb_environment_profile environment;
+    int region;
+    bool major_region;
+    bool public_interior;
+    bool fast_travel;
     const char *tiles[GAME_WORLD_ROWS];
     int start_x;
     int start_y;
@@ -448,7 +453,7 @@ typedef struct pleb_movement_mode_def {
     int steps_per_input;
     int required_stage;
     int required_item;
-    uint32_t area_mask;
+    uint64_t area_mask;
 } pleb_movement_mode_def;
 
 typedef struct pleb_hazard_def {

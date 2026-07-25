@@ -36,7 +36,7 @@ class ProductionScaleTests(unittest.TestCase):
         self.assertEqual(first["counts"]["core_party_members"], 4)
         self.assertEqual(first["counts"]["major_regions"], 12)
         self.assertEqual(
-            first["counts"]["reusable_public_interiors"], 3
+            first["counts"]["reusable_public_interiors"], 30
         )
         self.assertEqual(first["counts"]["major_milestones"], 8)
         self.assertEqual(first["counts"]["enemy_role_families"], 8)
@@ -50,12 +50,18 @@ class ProductionScaleTests(unittest.TestCase):
             first["counts"]["stores_service_inventories"], 25
         )
         self.assertEqual(
-            first["counts"]["npc_object_interactions"], 99
+            first["counts"]["npc_object_interactions"], 300
         )
         self.assertEqual(first["counts"]["optional_side_stories"], 20)
         self.assertEqual(first["counts"]["regional_callbacks"], 12)
         self.assertEqual(first["counts"]["battle_visual_profiles"], 4)
         self.assertEqual(first["deficits"]["major_regions"], 0)
+        self.assertEqual(
+            first["deficits"]["reusable_public_interiors"], 0
+        )
+        self.assertEqual(
+            first["deficits"]["npc_object_interactions"], 0
+        )
         self.assertEqual(first["deficits"]["ability_records"], 0)
         self.assertEqual(first["deficits"]["goods"], 0)
         self.assertEqual(first["deficits"]["equipment"], 0)
@@ -99,6 +105,10 @@ class ProductionScaleTests(unittest.TestCase):
         self.assertEqual(first["coverage"]["store_count"], 11)
         self.assertEqual(first["coverage"]["sellable_good_count"], 78)
         self.assertEqual(first["coverage"]["stocked_good_count"], 78)
+        self.assertEqual(
+            set(first["coverage"]["public_interior_roles"]),
+            {"shop", "save", "recovery", "storage", "hint", "story"},
+        )
 
     def test_rejects_reordered_target_contract(self) -> None:
         targets = deepcopy(self.targets)
@@ -111,7 +121,7 @@ class ProductionScaleTests(unittest.TestCase):
 
     def test_removed_region_becomes_a_visible_deficit(self) -> None:
         campaign = deepcopy(self.campaign)
-        campaign["areas"].pop()
+        campaign["areas"].pop(11)
         counts, _ = VALIDATOR.count_campaign(campaign)
         minimums = VALIDATOR.validate_targets(self.targets)
         self.assertEqual(

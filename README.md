@@ -9,13 +9,15 @@ and is implemented on the shared Kilix top-down stack.
 
 ## Authored campaign
 
-`content/campaign.json` is the single source of truth for twelve maps, collision
+`content/campaign.json` is the single source of truth for 39 maps organized
+under twelve stable regions, including 30 linked public interiors, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
 walkable environmental hazards, safe destinations, movement modes, items, PSI
 abilities, persistent-condition lifecycles, member identities and growth
 curves, XP policy, six enemy-behavior profiles, 24 enemy records, 24 encounter
 groups,
-dialogue, NPCs, doors, phone/checkpoints, stores, banking, storage, clinics,
+300 dialogue/NPC/object interactions, doors, phone/checkpoints, stores,
+banking, storage, clinics,
 hints, companion scenes, surreal props, bosses, and the ending.
 Its campaign section also authors nine stable flags, four named variables,
 eight prerequisite-linked milestones, eight bounded event programs, and eight
@@ -312,7 +314,7 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-35 mandatory asset-backed render-state goldens, including all twelve regions
+62 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, plus code-native fallback coverage, version-20 save storage,
 a seeded field replay covering all seven
@@ -321,9 +323,12 @@ victory, all sixteen appended regional actors and their exact in-battle v20
 round trips, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
-landing, 1,536 transition-safety samples, and a 256-seed field fuzz matrix with
+landing, 4,992 authored-area safety samples, and a 256-seed field fuzz matrix with
 131,072 actions, 1,536 door/recovery/travel transitions, 2,304 atomic save
-round-trips, blocked spawn deferrals, and 8,192 no-trap probes,
+round-trips, blocked spawn deferrals, and 8,192 no-trap probes. The same field
+replay audits all 30 public interiors, enters and exits all 27 append-only room
+instances, resolves their 201 linked door/local interactions, opens destination
+travel from inside each room, and reproduces an exact save for every room,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
@@ -499,9 +504,10 @@ runtime content and writes a deterministic evidence summary under `build/`.
 `packaging/production-scale.json` separately freezes the original production
 minimums; its checked dashboard reports every current count and deficit and
 supports a stricter completion mode without treating a foundation as finished
-content. Nine of sixteen minima now pass: four core members, twelve regions,
-eight milestones, 80 goods, 48 equipment records, 32 abilities, 25 service
-points, 20 optional stories, and callbacks in every region. The current
+content. Eleven of sixteen minima now pass: four core members, twelve regions,
+30 public interiors, eight milestones, 80 goods, 48 equipment records, 32
+abilities, 25 service points, 300 interactions, 20 optional stories, and
+callbacks in every region. The current
 encounter catalog contributes 24 enemies, 24 groups, eight role families, four
 boss/set pieces, and complete profile/action/target/defeat coverage while the
 remaining scale deficits stay explicit.

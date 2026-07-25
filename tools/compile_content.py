@@ -16,6 +16,8 @@ ROWS = 12
 COLUMNS = 20
 MAX_AREA_GROUPS = 5
 MIN_AREAS = 12
+MAX_AREAS = 64
+EXPECTED_MAJOR_REGIONS = 12
 MAX_DIALOGUE = 4
 MAX_STORE_STOCK = 8
 MAX_SERVICE_HINTS = 4
@@ -33,6 +35,9 @@ MIN_GROUPS = 6
 MIN_OBJECTS = 12
 MIN_HAZARDS = 3
 EXPECTED_MOVEMENT_MODES = 3
+PUBLIC_INTERIOR_ROLES = {
+    "shop", "save", "recovery", "storage", "hint", "story",
+}
 MAX_STAGE = 20
 MAX_LEVEL = 20
 MAX_BOND = 10
@@ -1101,8 +1106,8 @@ def validate(data: object) -> dict:
     areas = data["areas"]
     if len(areas) < MIN_AREAS:
         fail(f"at least {MIN_AREAS} authored areas are required")
-    if len(areas) > 32:
-        fail("campaign cannot define more than 32 destination areas")
+    if len(areas) > MAX_AREAS:
+        fail(f"campaign cannot define more than {MAX_AREAS} areas")
     if len(data["enemies"]) < MIN_ENEMIES:
         fail(f"at least {MIN_ENEMIES} enemies are required")
     if len(data["groups"]) < MIN_GROUPS:
@@ -1111,7 +1116,8 @@ def validate(data: object) -> dict:
         fail(f"at least {MIN_OBJECTS} campaign objects are required")
     represented_area_kinds: set[str] = set()
     represented_environments: set[str] = set()
-    for area in areas:
+    major_region_indices: list[int] = []
+    for area_index, area in enumerate(areas):
         context = f"area {identifier(area, 'area')}"
         require_string(area, "name", context)
         require_string(area, "location", context)
@@ -1121,6 +1127,32 @@ def validate(data: object) -> dict:
             fail(f"{context}.environment is invalid")
         represented_area_kinds.add(area["kind"])
         represented_environments.add(area["environment"])
+        region = bounded_integer(area, "region", 0, len(areas) - 1)
+        major_region = area.get("major_region")
+        public_interior = area.get("public_interior")
+        fast_travel = area.get("fast_travel")
+        if (
+            not isinstance(major_region, bool)
+            or not isinstance(public_interior, bool)
+            or not isinstance(fast_travel, bool)
+        ):
+            fail(f"{context} area-role metadata must be boolean")
+        if major_region:
+            major_region_indices.append(area_index)
+            if region != area_index or not fast_travel or area_index >= 32:
+                fail(
+                    f"{context} major region metadata is invalid"
+                )
+        elif (
+            fast_travel
+            or not public_interior
+            or area.get("kind") != "interior"
+        ):
+            fail(
+                f"{context} reusable interior metadata is invalid"
+            )
+        if public_interior and area.get("kind") != "interior":
+            fail(f"{context} public interior must use interior kind")
         start = area.get("start")
         destination = area.get("destination")
         rows = area.get("map")
@@ -1154,6 +1186,20 @@ def validate(data: object) -> dict:
         if not isinstance(groups, list) or len(groups) > MAX_AREA_GROUPS or not all(is_integer(v) for v in groups):
             fail(f"{context}.encounter_groups is invalid")
         bounded_integer(area, "encounter_stride", 0, MAX_STAT)
+    if major_region_indices != list(range(EXPECTED_MAJOR_REGIONS)):
+        fail(
+            "campaign must preserve twelve leading major regions"
+        )
+    for area_index, area in enumerate(areas):
+        parent = area["region"]
+        if not areas[parent]["major_region"]:
+            fail(
+                f"area {area['id']}.region must reference a major region"
+            )
+        if area["major_region"] != (parent == area_index):
+            fail(
+                f"area {area['id']} has inconsistent region ownership"
+            )
     if represented_area_kinds != set(AREA_KINDS):
         fail("campaign areas must represent every world-space kind")
     if represented_environments != set(ENVIRONMENT_PROFILES):
@@ -2074,7 +2120,7 @@ def validate(data: object) -> dict:
                     "complete callbacks, and cannot advance chapter state"
                 )
             arc_count += 1
-            arc_regions.add(area_index)
+            arc_regions.add(areas[area_index]["region"])
         elif callbacks is not None:
             fail(f"{context}.callbacks is only valid for arcs")
         join_actor = integer(obj, "join_actor", -1)
@@ -2204,11 +2250,67 @@ def validate(data: object) -> dict:
         )
     if (
         arc_count != EXPECTED_REGIONAL_ARCS
-        or arc_regions != set(range(len(areas)))
+        or arc_regions != set(major_region_indices)
     ):
         fail(
             f"campaign requires {EXPECTED_REGIONAL_ARCS} arcs "
             "with at least one in every region"
+        )
+    public_interior_roles: set[str] = set()
+    for area_index, area in enumerate(areas):
+        if area["public_interior"]:
+            for obj in objects:
+                if obj["area"] != area_index:
+                    continue
+                script = obj["script"]
+                service_id = obj.get("service_id")
+                if script == "shop":
+                    public_interior_roles.add("shop")
+                if script == "phone":
+                    public_interior_roles.add("save")
+                if script == "rest" or service_id in {
+                    "condition_clinic", "specialist_care",
+                }:
+                    public_interior_roles.add("recovery")
+                if service_id == "parcel_storage":
+                    public_interior_roles.add("storage")
+                if service_id == "objective_hint":
+                    public_interior_roles.add("hint")
+                if script == "arc":
+                    public_interior_roles.add("story")
+        if area["major_region"]:
+            continue
+        entrances = [
+            obj for obj in objects
+            if obj["script"] == "door"
+            and obj["area"] == area["region"]
+            and obj.get("target", [-1])[0] == area_index
+        ]
+        exits = [
+            obj for obj in objects
+            if obj["script"] == "door"
+            and obj["area"] == area_index
+            and obj.get("target", [-1])[0] == area["region"]
+        ]
+        interactions = [
+            obj for obj in objects if obj["area"] == area_index
+        ]
+        if (
+            len(entrances) != 1
+            or len(exits) != 1
+            or len(interactions) < 6
+        ):
+            fail(
+                f"public interior {area['id']} needs one regional "
+                "entrance, one exit, and at least five local interactions"
+            )
+    if public_interior_roles != PUBLIC_INTERIOR_ROLES:
+        missing = sorted(
+            PUBLIC_INTERIOR_ROLES - public_interior_roles
+        )
+        fail(
+            "public interiors need complete service-role coverage: "
+            + ", ".join(missing)
         )
 
     field_enemies = data["field_enemies"]
@@ -2474,6 +2576,15 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"        .kind = {AREA_KINDS[area['kind']]}, "
             f".environment = "
             f"{ENVIRONMENT_PROFILES[area['environment']]},"
+        )
+        lines.append(
+            f"        .region = {area['region']}, "
+            f".major_region = "
+            f"{'true' if area['major_region'] else 'false'}, "
+            f".public_interior = "
+            f"{'true' if area['public_interior'] else 'false'}, "
+            f".fast_travel = "
+            f"{'true' if area['fast_travel'] else 'false'},"
         )
         lines.append(f"        .tiles = {{{rows}}},")
         lines.append(f"        .start_x = {area['start'][0]}, .start_y = {area['start'][1]},")
@@ -2749,7 +2860,7 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(
             f"        .required_stage = {mode['required_stage']}, "
             f".required_item = {required_index}, "
-            f".area_mask = UINT32_C(0x{area_mask:08x})"
+            f".area_mask = UINT64_C(0x{area_mask:016x})"
         )
         lines.append("    },")
     lines.extend([

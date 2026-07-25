@@ -132,10 +132,12 @@ operation. It validates the landing tile, clears temporary movement, regroups
 every active and inactive slot on Pip, starts the configured transition, and
 increments the event serial before movement resumes. Version 12 and later
 saves preserve each slot's exact cell and facing; older versions initialize a
-fully regrouped train at their restored player position. The field replay checks a 300-step
-route through narrow spaces, join/leave/rejoin ordering, 64 rapid door
-transitions, occupied respawn deferral, exact save/load, and rejection of a
-blocked saved trail cell.
+fully regrouped train at their restored player position. The field replay
+checks a 300-step route through narrow spaces, join/leave/rejoin ordering, 64
+rapid door transitions, occupied respawn deferral, exact save/load, and
+rejection of a blocked saved trail cell. It also enters and exits all 27
+append-only public-interior instances, exercises their 201 linked transitions
+and local interactions, and reproduces a canonical save from every room.
 
 ## Environmental hazard policy
 
@@ -183,18 +185,27 @@ than skipping across cells. A blocked second cell leaves the party on the first
 safe cell and dismounts. Hazards, enemy contact, notice, scripted interactions,
 doors, and any other nonordinary result also dismount before control resumes.
 
-Every area authors one literal open-floor destination and a discovery stage.
+Every area authors one literal open-floor safe landing and a discovery stage.
 It also authors one of five world-space kinds (`town`, `road`, `interior`,
-`dungeon`, or `special`) and one of four packaged environment profiles. Region
-identity remains independent from the four visual atlas/backdrop rows, so all
-twelve stable destinations render through validated assets rather than using
-an out-of-range area index.
+`dungeon`, or `special`), one of four packaged environment profiles, a parent
+region, and explicit major-region/public-interior/fast-travel roles. The first
+twelve records remain the stable major regions and fast-travel destinations.
+The following 27 records are append-only public rooms owned by those regions;
+they never consume a bit in the serialized destination mask. Region identity
+remains independent from the four visual atlas/backdrop rows, so all 39 areas
+render through validated assets rather than indexing graphics by area number.
 The compiler proves each cell reachable and treats it, along with starts and
 door landings, as reserved from field-enemy homes and movement; an authored
-destination may intentionally reuse an already safe start or door landing. A
-destination becomes known only when the party visits its area at or after the
-authored stage. The Moon-Token Fold requires its late-game stage and key token,
-lists only known destinations, and never exposes an unknown name.
+landing may intentionally reuse an already safe start or door landing. It also
+requires every append-only public room to have exactly one entrance from its
+parent region, one return door, and at least five local interactions, while the
+public-interior set collectively covers shop, save, recovery, storage, hint,
+and story roles. A destination becomes known only when the party visits its
+major region—or one of that region's rooms—at or after the authored stage. The
+Moon-Token Fold requires its late-game stage and key token, lists only known
+major destinations, and never exposes a room or unknown name. Walking and fold
+eligibility use a 64-bit authored-area mask; the save-compatible discovery mask
+remains limited to the twelve stable destinations.
 
 An active `NOTICE` or `CHASE` field actor in the current area interrupts the
 fold. Eligibility and interruption are checked both when the menu opens and
@@ -206,8 +217,9 @@ event serial.
 
 Version 13 and later saves preserve the active walk/mount state,
 known-destination mask, and selected known destination. Earlier layouts migrate
-to walking, infer destinations unlocked by their story stage plus their current
-area, and select that current area. The field replay covers authored eligibility, two-cell
+to walking, infer destinations unlocked by their story stage plus the parent
+region of their current area, and select that stable region. The field replay
+covers authored eligibility, two-cell
 resolution, collision, manual and automatic dismount, visit-only discovery,
 unknown-destination filtering, whole-party landing, setup and confirmation
 interruptions, exact menu/mount save-load, and corrupt movement metadata.

@@ -1042,9 +1042,11 @@ static int inventory_recipient(
 
 bool game_destination_known(const game_state *game, int destination)
 {
+    const pleb_area_def *area = pleb_area(destination);
     return game && destination >= 0 &&
            (size_t)destination < PLEB_AREA_COUNT &&
            destination < 32 &&
+           area && area->fast_travel &&
            (game->known_destinations &
             (UINT32_C(1) << (unsigned int)destination)) != UINT32_C(0);
 }
@@ -1586,22 +1588,51 @@ static uint32_t destination_mask_all(void)
     uint32_t mask = UINT32_C(0);
     size_t index;
     for (index = 0u; index < PLEB_AREA_COUNT && index < 32u; ++index)
-        mask |= UINT32_C(1) << (unsigned int)index;
+        if (PLEB_AREAS[index].fast_travel)
+            mask |= UINT32_C(1) << (unsigned int)index;
     return mask;
+}
+
+static int fast_travel_destination_count(void)
+{
+    int count = 0;
+    size_t index;
+    for (index = 0u; index < PLEB_AREA_COUNT; ++index)
+        if (PLEB_AREAS[index].fast_travel) count++;
+    return count;
+}
+
+static int fast_travel_destination_at(int ordinal)
+{
+    size_t index;
+    if (ordinal < 0) return -1;
+    for (index = 0u; index < PLEB_AREA_COUNT; ++index) {
+        if (!PLEB_AREAS[index].fast_travel) continue;
+        if (ordinal == 0) return (int)index;
+        ordinal--;
+    }
+    return -1;
 }
 
 static void discover_current_destination(game_state *game)
 {
     const pleb_area_def *area;
+    const pleb_area_def *region;
+    int destination;
     uint32_t bit;
-    if (!game || game->area < 0 || game->area >= 32) return;
+    if (!game) return;
     area = pleb_area(game->area);
-    if (!area || game->story_stage < area->destination_unlock_stage)
+    if (!area) return;
+    destination = area->region;
+    region = pleb_area(destination);
+    if (!region || !region->fast_travel ||
+        destination < 0 || destination >= 32 ||
+        game->story_stage < region->destination_unlock_stage)
         return;
-    bit = UINT32_C(1) << (unsigned int)game->area;
+    bit = UINT32_C(1) << (unsigned int)destination;
     game->known_destinations |= bit;
     if (!game_destination_known(game, game->selected_destination))
-        game->selected_destination = game->area;
+        game->selected_destination = destination;
 }
 
 static bool movement_mode_eligible(
@@ -1609,10 +1640,11 @@ static bool movement_mode_eligible(
 {
     const pleb_movement_mode_def *definition =
         pleb_movement_mode_definition((int)mode);
-    if (!game || !definition || game->area < 0 || game->area >= 32 ||
+    if (!game || !definition || game->area < 0 ||
+        game->area >= PLEB_MAX_AREAS ||
         game->story_stage < definition->required_stage ||
         (definition->area_mask &
-         (UINT32_C(1) << (unsigned int)game->area)) == UINT32_C(0) ||
+         (UINT64_C(1) << (unsigned int)game->area)) == UINT64_C(0) ||
         (definition->required_item >= 0 &&
          game_inventory_quantity(
              game, PLEB_ROLE_KID, definition->required_item) <= 0))
@@ -3366,7 +3398,8 @@ static bool apply_campaign_mutation(
     case PLEB_CAMPAIGN_DISCOVER_DESTINATION:
         destination = instruction->a;
         if (!pleb_area(destination) || destination < 0 ||
-            destination >= 32)
+            destination >= 32 ||
+            !PLEB_AREAS[destination].fast_travel)
             return false;
         game->known_destinations |=
             UINT32_C(1) << (unsigned int)destination;
@@ -8255,10 +8288,10 @@ game_event game_toggle_movement_mode(game_state *game)
                 game->message, sizeof game->message,
                 "%s is required to borrow the Parcel Scooter.",
                 item ? item->name : "A valid pass");
-        else if (game->area < 0 || game->area >= 32 ||
+        else if (game->area < 0 || game->area >= PLEB_MAX_AREAS ||
                  (mount->area_mask &
-                  (UINT32_C(1) <<
-                   (unsigned int)game->area)) == UINT32_C(0))
+                  (UINT64_C(1) <<
+                   (unsigned int)game->area)) == UINT64_C(0))
             set_message(
                 game, "The Parcel Scooter is only parked on Maple Loop.");
         else
@@ -10786,23 +10819,26 @@ static void migrate_encounter_reward_defaults(game_state *restored)
 
 static void migrate_movement_defaults(game_state *restored)
 {
+    const pleb_area_def *current;
+    int destination = 0;
     size_t index;
     if (!restored) return;
     restored->movement_mode = PLEB_MOVEMENT_WALK;
     restored->known_destinations = UINT32_C(0);
     for (index = 0u; index < PLEB_AREA_COUNT && index < 32u; ++index)
-        if (PLEB_AREAS[index].destination_unlock_stage <=
+        if (PLEB_AREAS[index].fast_travel &&
+            PLEB_AREAS[index].destination_unlock_stage <=
             restored->story_stage)
             restored->known_destinations |=
                 UINT32_C(1) << (unsigned int)index;
-    if (restored->area >= 0 && restored->area < 32 &&
-        (size_t)restored->area < PLEB_AREA_COUNT)
+    current = pleb_area(restored->area);
+    if (current) destination = current->region;
+    if (destination >= 0 && destination < 32 &&
+        (size_t)destination < PLEB_AREA_COUNT &&
+        PLEB_AREAS[destination].fast_travel)
         restored->known_destinations |=
-            UINT32_C(1) << (unsigned int)restored->area;
-    restored->selected_destination =
-        restored->area >= 0 &&
-        (size_t)restored->area < PLEB_AREA_COUNT ?
-        restored->area : 0;
+            UINT32_C(1) << (unsigned int)destination;
+    restored->selected_destination = destination;
 }
 
 static void migrate_campaign_defaults(game_state *restored)
@@ -12501,7 +12537,7 @@ static bool run_authored_campaign_route(
 {
     uint32_t visited = UINT32_C(1);
     int steps = 0;
-    if (!game || PLEB_AREA_COUNT > 32u) return false;
+    if (!game) return false;
     game_init(game);
     if (!interact_object_for_test(
             game, pleb_object_index("beryl")) ||
@@ -12982,12 +13018,14 @@ static bool field_transition_fuzz(
         } else if (kind == 1) {
             int source =
                 cycle % (int)PLEB_AREA_COUNT;
-            int destination =
-                (source + 1 +
-                 (cycle / 3) % ((int)PLEB_AREA_COUNT - 1)) %
-                (int)PLEB_AREA_COUNT;
+            int destination_count = fast_travel_destination_count();
+            int destination = destination_count > 0 ?
+                fast_travel_destination_at(
+                    (cycle / 3 + source + 1) % destination_count) :
+                -1;
             const pleb_area_def *source_area = pleb_area(source);
-            if (!source_area ||
+            if (!source_area || destination_count < 1 ||
+                destination < 0 ||
                 !relocate_party(
                     &game, source,
                     source_area->start_x, source_area->start_y))
@@ -13942,6 +13980,143 @@ static bool field_regional_actor_replay(
     return true;
 }
 
+static bool field_interior_replay(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    const pleb_movement_mode_def *travel =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_MOON_TOKEN_FOLD);
+    size_t area_index;
+    if (!report || !travel || travel->required_item < 0) return false;
+    for (area_index = 0u; area_index < PLEB_AREA_COUNT; ++area_index) {
+        const pleb_area_def *area = &PLEB_AREAS[area_index];
+        const pleb_object_def *entry = NULL;
+        const pleb_object_def *exit = NULL;
+        game_state game;
+        game_state restored;
+        uint8_t payload[GAME_SAVE_BYTES];
+        uint8_t roundtrip[GAME_SAVE_BYTES];
+        uint32_t expected_destinations;
+        int entry_index = -1;
+        int exit_index = -1;
+        int room_interactions = 0;
+        size_t object_index;
+        if (!area->public_interior) continue;
+        report->public_interiors++;
+        if (area->major_region) continue;
+        for (object_index = 0u;
+             object_index < PLEB_OBJECT_COUNT; ++object_index) {
+            const pleb_object_def *object = &PLEB_OBJECTS[object_index];
+            if (object->script == PLEB_SCRIPT_DOOR &&
+                object->target_area == (int)area_index &&
+                object->area == area->region) {
+                if (entry) return fail_test(
+                    error, error_size,
+                    "public interior has more than one exterior entrance");
+                entry = object;
+                entry_index = (int)object_index;
+            }
+            if (object->area != (int)area_index) continue;
+            room_interactions++;
+            if (object->script == PLEB_SCRIPT_DOOR &&
+                object->target_area == area->region) {
+                if (exit) return fail_test(
+                    error, error_size,
+                    "public interior has more than one regional exit");
+                exit = object;
+                exit_index = (int)object_index;
+            }
+        }
+        if (!entry || !exit || entry_index < 0 || exit_index < 0 ||
+            room_interactions < 6)
+            return fail_test(
+                error, error_size,
+                "public interior is missing a door or interaction set");
+
+        game_init(&game);
+        game.story_stage = 20;
+        game.group_inventory[travel->required_item] = 1;
+        if (!relocate_party(
+                &game, entry->area, exit->target_x, exit->target_y) ||
+            game_action(&game) == GAME_EVENT_ERROR) {
+            return fail_test(
+                error, error_size,
+                "public interior entrance could not be approached");
+        }
+        finish_dialogue(&game);
+        expected_destinations =
+            UINT32_C(1) |
+            (UINT32_C(1) << (unsigned int)area->region);
+        if (game.mode != GAME_MODE_WORLD ||
+            game.area != (int)area_index ||
+            game.player_x != entry->target_x ||
+            game.player_y != entry->target_y ||
+            game.known_destinations != expected_destinations ||
+            game_destination_known(&game, (int)area_index) ||
+            !followers_regrouped(&game)) {
+            if (error && error_size)
+                (void)snprintf(
+                    error, error_size,
+                    "public interior %s entrance identity "
+                    "area=%d position=%d,%d known=%08" PRIx32,
+                    area->id, game.area, game.player_x, game.player_y,
+                    game.known_destinations);
+            return false;
+        }
+        report->interior_interactions++;
+
+        for (object_index = 0u;
+             object_index < PLEB_OBJECT_COUNT; ++object_index) {
+            const pleb_object_def *object = &PLEB_OBJECTS[object_index];
+            if (object->area != (int)area_index ||
+                object->script == PLEB_SCRIPT_DOOR)
+                continue;
+            if (!interact_object_for_test(
+                    &game, (int)object_index) ||
+                game.mode != GAME_MODE_WORLD ||
+                game.area != (int)area_index)
+                return fail_test(
+                    error, error_size,
+                    "public interior interaction did not resolve");
+            report->interior_interactions++;
+        }
+
+        game.selected_destination = area->region;
+        if (game_toggle_travel(&game) != GAME_EVENT_CONFIRM ||
+            game.mode != GAME_MODE_TRAVEL ||
+            game_toggle_travel(&game) != GAME_EVENT_CANCEL ||
+            game.mode != GAME_MODE_WORLD ||
+            game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+            !game_save_decode(&restored, payload, sizeof payload) ||
+            !game_validate(&restored, error, error_size) ||
+            game_save_encode(&restored, roundtrip) != GAME_SAVE_BYTES ||
+            memcmp(payload, roundtrip, sizeof payload) != 0)
+            return fail_test(
+                error, error_size,
+                "public interior travel or save round-trip failed");
+        game = restored;
+        if (!interact_object_for_test(&game, exit_index) ||
+            game.mode != GAME_MODE_WORLD ||
+            game.area != area->region ||
+            game.player_x != exit->target_x ||
+            game.player_y != exit->target_y ||
+            !followers_regrouped(&game) ||
+            !game_validate(&game, error, error_size))
+            return fail_test(
+                error, error_size,
+                "public interior exit did not restore its region");
+        report->interior_interactions++;
+        report->interior_roundtrips++;
+        report->hash = replay_hash_step(
+            report->hash,
+            UINT32_C(0x1a000000) |
+            (uint32_t)(unsigned int)area_index << 8 |
+            (uint32_t)(unsigned int)room_interactions);
+        report->hash = replay_hash_step(
+            report->hash, kilixstate_crc32(payload, sizeof payload));
+    }
+    return true;
+}
+
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size)
 {
@@ -14514,6 +14689,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         !field_hazard_replay_test(&result, error, error_size) ||
         !field_movement_replay_test(&result, error, error_size) ||
         !field_regional_actor_replay(&result, error, error_size) ||
+        !field_interior_replay(&result, error, error_size) ||
         !field_replay_safety(&result, error, error_size) ||
         !field_spawn_loop_fuzz(&result, error, error_size) ||
         !field_transition_fuzz(&result, error, error_size) ||
@@ -14558,6 +14734,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.hash, (uint32_t)result.trap_checks);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.regional_roundtrips);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.public_interiors);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.interior_roundtrips);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.interior_interactions);
     if (result.behavior_mask != expected_behaviors ||
         result.advantage_mask != expected_advantages ||
         result.join_mask != expected_joins ||
@@ -14591,6 +14773,9 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.regional_roundtrips !=
             (int)(PLEB_FIELD_ENEMY_COUNT -
                   GAME_LEGACY_FIELD_ENEMY_SLOTS) ||
+        result.public_interiors != 30 ||
+        result.interior_roundtrips != 27 ||
+        result.interior_interactions != 201 ||
         result.trap_checks !=
             FIELD_FUZZ_SEED_COUNT *
                 ((FIELD_FUZZ_ACTIONS_PER_SEED +
@@ -14603,7 +14788,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 "field replay mismatch hash=%08" PRIx32
                 " contacts=%d joins=%d instant=%d followers=%d/%d "
                 "hazards=%d travel=%d respawns=%d fuzz=%d/%d/%d "
-                "deferrals=%d traps=%d regional=%08" PRIx32 "/%d",
+                "deferrals=%d traps=%d regional=%08" PRIx32 "/%d "
+                "interiors=%d/%d/%d",
                 result.hash, result.contacts, result.joins,
                 result.instant_victories, result.follower_steps,
                 result.follower_transitions, result.hazard_activations,
@@ -14611,7 +14797,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
                 result.fuzz_roundtrips, result.fuzz_respawns,
                 result.spawn_deferrals, result.trap_checks,
                 result.regional_actor_mask,
-                result.regional_roundtrips);
+                result.regional_roundtrips,
+                result.public_interiors,
+                result.interior_roundtrips,
+                result.interior_interactions);
         return false;
     }
     if (report) *report = result;
@@ -22924,9 +23113,7 @@ bool game_side_story_replay_test(
     game_state restored;
     pleb_side_story_replay_report result = {0};
     uint64_t expected_arc_flags = UINT64_C(0);
-    uint32_t expected_regions =
-        (UINT32_C(1) << (unsigned int)PLEB_AREA_COUNT) -
-        UINT32_C(1);
+    uint32_t expected_regions = destination_mask_all();
     size_t object_index;
     int variable_index;
     result.hash = UINT32_C(2166136261);
@@ -22953,7 +23140,8 @@ bool game_side_story_replay_test(
         expected_arc_flags |=
             UINT64_C(1) << (unsigned int)object->flag;
         result.region_mask |=
-            UINT32_C(1) << (unsigned int)object->area;
+            UINT32_C(1) <<
+            (unsigned int)PLEB_AREAS[object->area].region;
         bond_before = persistent.party[object->actor].bond;
         if (!interact_object_for_test(
                 &persistent, (int)object_index) ||

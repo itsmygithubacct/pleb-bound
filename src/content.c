@@ -279,6 +279,9 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t represented_defeat_effects = UINT32_C(0);
     uint32_t used_enemy_ai_profiles = UINT32_C(0);
     uint32_t arc_region_mask = UINT32_C(0);
+    uint32_t major_region_mask = UINT32_C(0);
+    size_t major_region_count = 0u;
+    size_t public_interior_count = 0u;
     int arc_count = 0;
     int power_categories[PLEB_POWER_CATEGORY_COUNT] = {0};
     int power_owners[PLEB_PARTY_COUNT] = {0};
@@ -287,6 +290,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     if (PLEB_MEMBER_COUNT != PLEB_PARTY_COUNT ||
         PLEB_PROGRESSION.max_level != PLEB_MAX_LEVEL ||
         PLEB_AREA_COUNT < 12u ||
+        PLEB_AREA_COUNT > PLEB_MAX_AREAS ||
         PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
         PLEB_ROLE_TECHNIQUE_DATA_COUNT !=
             (size_t)PLEB_ROLE_TECHNIQUE_COUNT ||
@@ -444,6 +448,10 @@ bool pleb_content_validate(char *error, size_t error_size)
     }
     for (index = 0u; !message && index < PLEB_AREA_COUNT; ++index) {
         const pleb_area_def *area = &PLEB_AREAS[index];
+        const pleb_area_def *region =
+            area->region >= 0 &&
+            (size_t)area->region < PLEB_AREA_COUNT ?
+            &PLEB_AREAS[area->region] : NULL;
         for (row = 0; row < GAME_WORLD_ROWS; ++row)
             if (!area->tiles[row] ||
                 strlen(area->tiles[row]) != GAME_WORLD_COLUMNS)
@@ -452,13 +460,33 @@ bool pleb_content_validate(char *error, size_t error_size)
             (area->kind < PLEB_AREA_TOWN ||
              area->kind >= PLEB_AREA_KIND_COUNT ||
              area->environment < PLEB_ENVIRONMENT_NEIGHBORHOOD ||
-             area->environment >= PLEB_ENVIRONMENT_PROFILE_COUNT))
+             area->environment >= PLEB_ENVIRONMENT_PROFILE_COUNT ||
+             !region))
             message = "compiled area profile is invalid";
+        if (!message &&
+            (area->major_region ?
+             (area->region != (int)index ||
+              !area->fast_travel || index >= 32u) :
+             (area->region == (int)index ||
+              area->fast_travel ||
+              !area->public_interior ||
+              area->kind != PLEB_AREA_INTERIOR ||
+              !region->major_region)))
+            message = "compiled area role metadata is invalid";
+        if (!message && area->public_interior &&
+            area->kind != PLEB_AREA_INTERIOR)
+            message = "compiled public interior profile is invalid";
         if (!message) {
             represented_area_kinds |=
                 UINT32_C(1) << (unsigned int)area->kind;
             represented_environments |=
                 UINT32_C(1) << (unsigned int)area->environment;
+            if (area->major_region) {
+                major_region_count++;
+                major_region_mask |=
+                    UINT32_C(1) << (unsigned int)index;
+            }
+            if (area->public_interior) public_interior_count++;
         }
         if (!message && (area->encounter_group_count < 0 ||
                          area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
@@ -480,6 +508,11 @@ bool pleb_content_validate(char *error, size_t error_size)
              (UINT32_C(1) << PLEB_ENVIRONMENT_PROFILE_COUNT) -
                  UINT32_C(1)))
         message = "compiled area profile coverage is incomplete";
+    if (!message &&
+        (major_region_count != 12u ||
+         major_region_mask != UINT32_C(0x00000fff) ||
+         public_interior_count < 3u))
+        message = "compiled area role coverage is incomplete";
     for (index = 0u; !message && index < PLEB_ITEM_COUNT; ++index) {
         const pleb_item_def *item = &PLEB_ITEMS[index];
         bool equipment =
@@ -752,11 +785,11 @@ bool pleb_content_validate(char *error, size_t error_size)
          ++index) {
         const pleb_movement_mode_def *mode = &PLEB_MOVEMENT_MODES[index];
         const pleb_item_def *required = pleb_item(mode->required_item);
-        uint32_t valid_area_mask = UINT32_C(0);
+        uint64_t valid_area_mask = UINT64_C(0);
         size_t area_index;
         for (area_index = 0u; area_index < PLEB_AREA_COUNT; ++area_index)
             valid_area_mask |=
-                UINT32_C(1) << (unsigned int)area_index;
+                UINT64_C(1) << (unsigned int)area_index;
         if (!mode->id || !mode->name ||
             mode->kind != (pleb_movement_kind)index ||
             mode->kind < PLEB_MOVEMENT_KIND_WALK ||
@@ -766,8 +799,8 @@ bool pleb_content_validate(char *error, size_t error_size)
             mode->required_stage < 0 ||
             mode->required_stage > 20 ||
             mode->required_item < -1 ||
-            (mode->area_mask & ~valid_area_mask) != UINT32_C(0) ||
-            mode->area_mask == UINT32_C(0))
+            (mode->area_mask & ~valid_area_mask) != UINT64_C(0) ||
+            mode->area_mask == UINT64_C(0))
             message = "compiled movement mode is invalid";
         else if (mode->kind == PLEB_MOVEMENT_KIND_WALK &&
                  (mode->steps_per_input != 1 ||
@@ -1285,7 +1318,8 @@ bool pleb_content_validate(char *error, size_t error_size)
             } else {
                 arc_count++;
                 arc_region_mask |=
-                    UINT32_C(1) << (unsigned int)object->area;
+                    UINT32_C(1) <<
+                    (unsigned int)PLEB_AREAS[object->area].region;
             }
         } else if (!message && object->callback_count != 0) {
             message = "non-arc object has callback metadata";
@@ -1359,9 +1393,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     }
     if (!message &&
         (arc_count != 20 ||
-         arc_region_mask !=
-             (UINT32_C(1) << (unsigned int)PLEB_AREA_COUNT) -
-                 UINT32_C(1)))
+         arc_region_mask != major_region_mask))
         message = "compiled regional arc coverage is incomplete";
     {
         uint32_t valid_milestones =

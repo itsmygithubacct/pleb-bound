@@ -170,11 +170,13 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         and isinstance(obj.get("encounter_group"), int)
     )
     arc_regions = {
-        obj.get("area")
+        areas[obj["area"]].get("region")
         for obj in objects
         if isinstance(obj, dict)
         and obj.get("script") == "arc"
         and isinstance(obj.get("area"), int)
+        and 0 <= obj["area"] < len(areas)
+        and isinstance(areas[obj["area"]], dict)
     }
     service_objects = [
         obj for obj in objects
@@ -200,11 +202,45 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         and isinstance(item.get("policies"), list)
         and "sellable" in item["policies"]
     }
+    public_interior_indices = {
+        index for index, area in enumerate(areas)
+        if isinstance(area, dict)
+        and area.get("public_interior") is True
+    }
+    public_interior_roles: set[str] = set()
+    for obj in objects:
+        if (
+            not isinstance(obj, dict)
+            or obj.get("area") not in public_interior_indices
+        ):
+            continue
+        script = obj.get("script")
+        service_id = obj.get("service_id")
+        if script == "shop":
+            public_interior_roles.add("shop")
+        if script == "phone":
+            public_interior_roles.add("save")
+        if (
+            script == "rest"
+            or service_id in {"condition_clinic", "specialist_care"}
+        ):
+            public_interior_roles.add("recovery")
+        if service_id == "parcel_storage":
+            public_interior_roles.add("storage")
+        if service_id == "objective_hint":
+            public_interior_roles.add("hint")
+        if script == "arc":
+            public_interior_roles.add("story")
     counts = {
         "core_party_members": len(value["members"]),
-        "major_regions": len(areas),
+        "major_regions": sum(
+            isinstance(area, dict)
+            and area.get("major_region") is True
+            for area in areas
+        ),
         "reusable_public_interiors": sum(
-            isinstance(area, dict) and area.get("kind") == "interior"
+            isinstance(area, dict)
+            and area.get("public_interior") is True
             for area in areas
         ),
         "major_milestones": len(runtime["milestones"]),
@@ -258,12 +294,16 @@ def count_campaign(value: object) -> tuple[dict[str, int], dict[str, object]]:
         }),
         "callback_regions": sorted(arc_regions),
         "service_regions": sorted({
-            obj["area"] for obj in service_objects
+            areas[obj["area"]].get("region")
+            for obj in service_objects
             if isinstance(obj.get("area"), int)
+            and 0 <= obj["area"] < len(areas)
+            and isinstance(areas[obj["area"]], dict)
         }),
         "store_count": len(store_objects),
         "sellable_good_count": len(sellable_goods),
         "stocked_good_count": len(stocked_goods),
+        "public_interior_roles": sorted(public_interior_roles),
     }
     return counts, coverage
 

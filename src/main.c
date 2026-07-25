@@ -171,7 +171,7 @@ static int render_test(const char *path)
     game_graphics graphics = {0};
     game_state game;
     pleb_save_system saves;
-    uint8_t suite_bytes[140];
+    uint8_t suite_bytes[(PLEB_MAX_AREAS + 23) * 4];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -186,6 +186,7 @@ static int render_test(const char *path)
     char power_path[PATH_MAX];
     char role_path[PATH_MAX];
     char inventory_path[PATH_MAX];
+    char interior_path[PATH_MAX] = {0};
     char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
     char cinematic_path[PATH_MAX];
@@ -226,6 +227,17 @@ static int render_test(const char *path)
             game.followers[member].facing = game.player_facing;
         }
         if (!game_render(&renderer, &game, &graphics)) goto fail;
+        if (area->public_interior && !area->major_region &&
+            interior_path[0] == '\0') {
+            path_length = snprintf(
+                interior_path, sizeof interior_path,
+                "%s.interior.ppm", path);
+            if (path_length <= 0 ||
+                (size_t)path_length >= sizeof interior_path ||
+                !sr_write_ppm(
+                    ki_td_soft_canvas(&renderer), interior_path))
+                goto fail;
+        }
         rgba = ki_td_soft_pack_rgba(&renderer);
         hash = kilixstate_crc32(rgba, renderer.rgba_size);
         suite_bytes[suite_offset++] = (uint8_t)hash;
@@ -765,9 +777,10 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=35 file=%s\n",
+                 "suite=%08x states=%zu file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
-                 GAME_EXPECTED_RENDER_CRC, suite_hash, path);
+                 GAME_EXPECTED_RENDER_CRC, suite_hash,
+                 PLEB_AREA_COUNT + 23u, path);
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
     return EXIT_SUCCESS;
@@ -1188,7 +1201,8 @@ static int field_replay_test(void)
         "hazard-activations=%d travels=%d safety=%d "
         "fuzz-seeds=%d fuzz-actions=%d fuzz-transitions=%d "
         "fuzz-respawns=%d fuzz-roundtrips=%d spawn-deferrals=%d "
-        "trap-checks=%d regional-roundtrips=%d hash=%08x\n",
+        "trap-checks=%d regional-roundtrips=%d "
+        "interiors=%d roundtrips=%d interactions=%d hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
         report.hazard_mask, report.movement_mask,
@@ -1200,7 +1214,9 @@ static int field_replay_test(void)
         report.fuzz_seeds, report.fuzz_actions,
         report.fuzz_transitions, report.fuzz_respawns,
         report.fuzz_roundtrips, report.spawn_deferrals,
-        report.trap_checks, report.regional_roundtrips, report.hash);
+        report.trap_checks, report.regional_roundtrips,
+        report.public_interiors, report.interior_roundtrips,
+        report.interior_interactions, report.hash);
     return EXIT_SUCCESS;
 }
 
