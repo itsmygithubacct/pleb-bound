@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 69, "PARTIAL": 9, "MISSING": 9},
+            {"DONE": 71, "PARTIAL": 9, "MISSING": 7},
         )
-        self.assertEqual(first["evidence_links"], 647)
+        self.assertEqual(first["evidence_links"], 663)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -99,6 +99,30 @@ class ParityProfileTests(unittest.TestCase):
                 "tests/test_campaign_profiles.py",
                 requirement["evidence"],
             )
+
+    def test_release_requirements_are_closed_with_blocking_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        for requirement_id in ("PB-PROD-006", "PB-PROD-013"):
+            requirement = requirements[requirement_id]
+            self.assertEqual(requirement["status"], "DONE")
+            self.assertIn(
+                "packaging/release-artifacts.json",
+                requirement["evidence"],
+            )
+            self.assertIn(
+                "tools/validate_release_artifacts.py",
+                requirement["evidence"],
+            )
+            self.assertIn(
+                "tests/test_release_artifacts.py",
+                requirement["evidence"],
+            )
+            self.assertIn("Makefile", requirement["evidence"])
 
     def test_rejects_omitted_requirement(self) -> None:
         profile = deepcopy(self.profile)

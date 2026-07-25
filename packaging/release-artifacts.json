@@ -1,0 +1,155 @@
+{
+  "schema_version": 1,
+  "contract": "pleb-bound-release-artifacts-v1",
+  "archive": {
+    "executable": "usr/bin/pleb-bound",
+    "executable_format": "elf",
+    "fixed_mtime": 1767225600,
+    "regular_files": 130,
+    "directories": 28
+  },
+  "media": {
+    "audio_manifest": "assets/audio/core/suburban/manifest.json",
+    "audio_provenance": "assets/audio/source-provenance.json",
+    "graphics_manifest": "assets/graphics/manifest.json",
+    "cinematic_index": "assets/graphics/cinematics/index.json"
+  },
+  "fixed_files": [
+    {
+      "source": "README.md",
+      "installed": "usr/share/doc/pleb-bound/README.md"
+    },
+    {
+      "source": "docs/STATE_MODEL.md",
+      "installed": "usr/share/doc/pleb-bound/STATE_MODEL.md"
+    },
+    {
+      "source": "packaging/full-parity.json",
+      "installed": "usr/share/doc/pleb-bound/full-parity.json"
+    },
+    {
+      "source": "content/campaign.json",
+      "installed": "usr/share/pleb-bound/content/campaign.json"
+    },
+    {
+      "source": "content/stable_ids.json",
+      "installed": "usr/share/pleb-bound/content/stable_ids.json"
+    },
+    {
+      "source": "assets/audio/core/suburban/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/core/suburban/manifest.json"
+    },
+    {
+      "source": "assets/audio/source-provenance.json",
+      "installed": "usr/share/pleb-bound/audio/source-provenance.json"
+    },
+    {
+      "source": "assets/graphics/README.md",
+      "installed": "usr/share/pleb-bound/graphics/README.md"
+    },
+    {
+      "source": "assets/graphics/manifest.json",
+      "installed": "usr/share/pleb-bound/graphics/manifest.json"
+    },
+    {
+      "source": "assets/graphics/cinematics/index.json",
+      "installed": "usr/share/pleb-bound/graphics/cinematics/index.json"
+    }
+  ],
+  "licenses": [
+    {
+      "component": "pleb-bound",
+      "source": "LICENSE",
+      "installed": "usr/share/doc/pleb-bound/LICENSE",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "kilix-assets",
+      "source": "third_party/kilix-assets/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-assets.txt",
+      "sha256": "e0bfc32b88fcd2399b36e88463aafd585a3e8d848e57c1991f64cb5991dc1339"
+    },
+    {
+      "component": "kilix-game-kit",
+      "source": "third_party/kilix-game-kit/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-game-kit.txt",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "kilix-state",
+      "source": "third_party/kilix-game-kit/third_party/kilix-state/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-state.txt",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "kilix-story",
+      "source": "third_party/kilix-story/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-story.txt",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "kilix-top-down-engine",
+      "source": "third_party/kilix-top-down-engine/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-top-down-engine.txt",
+      "sha256": "e0bfc32b88fcd2399b36e88463aafd585a3e8d848e57c1991f64cb5991dc1339"
+    },
+    {
+      "component": "kilix-ui",
+      "source": "third_party/kilix-ui/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-ui.txt",
+      "sha256": "e0bfc32b88fcd2399b36e88463aafd585a3e8d848e57c1991f64cb5991dc1339"
+    },
+    {
+      "component": "kilix-world",
+      "source": "third_party/kilix-world/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kilix-world.txt",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "kitty-framebuffer",
+      "source": "third_party/kilix-game-kit/third_party/kitty-terminal-session/third_party/kitty-framebuffer/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kitty-framebuffer.txt",
+      "sha256": "127d7d3f19cc8fde3f5c48c99a59befb38fb305e318dff778628bda1d4ece453"
+    },
+    {
+      "component": "kitty-input",
+      "source": "third_party/kilix-game-kit/third_party/kitty-terminal-session/third_party/kitty-input/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kitty-input.txt",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "kitty-keyboard",
+      "source": "third_party/kilix-game-kit/third_party/kitty-terminal-session/third_party/kitty-input/third_party/kitty_keyboard/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kitty-keyboard.txt",
+      "sha256": "8cf0c6a7b7c691b0f218dd512230facaf83c2f7cba395a3da9b40aa0e67e9e24"
+    },
+    {
+      "component": "kitty-terminal-session",
+      "source": "third_party/kilix-game-kit/third_party/kitty-terminal-session/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/kitty-terminal-session.txt",
+      "sha256": "938e0db7e6acd7e99d205863bcbdeda47f5fbd053802519f411dbefe0799071e"
+    },
+    {
+      "component": "pcm-mixer",
+      "source": "third_party/kilix-game-kit/third_party/pcm-mixer/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/pcm-mixer.txt",
+      "sha256": "ef34479183d442f9ec37c2c53154fd8f1477c575dab7aa403660f342fba74ca3"
+    },
+    {
+      "component": "soft-raster",
+      "source": "third_party/kilix-game-kit/third_party/soft-raster/LICENSE",
+      "installed": "usr/share/doc/pleb-bound/licenses/soft-raster.txt",
+      "sha256": "94f7ac89fd4e70ab0e837fa993772c21059576904f395186b257c5975910a6e2"
+    }
+  ],
+  "submodules": [
+    "third_party/kilix-assets",
+    "third_party/kilix-content",
+    "third_party/kilix-game-kit",
+    "third_party/kilix-game-tools",
+    "third_party/kilix-story",
+    "third_party/kilix-top-down-engine",
+    "third_party/kilix-ui",
+    "third_party/kilix-world"
+  ]
+}

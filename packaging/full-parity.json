@@ -87,13 +87,13 @@
     {"id":"PB-PROD-003","priority":"P0","status":"DONE","evidence":["content/campaign.json","content/stable_ids.json","tools/compile_content.py","tests/test_content_compiler.py","tools/validate_parity.py","tests/test_parity_profile.py","src/content.c","src/content.h"]},
     {"id":"PB-PROD-004","priority":"P1","status":"PARTIAL","evidence":["src/render.c","assets/graphics/manifest.json"]},
     {"id":"PB-PROD-005","priority":"P1","status":"MISSING","evidence":[]},
-    {"id":"PB-PROD-006","priority":"P1","status":"MISSING","evidence":[]},
+    {"id":"PB-PROD-006","priority":"P1","status":"DONE","evidence":["assets/audio/core/suburban/manifest.json","assets/audio/source-provenance.json","packaging/release-artifacts.json","tools/validate_release_artifacts.py","tests/test_release_artifacts.py","Makefile","README.md"]},
     {"id":"PB-PROD-007","priority":"P1","status":"PARTIAL","evidence":["src/game.c","src/game.h","src/main.c","Makefile"]},
     {"id":"PB-PROD-008","priority":"P1","status":"PARTIAL","evidence":["src/game.c","src/main.c","src/render.c"]},
     {"id":"PB-PROD-009","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
     {"id":"PB-PROD-010","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
     {"id":"PB-PROD-011","priority":"P2","status":"MISSING","evidence":[]},
     {"id":"PB-PROD-012","priority":"P2","status":"MISSING","evidence":[]},
-    {"id":"PB-PROD-013","priority":"P0","status":"MISSING","evidence":[]}
+    {"id":"PB-PROD-013","priority":"P0","status":"DONE","evidence":["LICENSE","assets/audio/core/suburban/manifest.json","assets/audio/source-provenance.json","assets/graphics/manifest.json","packaging/release-artifacts.json","tools/validate_release_artifacts.py","tests/test_release_artifacts.py","Makefile","README.md"]}
   ]
 }

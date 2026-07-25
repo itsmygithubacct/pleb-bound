@@ -416,6 +416,14 @@ file. The archive installs the binary, authoritative campaign and stable-ID
 JSON, parity profile and state policy, all runtime WAV files, cleaned graphics
 atlases and bitmaps, their provenance manifests, and the license notices for
 every statically linked Kilix component.
+`make test-package`, and therefore `make release-gate`, also applies the exact
+contract in `packaging/release-artifacts.json`. The check verifies every
+tracked media declaration and hash, audio recipes and CC0 source records,
+original graphics provenance, all fourteen installed license mappings, and
+the complete archive path, type, ownership, mode, timestamp, and byte
+allowlist. It rejects undeclared media, hash or packaged-byte drift, incomplete
+provenance or licenses, extra files, links, and unsafe archive paths. Two
+independent runs must produce the same report under `build/`.
 
 ## Save compatibility
 

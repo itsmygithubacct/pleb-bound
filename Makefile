@@ -59,6 +59,9 @@ PARITY_VALIDATOR := tools/validate_parity.py
 PRODUCTION_SCALE := packaging/production-scale.json
 PRODUCTION_VALIDATOR := tools/validate_production_scale.py
 CAMPAIGN_PROFILE_VALIDATOR := tools/validate_campaign_profiles.py
+RELEASE_ARTIFACTS := packaging/release-artifacts.json
+RELEASE_ARTIFACT_VALIDATOR := tools/validate_release_artifacts.py
+RELEASE_ARCHIVE := build/dist/pleb-bound-0.3.0.tar.gz
 CAMPAIGN_COMPILER := tools/compile_content.py
 CAMPAIGN_HEADER := build/generated_campaign.h
 
@@ -355,6 +358,21 @@ test-package: package
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
+	$(MAKE) test-release-artifacts
+
+test-release-artifacts:
+	test -f "$(RELEASE_ARCHIVE)"
+	$(PYTHON) $(RELEASE_ARTIFACT_VALIDATOR) --check \
+		--contract $(RELEASE_ARTIFACTS) \
+		--archive $(RELEASE_ARCHIVE) \
+		--report build/release-artifact-report.json
+	$(PYTHON) $(RELEASE_ARTIFACT_VALIDATOR) \
+		--contract $(RELEASE_ARTIFACTS) \
+		--archive $(RELEASE_ARCHIVE) \
+		--report build/release-artifact-report.repeat.json
+	cmp build/release-artifact-report.json \
+		build/release-artifact-report.repeat.json
+	$(PYTHON) -m unittest -v tests/test_release_artifacts.py
 
 release-smoke: $(BIN)
 	$(RM) -r build/install-smoke build/smoke-cwd
@@ -380,4 +398,5 @@ clean:
 .PHONY: all test test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
-	authoring-gate install package test-package release-smoke clean
+	authoring-gate install package test-package test-release-artifacts \
+	release-smoke clean
