@@ -110,6 +110,20 @@
       }
     }
   ],
+  "role_techniques": [
+    {"id": "curveball", "name": "Curveball", "description": "Pierces half one complaint's defense.", "owner": 0, "family": "curveball", "tier": 1, "unlock_level": 1, "unlock_bond": 0, "unlock_stage": 0, "effect": "curve_damage", "target": "one_enemy", "power": 6, "accuracy": 100, "required_item": null},
+    {"id": "split_curve", "name": "Split Curve", "description": "Hits every active complaint with one skip.", "owner": 0, "family": "curveball", "tier": 2, "unlock_level": 5, "unlock_bond": 2, "unlock_stage": 2, "effect": "curve_group", "target": "all_enemies", "power": 5, "accuracy": 100, "required_item": null},
+    {"id": "mercy_curve", "name": "Mercy Curve", "description": "Spares the final HP and sharply lowers Mood.", "owner": 0, "family": "curveball", "tier": 3, "unlock_level": 9, "unlock_bond": 4, "unlock_stage": 4, "effect": "curve_mercy", "target": "one_enemy", "power": 12, "accuracy": 100, "required_item": null},
+    {"id": "cover", "name": "Cover", "description": "Heals one friend while Mo takes guard.", "owner": 1, "family": "cover", "tier": 1, "unlock_level": 1, "unlock_bond": 0, "unlock_stage": 0, "effect": "cover", "target": "one_ally", "power": 8, "accuracy": 0, "required_item": null},
+    {"id": "brace_line", "name": "Brace Line", "description": "Shields every conscious friend; Mo guards.", "owner": 1, "family": "cover", "tier": 2, "unlock_level": 5, "unlock_bond": 2, "unlock_stage": 2, "effect": "cover_line", "target": "all_allies", "power": 7, "accuracy": 0, "required_item": null},
+    {"id": "last_stand", "name": "Last Stand", "description": "Revives one friend, then Mo takes guard.", "owner": 1, "family": "cover", "tier": 3, "unlock_level": 9, "unlock_bond": 4, "unlock_stage": 4, "effect": "last_stand", "target": "one_ally", "power": 24, "accuracy": 0, "required_item": null},
+    {"id": "forecast", "name": "Forecast", "description": "Lowers Mood and tests CONFUSED resistance.", "owner": 2, "family": "forecast", "tier": 1, "unlock_level": 1, "unlock_bond": 0, "unlock_stage": 0, "effect": "forecast_confuse", "target": "one_enemy", "power": 4, "accuracy": 70, "required_item": null},
+    {"id": "sleeping_front", "name": "Sleeping Front", "description": "Lowers group Mood and tests ASLEEP.", "owner": 2, "family": "forecast", "tier": 2, "unlock_level": 5, "unlock_bond": 2, "unlock_stage": 2, "effect": "forecast_sleep", "target": "enemy_group", "power": 8, "accuracy": 76, "required_item": null},
+    {"id": "bright_spell", "name": "Bright Spell", "description": "INSPIRES every conscious friend.", "owner": 2, "family": "forecast", "tier": 3, "unlock_level": 9, "unlock_bond": 4, "unlock_stage": 4, "effect": "forecast_inspire", "target": "all_allies", "power": 5, "accuracy": 0, "required_item": null},
+    {"id": "diagnose", "name": "Diagnose", "description": "Reveals one foe's profile and lowers Mood.", "owner": 3, "family": "diagnose", "tier": 1, "unlock_level": 1, "unlock_bond": 0, "unlock_stage": 0, "effect": "diagnose", "target": "one_enemy", "power": 4, "accuracy": 100, "required_item": null},
+    {"id": "debug_ping", "name": "Debug Ping", "description": "Deals technical damage to a matching group.", "owner": 3, "family": "diagnose", "tier": 2, "unlock_level": 5, "unlock_bond": 2, "unlock_stage": 2, "effect": "debug_ping", "target": "enemy_group", "power": 9, "accuracy": 92, "required_item": null},
+    {"id": "courtesy_beeper", "name": "Courtesy Beeper", "description": "Gadget shields all allies from abilities.", "owner": 3, "family": "diagnose", "tier": 3, "unlock_level": 9, "unlock_bond": 4, "unlock_stage": 4, "effect": "courtesy_beeper", "target": "all_allies", "power": 8, "accuracy": 0, "required_item": "courtesy_beeper"}
+  ],
   "areas": [
     {
       "id": "maple_loop",

@@ -163,12 +163,18 @@ schema or scripting runtime.
   manual selection is pressed.
 - HP and Mood are separate victory routes. Peaceful victories improve companion
   bonds and can unlock their strongest PSI.
-- Every core member has an original role action: Pip throws a Curveball, Mo
-  takes Cover, Dot forecasts strange weather, and Beryl Diagnoses a target.
-  Contextual battle prompts teach each distinct mechanic until its first
-  successful manual use; Auto cannot clear a tutorial, and the formation screen
-  shows each command as New or Practiced. Temporary guests assist automatically
-  and remain outside core XP, equipment, and command ownership.
+- Every core member has an original three-technique role family. Pip develops
+  Curveball into group and nonlethal Mood pressure; Mo develops Cover into
+  party shielding and revival; Dot develops Forecast into group sleep and
+  party inspiration; Beryl develops Diagnose into technical group damage and
+  a reusable ability shield powered by her repaired Courtesy Beeper. Tiers
+  unlock through level, Bond, and chapter progress. A no-cost battle menu makes
+  target, lock, and item requirements explicit before committing a turn.
+  Contextual prompts teach each family until its first successful manual use;
+  Auto cannot clear a tutorial or select an unavailable gadget, and the
+  formation screen shows each command as New or Practiced. Temporary guests
+  assist automatically and remain outside core XP, equipment, and command
+  ownership.
 - Scripted dialogue drives gifts, purchases, lodging, companion scenes, doors,
   phone saves, strange events, bosses, chapter gates, jokes, and the campaign
   ending.
@@ -214,10 +220,10 @@ so he no longer leans sideways or shifts his torso while walking.
   available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next policy-approved carried battle good; 1 Bashes, 2 uses PSI,
-  3 uses the selected good, 4 Talks, R uses the active member's role action, G Guards, X
-  starts or stops persistent Auto, and Escape attempts to run. Any manual
-  command or target/PSI/item selection also interrupts Auto. For one-ally PSI,
-  Left/Right selects a conscious party target instead.
+  3 uses the selected good, 4 Talks, R opens the active member's role family,
+  G Guards, X starts or stops persistent Auto, and Escape attempts to run. Any
+  manual command or target/PSI/item selection also interrupts Auto. For
+  one-ally PSI, Left/Right selects a conscious party target instead.
 - Menus: inventory Up/Down selects a good; Left/Right selects its owner or the
   Give recipient. Keys 1–4 select Use, Give, Drop, or Help, and Enter performs
   the selected verb. Formation uses Up/Down to select a member and Left/Right
@@ -225,10 +231,13 @@ so he no longer leans sideways or shifts his torso while walking.
   menu, Up/Down selects a learned field ability, Left/Right selects its legal
   ally or visited landing, P changes the conscious caster, and Enter uses it.
   Invalid, interrupted, and no-effect attempts explain the cause and spend no
-  PP. In the destination fold, arrows select a visited landing and Enter
-  travels; T or Escape closes it. At a service desk, arrows select a good,
-  amount, or party member; keys 1–4 select the four labeled context actions and
-  Enter confirms. Escape otherwise backs out, and Enter advances dialogue.
+  PP. In the role-family menu, Up/Down selects a tier, Left/Right selects a
+  legal target where required, Enter commits it, and R or Escape cancels
+  without spending a turn. In the destination fold, arrows select a visited
+  landing and Enter travels; T or Escape closes it. At a service desk, arrows
+  select a good, amount, or party member; keys 1–4 select the four labeled
+  context actions and Enter confirms. Escape otherwise backs out, and Enter
+  advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
   Escape returns to the completed-campaign screen.
 - System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
@@ -246,7 +255,7 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-20 mandatory asset-backed render-state goldens plus code-native fallback
+21 mandatory asset-backed render-state goldens plus code-native fallback
 coverage, version-17 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
@@ -269,7 +278,11 @@ an exact transient-menu v17 round trip; a dedicated condition replay covering
 all 11 stable records plus unconsciousness, 11 application paths, nine
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
-151-operation inventory replay covering all four members,
+dedicated role-family replay covering all 12 techniques, four owners and
+families, 36 unlock boundaries, 13 target samples, 12 effect fixtures, 38
+controller steps, three invalidation cases, three Auto choices, and exact
+transient-menu save normalization; and a 151-operation inventory replay
+covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once
 step/battle/rest transformations, bounded repair and lodging transactions,
@@ -312,6 +325,11 @@ four distinct stacks per member. It packs the current inventory owner,
 recipient, and verb into one byte and records each member's head slot by stable
 head-kind ordinal. This sparse layout can grow the authored goods catalog
 without a dense catalog-sized payload.
+
+Role-family tier selection is transient: saving from that menu stores the
+underlying encounter and current action token, then a load starts each family
+at tier one. Persistent New/Practiced progress remains part of v17, and a
+decode/re-encode produces identical bytes.
 
 Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
 four-byte lifecycle records. Each nonempty record stores owner, item, remaining

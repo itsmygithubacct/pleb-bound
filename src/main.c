@@ -26,6 +26,8 @@ _Static_assert(GAME_EXPECTED_POWER_REPLAY_CRC != 0u,
                "power-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_CONDITION_REPLAY_CRC != 0u,
                "condition-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_ROLE_REPLAY_CRC != 0u,
+               "role-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -158,7 +160,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[80];
+    uint8_t suite_bytes[84];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -171,6 +173,7 @@ static int render_test(const char *path)
     char scooter_path[PATH_MAX];
     char travel_path[PATH_MAX];
     char power_path[PATH_MAX];
+    char role_path[PATH_MAX];
     char inventory_path[PATH_MAX];
     char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
@@ -195,6 +198,34 @@ static int render_test(const char *path)
     if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
+    if (game_begin_group(&game, 3, -1) != GAME_EVENT_ENCOUNTER)
+        goto fail;
+    game.transition_ticks = 0;
+    game.story_stage = 4;
+    game.active_member = PLEB_ROLE_INVENTOR;
+    game.party[PLEB_ROLE_INVENTOR].level = 9;
+    game.party[PLEB_ROLE_INVENTOR].bond = 4;
+    game.selected_role_technique[PLEB_ROLE_INVENTOR] =
+        pleb_role_technique_for_member(PLEB_ROLE_INVENTOR, 2);
+    if (game_toggle_role(&game) != GAME_EVENT_CONFIRM ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        role_path, sizeof role_path, "%s.role.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof role_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), role_path))
+        goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
@@ -611,7 +642,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=20 file=%s\n",
+                 "suite=%08x states=21 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -1119,6 +1150,31 @@ static int condition_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int role_replay_test(void)
+{
+    pleb_role_replay_report report;
+    char error[320];
+    if (!game_role_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL role-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS role-replay coverage=%08x owners=%08x targets=%08x "
+        "effects=%08x techniques=%d families=%d unlocks=%d "
+        "target-samples=%d effect-samples=%d controller=%d "
+        "invalid=%d auto=%d saves=%d hash=%08x\n",
+        report.coverage_mask, report.owner_mask,
+        report.target_mask, report.effect_mask,
+        report.techniques, report.families,
+        report.unlock_samples, report.target_samples,
+        report.effect_samples, report.controller_steps,
+        report.invalidation_samples, report.auto_samples,
+        report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1192,7 +1248,7 @@ static void handle_key(const kittykb_event *event, game_state *game,
     else if (!repeat && kittykb_event_matches_key(event, '4'))
         result = game_battle_command(game, PLEB_COMMAND_TALK);
     else if (!repeat && event_letter(event, 'r'))
-        result = game_battle_command(game, PLEB_COMMAND_ROLE);
+        result = game_apply_control(game, PLEB_CONTROL_ROLE);
     else if (!repeat && event_letter(event, 'g'))
         result = game_battle_command(game, PLEB_COMMAND_GUARD);
     else if (!repeat && event_letter(event, 'x'))
@@ -1351,6 +1407,7 @@ static void usage(const char *program)
         "--progression-replay-test | "
         "--power-replay-test | "
         "--condition-replay-test | "
+        "--role-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1386,6 +1443,8 @@ int main(int argc, char **argv)
         return power_replay_test();
     if (argc == 2 && strcmp(argv[1], "--condition-replay-test") == 0)
         return condition_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--role-replay-test") == 0)
+        return role_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

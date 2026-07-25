@@ -420,7 +420,9 @@ static void draw_field_enemies(ki_td_soft_renderer *renderer,
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     size_t index;
-    if (game->mode == GAME_MODE_ENCOUNTER) return;
+    if (game->mode == GAME_MODE_ENCOUNTER ||
+        game->mode == GAME_MODE_ROLE)
+        return;
     for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
         size_t candidate;
         const pleb_field_enemy_def *left = &PLEB_FIELD_ENEMIES[index];
@@ -1569,6 +1571,91 @@ static void draw_travel(ki_td_soft_renderer *renderer,
             label, palette->text, 1);
 }
 
+static void draw_role(ki_td_soft_renderer *renderer,
+                      const ki_td_view *view, const game_state *game,
+                      const game_graphics *graphics,
+                      const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    kilix_ui_style style =
+        game_ui_style(palette, palette->panel, palette->accent);
+    const pleb_role_technique_def *selected =
+        game->active_member >= 0 &&
+        game->active_member < PLEB_PARTY_COUNT ?
+        pleb_role_technique(
+            game->selected_role_technique[
+                game->active_member]) : NULL;
+    char label[160];
+    int ordinal;
+    style.panel_alpha = game->high_contrast ? 0.99f : 0.95f;
+    kilix_ui_draw_panel(renderer, view, (ki_td_rect){18, 34, 284, 128},
+                        &style, NULL);
+    (void)draw_atlas_cell(renderer, view, graphics,
+                          GAME_GRAPHICS_INTERFACE, 0, 4,
+                          20.0f, 36.0f, 280, 124,
+                          game->high_contrast ? 0.12f : 0.24f);
+    (void)snprintf(
+        label, sizeof label, "%s // %s FAMILY // ZERO PP",
+        game_party_name(game->active_member),
+        game_role_command_name(game->active_member));
+    text_at(canvas, view, 47.0f, 40.0f,
+            label, palette->accent, 1);
+    for (ordinal = 0;
+         ordinal < PLEB_ROLE_TECHNIQUES_PER_MEMBER;
+         ++ordinal) {
+        int index = pleb_role_technique_for_member(
+            game->active_member, ordinal);
+        const pleb_role_technique_def *technique =
+            pleb_role_technique(index);
+        const char *state;
+        float y;
+        if (!technique) continue;
+        if (!game_role_technique_unlocked(game, index))
+            state = "LOCKED";
+        else if (!game_role_technique_usable(game, index))
+            state = "NEED ITEM";
+        else
+            state = "READY";
+        y = 58.0f + (float)ordinal * 21.0f;
+        (void)snprintf(
+            label, sizeof label,
+            "%c T%d %-20.20s %-9s  L%d B%d CH%d",
+            selected == technique ? '>' : ' ',
+            technique->tier, technique->name, state,
+            technique->unlock_level, technique->unlock_bond,
+            technique->unlock_stage);
+        text_at(canvas, view, 31.0f, y, label,
+                selected == technique ?
+                palette->accent : palette->text, 1);
+        (void)snprintf(
+            label, sizeof label, "  %-11s // %.50s",
+            game_target_mode_name(technique->target),
+            technique->description);
+        text_at(canvas, view, 31.0f, y + 10.0f,
+                label, palette->text, 1);
+    }
+    if (selected) {
+        const char *target =
+            game_target_mode_name(selected->target);
+        if (selected->target == PLEB_TARGET_ONE_ALLY)
+            target = game_party_name(game->selected_party);
+        else if ((selected->target == PLEB_TARGET_ONE_ENEMY ||
+                  selected->target == PLEB_TARGET_ENEMY_GROUP) &&
+                 game->target_enemy >= 0 &&
+                 game->target_enemy < game->enemy_count) {
+            const pleb_enemy_def *enemy =
+                pleb_enemy(
+                    game->enemies[game->target_enemy].kind);
+            if (enemy) target = enemy->name;
+        }
+        (void)snprintf(
+            label, sizeof label, "SELECTED %s // TARGET %.38s",
+            selected->name, target);
+        text_at(canvas, view, 31.0f, 145.0f,
+                label, palette->accent, 1);
+    }
+}
+
 static void draw_power(ki_td_soft_renderer *renderer,
                        const ki_td_view *view, const game_state *game,
                        const game_graphics *graphics,
@@ -1850,9 +1937,12 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                         &header_style, NULL);
     draw_frame_accents(renderer, &ui_view, game, graphics);
     draw_world(renderer, &world_view, game, graphics, &palette);
-    if (game->mode == GAME_MODE_ENCOUNTER)
+    if (game->mode == GAME_MODE_ENCOUNTER ||
+        game->mode == GAME_MODE_ROLE)
         draw_encounter(renderer, &world_view, &ui_view, game, graphics,
                        &palette);
+    if (game->mode == GAME_MODE_ROLE)
+        draw_role(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_INVENTORY)
         draw_inventory(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_FORMATION)
@@ -1928,7 +2018,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     (void)snprintf(status, sizeof status, "HP%s%s%s%s",
                    hp_status[0], hp_status[1], hp_status[2], hp_status[3]);
     if (game->mode != GAME_MODE_DIALOGUE &&
-        game->mode != GAME_MODE_ENCOUNTER)
+        game->mode != GAME_MODE_ENCOUNTER &&
+        game->mode != GAME_MODE_ROLE)
         text_at(canvas, &ui_view, 22.0f, 184.0f, status, palette.accent, 1);
     if (game->guest.active)
         (void)snprintf(guest_status, sizeof guest_status, "  GUEST %d/%d",
@@ -1942,11 +2033,16 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                    game->timing_assist ? "TA" : "",
                    game_movement_mode_name(game->movement_mode));
     if (game->mode != GAME_MODE_DIALOGUE &&
-        game->mode != GAME_MODE_ENCOUNTER)
+        game->mode != GAME_MODE_ENCOUNTER &&
+        game->mode != GAME_MODE_ROLE)
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "WASD MOVE ENTER ACT P POWERS M SCOOT T TRAVEL I ITEMS F FORM",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_ROLE)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "UD TECHNIQUE LR TARGET ENTER USE R/ESC CANCEL // NO TURN WASTE",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER) {
         if (!game->auto_battle &&

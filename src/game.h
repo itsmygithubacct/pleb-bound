@@ -22,6 +22,9 @@
 #define PLEB_FOLLOWER_SLOTS (PLEB_PARTY_COUNT + 1)
 #define PLEB_GUEST_FOLLOWER_SLOT PLEB_PARTY_COUNT
 #define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
+#define PLEB_ROLE_TECHNIQUES_PER_MEMBER 3
+#define PLEB_ROLE_TECHNIQUE_COUNT \
+    (PLEB_PARTY_COUNT * PLEB_ROLE_TECHNIQUES_PER_MEMBER)
 #define PLEB_ENEMY_SLOTS 3
 #define PLEB_FIELD_ENEMY_SLOTS 8
 #define PLEB_FIELD_JOIN_RADIUS 5
@@ -49,8 +52,9 @@
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x45549321)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x99cbbf07)
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x2f2215b3)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xf20ccf4c)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xdcf13056)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xfcd3d9c7)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -61,7 +65,8 @@ typedef enum game_mode {
     GAME_MODE_FORMATION = 5,
     GAME_MODE_TRAVEL = 6,
     GAME_MODE_SERVICE = 7,
-    GAME_MODE_POWER = 8
+    GAME_MODE_POWER = 8,
+    GAME_MODE_ROLE = 9
 } game_mode;
 
 typedef enum game_player_facing {
@@ -261,6 +266,7 @@ typedef enum pleb_control {
     PLEB_CONTROL_GIVE,
     PLEB_CONTROL_DROP,
     PLEB_CONTROL_HELP,
+    PLEB_CONTROL_ROLE,
     PLEB_CONTROL_COUNT
 } pleb_control;
 
@@ -420,6 +426,7 @@ typedef struct game_state {
     int inventory_target;
     pleb_inventory_verb inventory_verb;
     int selected_psi[PLEB_PARTY_COUNT];
+    int selected_role_technique[PLEB_PARTY_COUNT];
     int personal_inventory[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
     int group_inventory[PLEB_INVENTORY_COUNT];
     int selected_modifier[PLEB_PARTY_COUNT];
@@ -607,6 +614,35 @@ typedef struct pleb_condition_replay_report {
     int vital_samples;
 } pleb_condition_replay_report;
 
+typedef struct pleb_role_replay_report {
+    uint32_t coverage_mask;
+    uint32_t owner_mask;
+    uint32_t target_mask;
+    uint32_t effect_mask;
+    uint32_t hash;
+    int techniques;
+    int families;
+    int unlock_samples;
+    int target_samples;
+    int effect_samples;
+    int controller_steps;
+    int invalidation_samples;
+    int auto_samples;
+    int roundtrips;
+} pleb_role_replay_report;
+
+#define GAME_REPLAY_ROLE_CATALOG UINT32_C(1)
+#define GAME_REPLAY_ROLE_UNLOCKS UINT32_C(2)
+#define GAME_REPLAY_ROLE_TARGETS UINT32_C(4)
+#define GAME_REPLAY_ROLE_CANCEL UINT32_C(8)
+#define GAME_REPLAY_ROLE_INVALIDATION UINT32_C(16)
+#define GAME_REPLAY_ROLE_EFFECTS UINT32_C(32)
+#define GAME_REPLAY_ROLE_ITEM UINT32_C(64)
+#define GAME_REPLAY_ROLE_AUTO UINT32_C(128)
+#define GAME_REPLAY_ROLE_SAVE UINT32_C(256)
+#define GAME_REPLAY_ROLE_UI UINT32_C(512)
+#define GAME_REPLAY_ROLE_ALL UINT32_C(1023)
+
 typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
@@ -619,9 +655,14 @@ const char *game_party_name(int index);
 const char *game_role_name(int index);
 const char *game_role_command_name(int index);
 const char *game_role_tutorial_prompt(int index);
+const char *game_selected_role_technique_name(const game_state *game);
 const char *game_stat_name(pleb_stat stat);
 const char *game_power_category_name(int category);
 bool game_role_tutorial_seen(const game_state *game, int index);
+bool game_role_technique_unlocked(
+    const game_state *game, int technique_index);
+bool game_role_technique_usable(
+    const game_state *game, int technique_index);
 const char *game_guest_name(pleb_guest_kind kind);
 const char *game_condition_name(pleb_condition condition);
 const char *game_enemy_condition_name(pleb_enemy_condition condition);
@@ -682,6 +723,8 @@ game_event game_begin_group_with_advantage(
 game_event game_back(game_state *game);
 game_event game_target_next(game_state *game, int direction);
 game_event game_cycle_psi(game_state *game, int direction);
+game_event game_toggle_role(game_state *game);
+game_event game_role_move(game_state *game, int dx, int dy);
 game_event game_toggle_power(game_state *game);
 game_event game_power_cycle_owner(game_state *game, int direction);
 game_event game_power_move(game_state *game, int dx, int dy);
@@ -723,6 +766,9 @@ bool game_power_replay_test(
     char *error, size_t error_size);
 bool game_condition_replay_test(
     pleb_condition_replay_report *report,
+    char *error, size_t error_size);
+bool game_role_replay_test(
+    pleb_role_replay_report *report,
     char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

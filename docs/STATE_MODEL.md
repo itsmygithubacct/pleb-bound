@@ -543,37 +543,69 @@ target. Defensive PSI is considered only while a matching enemy attack class
 is active and is skipped when every eligible recipient already has that
 effect. A one-ally defense protects an unprotected Front member before a Back
 member; an all-party cast may refresh protected members while covering someone
-who still needs it. If none applies, Auto uses the member's role command. It
-never selects run or a key item. Adversarial replay vectors cover emergency
-items, healing PSI, protected keys, low PP, authored immunity, redundant
-status, all four defensive choices, fully protected recipients, attack-class
-mismatch, surrender, persistence, save/load, paced continuation, and both
-explicit and selection-driven interruption.
+who still needs it. If none applies, Auto chooses the highest useful, unlocked,
+and usable tier from the member's role family before falling back to tier one.
+It never selects run, a key item, or an unavailable role gadget. Adversarial
+replay vectors cover emergency items, healing PSI, protected keys, low PP,
+authored immunity, redundant status, all four defensive choices, fully
+protected recipients, attack-class mismatch, surrender, role-gadget
+availability, persistence, save/load, paced continuation, and both explicit
+and selection-driven interruption.
 
 ## Role practice policy
 
-Each core member owns one zero-PP role action with an explicit tactical
-identity:
+Each core member owns one zero-PP role family with three catalog-authored
+techniques. Tier one is available at level 1; tier two requires level 5, Bond
+2, and chapter 2; tier three requires level 9, Bond 4, and chapter 4. All 12
+stable records declare owner, family, tier, unlock gates, effect, target,
+power, accuracy, and an optional required item.
 
-- Pip's Curveball damages HP through half of the target's Defense and gains
-  damage from timing.
-- Mo's Cover raises the weakest conscious ally's rolling target HP and makes Mo
-  Guard for the remainder of the round.
-- Dot's Forecast lowers Mood and makes the target Confused.
-- Beryl's Diagnose lowers Mood and reports current HP, attack class, and
-  authored damage, Mood, and sleep immunities.
+- Pip's Curveball pierces half Defense, Split Curve reaches every active
+  complaint, and Mercy Curve combines nonlethal damage with sharp Mood
+  pressure.
+- Mo's Cover raises one selected ally's rolling target HP and makes Mo Guard,
+  Brace Line shields every conscious ally from physical attacks while Mo
+  Guards, and Last Stand revives or stabilizes one selected ally while Mo
+  Guards.
+- Dot's Forecast lowers Mood and tests Confused, Sleeping Front applies Mood
+  and sleep pressure to a matching enemy group, and Bright Spell Inspires
+  every eligible conscious ally.
+- Beryl's Diagnose lowers Mood and reports current HP, attack class, hit count,
+  Evasion, Resistance, and authored immunities. Debug Ping deals technical
+  damage to a matching enemy group. Courtesy Beeper uses Beryl's repaired
+  gadget as a reusable whole-party ability shield.
 
-Before an active member has practiced their action, the manual battle footer
+`R` opens a transient role-family selection mode over the encounter. Up/Down
+selects a tier, Left/Right selects one-enemy, enemy-group, or one-ally targets,
+Enter confirms, and `R` or Cancel returns to the encounter. The panel exposes
+`READY`, `LOCKED`, and `NEED ITEM` states plus exact level/Bond/chapter gates.
+A locked technique, missing gadget, canceled menu, or target invalidated while
+the menu is open spends neither a turn nor an item. Auto chooses the highest
+useful unlocked and usable family technique, falls back safely, and never
+chooses a missing Courtesy Beeper.
+
+Before an active member has practiced their family, the manual battle footer
 shows its exact `R` prompt. A successful manual Role command sets that member's
 bit in the persistent practice mask; an Auto-selected Role command deliberately
 does not grant credit. The formation screen labels every joined member's
-command as `NEW` or `PRACTICED`, so progress remains visible outside the
+family as `NEW` or `PRACTICED`, so progress remains visible outside the
 immediate turn. Repeating a practiced command is legal and idempotent.
 
-The deterministic mixed-party replay places all four members in one encounter,
-locks their turn sequence, and checks the distinct HP, rolling-recovery, Guard,
-Mood, Confused, scan, and immunity-report vectors. A separate Auto vector proves
-that unattended commands cannot dismiss the tutorials.
+The deterministic role replay checks all 12 techniques and effects, all four
+owners and families, five target modes, 36 exact/below-bound unlock samples,
+13 target samples, 38 controller operations, three invalidation cases, three
+Auto choices, and one exact transient-menu save normalization. Its checked
+coverage mask is `000003ff` and its hash is `f20ccf4c`. The earlier mixed-party
+replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
+Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
+tutorials.
+
+The selected family tier is presentation state rather than persistent campaign
+state. Encoding while the role menu is open canonicalizes it to encounter mode
+with a world return, while preserving the current action token, targets,
+battle state, and persistent practice mask. Decoding initializes every family
+to tier one, and encoding the restored state reproduces the same v17 bytes. No
+save-version change is required.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
 and perfect critical vectors, equipment Accuracy, enemy Evasion, and derived

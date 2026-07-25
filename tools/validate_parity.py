@@ -40,6 +40,7 @@ REGISTRY_KEYS = {
     "schema_version",
     "namespace",
     "party",
+    "role_techniques",
     "abilities",
     "goods",
     "conditions",
@@ -104,6 +105,13 @@ def validate_registry(registry: object, campaign: object,
         fail("party stable ids do not match campaign member ids")
     if registry["abilities"] != id_list(campaign.get("psi"), "campaign psi"):
         fail("ability stable ids do not match campaign psi ids")
+    if registry["role_techniques"] != id_list(
+        campaign.get("role_techniques"), "campaign role techniques"
+    ):
+        fail(
+            "role-technique stable ids do not match "
+            "campaign role technique ids"
+        )
     if registry["goods"] != id_list(campaign.get("items"), "campaign items"):
         fail("goods stable ids do not match campaign item ids")
     if registry["conditions"] != id_list(

@@ -35,6 +35,8 @@ MAX_CASH = 999_999
 MAX_STAT = 100_000
 PARTY_COUNT = 4
 PSI_COUNT = 32
+ROLE_TECHNIQUES_PER_MEMBER = 3
+ROLE_TECHNIQUE_COUNT = PARTY_COUNT * ROLE_TECHNIQUES_PER_MEMBER
 OBJECT_TILE_CHARS = set("NDPO")
 HAZARD_TILE_CHARS = set("!?+")
 TILE_CHARS = set("#.~") | OBJECT_TILE_CHARS | HAZARD_TILE_CHARS
@@ -115,6 +117,34 @@ TARGET_MODES = {
     "all_enemies": "PLEB_TARGET_ALL_ENEMIES",
     "random": "PLEB_TARGET_RANDOM",
     "none": "PLEB_TARGET_NONE",
+}
+ROLE_EFFECTS = {
+    "curve_damage": "PLEB_ROLE_EFFECT_CURVE_DAMAGE",
+    "curve_group": "PLEB_ROLE_EFFECT_CURVE_GROUP",
+    "curve_mercy": "PLEB_ROLE_EFFECT_CURVE_MERCY",
+    "cover": "PLEB_ROLE_EFFECT_COVER",
+    "cover_line": "PLEB_ROLE_EFFECT_COVER_LINE",
+    "last_stand": "PLEB_ROLE_EFFECT_LAST_STAND",
+    "forecast_confuse": "PLEB_ROLE_EFFECT_FORECAST_CONFUSE",
+    "forecast_sleep": "PLEB_ROLE_EFFECT_FORECAST_SLEEP",
+    "forecast_inspire": "PLEB_ROLE_EFFECT_FORECAST_INSPIRE",
+    "diagnose": "PLEB_ROLE_EFFECT_DIAGNOSE",
+    "debug_ping": "PLEB_ROLE_EFFECT_DEBUG_PING",
+    "courtesy_beeper": "PLEB_ROLE_EFFECT_COURTESY_BEEPER",
+}
+ROLE_EFFECT_TARGETS = {
+    "curve_damage": "one_enemy",
+    "curve_group": "all_enemies",
+    "curve_mercy": "one_enemy",
+    "cover": "one_ally",
+    "cover_line": "all_allies",
+    "last_stand": "one_ally",
+    "forecast_confuse": "one_enemy",
+    "forecast_sleep": "enemy_group",
+    "forecast_inspire": "all_allies",
+    "diagnose": "one_enemy",
+    "debug_ping": "enemy_group",
+    "courtesy_beeper": "all_allies",
 }
 ALLY_EFFECTS = {
     "heal",
@@ -335,6 +365,7 @@ def validate(data: object) -> dict:
         "progression",
         "conditions",
         "members",
+        "role_techniques",
         "areas",
         "items",
         "psi",
@@ -795,6 +826,111 @@ def validate(data: object) -> dict:
         fail("campaign must represent every item family")
     if represented_policies != set(ITEM_POLICIES):
         fail("campaign must represent every item policy")
+
+    role_techniques = data["role_techniques"]
+    required_role_keys = {
+        "id",
+        "name",
+        "description",
+        "owner",
+        "family",
+        "tier",
+        "unlock_level",
+        "unlock_bond",
+        "unlock_stage",
+        "effect",
+        "target",
+        "power",
+        "accuracy",
+        "required_item",
+    }
+    if len(role_techniques) != ROLE_TECHNIQUE_COUNT:
+        fail(
+            "campaign must define exactly "
+            f"{ROLE_TECHNIQUE_COUNT} role techniques"
+        )
+    owner_counts = [0] * PARTY_COUNT
+    represented_role_effects: set[str] = set()
+    previous_unlocks: list[tuple[int, int, int] | None] = [
+        None
+    ] * PARTY_COUNT
+    for role_index, technique in enumerate(role_techniques):
+        context = (
+            f"role technique {identifier(technique, 'role technique')}"
+        )
+        if set(technique) != required_role_keys:
+            fail(f"{context} keys do not match the role schema")
+        require_string(technique, "name", context)
+        require_string(technique, "description", context)
+        owner = bounded_integer(
+            technique, "owner", 0, PARTY_COUNT - 1
+        )
+        tier = bounded_integer(
+            technique, "tier", 1, ROLE_TECHNIQUES_PER_MEMBER
+        )
+        family = require_string(technique, "family", context)
+        effect = technique.get("effect")
+        target = technique.get("target")
+        required_item = technique.get("required_item")
+        expected_owner = role_index // ROLE_TECHNIQUES_PER_MEMBER
+        expected_tier = role_index % ROLE_TECHNIQUES_PER_MEMBER + 1
+        if owner != expected_owner or tier != expected_tier:
+            fail(
+                "role techniques must preserve owner-major, "
+                "contiguous tier order"
+            )
+        if family != members[owner]["command"].lower():
+            fail(f"{context}.family must match its member command")
+        if effect not in ROLE_EFFECTS:
+            fail(f"{context}.effect is invalid")
+        if target != ROLE_EFFECT_TARGETS[effect]:
+            fail(f"{context}.target is incompatible with its effect")
+        if effect in represented_role_effects:
+            fail(f"{context}.effect must be represented exactly once")
+        represented_role_effects.add(effect)
+        level = bounded_integer(
+            technique, "unlock_level", 1, MAX_LEVEL
+        )
+        bond = bounded_integer(
+            technique, "unlock_bond", 0, MAX_BOND
+        )
+        stage = bounded_integer(
+            technique, "unlock_stage", 0, MAX_STAGE
+        )
+        unlocks = (level, bond, stage)
+        previous = previous_unlocks[owner]
+        if previous is not None and (
+            any(left < right for left, right in zip(unlocks, previous))
+            or unlocks == previous
+        ):
+            fail(f"{context} unlock progression must increase")
+        previous_unlocks[owner] = unlocks
+        power = bounded_integer(technique, "power", 1, 99)
+        accuracy = bounded_integer(
+            technique, "accuracy", 0, 100
+        )
+        if target in {"one_ally", "all_allies"}:
+            if accuracy != 0:
+                fail(f"{context} ally technique accuracy must be zero")
+        elif accuracy < 1:
+            fail(f"{context} enemy technique accuracy must be positive")
+        if effect == "courtesy_beeper":
+            if (
+                required_item != "courtesy_beeper"
+                or required_item not in item_ids
+                or items[item_ids[required_item]].get("family") !=
+                    "gadget"
+            ):
+                fail(f"{context} requires the repaired courtesy gadget")
+        elif required_item is not None:
+            fail(f"{context} has an unexpected required item")
+        if power < tier:
+            fail(f"{context}.power is too small for its tier")
+        owner_counts[owner] += 1
+    if owner_counts != [ROLE_TECHNIQUES_PER_MEMBER] * PARTY_COUNT:
+        fail("each party member must own three role techniques")
+    if represented_role_effects != set(ROLE_EFFECTS):
+        fail("campaign must represent every role effect family")
 
     movement_modes = data["movement_modes"]
     if len(movement_modes) != EXPECTED_MOVEMENT_MODES:
@@ -1550,6 +1686,41 @@ def emit(data: dict, source_bytes: bytes) -> str:
         f"const size_t PLEB_MEMBER_COUNT = {len(data['members'])}u;",
         "",
     ])
+    item_ids = {
+        item["id"]: index
+        for index, item in enumerate(data["items"])
+    }
+    lines.append(
+        "const pleb_role_technique_def PLEB_ROLE_TECHNIQUES[] = {"
+    )
+    for technique in data["role_techniques"]:
+        required_item = technique["required_item"]
+        lines.extend([
+            "    {",
+            f"        .id = {c_string(technique['id'])}, "
+            f".name = {c_string(technique['name'])},",
+            f"        .description = "
+            f"{c_string(technique['description'])},",
+            f"        .owner = {technique['owner']}, "
+            f".family = {c_string(technique['family'])}, "
+            f".tier = {technique['tier']},",
+            f"        .unlock_level = {technique['unlock_level']}, "
+            f".unlock_bond = {technique['unlock_bond']}, "
+            f".unlock_stage = {technique['unlock_stage']},",
+            f"        .effect = {ROLE_EFFECTS[technique['effect']]}, "
+            f".target = {TARGET_MODES[technique['target']]},",
+            f"        .power = {technique['power']}, "
+            f".accuracy = {technique['accuracy']}, "
+            f".required_item = "
+            f"{item_ids[required_item] if required_item else -1}",
+            "    },",
+        ])
+    lines.extend([
+        "};",
+        f"const size_t PLEB_ROLE_TECHNIQUE_DATA_COUNT = "
+        f"{len(data['role_techniques'])}u;",
+        "",
+    ])
     lines.append("const pleb_condition_def PLEB_CONDITIONS[] = {")
     for condition in data["conditions"]:
         context_mask = " | ".join(
@@ -1610,10 +1781,6 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append("    },")
     lines.extend(["};", f"const size_t PLEB_AREA_COUNT = {len(areas)}u;", ""])
 
-    item_ids = {
-        item["id"]: index
-        for index, item in enumerate(data["items"])
-    }
     lines.append("const pleb_item_def PLEB_ITEMS[] = {")
     for item_index, item in enumerate(data["items"]):
         immunity_terms = [
@@ -1922,6 +2089,7 @@ def main() -> int:
         print(
             "PASS campaign "
             f"members={len(data['members'])} "
+            f"roles={len(data['role_techniques'])} "
             f"areas={len(data['areas'])} objects={len(data['objects'])} "
             f"items={len(data['items'])} psi={len(data['psi'])} "
             f"enemies={len(data['enemies'])} groups={len(data['groups'])} "

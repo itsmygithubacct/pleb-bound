@@ -7,6 +7,20 @@
     "dot",
     "beryl"
   ],
+  "role_techniques": [
+    "curveball",
+    "split_curve",
+    "mercy_curve",
+    "cover",
+    "brace_line",
+    "last_stand",
+    "forecast",
+    "sleeping_front",
+    "bright_spell",
+    "diagnose",
+    "debug_ping",
+    "courtesy_beeper"
+  ],
   "abilities": [
     "pulse_a",
     "pulse_b",

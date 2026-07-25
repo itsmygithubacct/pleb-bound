@@ -21,6 +21,34 @@ const pleb_member_def *pleb_member(int index)
            &PLEB_MEMBERS[index] : NULL;
 }
 
+const pleb_role_technique_def *pleb_role_technique(int index)
+{
+    return index >= 0 &&
+           (size_t)index < PLEB_ROLE_TECHNIQUE_DATA_COUNT ?
+           &PLEB_ROLE_TECHNIQUES[index] : NULL;
+}
+
+int pleb_role_technique_for_member(int member, int ordinal)
+{
+    size_t index;
+    int found = 0;
+    for (index = 0u; index < PLEB_ROLE_TECHNIQUE_DATA_COUNT; ++index) {
+        if (PLEB_ROLE_TECHNIQUES[index].owner != member) continue;
+        if (found == ordinal) return (int)index;
+        found++;
+    }
+    return -1;
+}
+
+int pleb_role_technique_count_for_member(int member)
+{
+    size_t index;
+    int count = 0;
+    for (index = 0u; index < PLEB_ROLE_TECHNIQUE_DATA_COUNT; ++index)
+        if (PLEB_ROLE_TECHNIQUES[index].owner == member) count++;
+    return count;
+}
+
 const pleb_condition_def *pleb_condition_definition(
     pleb_condition condition)
 {
@@ -205,6 +233,8 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_PROGRESSION.max_level != PLEB_MAX_LEVEL ||
         PLEB_AREA_COUNT < 4u ||
         PLEB_ITEM_COUNT != PLEB_INVENTORY_COUNT ||
+        PLEB_ROLE_TECHNIQUE_DATA_COUNT !=
+            (size_t)PLEB_ROLE_TECHNIQUE_COUNT ||
         PLEB_PSI_COUNT != 32u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
@@ -532,6 +562,105 @@ bool pleb_content_validate(char *error, size_t error_size)
              PLEB_ITEM_DROPPABLE |
              PLEB_ITEM_DELIVERY_RESTRICTED))
         message = "compiled item policies are incomplete";
+    for (index = 0u;
+         !message && index < PLEB_ROLE_TECHNIQUE_DATA_COUNT;
+         ++index) {
+        const pleb_role_technique_def *technique =
+            &PLEB_ROLE_TECHNIQUES[index];
+        int expected_owner =
+            (int)(index / (size_t)PLEB_ROLE_TECHNIQUES_PER_MEMBER);
+        int expected_tier =
+            (int)(index % (size_t)PLEB_ROLE_TECHNIQUES_PER_MEMBER) + 1;
+        bool ally_target =
+            technique->target == PLEB_TARGET_ONE_ALLY ||
+            technique->target == PLEB_TARGET_ALL_ALLIES;
+        bool target_matches = false;
+        size_t other;
+        switch (technique->effect) {
+        case PLEB_ROLE_EFFECT_CURVE_DAMAGE:
+        case PLEB_ROLE_EFFECT_CURVE_MERCY:
+        case PLEB_ROLE_EFFECT_FORECAST_CONFUSE:
+        case PLEB_ROLE_EFFECT_DIAGNOSE:
+            target_matches =
+                technique->target == PLEB_TARGET_ONE_ENEMY;
+            break;
+        case PLEB_ROLE_EFFECT_CURVE_GROUP:
+            target_matches =
+                technique->target == PLEB_TARGET_ALL_ENEMIES;
+            break;
+        case PLEB_ROLE_EFFECT_COVER:
+        case PLEB_ROLE_EFFECT_LAST_STAND:
+            target_matches =
+                technique->target == PLEB_TARGET_ONE_ALLY;
+            break;
+        case PLEB_ROLE_EFFECT_COVER_LINE:
+        case PLEB_ROLE_EFFECT_FORECAST_INSPIRE:
+        case PLEB_ROLE_EFFECT_COURTESY_BEEPER:
+            target_matches =
+                technique->target == PLEB_TARGET_ALL_ALLIES;
+            break;
+        case PLEB_ROLE_EFFECT_FORECAST_SLEEP:
+        case PLEB_ROLE_EFFECT_DEBUG_PING:
+            target_matches =
+                technique->target == PLEB_TARGET_ENEMY_GROUP;
+            break;
+        case PLEB_ROLE_EFFECT_COUNT:
+            break;
+        }
+        if (!technique->id || !technique->name ||
+            !technique->description || !technique->family ||
+            technique->owner != expected_owner ||
+            technique->tier != expected_tier ||
+            technique->effect != (pleb_role_effect)index ||
+            !target_matches ||
+            technique->unlock_level < 1 ||
+            technique->unlock_level > PLEB_MAX_LEVEL ||
+            technique->unlock_bond < 0 ||
+            technique->unlock_bond > 10 ||
+            technique->unlock_stage < 0 ||
+            technique->unlock_stage > 20 ||
+            technique->power < technique->tier ||
+            technique->power > 99 ||
+            technique->accuracy < 0 ||
+            technique->accuracy > 100 ||
+            (ally_target ?
+                 technique->accuracy != 0 :
+                 technique->accuracy < 1) ||
+            technique->required_item < -1 ||
+            technique->required_item >= (int)PLEB_ITEM_COUNT ||
+            pleb_role_technique_for_member(
+                technique->owner, technique->tier - 1) != (int)index)
+            message = "compiled role technique metadata is invalid";
+        if (!message && expected_tier > 1) {
+            const pleb_role_technique_def *previous =
+                &PLEB_ROLE_TECHNIQUES[index - 1u];
+            if (technique->unlock_level < previous->unlock_level ||
+                technique->unlock_bond < previous->unlock_bond ||
+                technique->unlock_stage < previous->unlock_stage ||
+                (technique->unlock_level == previous->unlock_level &&
+                 technique->unlock_bond == previous->unlock_bond &&
+                 technique->unlock_stage == previous->unlock_stage))
+                message = "compiled role unlock progression is invalid";
+        }
+        if (!message &&
+            (technique->effect ==
+                 PLEB_ROLE_EFFECT_COURTESY_BEEPER ?
+             (technique->required_item < 0 ||
+              PLEB_ITEMS[technique->required_item].family !=
+                  PLEB_ITEM_FAMILY_GADGET) :
+             technique->required_item != -1))
+            message = "compiled role item gate is invalid";
+        for (other = 0u; !message && other < index; ++other)
+            if (strcmp(
+                    PLEB_ROLE_TECHNIQUES[other].id,
+                    technique->id) == 0 ||
+                (PLEB_ROLE_TECHNIQUES[other].owner !=
+                     technique->owner &&
+                 strcmp(
+                     PLEB_ROLE_TECHNIQUES[other].family,
+                     technique->family) == 0))
+                message = "compiled role identity is not unique";
+    }
     for (index = 0u;
          !message && index < PLEB_MOVEMENT_MODE_DATA_COUNT;
          ++index) {

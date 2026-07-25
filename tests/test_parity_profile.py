@@ -42,10 +42,11 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 4)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 47, "PARTIAL": 21, "MISSING": 19},
+            {"DONE": 49, "PARTIAL": 19, "MISSING": 19},
         )
-        self.assertEqual(first["evidence_links"], 442)
+        self.assertEqual(first["evidence_links"], 462)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
+        self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
         self.assertEqual(first["stable_id_counts"]["goods"], 15)
         self.assertEqual(first["stable_id_counts"]["conditions"], 11)
@@ -80,6 +81,17 @@ class ParityProfileTests(unittest.TestCase):
             registry["abilities"][1], registry["abilities"][0]
         )
         with self.assertRaisesRegex(ValueError, "do not match campaign psi"):
+            VALIDATOR.validate_registry(
+                registry, self.campaign, self.cinematics
+            )
+
+    def test_rejects_reordered_role_technique_ids(self) -> None:
+        registry = deepcopy(self.registry)
+        registry["role_techniques"][0], registry["role_techniques"][1] = (
+            registry["role_techniques"][1],
+            registry["role_techniques"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "role-technique stable ids"):
             VALIDATOR.validate_registry(
                 registry, self.campaign, self.cinematics
             )

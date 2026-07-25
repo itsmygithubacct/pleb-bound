@@ -29,6 +29,17 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("const pleb_progression_def PLEB_PROGRESSION", first)
         self.assertIn("const pleb_member_def PLEB_MEMBERS[]", first)
+        self.assertIn(
+            "const pleb_role_technique_def PLEB_ROLE_TECHNIQUES[]",
+            first,
+        )
+        self.assertIn(
+            "const size_t PLEB_ROLE_TECHNIQUE_DATA_COUNT = 12u",
+            first,
+        )
+        self.assertIn(
+            ".effect = PLEB_ROLE_EFFECT_COURTESY_BEEPER", first
+        )
         self.assertIn("const pleb_condition_def PLEB_CONDITIONS[]", first)
         self.assertIn("const size_t PLEB_CONDITION_DATA_COUNT = 11u", first)
         self.assertIn(".effect = PLEB_CONDITION_EFFECT_CONTROL", first)
@@ -73,6 +84,33 @@ class CampaignCompilerTests(unittest.TestCase):
             data["members"][1], data["members"][0]
         )
         with self.assertRaisesRegex(ValueError, "stable core order"):
+            COMPILER.validate(data)
+
+    def test_rejects_reordered_role_techniques(self) -> None:
+        data = deepcopy(self.data)
+        data["role_techniques"][0], data["role_techniques"][1] = (
+            data["role_techniques"][1],
+            data["role_techniques"][0],
+        )
+        with self.assertRaisesRegex(ValueError, "owner-major"):
+            COMPILER.validate(data)
+
+    def test_rejects_role_target_mismatch(self) -> None:
+        data = deepcopy(self.data)
+        data["role_techniques"][4]["target"] = "one_ally"
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            COMPILER.validate(data)
+
+    def test_rejects_role_unlock_regression(self) -> None:
+        data = deepcopy(self.data)
+        data["role_techniques"][2]["unlock_bond"] = 1
+        with self.assertRaisesRegex(ValueError, "unlock progression"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_role_gadget_gate(self) -> None:
+        data = deepcopy(self.data)
+        data["role_techniques"][11]["required_item"] = None
+        with self.assertRaisesRegex(ValueError, "repaired courtesy"):
             COMPILER.validate(data)
 
     def test_rejects_missing_core_stat_curve(self) -> None:

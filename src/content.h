@@ -40,6 +40,39 @@ typedef struct pleb_member_def {
     int evasion_bias;
 } pleb_member_def;
 
+typedef enum pleb_role_effect {
+    PLEB_ROLE_EFFECT_CURVE_DAMAGE = 0,
+    PLEB_ROLE_EFFECT_CURVE_GROUP,
+    PLEB_ROLE_EFFECT_CURVE_MERCY,
+    PLEB_ROLE_EFFECT_COVER,
+    PLEB_ROLE_EFFECT_COVER_LINE,
+    PLEB_ROLE_EFFECT_LAST_STAND,
+    PLEB_ROLE_EFFECT_FORECAST_CONFUSE,
+    PLEB_ROLE_EFFECT_FORECAST_SLEEP,
+    PLEB_ROLE_EFFECT_FORECAST_INSPIRE,
+    PLEB_ROLE_EFFECT_DIAGNOSE,
+    PLEB_ROLE_EFFECT_DEBUG_PING,
+    PLEB_ROLE_EFFECT_COURTESY_BEEPER,
+    PLEB_ROLE_EFFECT_COUNT
+} pleb_role_effect;
+
+typedef struct pleb_role_technique_def {
+    const char *id;
+    const char *name;
+    const char *description;
+    int owner;
+    const char *family;
+    int tier;
+    int unlock_level;
+    int unlock_bond;
+    int unlock_stage;
+    pleb_role_effect effect;
+    pleb_target_mode target;
+    int power;
+    int accuracy;
+    int required_item;
+} pleb_role_technique_def;
+
 typedef enum pleb_item_kind {
     PLEB_ITEM_CONSUMABLE = 0,
     PLEB_ITEM_WEAPON,
@@ -405,6 +438,8 @@ extern const size_t PLEB_AREA_COUNT;
 extern const pleb_progression_def PLEB_PROGRESSION;
 extern const pleb_member_def PLEB_MEMBERS[];
 extern const size_t PLEB_MEMBER_COUNT;
+extern const pleb_role_technique_def PLEB_ROLE_TECHNIQUES[];
+extern const size_t PLEB_ROLE_TECHNIQUE_DATA_COUNT;
 extern const pleb_condition_def PLEB_CONDITIONS[];
 extern const size_t PLEB_CONDITION_DATA_COUNT;
 extern const pleb_item_def PLEB_ITEMS[];
@@ -427,6 +462,9 @@ extern const uint32_t PLEB_CONTENT_CRC;
 
 const pleb_area_def *pleb_area(int index);
 const pleb_member_def *pleb_member(int index);
+const pleb_role_technique_def *pleb_role_technique(int index);
+int pleb_role_technique_for_member(int member, int ordinal);
+int pleb_role_technique_count_for_member(int member);
 const pleb_condition_def *pleb_condition_definition(
     pleb_condition condition);
 int pleb_growth_value(const pleb_growth_curve *curve, int level);
