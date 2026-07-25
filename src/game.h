@@ -17,7 +17,7 @@
 #define GAME_WORLD_ROWS 12
 #define GAME_SAVE_VERSION 20u
 #define GAME_SAVE_BYTES 2048u
-#define GAME_AUDIO_CUE_COUNT 25u
+#define GAME_AUDIO_CUE_COUNT 37u
 #define GAME_CAMPAIGN_VARIABLE_SLOTS 8
 #define PLEB_PARTY_COUNT 4
 #define PLEB_PARTY_NAME_MAX 12
@@ -65,6 +65,7 @@
 #define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0xedd7232e)
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x323b5e6b)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
+#define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0x9ace1b4e)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
 #define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x51708eca)
 
@@ -158,8 +159,52 @@ typedef enum game_audio_cue {
     GAME_AUDIO_PARTY_ADVANTAGE,
     GAME_AUDIO_ENEMY_ADVANTAGE,
     GAME_AUDIO_ENEMY_JOIN,
-    GAME_AUDIO_INSTANT_VICTORY
+    GAME_AUDIO_INSTANT_VICTORY,
+    GAME_AUDIO_MUSIC_WORLD,
+    GAME_AUDIO_MUSIC_BATTLE,
+    GAME_AUDIO_MUSIC_BOSS,
+    GAME_AUDIO_MUSIC_UI,
+    GAME_AUDIO_RECOVERY_STING,
+    GAME_AUDIO_MILESTONE_STING,
+    GAME_AUDIO_FINALE_STING,
+    GAME_AUDIO_DEFEAT_STING,
+    GAME_AUDIO_AMBIENCE_NEIGHBORHOOD,
+    GAME_AUDIO_AMBIENCE_MERCANTILE,
+    GAME_AUDIO_AMBIENCE_CIVIC,
+    GAME_AUDIO_AMBIENCE_UNCANNY
 } game_audio_cue;
+
+typedef enum pleb_audio_state {
+    PLEB_AUDIO_STATE_WORLD = 0,
+    PLEB_AUDIO_STATE_BATTLE,
+    PLEB_AUDIO_STATE_BOSS,
+    PLEB_AUDIO_STATE_STRANGE,
+    PLEB_AUDIO_STATE_UI,
+    PLEB_AUDIO_STATE_RECOVERY,
+    PLEB_AUDIO_STATE_MILESTONE,
+    PLEB_AUDIO_STATE_COUNT
+} pleb_audio_state;
+
+typedef enum pleb_audio_scene {
+    PLEB_AUDIO_SCENE_WORLD = 0,
+    PLEB_AUDIO_SCENE_BATTLE,
+    PLEB_AUDIO_SCENE_BOSS,
+    PLEB_AUDIO_SCENE_STRANGE,
+    PLEB_AUDIO_SCENE_UI,
+    PLEB_AUDIO_SCENE_RECOVERY,
+    PLEB_AUDIO_SCENE_MILESTONE,
+    PLEB_AUDIO_SCENE_FINALE,
+    PLEB_AUDIO_SCENE_COUNT
+} pleb_audio_scene;
+
+typedef enum pleb_audio_ambience {
+    PLEB_AUDIO_AMBIENCE_NONE = -1,
+    PLEB_AUDIO_AMBIENCE_NEIGHBORHOOD = 0,
+    PLEB_AUDIO_AMBIENCE_MERCANTILE,
+    PLEB_AUDIO_AMBIENCE_CIVIC,
+    PLEB_AUDIO_AMBIENCE_UNCANNY,
+    PLEB_AUDIO_AMBIENCE_COUNT
+} pleb_audio_ambience;
 
 typedef enum pleb_role {
     PLEB_ROLE_KID = 0,
@@ -919,8 +964,50 @@ typedef struct pleb_enemy_ai_replay_report {
 #define GAME_REPLAY_ENEMY_AI_UI UINT32_C(128)
 #define GAME_REPLAY_ENEMY_AI_ALL UINT32_C(255)
 
+typedef struct pleb_audio_replay_report {
+    uint32_t state_mask;
+    uint32_t scene_mask;
+    uint32_t ambience_mask;
+    uint32_t bus_mask;
+    uint32_t transition_mask;
+    uint32_t loop_mask;
+    uint32_t duck_mask;
+    uint32_t fade_mask;
+    uint32_t settings_mask;
+    int state_transitions;
+    int scene_transitions;
+    int ambience_transitions;
+    int events;
+    int updates;
+    uint32_t hash;
+} pleb_audio_replay_report;
+
 typedef struct game_audio {
     kilix_game_audio runtime;
+    pleb_audio_state state;
+    pleb_audio_state persistent_state;
+    pleb_audio_scene scene;
+    pleb_audio_ambience ambience;
+    pleb_audio_ambience persistent_ambience;
+    pleb_audio_ambience pending_ambience;
+    int ambience_voice;
+    float master_gain;
+    float music_gain;
+    float effects_gain;
+    float ambience_gain;
+    float ambience_target;
+    float duck_gain;
+    float transient_seconds;
+    float duck_seconds;
+    uint32_t observed_milestones;
+    uint32_t state_transitions;
+    uint32_t scene_transitions;
+    uint32_t ambience_transitions;
+    game_audio_cue last_cue;
+    kilix_game_audio_bus last_bus;
+    bool observed_complete;
+    bool ambience_fading_out;
+    bool synced;
 } game_audio;
 
 struct pleb_input_system;
@@ -1097,10 +1184,16 @@ bool game_audio_init(game_audio *audio, bool live);
 void game_audio_set_levels(game_audio *audio, int master, int music,
                            int effects);
 void game_audio_play(game_audio *audio, game_audio_cue cue);
+void game_audio_notify(game_audio *audio, const game_state *game,
+                       game_event event);
+void game_audio_sync(game_audio *audio, const game_state *game,
+                     bool ui_open);
 void game_audio_update(game_audio *audio, float seconds);
 void game_audio_shutdown(game_audio *audio);
 bool game_audio_selftest(void);
 bool game_audio_assets_selftest(size_t *loaded_cues);
+bool game_audio_replay_test(pleb_audio_replay_report *report,
+                            char *error, size_t error_size);
 
 bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                  const game_graphics *graphics);

@@ -266,11 +266,22 @@ geometry, freezes its motion under reduced motion, and remains visible in high
 contrast. The render suite captures every profile rather than sampling one
 profile per backdrop.
 
-The bundled sound bank maps 25 semantic runtime roles onto the approved
-`quirky-rpg/core/suburban` pack. The manifest records deterministic synthesis
-and the five cues that incorporate aggressively processed CC0 Foley. The full
-64-WAV source bank, manifest, and provenance ledger are included in release
-packages.
+The bundled audio system loads 37 semantic cues: 25 one-shot roles selected
+from the 64-WAV `core/suburban` bank, four original looping themes, four
+nonlooping stings, and four synthesized environment ambience loops. World,
+battle, boss, Strange-condition, system-UI, recovery, milestone, and finale
+states select the music layer automatically. Environment changes fade between
+neighborhood, mercantile, civic, and uncanny ambience; important effects duck
+music and ambience before a timed release. Master, music, SFX, UI, and
+ambience remain separate mixer buses, with the player-facing Effects setting
+controlling the final three together.
+
+Core manifests record deterministic synthesis and the five cues that
+incorporate aggressively processed CC0 Foley. Runtime manifests record
+pattern-only music synthesis, ambience recipes, exact WAV hashes, durations,
+and measured loop seams. The four music loops receive a deterministic
+equal-power head/tail overlap. Release packages include the complete 64-WAV
+core bank plus all twelve runtime music and ambience files.
 
 The game also ships an original pixel-art pack under `assets/graphics/` with
 party animation, all eight enemy families, four area tile rows, items/PSI/
@@ -384,6 +395,10 @@ speeds and confirm-to-reveal, three battle speeds, four rolling-HP policies,
 three UI scales, three flash/shake levels, two color-independent encounter-cue
 styles, three audio buses, legacy import, exact persistence, malformed-store
 recovery, and atomic rewrite at golden hash `a80107ce`,
+a dedicated audio replay covering all seven controller states, eight scenes,
+four environment ambiences, five buses, state/music/ambience transitions,
+loop continuity, one-shot ducking, fade-down and release behavior, and all
+three persisted levels at golden hash `9ace1b4e`,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary
@@ -466,13 +481,15 @@ JSON, parity profile and state policy, all runtime WAV files, cleaned graphics
 atlases and bitmaps, their provenance manifests, and the license notices for
 every statically linked Kilix component.
 `make test-package`, and therefore `make release-gate`, also applies the exact
-contract in `packaging/release-artifacts.json`. The check verifies every
-tracked media declaration and hash, audio recipes and CC0 source records,
+contract in `packaging/release-artifacts.json`. The check verifies all 137
+tracked source-media files, all 117 installed media files, core audio recipes
+and CC0 source records, runtime music and ambience recipes, loop seam limits,
 original graphics provenance, all fourteen installed license mappings, and
-the complete archive path, type, ownership, mode, timestamp, and byte
-allowlist. It rejects undeclared media, hash or packaged-byte drift, incomplete
-provenance or licenses, extra files, links, and unsafe archive paths. Two
-independent runs must produce the same report under `build/`.
+the complete 147-file/35-directory archive path, type, ownership, mode,
+timestamp, and byte allowlist. It rejects undeclared media, hash or
+packaged-byte drift, incomplete provenance or licenses, broken loop metadata,
+extra files, links, and unsafe archive paths. Two independent runs must
+produce the same report under `build/`.
 
 ## Save compatibility
 
@@ -609,8 +626,8 @@ equipment records, 32 abilities, 25 service points, 300 interactions, 20
 optional stories, callbacks in every region, 60 enemies across 15 role
 families, 100 encounter groups, twelve boss/set pieces, and 24 battle-visual
 profiles. This scale dashboard is a content-capacity gate; the separate
-87-requirement parity profile continues to report unfinished campaign,
-presentation, access, localization, audio, telemetry, and release work.
+87-requirement parity profile continues to report unfinished usability,
+presentation-performance, localization, and release-soak work.
 
 ## Shared stack
 

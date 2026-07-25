@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "generator": "environment_ambience_generator",
+  "command": "render",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "artifacts": [
+    {
+      "file": "mercantile.wav",
+      "cue": "crowd",
+      "seed": 2696198303580600761,
+      "variation": 1,
+      "options": {
+        "seconds": 8.0,
+        "intensity": 0.25
+      },
+      "loop": true,
+      "duration_seconds": 8.0,
+      "peak_dbfs": -12.0,
+      "rms_dbfs": -20.261,
+      "sha256": "8c40d346fe66f741ffc1dcc5d95200c368f487f30e4c247627e30483eb568e07",
+      "seam": {
+        "step_ratio": 0.224963,
+        "level_ratio": 0.943621,
+        "seamless": true
+      },
+      "sources": []
+    }
+  ]
+}

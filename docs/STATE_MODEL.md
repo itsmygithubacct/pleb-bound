@@ -164,6 +164,80 @@ five reveal samples, eight timer samples, three scale samples, six audio
 samples, two exact round trips, legacy import, malformed recovery, and atomic
 rewrite at golden hash `a80107ce`.
 
+## Audio state and asset policy
+
+The runtime cue registry has 37 stable entries. The first 25 are one-shot
+effects selected from the complete 64-WAV core bank. Eight entries provide
+four looping music themes and four nonlooping stings; the final four provide
+looping ambience for the Neighborhood, Mercantile, Civic, and Uncanny
+environment profiles. Runtime selection never depends on an area ordinal:
+area-authored environment metadata chooses ambience.
+
+Persistent state is derived once per fixed update with the precedence `UI >
+BOSS > STRANGE > BATTLE > WORLD`. UI means the campaign-slot frontend, a
+system overlay, or an inventory, formation, travel, service, field-power, or
+role-command selection menu is open. Dialogue and cinematics retain their
+underlying world state. Boss requires encounter mode and an authored boss
+group. Strange applies when any joined core member has the Strange condition,
+including during an ordinary encounter. Battle covers remaining encounters.
+World covers every other game mode.
+
+Recovery and milestone presentation temporarily override that persistent
+state. A heal event starts Recovery for 2.6 seconds. A newly observed milestone
+starts the Milestone sting for 2.7 seconds, while newly observed campaign
+completion selects the Finale sting for 7.0 seconds. Initial synchronization
+records already-earned milestones without replaying them. When a transient
+ends, the most recently derived persistent state and environment resume.
+
+| State or scene | Music cue | Loop | Scene gain | Ambience policy |
+|---|---|---:|---:|---|
+| World | `thinking_loop` | yes | 0.65 | Authored environment at 0.35 |
+| Battle | `battle_loop` | yes | 0.78 | Authored environment at 0.22 |
+| Boss | `tension_loop` | yes | 0.85 | Authored environment at 0.16 |
+| Strange | `menu_theme` | yes | 0.52 | Uncanny at 0.28 and 0.88 pitch |
+| UI | `menu_theme` | yes | 0.42 | Authored environment at 0.10 |
+| Recovery | `start_fanfare` | no | 0.62 | Authored environment at 0.14 |
+| Milestone | `win_fanfare` | no | 0.72 | Authored environment at 0.08 |
+| Finale | `victory_fanfare` | no | 0.76 | Authored environment at 0.08 |
+
+Changing music scenes uses the mixer's 0.5-second crossfade. Ambience gain
+moves linearly by 1.0 per second. An environment change first fades the active
+loop completely out, stops its voice, starts the replacement at zero, and
+fades toward the selected state's target. This prevents overlapping
+environment beds and preserves one continuously managed ambience voice.
+
+Confirm, Cancel, Error, and Dialogue route to the UI bus. Music and stings
+route to Music, environment beds route to Ambience, and every other one-shot
+routes to SFX. Master, Music, SFX, UI, and Ambience are distinct mixer buses.
+The global Master and Music settings drive their matching buses; Effects
+drives SFX, UI, and Ambience together.
+
+Important one-shots temporarily duck both music and the current ambience
+target. UI feedback uses 0.80 gain for 0.12 seconds. Encounter, Critical,
+Victory, Level, Party, and Strange events use 0.55 for 0.42 seconds. Recovery
+uses 0.55 for 0.50 seconds, and a milestone or finale uses 0.50 for 0.55
+seconds. Music fades down over 0.08 seconds and restores over 0.25 seconds
+after the hold; ambience follows its ordinary fade rule. A new duck extends
+the remaining hold when longer and retains the lowest active gain.
+
+The packaged runtime bank contains eight music/sting WAVs and four ambience
+WAVs in mono 44,100 Hz signed 16-bit PCM. Music is original pattern-authored
+synthesis without sample banks. The four captured music loops receive a
+deterministic 0.25-second equal-power head/tail overlap; their manifest records
+source and runtime hashes, integer-cycle provenance, and measured step/level
+seam ratios. Each synthesized ambience loop has an independent recipe and
+seam record. Release validation hash-checks every WAV and accepts a loop only
+when it is explicitly seamless, its normalized seam step is at most 1.0, and
+its seam level ratio remains between 0.25 and 4.0.
+
+The release-blocking audio replay covers all seven states, eight scenes, four
+ambiences, five buses, eight transition boundaries, six loop checks, four
+duck checks, six fade checks, and four settings boundaries. It records state,
+scene, ambience, bus, transition, loop, duck, fade, and settings masks
+`0000007f`/`000000ff`/`0000000f`/`0000001f`/`000000ff`/`0000003f`/
+`0000000f`/`0000003f`/`0000000f`, with 11 state changes, 11 scene changes,
+five ambience starts, four events, 16 updates, and golden hash `9ace1b4e`.
+
 ## Rolling HP timing
 
 Damage and recovery change `target_hp` immediately. At the Normal setting,

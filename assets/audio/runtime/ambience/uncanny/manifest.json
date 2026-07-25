@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "generator": "environment_ambience_generator",
+  "command": "render",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "artifacts": [
+    {
+      "file": "uncanny.wav",
+      "cue": "space",
+      "seed": 3425078251396830025,
+      "variation": 1,
+      "options": {
+        "seconds": 12.0,
+        "intensity": 0.3
+      },
+      "loop": true,
+      "duration_seconds": 12.0,
+      "peak_dbfs": -15.0,
+      "rms_dbfs": -22.697,
+      "sha256": "a76e56b0f2d4212285c1c4255361c8952bb67596437346b16b9752c2194bcae1",
+      "seam": {
+        "step_ratio": 0.046968,
+        "level_ratio": 1.102207,
+        "seamless": true
+      },
+      "sources": []
+    }
+  ]
+}

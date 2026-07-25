@@ -36,6 +36,22 @@ class ReleaseArtifactTests(unittest.TestCase):
         cls.audio_provenance = json.loads(
             (ROOT / media["audio_provenance"]).read_text(encoding="utf-8")
         )
+        cls.runtime_music = json.loads(
+            (ROOT / media["runtime_music_manifest"]).read_text(
+                encoding="utf-8"
+            )
+        )
+        cls.runtime_ambience = {
+            key: json.loads(
+                (ROOT / media[key]).read_text(encoding="utf-8")
+            )
+            for key in (
+                "runtime_ambience_neighborhood",
+                "runtime_ambience_mercantile",
+                "runtime_ambience_civic",
+                "runtime_ambience_uncanny",
+            )
+        }
         cls.graphics = json.loads(
             (ROOT / media["graphics_manifest"]).read_text(encoding="utf-8")
         )
@@ -76,6 +92,47 @@ class ReleaseArtifactTests(unittest.TestCase):
                     io.BytesIO(data) if data is not None else None,
                 )
 
+    def write_runtime_fixture(
+        self,
+        root: Path,
+        *,
+        music: dict | None = None,
+        ambience: dict[str, dict] | None = None,
+    ) -> tuple[Path, tuple[Path, ...]]:
+        media = self.contract["media"]
+        music_relative = Path(media["runtime_music_manifest"])
+        ambience_keys = (
+            "runtime_ambience_neighborhood",
+            "runtime_ambience_mercantile",
+            "runtime_ambience_civic",
+            "runtime_ambience_uncanny",
+        )
+        ambience_relatives = tuple(Path(media[key]) for key in ambience_keys)
+        documents = {
+            music_relative: music or self.runtime_music,
+            **{
+                Path(media[key]): (
+                    ambience[key]
+                    if ambience is not None and key in ambience
+                    else self.runtime_ambience[key]
+                )
+                for key in ambience_keys
+            },
+        }
+        for relative, document in documents.items():
+            manifest = root / relative
+            manifest.parent.mkdir(parents=True, exist_ok=True)
+            manifest.write_text(
+                json.dumps(document, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            for artifact in document["artifacts"]:
+                source = ROOT / relative.parent / artifact["file"]
+                destination = root / relative.parent / artifact["file"]
+                if not destination.exists():
+                    destination.symlink_to(source)
+        return music_relative, ambience_relatives
+
     @staticmethod
     def archive_member(
         name: str,
@@ -100,12 +157,17 @@ class ReleaseArtifactTests(unittest.TestCase):
         first = VALIDATOR.validate_all(ROOT, CONTRACT_PATH, ARCHIVE)
         second = VALIDATOR.validate_all(ROOT, CONTRACT_PATH, ARCHIVE)
         self.assertEqual(first, second)
-        self.assertEqual(first["source"]["media"], 125)
-        self.assertEqual(first["audio"]["artifacts"], 64)
+        self.assertEqual(first["source"]["media"], 137)
+        self.assertEqual(first["audio"]["artifacts"], 76)
+        self.assertEqual(first["audio"]["core_artifacts"], 64)
+        self.assertEqual(first["audio"]["runtime_artifacts"], 12)
+        self.assertEqual(first["audio"]["music"], 8)
+        self.assertEqual(first["audio"]["music_loops"], 4)
+        self.assertEqual(first["audio"]["ambience"], 4)
         self.assertEqual(first["graphics"]["runtime_media"], 41)
         self.assertEqual(first["licenses"]["verified"], 14)
-        self.assertEqual(first["archive"]["regular_files"], 130)
-        self.assertEqual(first["archive"]["directories"], 28)
+        self.assertEqual(first["archive"]["regular_files"], 147)
+        self.assertEqual(first["archive"]["directories"], 35)
 
     def test_rejects_audio_hash_drift(self) -> None:
         manifest = deepcopy(self.audio)
@@ -134,6 +196,59 @@ class ReleaseArtifactTests(unittest.TestCase):
         provenance["collections"][0]["license"] = "unverified"
         with self.assertRaisesRegex(ValueError, "invalid license"):
             VALIDATOR.validate_audio(ROOT, self.audio, provenance)
+
+    def test_rejects_runtime_music_hash_drift(self) -> None:
+        music = deepcopy(self.runtime_music)
+        music["artifacts"][0]["sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            music_path, ambience_paths = self.write_runtime_fixture(
+                root, music=music
+            )
+            with self.assertRaisesRegex(ValueError, "WAV hash drifted"):
+                VALIDATOR.validate_runtime_audio(
+                    root, music_path, ambience_paths
+                )
+
+    def test_rejects_runtime_music_seam_flag_drift(self) -> None:
+        music = deepcopy(self.runtime_music)
+        music["artifacts"][0]["seam"]["seamless"] = False
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            music_path, ambience_paths = self.write_runtime_fixture(
+                root, music=music
+            )
+            with self.assertRaisesRegex(ValueError, "not marked seamless"):
+                VALIDATOR.validate_runtime_audio(
+                    root, music_path, ambience_paths
+                )
+
+    def test_rejects_runtime_music_seam_ratio_drift(self) -> None:
+        music = deepcopy(self.runtime_music)
+        music["artifacts"][0]["seam"]["step_ratio"] = 1.01
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            music_path, ambience_paths = self.write_runtime_fixture(
+                root, music=music
+            )
+            with self.assertRaisesRegex(ValueError, "outside the runtime limits"):
+                VALIDATOR.validate_runtime_audio(
+                    root, music_path, ambience_paths
+                )
+
+    def test_rejects_runtime_ambience_hash_drift(self) -> None:
+        ambience = deepcopy(self.runtime_ambience)
+        key = "runtime_ambience_neighborhood"
+        ambience[key]["artifacts"][0]["sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            music_path, ambience_paths = self.write_runtime_fixture(
+                root, ambience=ambience
+            )
+            with self.assertRaisesRegex(ValueError, "WAV hash drifted"):
+                VALIDATOR.validate_runtime_audio(
+                    root, music_path, ambience_paths
+                )
 
     def test_rejects_missing_graphics_source_hash(self) -> None:
         manifest = deepcopy(self.graphics)

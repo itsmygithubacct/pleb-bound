@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "generator": "environment_ambience_generator",
+  "command": "render",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "artifacts": [
+    {
+      "file": "neighborhood.wav",
+      "cue": "wind",
+      "seed": 5358756478322671908,
+      "variation": 1,
+      "options": {
+        "seconds": 20.0,
+        "intensity": 0.22,
+        "foliage": 0.65
+      },
+      "loop": true,
+      "duration_seconds": 20.0,
+      "peak_dbfs": -12.0,
+      "rms_dbfs": -18.83,
+      "sha256": "eb661875661c314f30c3a874e2a95ad0a0faf26bcb747bf16dbc576619ce5b27",
+      "seam": {
+        "step_ratio": 0.099563,
+        "level_ratio": 0.634464,
+        "seamless": true
+      },
+      "sources": []
+    }
+  ]
+}

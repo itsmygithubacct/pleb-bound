@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "generator": "environment_ambience_generator",
+  "command": "render",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "artifacts": [
+    {
+      "file": "civic.wav",
+      "cue": "mechanical",
+      "seed": 8503292453234855159,
+      "variation": 1,
+      "options": {
+        "seconds": 6.0,
+        "intensity": 0.2
+      },
+      "loop": true,
+      "duration_seconds": 6.0,
+      "peak_dbfs": -12.0,
+      "rms_dbfs": -20.903,
+      "sha256": "87355202428600b8edabe95bdbf4dee2e643d0e0ce13da0f62a1be5ef0009a6c",
+      "seam": {
+        "step_ratio": 0.016519,
+        "level_ratio": 1.05138,
+        "seamless": true
+      },
+      "sources": []
+    }
+  ]
+}

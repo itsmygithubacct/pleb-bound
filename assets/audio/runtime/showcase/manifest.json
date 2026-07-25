@@ -1,0 +1,271 @@
+{
+  "schema_version": 1,
+  "generator": "music_sound_generator",
+  "command": "pack",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "engine": "Strudel (AGPL-3.0-or-later) driven headless as an external tool; the audio is the output of running it, not linked into Python",
+  "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks",
+  "determinism": "real-time MediaRecorder capture is not byte-deterministic; each artifact's sha256 is an as-rendered record, not a golden. The pinned input is the pattern text (pattern.sha256) and configured toolchain.",
+  "workspace": {
+    "configured_with": "STRUDEL_DIR",
+    "directory_name": "strudel_asset_generation"
+  },
+  "pack": "showcase",
+  "provenance": {
+    "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+  },
+  "artifacts": [
+    {
+      "file": "battle_loop.wav",
+      "cue": "battle_loop",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 24.0,
+      "duration_seconds": 23.33,
+      "cps": 0.5,
+      "cycles": 12,
+      "loop": true,
+      "peak_dbfs": -1.035,
+      "rms_dbfs": -12.664,
+      "sha256": "3c1be5ac5b1bf2d992c50c1fce8b66433b6b9a357708d4c242d884af4ac09f51",
+      "webm_sha256": "5a35a2304e6cd4b5eff4b3fa4209d7879d28d83d653a4a86d86e262a985a4717",
+      "pattern": {
+        "id": "battle_loop",
+        "sha256": "addceafeb1d4152d072cde6e2001cf285029933b76189bf565ec361f67230533",
+        "source": "original project composition (accepted 2026-07-07 by ear)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "seam": {
+        "step_ratio": 0.083097,
+        "level_ratio": 1.031984,
+        "seamless": true,
+        "note": "measured on the runtime WAV after equal-power overlap"
+      },
+      "sources": [],
+      "source_wav_sha256": "07ea6bda876df38207bbaf98020b1241e9fe875898f2136b1dc1f02b1a75e485",
+      "source_integer_cycles": true
+    },
+    {
+      "file": "thinking_loop.wav",
+      "cue": "thinking_loop",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 21.428571,
+      "duration_seconds": 21.17,
+      "cps": 0.28,
+      "cycles": 6,
+      "loop": true,
+      "peak_dbfs": -4.09,
+      "rms_dbfs": -15.116,
+      "sha256": "ec516f877419d01bcb917b44508962750cc917ea2e5e98199da91a3d8238a6c0",
+      "webm_sha256": "1e63205f7a5261b8eedf1d7b85bca3a9f185b86649edc6adc1159eda14484631",
+      "pattern": {
+        "id": "thinking_loop",
+        "sha256": "64a110f8488df75f354f9d318ac632907890b7d4998225f8c290755bc7085d8e",
+        "source": "original project composition (accepted 2026-07-07 by ear)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "seam": {
+        "step_ratio": 0.001339,
+        "level_ratio": 1.026891,
+        "seamless": true,
+        "note": "measured on the runtime WAV after equal-power overlap"
+      },
+      "sources": [],
+      "source_wav_sha256": "b0723bdd73ef6d78339137d23998b25fd3bf86e127f7ad3df88a2ce816c37098",
+      "source_integer_cycles": true
+    },
+    {
+      "file": "victory_fanfare.wav",
+      "cue": "victory_fanfare",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 7.0,
+      "duration_seconds": 6.96,
+      "cps": 0.72,
+      "cycles": null,
+      "loop": false,
+      "peak_dbfs": -0.607,
+      "rms_dbfs": -12.084,
+      "sha256": "9d14ccc9a32a4639fd1ce2ac8c384a0f7f5561dbedb305a6def3a76cab5162d7",
+      "webm_sha256": "57ac0992166440a3b5913f50bb10a82240c237dd14820f0d02492fbc8253f70c",
+      "pattern": {
+        "id": "victory_fanfare",
+        "sha256": "4d9abbf1a0b062adc4dd7f103dc85e45a79d152ea790a87aedea80178afa45b4",
+        "source": "original project composition (accepted 2026-07-07 by ear)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "sources": []
+    },
+    {
+      "file": "start_fanfare.wav",
+      "cue": "start_fanfare",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 2.6,
+      "duration_seconds": 2.58,
+      "cps": 0.8,
+      "cycles": null,
+      "loop": false,
+      "peak_dbfs": -0.858,
+      "rms_dbfs": -13.628,
+      "sha256": "d1ac5f58d81ce5c621150070273216019862ba47c2dc0ef08fe9c05e967d7155",
+      "webm_sha256": "946bb6fff8e55cae5746cea2ad1e7e1b869e7511362a76b4f44059dd7a11a8c3",
+      "pattern": {
+        "id": "start_fanfare",
+        "sha256": "cee54a6c70596bc7a74abf98c6c9ef40ae1faffc16e9ec5a0514f9f880292aaa",
+        "source": "music_sound_generator (in-package, pure-synth)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "sources": []
+    },
+    {
+      "file": "win_fanfare.wav",
+      "cue": "win_fanfare",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 2.7,
+      "duration_seconds": 2.7,
+      "cps": 0.75,
+      "cycles": null,
+      "loop": false,
+      "peak_dbfs": -0.035,
+      "rms_dbfs": -12.686,
+      "sha256": "538c95cfc26ab24f65198c2d5f4c5e4027c828f0bfbc03bf2420956aa989ac0a",
+      "webm_sha256": "b89c9b3d1c644a2e9549e656e214b42dcc01e5afff834512a8dcc5d00480d03b",
+      "pattern": {
+        "id": "win_fanfare",
+        "sha256": "ddbea5a43e605383c48f463d0238001152833d93dc4d74a6fc78be101bd06c63",
+        "source": "music_sound_generator (in-package, pure-synth)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "sources": []
+    },
+    {
+      "file": "menu_theme.wav",
+      "cue": "menu_theme",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 16.0,
+      "duration_seconds": 15.71,
+      "cps": 0.5,
+      "cycles": 8,
+      "loop": true,
+      "peak_dbfs": -4.071,
+      "rms_dbfs": -14.927,
+      "sha256": "d3a400e099d94cba8f851d35a3909294789070e92341153b7d0006f974cf4d40",
+      "webm_sha256": "4f1ec82233dc1814b9611d572318d58b1f1898066e39944cc2221c1bc8405e6d",
+      "pattern": {
+        "id": "menu_theme",
+        "sha256": "dedc3e2e7ebac92ca894cee9e5e6e4ed25eddf48b9b0dd282d8634c14a65652c",
+        "source": "music_sound_generator (in-package, pure-synth)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "seam": {
+        "step_ratio": 0.384848,
+        "level_ratio": 1.012727,
+        "seamless": true,
+        "note": "measured on the runtime WAV after equal-power overlap"
+      },
+      "sources": [],
+      "source_wav_sha256": "8d6b9766e17ca2aa61f6c210e858ab08073e9c0522bcf59d048dc3bdb38aa88d",
+      "source_integer_cycles": true
+    },
+    {
+      "file": "tension_loop.wav",
+      "cue": "tension_loop",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 16.0,
+      "duration_seconds": 15.65,
+      "cps": 0.5,
+      "cycles": 8,
+      "loop": true,
+      "peak_dbfs": -6.733,
+      "rms_dbfs": -20.038,
+      "sha256": "4ecefa1fe9dd8160e6be56130330a30abb2ab2bbe34335cf0b68f8711800bee6",
+      "webm_sha256": "ca08e007d298c4458d79f01154ee584806887f7e199e7111e87ebd25bddfd4b1",
+      "pattern": {
+        "id": "tension_loop",
+        "sha256": "dc64a3f9bc43a307e3c255e7b3c00994189db51d0463f43bf80d28b91ab625aa",
+        "source": "music_sound_generator (in-package, pure-synth)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "seam": {
+        "step_ratio": 0.007802,
+        "level_ratio": 1.04358,
+        "seamless": true,
+        "note": "measured on the runtime WAV after equal-power overlap"
+      },
+      "sources": [],
+      "source_wav_sha256": "3521e11e076da70238b01cc5f1f27b15dfb0845dc9c894ed58fb1565d58d659c",
+      "source_integer_cycles": true
+    },
+    {
+      "file": "defeat_sting.wav",
+      "cue": "defeat_sting",
+      "take": 1,
+      "seed": 20260725,
+      "options": {
+        "seconds": null,
+        "emit_ogg": false
+      },
+      "record_seconds": 6.5,
+      "duration_seconds": 6.06,
+      "cps": 0.5,
+      "cycles": null,
+      "loop": false,
+      "peak_dbfs": -3.941,
+      "rms_dbfs": -15.153,
+      "sha256": "12d40b5fa8023b814eb76e5377d12b703d50c0eb8ae5310497f46accc5e525df",
+      "webm_sha256": "99c4f12b71e11cbef27f2c31e92f661d3a6a9f1513b7120d0482dc8c2d4f7412",
+      "pattern": {
+        "id": "defeat_sting",
+        "sha256": "ec407804239799345758578434b510e0dfe250743d9e6f3f764910c6c248640e",
+        "source": "music_sound_generator (in-package, pure-synth)",
+        "synthesis": "synthesised only: s(\"sine\"/\"sawtooth\"/\"triangle\"/\"square\") + noise (\"white\"/\"pink\"/\"brown\"); no sample banks"
+      },
+      "sources": []
+    }
+  ],
+  "runtime_postprocess": {
+    "algorithm": "equal-power-head-tail-overlap-v1",
+    "crossfade_seconds": 0.25,
+    "purpose": "remove capture startup latency and close the runtime seam"
+  }
+}

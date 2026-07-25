@@ -74,6 +74,9 @@ AUDIO_FOLEY_MIX ?= 0.35
 AUDIO_OUTPUT_DIR := assets/audio/core/$(AUDIO_STYLE)
 AUDIO_MANIFEST := $(AUDIO_OUTPUT_DIR)/manifest.json
 AUDIO_LEDGER := assets/audio/source-provenance.json
+RUNTIME_AUDIO_MANIFEST := assets/audio/runtime/showcase/manifest.json
+RUNTIME_AUDIO_VALIDATOR := tools/validate_runtime_audio.py
+MUSIC_LOOP_TOOL := tools/postprocess_music_loops.py
 GRAPHICS_MANIFEST := assets/graphics/manifest.json
 
 all: $(BIN)
@@ -104,7 +107,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-slots test-input test-accessibility test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-slots test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -129,6 +132,9 @@ test-accessibility: $(BIN) | build
 	mkdir -p build/accessibility-test
 	./$(BIN) --accessibility-replay-test \
 		"$(abspath build/accessibility-test)"
+
+test-audio-replay: $(BIN)
+	./$(BIN) --audio-replay-test
 
 test-rolling: $(BIN)
 	./$(BIN) --rolling-hp-replay-test
@@ -204,6 +210,8 @@ test-content: | build
 test-audio:
 	PYTHONPATH="$(KILIX_GAME_TOOLS_PYTHONPATH)" $(PYTHON) \
 		-m kilix_game_tools validate-audio $(AUDIO_MANIFEST) $(AUDIO_LEDGER)
+	$(PYTHON) $(MUSIC_LOOP_TOOL) --check $(RUNTIME_AUDIO_MANIFEST)
+	$(PYTHON) $(RUNTIME_AUDIO_VALIDATOR) --check
 
 test-graphics:
 	PYTHONPATH="$(KILIX_GAME_TOOLS_PYTHONPATH)" $(PYTHON) \
@@ -281,7 +289,8 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/content/stable_ids.json"
 	install -m 0644 README.md LICENSE docs/STATE_MODEL.md \
 		$(PARITY_PROFILE) "$(DESTDIR)$(DOCDIR)/"
-	cp -R assets/audio/core assets/audio/source-provenance.json \
+	cp -R assets/audio/core assets/audio/runtime \
+		assets/audio/source-provenance.json \
 		"$(DESTDIR)$(DATADIR)/audio/"
 	install -m 0644 assets/graphics/README.md assets/graphics/manifest.json \
 		"$(DESTDIR)$(DATADIR)/graphics/"
@@ -342,11 +351,15 @@ test-package: package
 		build/dist/pleb-bound-0.3.0.tar.gz.sha256
 	cd build/dist && sha256sum -c pleb-bound-0.3.0.tar.gz.sha256
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '\.wav$$' | wc -l)" -eq 64
+		rg '\.wav$$' | wc -l)" -eq 76
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/audio/core/suburban/manifest.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/audio/source-provenance.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/audio/runtime/showcase/manifest.json$$'
+	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/pleb-bound/audio/runtime/ambience/.+/manifest.json$$' | wc -l)" -eq 4
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/content/campaign.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -373,7 +386,10 @@ test-package: package
 		build/package-root/usr/bin/$(BIN) --selftest
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --audio-test | \
-		rg 'semantic-cues=25$$'
+		rg 'semantic-cues=37 music-scenes=8 ambience-loops=4$$'
+	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
+		build/package-root/usr/bin/$(BIN) --audio-replay-test | \
+		rg 'hash=9ace1b4e$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
@@ -403,7 +419,10 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --selftest
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
-		rg 'semantic-cues=25$$'
+		rg 'semantic-cues=37 music-scenes=8 ambience-loops=4$$'
+	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
+		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-replay-test | \
+		rg 'hash=9ace1b4e$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
 		rg 'images=23 atlas-cells=yes$$'
@@ -414,7 +433,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-input test-accessibility test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+.PHONY: all test test-headless test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts \

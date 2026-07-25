@@ -13,6 +13,12 @@ import sys
 import tarfile
 from typing import Iterable
 
+TOOLS = Path(__file__).resolve().parent
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+from validate_runtime_audio import validate_runtime_audio
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONTRACT = ROOT / "packaging" / "release-artifacts.json"
@@ -48,6 +54,11 @@ ARCHIVE_KEYS = {
 MEDIA_KEYS = {
     "audio_manifest",
     "audio_provenance",
+    "runtime_music_manifest",
+    "runtime_ambience_neighborhood",
+    "runtime_ambience_mercantile",
+    "runtime_ambience_civic",
+    "runtime_ambience_uncanny",
     "graphics_manifest",
     "cinematic_index",
 }
@@ -165,10 +176,10 @@ def validate_contract(document: object, root: Path) -> dict:
     if archive["executable_format"] != "elf":
         fail("archive executable format is invalid")
     positive_int(archive["fixed_mtime"], "archive fixed_mtime")
-    if positive_int(archive["regular_files"], "archive regular_files") != 130:
-        fail("archive regular-file count must remain 130")
-    if positive_int(archive["directories"], "archive directories") != 28:
-        fail("archive directory count must remain 28")
+    if positive_int(archive["regular_files"], "archive regular_files") != 147:
+        fail("archive regular-file count must remain 147")
+    if positive_int(archive["directories"], "archive directories") != 35:
+        fail("archive directory count must remain 35")
     media = exact_object(contract["media"], MEDIA_KEYS, "media")
     for key, value in media.items():
         path_text = safe_path(value, f"media {key}")
@@ -176,8 +187,8 @@ def validate_contract(document: object, root: Path) -> dict:
             fail(f"media contract path is missing: {path_text}")
 
     fixed_files = contract["fixed_files"]
-    if not isinstance(fixed_files, list) or len(fixed_files) != 10:
-        fail("release contract must contain ten fixed-file mappings")
+    if not isinstance(fixed_files, list) or len(fixed_files) != 15:
+        fail("release contract must contain fifteen fixed-file mappings")
     fixed_sources: set[str] = set()
     fixed_installed: set[str] = set()
     for index, record in enumerate(fixed_files):
@@ -822,11 +833,24 @@ def validate_all(
     audio_declared, audio_installed, audio_summary = validate_audio(
         root, audio_manifest, audio_provenance
     )
+    runtime_manifests = (
+        Path(media["runtime_ambience_neighborhood"]),
+        Path(media["runtime_ambience_mercantile"]),
+        Path(media["runtime_ambience_civic"]),
+        Path(media["runtime_ambience_uncanny"]),
+    )
+    runtime_declared, runtime_installed, runtime_summary = (
+        validate_runtime_audio(
+            root,
+            Path(media["runtime_music_manifest"]),
+            runtime_manifests,
+        )
+    )
     graphics_declared, graphics_installed, graphics_summary = validate_graphics(
         root, graphics_manifest, cinematic_index
     )
-    declared_media = audio_declared | graphics_declared
-    if len(declared_media) != 125:
+    declared_media = audio_declared | runtime_declared | graphics_declared
+    if len(declared_media) != 137:
         fail("declared source media count drifted")
     source_summary = validate_tracked_paths(
         tracked_entries(root),
@@ -839,8 +863,9 @@ def validate_all(
     )
     source_summary["submodule_checkouts"] = len(submodule_commits)
     installed_media = dict(audio_installed)
+    installed_media.update(runtime_installed)
     installed_media.update(graphics_installed)
-    if len(installed_media) != 105:
+    if len(installed_media) != 117:
         fail("installed media allowlist count drifted")
     archive_summary = validate_archive(
         root, archive_path, contract, installed_media
@@ -850,7 +875,15 @@ def validate_all(
         "contract": contract["contract"],
         "source": source_summary,
         "submodule_commits": submodule_commits,
-        "audio": audio_summary,
+        "audio": {
+            **audio_summary,
+            "core_artifacts": audio_summary["artifacts"],
+            **runtime_summary,
+            "runtime_artifacts": runtime_summary["artifacts"],
+            "artifacts": (
+                audio_summary["artifacts"] + runtime_summary["artifacts"]
+            ),
+        },
         "graphics": graphics_summary,
         "licenses": {
             "components": len(contract["licenses"]),
@@ -861,6 +894,21 @@ def validate_all(
             "contract": sha256_file(contract_path),
             "audio": sha256_file(root / media["audio_manifest"]),
             "audio_provenance": sha256_file(root / media["audio_provenance"]),
+            "runtime_music": sha256_file(
+                root / media["runtime_music_manifest"]
+            ),
+            "runtime_ambience_neighborhood": sha256_file(
+                root / media["runtime_ambience_neighborhood"]
+            ),
+            "runtime_ambience_mercantile": sha256_file(
+                root / media["runtime_ambience_mercantile"]
+            ),
+            "runtime_ambience_civic": sha256_file(
+                root / media["runtime_ambience_civic"]
+            ),
+            "runtime_ambience_uncanny": sha256_file(
+                root / media["runtime_ambience_uncanny"]
+            ),
             "graphics": sha256_file(root / media["graphics_manifest"]),
             "cinematics": sha256_file(root / media["cinematic_index"]),
         },

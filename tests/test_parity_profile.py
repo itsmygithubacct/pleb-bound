@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 76, "PARTIAL": 5, "MISSING": 6},
+            {"DONE": 77, "PARTIAL": 5, "MISSING": 5},
         )
-        self.assertEqual(first["evidence_links"], 694)
+        self.assertEqual(first["evidence_links"], 710)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -203,6 +203,30 @@ class ParityProfileTests(unittest.TestCase):
             "src/input.h",
             "src/main.c",
             "src/render.c",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, requirement["evidence"])
+
+    def test_audio_runtime_is_closed_with_blocking_evidence(self) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        requirement = requirements["PB-PROD-005"]
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "assets/audio/runtime/showcase/manifest.json",
+            "assets/audio/runtime/ambience/neighborhood/manifest.json",
+            "src/audio.c",
+            "src/game.h",
+            "src/main.c",
+            "src/profile.c",
+            "tools/postprocess_music_loops.py",
+            "tools/validate_runtime_audio.py",
+            "packaging/release-artifacts.json",
+            "tests/test_release_artifacts.py",
             "docs/STATE_MODEL.md",
             "README.md",
             "Makefile",

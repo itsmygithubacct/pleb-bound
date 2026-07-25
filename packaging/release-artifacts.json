@@ -5,12 +5,17 @@
     "executable": "usr/bin/pleb-bound",
     "executable_format": "elf",
     "fixed_mtime": 1767225600,
-    "regular_files": 130,
-    "directories": 28
+    "regular_files": 147,
+    "directories": 35
   },
   "media": {
     "audio_manifest": "assets/audio/core/suburban/manifest.json",
     "audio_provenance": "assets/audio/source-provenance.json",
+    "runtime_music_manifest": "assets/audio/runtime/showcase/manifest.json",
+    "runtime_ambience_neighborhood": "assets/audio/runtime/ambience/neighborhood/manifest.json",
+    "runtime_ambience_mercantile": "assets/audio/runtime/ambience/mercantile/manifest.json",
+    "runtime_ambience_civic": "assets/audio/runtime/ambience/civic/manifest.json",
+    "runtime_ambience_uncanny": "assets/audio/runtime/ambience/uncanny/manifest.json",
     "graphics_manifest": "assets/graphics/manifest.json",
     "cinematic_index": "assets/graphics/cinematics/index.json"
   },
@@ -42,6 +47,26 @@
     {
       "source": "assets/audio/source-provenance.json",
       "installed": "usr/share/pleb-bound/audio/source-provenance.json"
+    },
+    {
+      "source": "assets/audio/runtime/showcase/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/runtime/showcase/manifest.json"
+    },
+    {
+      "source": "assets/audio/runtime/ambience/neighborhood/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/runtime/ambience/neighborhood/manifest.json"
+    },
+    {
+      "source": "assets/audio/runtime/ambience/mercantile/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/runtime/ambience/mercantile/manifest.json"
+    },
+    {
+      "source": "assets/audio/runtime/ambience/civic/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/runtime/ambience/civic/manifest.json"
+    },
+    {
+      "source": "assets/audio/runtime/ambience/uncanny/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/runtime/ambience/uncanny/manifest.json"
     },
     {
       "source": "assets/graphics/README.md",

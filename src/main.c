@@ -45,6 +45,8 @@ _Static_assert(GAME_EXPECTED_SIDE_STORY_REPLAY_CRC != 0u,
                "side-story-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC != 0u,
                "save-slot-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_AUDIO_REPLAY_CRC != 0u,
+               "audio-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -54,44 +56,10 @@ _Static_assert(PLEB_INPUT_EXPECTED_REPLAY_CRC != 0u,
 _Static_assert(PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC != 0u,
                "accessibility-replay golden must be nonzero");
 
-static game_audio_cue event_cue(game_event event)
+static void play_event(game_audio *audio, const game_state *game,
+                       game_event event)
 {
-    switch (event) {
-    case GAME_EVENT_ENCOUNTER: return GAME_AUDIO_ENCOUNTER;
-    case GAME_EVENT_SAVE: return GAME_AUDIO_SAVE;
-    case GAME_EVENT_CANCEL: return GAME_AUDIO_CANCEL;
-    case GAME_EVENT_ERROR: return GAME_AUDIO_ERROR;
-    case GAME_EVENT_DIALOGUE: return GAME_AUDIO_DIALOGUE;
-    case GAME_EVENT_ITEM: return GAME_AUDIO_ITEM;
-    case GAME_EVENT_EQUIP: return GAME_AUDIO_EQUIP;
-    case GAME_EVENT_HEAL: return GAME_AUDIO_HEAL;
-    case GAME_EVENT_STATUS: return GAME_AUDIO_STATUS;
-    case GAME_EVENT_LEVEL: return GAME_AUDIO_LEVEL;
-    case GAME_EVENT_PSI: return GAME_AUDIO_PSI;
-    case GAME_EVENT_HIT: return GAME_AUDIO_HIT;
-    case GAME_EVENT_CRITICAL: return GAME_AUDIO_CRITICAL;
-    case GAME_EVENT_VICTORY: return GAME_AUDIO_VICTORY;
-    case GAME_EVENT_DOOR: return GAME_AUDIO_DOOR;
-    case GAME_EVENT_PHONE: return GAME_AUDIO_PHONE;
-    case GAME_EVENT_PARTY: return GAME_AUDIO_PARTY;
-    case GAME_EVENT_STRANGE: return GAME_AUDIO_STRANGE;
-    case GAME_EVENT_MISS: return GAME_AUDIO_MISS;
-    case GAME_EVENT_NOTICE: return GAME_AUDIO_NOTICE;
-    case GAME_EVENT_PARTY_ADVANTAGE: return GAME_AUDIO_PARTY_ADVANTAGE;
-    case GAME_EVENT_ENEMY_ADVANTAGE: return GAME_AUDIO_ENEMY_ADVANTAGE;
-    case GAME_EVENT_ENEMY_JOIN: return GAME_AUDIO_ENEMY_JOIN;
-    case GAME_EVENT_INSTANT_VICTORY:
-        return GAME_AUDIO_INSTANT_VICTORY;
-    case GAME_EVENT_NONE:
-    case GAME_EVENT_CONFIRM:
-        return GAME_AUDIO_CONFIRM;
-    }
-    return GAME_AUDIO_CONFIRM;
-}
-
-static void play_event(game_audio *audio, game_event event)
-{
-    if (event != GAME_EVENT_NONE) game_audio_play(audio, event_cue(event));
+    if (event != GAME_EVENT_NONE) game_audio_notify(audio, game, event);
 }
 
 static bool init_state_store(kilixstate_store *store, const char *base)
@@ -1340,8 +1308,34 @@ static int audio_test(void)
         (void)fprintf(stderr, "FAIL: offline PCM mixer integration\n");
         return EXIT_FAILURE;
     }
-    (void)printf("PASS audio game=%s mixer=offline semantic-cues=%zu\n",
-                 GAME_PROFILE.id, loaded_cues);
+    (void)printf(
+        "PASS audio game=%s mixer=offline semantic-cues=%zu "
+        "music-scenes=%d ambience-loops=%d\n",
+        GAME_PROFILE.id, loaded_cues, PLEB_AUDIO_SCENE_COUNT,
+        PLEB_AUDIO_AMBIENCE_COUNT);
+    return EXIT_SUCCESS;
+}
+
+static int audio_replay_test(void)
+{
+    pleb_audio_replay_report report;
+    char error[256];
+    if (!game_audio_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(stderr, "FAIL audio-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS audio-replay states=%08x scenes=%08x ambience=%08x "
+        "buses=%08x transitions=%08x loops=%08x duck=%08x "
+        "fades=%08x settings=%08x state-changes=%d scene-changes=%d "
+        "ambience-changes=%d events=%d updates=%d hash=%08x\n",
+        report.state_mask, report.scene_mask, report.ambience_mask,
+        report.bus_mask, report.transition_mask, report.loop_mask,
+        report.duck_mask, report.fade_mask, report.settings_mask,
+        report.state_transitions, report.scene_transitions,
+        report.ambience_transitions, report.events, report.updates,
+        report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -1997,13 +1991,17 @@ static void apply_input_route(const pleb_input_route *route,
     pleb_accessibility_apply(
         &input->accessibility, game, audio);
     if (result == GAME_EVENT_PHONE) {
-        play_event(audio, result);
+        play_event(audio, game, result);
         result = saves_ready ?
             game_save_system_save_active(saves, game) :
             GAME_EVENT_ERROR;
         if (saves_ready) copy_save_status(game, saves);
     }
-    play_event(audio, result);
+    play_event(audio, game, result);
+    game_audio_sync(
+        audio, game,
+        input->overlay_page != PLEB_INPUT_OVERLAY_CLOSED ||
+        (saves_ready && !game_save_system_is_playing(saves)));
 }
 
 static void handle_input_event(pleb_input_system *input,
@@ -2018,7 +2016,7 @@ static void handle_input_event(pleb_input_system *input,
         input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED &&
         pleb_accessibility_reveal_text(
             &input->accessibility, game)) {
-        play_event(audio, GAME_EVENT_CONFIRM);
+        play_event(audio, game, GAME_EVENT_CONFIRM);
         return;
     }
     if (pleb_input_route_event(input, event, &route))
@@ -2065,6 +2063,9 @@ static int run_interactive(void)
     (void)game_audio_init(&audio, true);
     pleb_accessibility_apply(
         &input.accessibility, &game, &audio);
+    game_audio_sync(
+        &audio, &game,
+        saves_ready && !game_save_system_is_playing(&saves));
     kittyts_session_init(&terminal_session);
     kittyts_options_init(&terminal_options);
     terminal_options.framebuffer.min_width = 640;
@@ -2157,6 +2158,11 @@ static int run_interactive(void)
                 pleb_accessibility_step_text(
                     &input.accessibility, &game);
             }
+            game_audio_sync(
+                &audio, &game,
+                input.overlay_page != PLEB_INPUT_OVERLAY_CLOSED ||
+                (saves_ready &&
+                 !game_save_system_is_playing(&saves)));
             game_audio_update(
                 &audio, (float)kilix_game_clock_step_seconds(&clock));
         }
@@ -2203,7 +2209,7 @@ static void usage(const char *program)
         "--save-test DIR | --slot-replay-test DIR | "
         "--input-replay-test DIR | "
         "--accessibility-replay-test DIR | "
-        "--fixture-test DIR | --audio-test | "
+        "--fixture-test DIR | --audio-test | --audio-replay-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
         "--field-replay-test | "
@@ -2243,6 +2249,8 @@ int main(int argc, char **argv)
         return fixture_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--audio-test") == 0)
         return audio_test();
+    if (argc == 2 && strcmp(argv[1], "--audio-replay-test") == 0)
+        return audio_replay_test();
     if (argc == 2 && strcmp(argv[1], "--graphics-test") == 0)
         return graphics_test();
     if (argc == 2 && strcmp(argv[1], "--rolling-hp-replay-test") == 0)
