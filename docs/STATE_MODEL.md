@@ -595,7 +595,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `f20ccf4c`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `f9fbc08b`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -606,6 +606,67 @@ with a world return, while preserving the current action token, targets,
 battle state, and persistent practice mask. Decoding initializes every family
 to tier one, and encoding the restored state reproduces the same v17 bytes. No
 save-version change is required.
+
+## Cross-system balance and Bond policy
+
+The balance gate compares all four members at levels 1, 5, 9, and 20. Every
+pair has a distinct eight-stat vector at every sampled level. Mo owns the
+largest HP pool plus the strongest Defense and Nerve anchors; Dot owns the
+largest PP pool plus the strongest Speed and Intellect anchors; Beryl owns the
+strongest Resistance anchor; Pip develops the strongest late-game Offense
+while keeping balanced Speed and Nerve. The restricted Forecast Cap, eight
+owner-specific abilities per member, and distinct field effects—recall,
+revival, travel, and Beryl's recovery/cure pair—separately prove equipment,
+ability, and field-role asymmetry.
+
+PP and goods retain explicit opportunity costs. Auto uses a healing good for a
+MORTAL target before paid recovery, permits emergency PSI to cross its four-PP
+reserve, and otherwise falls back to a legal zero-PP role technique. At level
+one the authored recovery bands are Hero Sandwich 40, Rolling Patch I 36,
+Pocket Bread 28, and Cover 15. Pip's paid attack and Dot's paid Mood power
+likewise exceed their tier-one free effects, while the free techniques retain
+their distinct defense, scan, condition, group, and nonlethal utility. Fizzy
+Juice restores 18 PP, Smelling Socks cures without restoring HP, and the
+Courtesy Beeper remains present after its reusable role effect.
+
+The rescue matrix enters MORTAL through direct damage and round-end Nauseous,
+then checks healing goods, healing PSI, Cover, displayed-HP roll-up, unattended
+unconsciousness, and Last Stand after the window closes. Condition interactions
+also lock Inspired's Accuracy/Evasion/Resistance boost and one-action expiry,
+Bright Spell's refusal to overwrite an adverse condition, affordable Auto
+cure versus zero-PP fallback, and Raincoat protection against field damage plus
+Chilled.
+
+HP defeat and surrender award the same base cash and XP. A peaceful resolution
+adds one Bond to every joined member below the visible cap of 10; its result
+message names both the cause and cap. An authored companion scene adds two to
+its named member and reports the resulting value out of 10. Bosses have no
+blanket surrender lock: their authored PSI immunity is evaluated normally, so
+the Moon principal rejects Mood and sleep PSI while Talk and non-PSI role
+pressure remain legal. Either forceful or peaceful scripted victory advances
+the same campaign object.
+
+Three actual start-to-ending route fixtures bound Bond without repeated
+encounter farming:
+
+| Style | Optional companion scenes | Peaceful bosses | Final P/M/D/B Bond |
+|---|---:|---:|---:|
+| Direct | 0 | 0 | `0/2/2/0` |
+| Social | 4 | 1 | `3/5/5/3` |
+| De-escalating | 4 | 2 | `4/6/6/4` |
+
+The direct route proves Bond is not a campaign gate. The de-escalating route
+reaches all four tier-three role Bond requirements through finite authored
+content. Bond 10 cannot increase further. Its documented mechanical effects
+remain Speed, Accuracy, Evasion, Resistance, critical chance, PSI reliability,
+Talk range, ability and role unlocks, and Beryl's repair progress.
+
+The deterministic balance replay checks coverage mask `000003ff`, all 12 role
+bits, all three route bits, 34 identity samples, 10 resource samples, four
+goods, five rescue boundaries, five Mood samples, six condition interactions,
+12 role-boundary effects, 30 Bond samples, and three complete route samples.
+Its checked hash is `e63d69b0`. These rules derive from existing campaign
+fields, so this balance milestone requires no save-version change.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
 and perfect critical vectors, equipment Accuracy, enemy Evasion, and derived

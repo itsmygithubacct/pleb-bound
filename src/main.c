@@ -28,6 +28,8 @@ _Static_assert(GAME_EXPECTED_CONDITION_REPLAY_CRC != 0u,
                "condition-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_ROLE_REPLAY_CRC != 0u,
                "role-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_BALANCE_REPLAY_CRC != 0u,
+               "balance-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -1175,6 +1177,30 @@ static int role_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int balance_replay_test(void)
+{
+    pleb_balance_replay_report report;
+    char error[320];
+    if (!game_balance_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL balance-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS balance-replay coverage=%08x roles=%08x routes=%08x "
+        "identity=%d resources=%d goods=%d rescues=%d mood=%d "
+        "conditions=%d role-samples=%d bonds=%d route-samples=%d "
+        "hash=%08x\n",
+        report.coverage_mask, report.role_mask, report.route_mask,
+        report.identity_samples, report.resource_samples,
+        report.goods_samples, report.rescue_samples,
+        report.mood_samples, report.condition_samples,
+        report.role_samples, report.bond_samples,
+        report.route_samples, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void set_status(game_state *game, const char *prefix,
                        kilixstate_result result)
 {
@@ -1408,6 +1434,7 @@ static void usage(const char *program)
         "--power-replay-test | "
         "--condition-replay-test | "
         "--role-replay-test | "
+        "--balance-replay-test | "
         "--fixture-dump | "
         "--version]\n",
         program);
@@ -1445,6 +1472,8 @@ int main(int argc, char **argv)
         return condition_replay_test();
     if (argc == 2 && strcmp(argv[1], "--role-replay-test") == 0)
         return role_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--balance-replay-test") == 0)
+        return balance_replay_test();
     if (argc == 2 && strcmp(argv[1], "--fixture-dump") == 0)
         return fixture_dump();
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {

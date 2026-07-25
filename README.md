@@ -161,8 +161,12 @@ schema or scripting runtime.
   a PP reserve, recognizes emergency healing, surrender opportunities, and
   useful attack-class defenses, and stops without consuming a turn when X or a
   manual selection is pressed.
-- HP and Mood are separate victory routes. Peaceful victories improve companion
-  bonds and can unlock their strongest PSI.
+- HP and Mood are separate victory routes with the same base cash/XP policy.
+  A peaceful resolution raises every joined member's Bond by one below the
+  visible cap of 10; authored companion scenes raise the named member by two.
+  Bosses use authored Mood/sleep immunities rather than a blanket social lock:
+  the Moon principal rejects Mood PSI but can still be reached through Talk or
+  a member's non-PSI role technique.
 - Every core member has an original three-technique role family. Pip develops
   Curveball into group and nonlethal Mood pressure; Mo develops Cover into
   party shielding and revival; Dot develops Forecast into group sleep and
@@ -175,6 +179,14 @@ schema or scripting runtime.
   formation screen shows each command as New or Practiced. Temporary guests
   assist automatically and remain outside core XP, equipment, and command
   ownership.
+- The checked balance matrix keeps consumable, PP, and zero-PP choices
+  distinct. At level one, the Hero Sandwich, Mo's Rolling Patch, Pocket Bread,
+  and Cover occupy descending recovery bands; emergency healing may cross
+  Auto's four-PP reserve, while ordinary offense and support preserve it.
+  Three start-to-ending styles—direct, social, and de-escalating—reach Bond
+  bands `0/2/2/0`, `3/5/5/3`, and `4/6/6/4` through authored scenes and boss
+  outcomes, without repeated encounter farming. The last band reaches every
+  tier-three role Bond gate.
 - Scripted dialogue drives gifts, purchases, lodging, companion scenes, doors,
   phone saves, strange events, bosses, chapter gates, jokes, and the campaign
   ending.
@@ -281,7 +293,12 @@ boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
 dedicated role-family replay covering all 12 techniques, four owners and
 families, 36 unlock boundaries, 13 target samples, 12 effect fixtures, 38
 controller steps, three invalidation cases, three Auto choices, and exact
-transient-menu save normalization; and a 151-operation inventory replay
+transient-menu save normalization; a dedicated balance replay covering 34
+same-level identity/field-utility samples, 10 PP/resource choices, all four
+recovery goods, five rolling-rescue boundaries, five HP/Mood and boss-policy
+samples, six condition interactions, all 12 role techniques at their authored
+unlock boundaries, 30 Bond samples, and three start-to-ending play styles; and
+a 151-operation inventory replay
 covering all four members,
 capacity pressure, every goods verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once

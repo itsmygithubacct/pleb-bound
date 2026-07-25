@@ -52,7 +52,8 @@
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x45549321)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x99cbbf07)
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x2f2215b3)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xf20ccf4c)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xf9fbc08b)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xe63d69b0)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xd8c09bee)
 #define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xfcd3d9c7)
 
@@ -631,6 +632,22 @@ typedef struct pleb_role_replay_report {
     int roundtrips;
 } pleb_role_replay_report;
 
+typedef struct pleb_balance_replay_report {
+    uint32_t coverage_mask;
+    uint32_t role_mask;
+    uint32_t route_mask;
+    uint32_t hash;
+    int identity_samples;
+    int resource_samples;
+    int goods_samples;
+    int rescue_samples;
+    int mood_samples;
+    int condition_samples;
+    int role_samples;
+    int bond_samples;
+    int route_samples;
+} pleb_balance_replay_report;
+
 #define GAME_REPLAY_ROLE_CATALOG UINT32_C(1)
 #define GAME_REPLAY_ROLE_UNLOCKS UINT32_C(2)
 #define GAME_REPLAY_ROLE_TARGETS UINT32_C(4)
@@ -642,6 +659,18 @@ typedef struct pleb_role_replay_report {
 #define GAME_REPLAY_ROLE_SAVE UINT32_C(256)
 #define GAME_REPLAY_ROLE_UI UINT32_C(512)
 #define GAME_REPLAY_ROLE_ALL UINT32_C(1023)
+
+#define GAME_REPLAY_BALANCE_IDENTITY UINT32_C(1)
+#define GAME_REPLAY_BALANCE_RESOURCE UINT32_C(2)
+#define GAME_REPLAY_BALANCE_GOODS UINT32_C(4)
+#define GAME_REPLAY_BALANCE_RESCUE UINT32_C(8)
+#define GAME_REPLAY_BALANCE_MOOD UINT32_C(16)
+#define GAME_REPLAY_BALANCE_CONDITION UINT32_C(32)
+#define GAME_REPLAY_BALANCE_ROLE UINT32_C(64)
+#define GAME_REPLAY_BALANCE_BOND UINT32_C(128)
+#define GAME_REPLAY_BALANCE_ROUTE UINT32_C(256)
+#define GAME_REPLAY_BALANCE_UI UINT32_C(512)
+#define GAME_REPLAY_BALANCE_ALL UINT32_C(1023)
 
 typedef struct game_audio {
     kilix_game_audio runtime;
@@ -769,6 +798,9 @@ bool game_condition_replay_test(
     char *error, size_t error_size);
 bool game_role_replay_test(
     pleb_role_replay_report *report,
+    char *error, size_t error_size);
+bool game_balance_replay_test(
+    pleb_balance_replay_report *report,
     char *error, size_t error_size);
 
 size_t game_save_encode(const game_state *game,

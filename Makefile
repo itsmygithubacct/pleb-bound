@@ -95,7 +95,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-fixtures test-long test-content \
+test: $(BIN) test-headless test-battle test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -132,6 +132,9 @@ test-condition: $(BIN)
 
 test-role: $(BIN)
 	./$(BIN) --role-replay-test
+
+test-balance: $(BIN)
+	./$(BIN) --balance-replay-test
 
 test-fixtures: $(BIN)
 	./$(BIN) --fixture-test tests/fixtures

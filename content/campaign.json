@@ -26,7 +26,7 @@
       "name": "PIP",
       "role": "BASEBALL KID",
       "command": "CURVEBALL",
-      "field_trait": "Steady offense and nerve; the safest rolling-HP rescue window.",
+      "field_trait": "Balanced offense, speed, and nerve; reliable under rolling-HP pressure.",
       "hp_base": 50,
       "hp_per_vitality": 4,
       "pp_base": 4,
