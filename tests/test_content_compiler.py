@@ -29,6 +29,12 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
         self.assertIn("const pleb_field_enemy_def PLEB_FIELD_ENEMIES[]", first)
+        self.assertIn(
+            "const pleb_movement_mode_def PLEB_MOVEMENT_MODES[]", first
+        )
+        self.assertIn(
+            "const size_t PLEB_MOVEMENT_MODE_DATA_COUNT = 3u", first
+        )
         self.assertIn("const pleb_hazard_def PLEB_HAZARDS[]", first)
         self.assertIn("const size_t PLEB_HAZARD_COUNT = 3u", first)
         self.assertIn('.join_family = "neighborhood"', first)
@@ -68,6 +74,63 @@ class CampaignCompilerTests(unittest.TestCase):
         data = deepcopy(self.data)
         data["areas"][1]["start"] = [5, 9]
         with self.assertRaisesRegex(ValueError, "start must identify open floor"):
+            COMPILER.validate(data)
+
+    def test_rejects_blocked_travel_destination(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["destination"] = [0, 0]
+        with self.assertRaisesRegex(
+            ValueError, "destination must identify open floor"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_field_enemy_on_travel_destination(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["destination"] = [17, 3]
+        with self.assertRaisesRegex(ValueError, "position is reserved"):
+            COMPILER.validate(data)
+
+    def test_rejects_missing_movement_mode(self) -> None:
+        data = deepcopy(self.data)
+        data["movement_modes"].pop()
+        with self.assertRaisesRegex(
+            ValueError, "exactly 3 movement modes"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_reordered_movement_kinds(self) -> None:
+        data = deepcopy(self.data)
+        data["movement_modes"][0], data["movement_modes"][1] = (
+            data["movement_modes"][1],
+            data["movement_modes"][0],
+        )
+        with self.assertRaisesRegex(
+            ValueError, "preserve walk, mount, travel order"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_slow_mount(self) -> None:
+        data = deepcopy(self.data)
+        data["movement_modes"][1]["steps_per_input"] = 1
+        with self.assertRaisesRegex(ValueError, "mount metadata"):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_movement_item(self) -> None:
+        data = deepcopy(self.data)
+        data["movement_modes"][1]["required_item"] = "missing_pass"
+        with self.assertRaisesRegex(ValueError, "required_item is unknown"):
+            COMPILER.validate(data)
+
+    def test_rejects_non_key_movement_item(self) -> None:
+        data = deepcopy(self.data)
+        data["movement_modes"][1]["required_item"] = "hero_sandwich"
+        with self.assertRaisesRegex(ValueError, "must be a key item"):
+            COMPILER.validate(data)
+
+    def test_rejects_invalid_movement_area(self) -> None:
+        data = deepcopy(self.data)
+        data["movement_modes"][1]["areas"] = [999]
+        with self.assertRaisesRegex(ValueError, "areas is invalid"):
             COMPILER.validate(data)
 
     def test_rejects_negative_story_gate(self) -> None:

@@ -46,6 +46,7 @@ REGISTRY_KEYS = {
     "milestones",
     "services",
     "destinations",
+    "movement_modes",
     "field_enemies",
     "hazards",
     "cinematics",
@@ -105,6 +106,10 @@ def validate_registry(registry: object, campaign: object,
         campaign.get("areas"), "campaign areas"
     ):
         fail("destination stable ids do not match campaign area ids")
+    if registry["movement_modes"] != id_list(
+        campaign.get("movement_modes"), "campaign movement modes"
+    ):
+        fail("movement-mode stable ids do not match campaign mode ids")
     if registry["field_enemies"] != id_list(
         campaign.get("field_enemies"), "campaign field enemies"
     ):

@@ -50,6 +50,13 @@ const pleb_field_enemy_def *pleb_field_enemy(int index)
            &PLEB_FIELD_ENEMIES[index] : NULL;
 }
 
+const pleb_movement_mode_def *pleb_movement_mode_definition(int index)
+{
+    return index >= 0 &&
+           (size_t)index < PLEB_MOVEMENT_MODE_DATA_COUNT ?
+           &PLEB_MOVEMENT_MODES[index] : NULL;
+}
+
 const pleb_hazard_def *pleb_hazard_for_tile(char tile)
 {
     size_t index;
@@ -128,6 +135,7 @@ bool pleb_content_validate(char *error, size_t error_size)
         PLEB_PSI_COUNT < 16u || PLEB_ENEMY_COUNT < 8u ||
         PLEB_GROUP_COUNT < 6u || PLEB_FIELD_ENEMY_COUNT < 7u ||
         PLEB_FIELD_ENEMY_COUNT > PLEB_FIELD_ENEMY_SLOTS ||
+        PLEB_MOVEMENT_MODE_DATA_COUNT != PLEB_MOVEMENT_MODE_COUNT ||
         PLEB_HAZARD_COUNT < 3u ||
         PLEB_OBJECT_COUNT < 12u)
         message = "compiled campaign is incomplete";
@@ -140,6 +148,15 @@ bool pleb_content_validate(char *error, size_t error_size)
         if (!message && (area->encounter_group_count < 0 ||
                          area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
             message = "compiled encounter table is invalid";
+        if (!message &&
+            (area->destination_x < 0 ||
+             area->destination_x >= GAME_WORLD_COLUMNS ||
+             area->destination_y < 0 ||
+             area->destination_y >= GAME_WORLD_ROWS ||
+             area->tiles[area->destination_y][area->destination_x] != '.' ||
+             area->destination_unlock_stage < 0 ||
+             area->destination_unlock_stage > 20))
+            message = "compiled destination metadata is invalid";
     }
     for (index = 0u; !message && index < PLEB_ITEM_COUNT; ++index) {
         const pleb_item_def *item = &PLEB_ITEMS[index];
@@ -153,6 +170,46 @@ bool pleb_content_validate(char *error, size_t error_size)
             (item->condition_immunities &
              ~valid_condition_immunities) != 0u)
             message = "compiled equipment combat metadata is invalid";
+    }
+    for (index = 0u;
+         !message && index < PLEB_MOVEMENT_MODE_DATA_COUNT;
+         ++index) {
+        const pleb_movement_mode_def *mode = &PLEB_MOVEMENT_MODES[index];
+        const pleb_item_def *required = pleb_item(mode->required_item);
+        uint32_t valid_area_mask = UINT32_C(0);
+        size_t area_index;
+        for (area_index = 0u; area_index < PLEB_AREA_COUNT; ++area_index)
+            valid_area_mask |=
+                UINT32_C(1) << (unsigned int)area_index;
+        if (!mode->id || !mode->name ||
+            mode->kind != (pleb_movement_kind)index ||
+            mode->kind < PLEB_MOVEMENT_KIND_WALK ||
+            mode->kind >= PLEB_MOVEMENT_KIND_COUNT ||
+            mode->steps_per_input < 0 ||
+            mode->steps_per_input > 3 ||
+            mode->required_stage < 0 ||
+            mode->required_stage > 20 ||
+            mode->required_item < -1 ||
+            (mode->area_mask & ~valid_area_mask) != UINT32_C(0) ||
+            mode->area_mask == UINT32_C(0))
+            message = "compiled movement mode is invalid";
+        else if (mode->kind == PLEB_MOVEMENT_KIND_WALK &&
+                 (mode->steps_per_input != 1 ||
+                  mode->required_stage != 0 ||
+                  mode->required_item != -1 ||
+                  mode->area_mask != valid_area_mask))
+            message = "compiled walking mode is invalid";
+        else if (mode->kind == PLEB_MOVEMENT_KIND_MOUNT &&
+                 (mode->steps_per_input < 2 ||
+                  mode->required_stage < 1 ||
+                  !required || required->kind != PLEB_ITEM_KEY))
+            message = "compiled mount mode is invalid";
+        else if (mode->kind == PLEB_MOVEMENT_KIND_TRAVEL &&
+                 (mode->steps_per_input != 0 ||
+                  mode->required_stage < 1 ||
+                  !required || required->kind != PLEB_ITEM_KEY ||
+                  mode->area_mask != valid_area_mask))
+            message = "compiled travel mode is invalid";
     }
     for (index = 0u; !message && index < PLEB_HAZARD_COUNT; ++index) {
         const pleb_hazard_def *hazard = &PLEB_HAZARDS[index];

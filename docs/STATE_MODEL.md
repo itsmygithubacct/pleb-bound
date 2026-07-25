@@ -3,8 +3,8 @@
 This document fixes the runtime rules that must remain stable while the compact
 campaign grows. `content/stable_ids.json` is the canonical registry for party,
 ability, goods, condition, milestone, service, destination, field-enemy,
-hazard, and cinematic IDs. IDs may gain new records, but a shipped ID cannot be
-silently renamed or reused for a different meaning.
+hazard, movement-mode, and cinematic IDs. IDs may gain new records, but a
+shipped ID cannot be silently renamed or reused for a different meaning.
 
 ## Rolling HP timing
 
@@ -87,6 +87,41 @@ position, rolling HP targets, guest HP, conditions, equipment, inventory, and
 the follower train. The field replay checks six activations covering damage,
 both protection modes, rotated control, walking cure, encounter behavior,
 exact save/load, and the one-HP floor.
+
+## Movement and destination policy
+
+Movement modes are authored in stable order. Walking always resolves one field
+cell and is the canonical fallback. The borrowed Parcel Scooter is a temporary
+mount available only after its configured story stage, with its key pass, on
+its configured area mask, and while Pip is conscious and free of disruptive
+conditions. Each direction resolves two complete ordinary field steps rather
+than skipping across cells. A blocked second cell leaves the party on the first
+safe cell and dismounts. Hazards, enemy contact, notice, scripted interactions,
+doors, and any other nonordinary result also dismount before control resumes.
+
+Every area authors one literal open-floor destination and a discovery stage.
+The compiler proves each cell reachable and treats it, along with starts and
+door landings, as reserved from field-enemy homes and movement; an authored
+destination may intentionally reuse an already safe start or door landing. A
+destination becomes known only when the party visits its area at or after the
+authored stage. The Moon-Token Fold requires its late-game stage and key token,
+lists only known destinations, and never exposes an unknown name.
+
+An active `NOTICE` or `CHASE` field actor in the current area interrupts the
+fold. Eligibility and interruption are checked both when the menu opens and
+again when travel is confirmed, so a threat that appears while choosing cannot
+move the party. Successful travel uses the same checked relocation operation as
+doors and defeat recovery: it validates the landing, clears the mount, regroups
+all core and guest follower slots, starts a transition, and increments the
+event serial.
+
+Version-13 saves preserve the active walk/mount state, known-destination mask,
+and selected known destination. Earlier layouts migrate to walking, infer
+destinations unlocked by their story stage plus their current area, and select
+that current area. The field replay covers authored eligibility, two-cell
+resolution, collision, manual and automatic dismount, visit-only discovery,
+unknown-destination filtering, whole-party landing, setup and confirmation
+interruptions, exact menu/mount save-load, and corrupt movement metadata.
 
 ## Field encounter policy
 
@@ -372,7 +407,7 @@ full-shield status prevention, miss preservation, and two-hit PSI splitting.
 
 ## Save policy
 
-Version 12 is a canonical 1024-byte little-endian payload. It stores the full
+Version 13 is a canonical 1024-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -381,7 +416,9 @@ standard-attack pose, cinematic selection, and the four-member role-practice
 mask. It also stores every field actor's position, facing, behavior state,
 wait/cooldown timers, active field-encounter source and participant mask, and
 the exact composite cash/XP reward budget. The five ordered follower slots add
-their current cells and facing. In-progress battle state additionally stores
+their current cells and facing. Movement state adds the active walk/mount mode,
+known-destination mask, and selected known destination. In-progress battle
+state additionally stores
 deterministic action tokens and scores, the current cursor, opening advantage,
 repeated run attempts, persistent Auto state, physical and ability shield
 strength/lifetime, counter strength/charges, reflection charges, and the last
@@ -390,7 +427,7 @@ partially written encodings are rejected.
 
 Accuracy, Evasion, Resistance, condition immunities, attack hit count,
 variance, and dispel are authored or derived values, not mutable campaign
-state. Adding them therefore does not change the version-12 payload or any
+state. Adding them therefore does not change the version-13 payload or any
 legacy migration.
 
 The decoder dispatches only exact known layouts:
@@ -407,6 +444,7 @@ The decoder dispatches only exact known layouts:
 - v10: 1024-byte campaign state with visible field-enemy state
 - v11: 1024-byte campaign state with joined-source masks and composite rewards
 - v12: 1024-byte campaign state with an ordered follower train
+- v13: 1024-byte campaign state with movement mode and destination discovery
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -415,6 +453,8 @@ actor at its authored home, converts its optional single source index into a
 one-bit participant mask, and reconstructs the base group reward budget.
 V1 through v11 initialize the new follower slots in one safe group at the
 restored player cell; v12 alone restores an in-progress train.
+V1 through v12 initialize movement to walking, infer known destinations from
+the restored story stage plus current area, and select that area.
 If a legacy player already occupies a newly authored home, only that actor
 starts with a one-step deferred respawn and remains deferred until its home is
 clear. If the legacy story has passed
@@ -429,14 +469,16 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v11
-preserve their role-practice mask. Each v1-v11 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v12
+preserve their role-practice mask. Each v1-v12 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
 selections, unsafe cash or inventory values, inconsistent dialogue/battle/
 cinematic states, nonzero padding, and malformed guest state. A failed load
-does not replace the caller's live game state.
+does not replace the caller's live game state. It also rejects an ineligible
+active mount, an empty or out-of-range discovery mask, an unknown selected
+destination, and a travel menu whose token, threat, or return state is invalid.
 
 Standard-attack presentation uses a canonical inactive state of zero remaining
 ticks and actor/target `-1`. An active pose lasts at most 12 fixed updates and

@@ -15,7 +15,7 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 12u
+#define GAME_SAVE_VERSION 13u
 #define GAME_SAVE_BYTES 1024u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define PLEB_PARTY_COUNT 4
@@ -37,10 +37,10 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x75698e73)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xcd0b801a)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x809762b3)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x6fa76411)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe9ebd142)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x6d9130a9)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xee5c829d)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -48,7 +48,8 @@ typedef enum game_mode {
     GAME_MODE_DIALOGUE = 2,
     GAME_MODE_INVENTORY = 3,
     GAME_MODE_COMPLETE = 4,
-    GAME_MODE_FORMATION = 5
+    GAME_MODE_FORMATION = 5,
+    GAME_MODE_TRAVEL = 6
 } game_mode;
 
 typedef enum game_player_facing {
@@ -57,6 +58,20 @@ typedef enum game_player_facing {
     GAME_PLAYER_RIGHT = 2,
     GAME_PLAYER_UP = 3
 } game_player_facing;
+
+typedef enum pleb_movement_kind {
+    PLEB_MOVEMENT_KIND_WALK = 0,
+    PLEB_MOVEMENT_KIND_MOUNT,
+    PLEB_MOVEMENT_KIND_TRAVEL,
+    PLEB_MOVEMENT_KIND_COUNT
+} pleb_movement_kind;
+
+typedef enum pleb_movement_mode {
+    PLEB_MOVEMENT_WALK = 0,
+    PLEB_MOVEMENT_PARCEL_SCOOTER,
+    PLEB_MOVEMENT_MOON_TOKEN_FOLD,
+    PLEB_MOVEMENT_MODE_COUNT
+} pleb_movement_mode;
 
 typedef enum game_event {
     GAME_EVENT_NONE = 0,
@@ -298,6 +313,9 @@ typedef struct game_state {
     uint32_t steps;
     uint32_t tick;
     game_player_facing player_facing;
+    pleb_movement_mode movement_mode;
+    uint32_t known_destinations;
+    int selected_destination;
     uint32_t walk_ticks;
     uint32_t walk_phase;
     uint32_t rng;
@@ -386,6 +404,7 @@ typedef struct pleb_field_replay_report {
     uint32_t instant_mask;
     uint32_t follower_mask;
     uint32_t hazard_mask;
+    uint32_t movement_mask;
     uint32_t hash;
     int contacts;
     int joins;
@@ -393,6 +412,7 @@ typedef struct pleb_field_replay_report {
     int follower_steps;
     int follower_transitions;
     int hazard_activations;
+    int travels;
     int respawns;
     int safety_samples;
 } pleb_field_replay_report;
@@ -418,6 +438,7 @@ const char *game_vital_state_name(pleb_vital_state state);
 const char *game_encounter_advantage_name(pleb_encounter_advantage advantage);
 const char *game_field_enemy_mode_name(pleb_field_enemy_mode mode);
 const char *game_formation_name(pleb_formation_row row);
+const char *game_movement_mode_name(pleb_movement_mode mode);
 const char *game_area_name(const game_state *game);
 const char *game_selected_psi_name(const game_state *game);
 pleb_vital_state game_member_vital_state(const game_state *game,
@@ -436,6 +457,7 @@ bool game_field_enemies_can_join(const game_state *game, int source_index,
 bool game_field_instant_victory_eligible(
     const game_state *game, int field_index,
     pleb_encounter_advantage advantage);
+bool game_destination_known(const game_state *game, int destination);
 
 void game_init(game_state *game);
 void game_update(game_state *game);
@@ -454,6 +476,9 @@ game_event game_target_next(game_state *game, int direction);
 game_event game_cycle_psi(game_state *game, int direction);
 game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
+game_event game_toggle_movement_mode(game_state *game);
+game_event game_toggle_travel(game_state *game);
+game_event game_travel_move(game_state *game, int direction);
 game_event game_toggle_formation(game_state *game);
 game_event game_formation_move(game_state *game, int dx, int dy);
 game_event game_toggle_accessibility(game_state *game, int option);

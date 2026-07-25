@@ -82,6 +82,9 @@ typedef struct pleb_area_def {
     const char *tiles[GAME_WORLD_ROWS];
     int start_x;
     int start_y;
+    int destination_x;
+    int destination_y;
+    int destination_unlock_stage;
     int encounter_stride;
     int encounter_groups[PLEB_MAX_AREA_GROUPS];
     int encounter_group_count;
@@ -169,6 +172,16 @@ typedef struct pleb_field_enemy_def {
     int respawn_steps;
 } pleb_field_enemy_def;
 
+typedef struct pleb_movement_mode_def {
+    const char *id;
+    const char *name;
+    pleb_movement_kind kind;
+    int steps_per_input;
+    int required_stage;
+    int required_item;
+    uint32_t area_mask;
+} pleb_movement_mode_def;
+
 typedef struct pleb_hazard_def {
     const char *id;
     const char *name;
@@ -215,6 +228,8 @@ extern const pleb_group_def PLEB_GROUPS[];
 extern const size_t PLEB_GROUP_COUNT;
 extern const pleb_field_enemy_def PLEB_FIELD_ENEMIES[];
 extern const size_t PLEB_FIELD_ENEMY_COUNT;
+extern const pleb_movement_mode_def PLEB_MOVEMENT_MODES[];
+extern const size_t PLEB_MOVEMENT_MODE_DATA_COUNT;
 extern const pleb_hazard_def PLEB_HAZARDS[];
 extern const size_t PLEB_HAZARD_COUNT;
 extern const pleb_object_def PLEB_OBJECTS[];
@@ -227,6 +242,7 @@ const pleb_psi_def *pleb_psi(int index);
 const pleb_enemy_def *pleb_enemy(int index);
 const pleb_group_def *pleb_group(int index);
 const pleb_field_enemy_def *pleb_field_enemy(int index);
+const pleb_movement_mode_def *pleb_movement_mode_definition(int index);
 const pleb_hazard_def *pleb_hazard_for_tile(char tile);
 const pleb_object_def *pleb_object(int index);
 int pleb_object_near(int area, int x, int y);

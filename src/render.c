@@ -581,6 +581,27 @@ static void draw_world_party_member(
             game->walk_ticks > 0u, game->walk_phase);
     world_party_foot(
         grid, layout, follower->x, follower->y, &foot_x, &foot_y);
+    if (member == PLEB_ROLE_KID &&
+        game->movement_mode == PLEB_MOVEMENT_PARCEL_SCOOTER) {
+        ki_td_soft_fill_circle(
+            renderer, view, foot_x - 5.0f, foot_y + 0.5f,
+            2.0f, palette->background, 1.0f);
+        ki_td_soft_fill_circle(
+            renderer, view, foot_x + 5.0f, foot_y + 0.5f,
+            2.0f, palette->background, 1.0f);
+        ki_td_soft_line(
+            renderer, view, foot_x - 5.0f, foot_y - 0.5f,
+            foot_x + 4.0f, foot_y - 0.5f,
+            2.0f, palette->accent, 1.0f);
+        ki_td_soft_line(
+            renderer, view, foot_x + 2.0f, foot_y - 0.5f,
+            foot_x + 4.0f, foot_y - 7.0f,
+            1.5f, palette->accent, 1.0f);
+        ki_td_soft_line(
+            renderer, view, foot_x + 2.0f, foot_y - 7.0f,
+            foot_x + 6.0f, foot_y - 7.0f,
+            1.5f, palette->text, 1.0f);
+    }
     ki_td_soft_fill_ellipse(
         renderer, view, foot_x, foot_y, 6.0f, 2.0f,
         UINT32_C(0x160c10), 0.48f);
@@ -1150,6 +1171,63 @@ static void draw_formation(ki_td_soft_renderer *renderer,
             label, palette->text, 1);
 }
 
+static void draw_travel(ki_td_soft_renderer *renderer,
+                        const ki_td_view *view, const game_state *game,
+                        const game_graphics *graphics,
+                        const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    kilix_ui_style style =
+        game_ui_style(palette, palette->panel, palette->accent);
+    char label[96];
+    int known = 0;
+    int slot = 0;
+    size_t index;
+    style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
+    kilix_ui_draw_panel(renderer, view, (ki_td_rect){18, 34, 284, 128},
+                        &style, NULL);
+    (void)draw_atlas_cell(renderer, view, graphics,
+                          GAME_GRAPHICS_INTERFACE, 0, 4,
+                          20.0f, 36.0f, 280, 124,
+                          game->high_contrast ? 0.12f : 0.24f);
+    text_at(canvas, view, 78.0f, 39.0f,
+            "MOON-TOKEN DESTINATION FOLD", palette->accent, 2);
+    text_at(canvas, view, 34.0f, 55.0f,
+            "ONLY VISITED LANDINGS ARE LISTED", palette->text, 1);
+    for (index = 0u; index < PLEB_AREA_COUNT; ++index) {
+        const pleb_area_def *area;
+        float y;
+        uint32_t border;
+        if (!game_destination_known(game, (int)index)) continue;
+        area = pleb_area((int)index);
+        if (!area) continue;
+        y = 68.0f + (float)slot * 19.0f;
+        border = (int)index == game->selected_destination ?
+                 palette->accent : palette->wall;
+        ki_td_soft_fill_rect(renderer, view, 34.0f, y - 2.0f,
+                             252.0f, 17.0f, border, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, 36.0f, y,
+                             248.0f, 13.0f, palette->background, 0.96f);
+        (void)snprintf(
+            label, sizeof label, "%c %s%s",
+            (int)index == game->selected_destination ? '>' : ' ',
+            area->name,
+            (int)index == game->area ? " // HERE" : "");
+        text_at(
+            canvas, view, 43.0f, y + 2.0f, label,
+            (int)index == game->selected_destination ?
+            palette->accent : palette->text, 1);
+        known++;
+        slot++;
+    }
+    (void)snprintf(
+        label, sizeof label,
+        "%d/%zu DESTINATIONS KNOWN // SAFE PARTY LANDING",
+        known, PLEB_AREA_COUNT);
+    text_at(canvas, view, 34.0f, 148.0f,
+            label, palette->text, 1);
+}
+
 static int dialogue_portrait_column(const game_state *game)
 {
     const pleb_object_def *object;
@@ -1373,6 +1451,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         draw_inventory(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_FORMATION)
         draw_formation(renderer, &ui_view, game, graphics, &palette);
+    else if (game->mode == GAME_MODE_TRAVEL)
+        draw_travel(renderer, &ui_view, game, graphics, &palette);
     else if (game->mode == GAME_MODE_COMPLETE)
         draw_complete(renderer, &ui_view, graphics, &palette);
 
@@ -1442,18 +1522,20 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     if (game->guest.active)
         (void)snprintf(guest_status, sizeof guest_status, "  GUEST %d/%d",
                        game->guest.hp, game->guest.max_hp);
-    (void)snprintf(status, sizeof status, "BONDS%s%s%s%s%s  %s%s%s",
+    (void)snprintf(status, sizeof status,
+                   "BONDS%s%s%s%s%s  %s%s%s  MODE %.24s",
                    bond_status[0], bond_status[1],
                    bond_status[2], bond_status[3], guest_status,
                    game->reduced_motion ? "RM " : "",
                    game->high_contrast ? "HC " : "",
-                   game->timing_assist ? "TA" : "");
+                   game->timing_assist ? "TA" : "",
+                   game_movement_mode_name(game->movement_mode));
     if (game->mode != GAME_MODE_DIALOGUE &&
         game->mode != GAME_MODE_ENCOUNTER)
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "WASD MOVE ENTER ACT 1 SWING I ITEMS F FORM B BATTLE F2-F4 ACCESS",
+                "WASD MOVE ENTER ACT M SCOOT T TRAVEL I ITEMS F FORM 1 SWING",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ENCOUNTER) {
         if (!game->auto_battle &&
@@ -1482,6 +1564,10 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     else if (game->mode == GAME_MODE_FORMATION)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
                 "UD MEMBER LR ROW ENTER SWAP F OR ESC CLOSE F5 SAVE",
+                palette.text, 1);
+    else if (game->mode == GAME_MODE_TRAVEL)
+        text_at(canvas, &ui_view, 22.0f, 211.0f,
+                "UD DESTINATION ENTER FOLD T OR ESC CLOSE F5 SAVE",
                 palette.text, 1);
     else
         text_at(canvas, &ui_view, 22.0f, 211.0f,

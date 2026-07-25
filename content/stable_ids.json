@@ -71,6 +71,11 @@
     "civic_mall",
     "moon_basement"
   ],
+  "movement_modes": [
+    "walk",
+    "parcel_scooter",
+    "moon_token_fold"
+  ],
   "field_enemies": [
     "maple_meter",
     "maple_pigeons",

@@ -6,6 +6,8 @@
       "name": "Maple Loop",
       "location": "A street where every mailbox knows your name",
       "start": [2, 3],
+      "destination": [2, 3],
+      "destination_unlock_stage": 0,
       "encounter_stride": 0,
       "encounter_groups": [0, 1],
       "map": [
@@ -28,6 +30,8 @@
       "name": "Questionable Corner Mart",
       "location": "A shop whose sale signs have legal counsel",
       "start": [2, 9],
+      "destination": [2, 9],
+      "destination_unlock_stage": 1,
       "encounter_stride": 0,
       "encounter_groups": [],
       "map": [
@@ -50,6 +54,8 @@
       "name": "Civic Mall Annex",
       "location": "Proud home of one store and eleven corridors",
       "start": [2, 9],
+      "destination": [2, 9],
+      "destination_unlock_stage": 2,
       "encounter_stride": 0,
       "encounter_groups": [2, 3, 4],
       "map": [
@@ -72,6 +78,8 @@
       "name": "Moon Basement",
       "location": "The part of the moon zoned for laundry",
       "start": [2, 9],
+      "destination": [2, 9],
+      "destination_unlock_stage": 4,
       "encounter_stride": 0,
       "encounter_groups": [3, 4],
       "map": [
@@ -90,6 +98,11 @@
       ]
     }
   ],
+  "movement_modes": [
+    {"id": "walk", "name": "Walk", "kind": "walk", "steps_per_input": 1, "required_stage": 0, "areas": [0, 1, 2, 3]},
+    {"id": "parcel_scooter", "name": "Borrowed Parcel Scooter", "kind": "mount", "steps_per_input": 2, "required_stage": 2, "required_item": "bus_pass", "areas": [0]},
+    {"id": "moon_token_fold", "name": "Moon-Token Fold", "kind": "travel", "steps_per_input": 0, "required_stage": 4, "required_item": "moon_token", "areas": [0, 1, 2, 3]}
+  ],
   "hazards": [
     {"id": "freezer_runoff", "name": "Freezer Runoff", "tile": "!", "effect": "damage", "power": 6, "protection_item": "raincoat"},
     {"id": "coupon_carousel", "name": "Coupon Carousel", "tile": "?", "effect": "condition", "condition": "dizzy", "protection_item": "moon_token"},
@@ -102,8 +115,8 @@
     {"id": "bent_bat", "name": "Bent Bat", "description": "Power +6, Accuracy +7. The bend keeps the sweet spot honest.", "kind": "weapon", "price": 18, "power": 6, "accuracy": 7},
     {"id": "raincoat", "name": "Raincoat", "description": "Defense +4, Evasion +2, Resist +10; blocks BLUE and freezer runoff.", "kind": "body", "price": 20, "defense": 4, "evasion": 2, "resistance": 10, "condition_immunities": ["blue"]},
     {"id": "friendship_pin", "name": "Friendship Pin", "description": "Power/Defense +1, Accuracy +2, Evasion +3, Resist +8; blocks HOMESICK.", "kind": "charm", "price": 24, "power": 1, "defense": 1, "accuracy": 2, "evasion": 3, "resistance": 8, "condition_immunities": ["homesick"]},
-    {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Expired here, valid somewhere increasingly lunar.", "kind": "key", "price": 0},
-    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Lunar legal tender that steadies coupon carousels.", "kind": "key", "price": 0}
+    {"id": "bus_pass", "name": "Expired Bus Pass", "description": "Unlocks the borrowed Parcel Scooter on Maple Loop.", "kind": "key", "price": 0},
+    {"id": "moon_token", "name": "Moon Laundry Token", "description": "Steadies coupon carousels and folds late-game travel routes.", "kind": "key", "price": 0}
   ],
   "psi": [
     {"id": "pulse_a", "name": "PK Pulse Alpha", "description": "A focused suburban psychic thump.", "owner": 0, "unlock_level": 1, "unlock_bond": 0, "cost": 5, "power": 17, "accuracy": 86, "effect": "damage", "target": "one_enemy"},

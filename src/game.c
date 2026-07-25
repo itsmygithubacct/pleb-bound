@@ -44,9 +44,12 @@
 #define GAME_V11_BYTES GAME_SAVE_BYTES
 #define GAME_V11_USED_BYTES (GAME_V10_USED_BYTES + 3u * 4u)
 #define GAME_FOLLOWER_FIELDS_PER_SLOT 3u
+#define GAME_V12_VERSION UINT32_C(12)
 #define GAME_V12_USED_BYTES \
     (GAME_V11_USED_BYTES + \
      PLEB_FOLLOWER_SLOTS * GAME_FOLLOWER_FIELDS_PER_SLOT * 4u)
+#define GAME_V13_VERSION UINT32_C(13)
+#define GAME_V13_USED_BYTES (GAME_V12_USED_BYTES + 3u * 4u)
 #define GAME_FIELD_CELL_COUNT \
     ((size_t)GAME_WORLD_COLUMNS * (size_t)GAME_WORLD_ROWS)
 #define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
@@ -113,7 +116,19 @@
 #define GAME_REPLAY_HAZARD_ENCOUNTER UINT32_C(16)
 #define GAME_REPLAY_HAZARD_SAFETY UINT32_C(32)
 #define GAME_REPLAY_HAZARD_SAVE UINT32_C(64)
+#define GAME_REPLAY_MOVEMENT_ELIGIBILITY UINT32_C(1)
+#define GAME_REPLAY_MOVEMENT_FAST_STEP UINT32_C(2)
+#define GAME_REPLAY_MOVEMENT_COLLISION UINT32_C(4)
+#define GAME_REPLAY_MOVEMENT_DISMOUNT UINT32_C(8)
+#define GAME_REPLAY_MOVEMENT_DISCOVERY UINT32_C(16)
+#define GAME_REPLAY_MOVEMENT_TRAVEL UINT32_C(32)
+#define GAME_REPLAY_MOVEMENT_INTERRUPT UINT32_C(64)
+#define GAME_REPLAY_MOVEMENT_SAVE UINT32_C(128)
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
+
+_Static_assert(
+    (uint32_t)GAME_SAVE_VERSION == GAME_V13_VERSION,
+    "current save version must match the v13 codec");
 
 static const char *const PARTY_NAMES[PLEB_PARTY_COUNT] = {
     "PIP", "MO", "DOT", "BERYL"
@@ -429,6 +444,22 @@ const char *game_formation_name(pleb_formation_row row)
     return "?";
 }
 
+const char *game_movement_mode_name(pleb_movement_mode mode)
+{
+    const pleb_movement_mode_def *definition =
+        pleb_movement_mode_definition((int)mode);
+    return definition ? definition->name : "?";
+}
+
+bool game_destination_known(const game_state *game, int destination)
+{
+    return game && destination >= 0 &&
+           (size_t)destination < PLEB_AREA_COUNT &&
+           destination < 32 &&
+           (game->known_destinations &
+            (UINT32_C(1) << (unsigned int)destination)) != UINT32_C(0);
+}
+
 pleb_vital_state game_member_vital_state(const game_state *game,
                                          int party_index)
 {
@@ -670,6 +701,55 @@ static const pleb_hazard_def *field_hazard_at(
     return pleb_hazard_for_tile(area->tiles[y][x]);
 }
 
+static uint32_t destination_mask_all(void)
+{
+    uint32_t mask = UINT32_C(0);
+    size_t index;
+    for (index = 0u; index < PLEB_AREA_COUNT && index < 32u; ++index)
+        mask |= UINT32_C(1) << (unsigned int)index;
+    return mask;
+}
+
+static void discover_current_destination(game_state *game)
+{
+    const pleb_area_def *area;
+    uint32_t bit;
+    if (!game || game->area < 0 || game->area >= 32) return;
+    area = pleb_area(game->area);
+    if (!area || game->story_stage < area->destination_unlock_stage)
+        return;
+    bit = UINT32_C(1) << (unsigned int)game->area;
+    game->known_destinations |= bit;
+    if (!game_destination_known(game, game->selected_destination))
+        game->selected_destination = game->area;
+}
+
+static bool movement_mode_eligible(
+    const game_state *game, pleb_movement_mode mode)
+{
+    const pleb_movement_mode_def *definition =
+        pleb_movement_mode_definition((int)mode);
+    if (!game || !definition || game->area < 0 || game->area >= 32 ||
+        game->story_stage < definition->required_stage ||
+        (definition->area_mask &
+         (UINT32_C(1) << (unsigned int)game->area)) == UINT32_C(0) ||
+        (definition->required_item >= 0 &&
+         game->inventory[definition->required_item] <= 0))
+        return false;
+    if (definition->kind == PLEB_MOVEMENT_KIND_MOUNT &&
+        (game_member_vital_state(game, PLEB_ROLE_KID) != PLEB_VITAL_READY ||
+         (game->party[PLEB_ROLE_KID].condition != PLEB_CONDITION_NONE &&
+          game->party[PLEB_ROLE_KID].condition !=
+              PLEB_CONDITION_INSPIRED)))
+        return false;
+    return true;
+}
+
+static void dismount_party(game_state *game)
+{
+    if (game) game->movement_mode = PLEB_MOVEMENT_WALK;
+}
+
 static int field_distance(int left_x, int left_y, int right_x, int right_y);
 
 static bool follower_slot_active(const game_state *game, int slot)
@@ -709,7 +789,9 @@ static bool relocate_party(game_state *game, int area_index, int x, int y)
     game->area = area_index;
     game->player_x = x;
     game->player_y = y;
+    dismount_party(game);
     rejoin_followers(game);
+    discover_current_destination(game);
     return true;
 }
 
@@ -856,6 +938,7 @@ static bool field_cell_reserved(int area_index, int x, int y)
     size_t index;
     if (!area) return true;
     if (area->start_x == x && area->start_y == y) return true;
+    if (area->destination_x == x && area->destination_y == y) return true;
     for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
         if (object->area == area_index &&
@@ -2000,6 +2083,7 @@ static void apply_script_completion(game_state *game)
     const pleb_object_def *object = pleb_object(game->scripted_battle_object);
     if (!object) return;
     (void)apply_story_progress(game, object);
+    discover_current_destination(game);
     game->scripted_battle_object = -1;
 }
 
@@ -2807,6 +2891,7 @@ void game_init(game_state *game)
     game->active_member = 0;
     game->selected_party = 0;
     game->selected_item = 0;
+    game->selected_destination = 0;
     game->encounter_group = -1;
     game->dialogue_object = -1;
     game->cinematic_index = -1;
@@ -2833,6 +2918,7 @@ void game_init(game_state *game)
         game->selected_psi[index] = pleb_psi_for_member(index, 0);
         refresh_member_psi(game, index);
     }
+    discover_current_destination(game);
     set_message(game, "Find Beryl. The neighborhood mailboxes are organizing.");
 }
 
@@ -2926,6 +3012,7 @@ static game_event begin_composite_group(
     game->battle_round = 1;
     game->timing_grade = 0;
     game->active_member = first_conscious(game);
+    dismount_party(game);
     game->mode = GAME_MODE_ENCOUNTER;
     clear_battle_order(game);
     clear_battle_defenses(game);
@@ -3145,7 +3232,7 @@ static game_event apply_field_hazard(
     return GAME_EVENT_NONE;
 }
 
-game_event game_move(game_state *game, int dx, int dy)
+static game_event move_one_field_cell(game_state *game, int dx, int dy)
 {
     const pleb_area_def *area;
     const pleb_hazard_def *hazard;
@@ -3223,6 +3310,50 @@ game_event game_move(game_state *game, int dx, int dy)
         return game_begin_encounter(game);
     return hazard_event != GAME_EVENT_NONE ?
            hazard_event : GAME_EVENT_CONFIRM;
+}
+
+game_event game_move(game_state *game, int dx, int dy)
+{
+    const pleb_movement_mode_def *mode;
+    game_event result = GAME_EVENT_NONE;
+    bool mounted;
+    int step_count;
+    int step;
+    if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    mode = pleb_movement_mode_definition((int)game->movement_mode);
+    mounted = mode && mode->kind == PLEB_MOVEMENT_KIND_MOUNT;
+    if (!mode || !movement_mode_eligible(game, game->movement_mode)) {
+        dismount_party(game);
+        mode = pleb_movement_mode_definition(PLEB_MOVEMENT_WALK);
+        mounted = false;
+    }
+    step_count = mounted ? mode->steps_per_input : 1;
+    for (step = 0; step < step_count; ++step) {
+        result = move_one_field_cell(game, dx, dy);
+        if (result == GAME_EVENT_ERROR) {
+            if (mounted) {
+                dismount_party(game);
+                set_message(
+                    game,
+                    "The Parcel Scooter meets architecture and safely dismounts.");
+            }
+            return result;
+        }
+        if (mounted &&
+            (game->mode != GAME_MODE_WORLD ||
+             field_hazard_at(
+                 game->area, game->player_x, game->player_y) ||
+             result != GAME_EVENT_CONFIRM)) {
+            dismount_party(game);
+            return result;
+        }
+    }
+    if (mounted)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "Parcel Scooter // %d checked cells // step %u.",
+            step_count, game->steps);
+    return result;
 }
 
 static bool begin_actor_turn(game_state *game, int actor_index)
@@ -4280,6 +4411,7 @@ static game_event resolve_object(game_state *game, int object_index)
         set_message(game, "The story state rejected an invalid transition.");
         return GAME_EVENT_ERROR;
     }
+    discover_current_destination(game);
     if (object->join_actor >= 0) {
         if (!game_party_join(game, object->join_actor)) {
             game->object_flags = previous_object_flags;
@@ -4377,6 +4509,199 @@ static game_event set_selected_formation(game_state *game,
     return GAME_EVENT_PARTY;
 }
 
+static bool travel_is_interrupted(const game_state *game)
+{
+    size_t index;
+    if (!game) return true;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        if (definition->area == game->area &&
+            field_enemy_active(field) &&
+            (field->mode == PLEB_FIELD_NOTICE ||
+             field->mode == PLEB_FIELD_CHASE))
+            return true;
+    }
+    return false;
+}
+
+static int next_known_destination(
+    const game_state *game, int current, int direction)
+{
+    int offset;
+    int count = (int)PLEB_AREA_COUNT;
+    if (!game || count <= 0) return -1;
+    for (offset = 1; offset <= count; ++offset) {
+        int candidate =
+            (current + (direction >= 0 ? offset : -offset)) % count;
+        if (candidate < 0) candidate += count;
+        if (game_destination_known(game, candidate))
+            return candidate;
+    }
+    return -1;
+}
+
+game_event game_toggle_movement_mode(game_state *game)
+{
+    const pleb_movement_mode_def *mount =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_PARCEL_SCOOTER);
+    const pleb_item_def *item;
+    if (!game || game->mode != GAME_MODE_WORLD || !mount ||
+        mount->kind != PLEB_MOVEMENT_KIND_MOUNT)
+        return GAME_EVENT_NONE;
+    if (game->movement_mode == PLEB_MOVEMENT_PARCEL_SCOOTER) {
+        dismount_party(game);
+        set_message(game, "The borrowed Parcel Scooter is parked safely.");
+        return GAME_EVENT_CANCEL;
+    }
+    item = pleb_item(mount->required_item);
+    if (!movement_mode_eligible(
+            game, PLEB_MOVEMENT_PARCEL_SCOOTER)) {
+        if (game->story_stage < mount->required_stage)
+            set_message(game, "The Parcel Scooter is not available yet.");
+        else if (mount->required_item < 0 ||
+                 game->inventory[mount->required_item] <= 0)
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s is required to borrow the Parcel Scooter.",
+                item ? item->name : "A valid pass");
+        else if (game->area < 0 || game->area >= 32 ||
+                 (mount->area_mask &
+                  (UINT32_C(1) <<
+                   (unsigned int)game->area)) == UINT32_C(0))
+            set_message(
+                game, "The Parcel Scooter is only parked on Maple Loop.");
+        else
+            set_message(
+                game,
+                "Pip must be steady and ready before borrowing the scooter.");
+        return GAME_EVENT_ERROR;
+    }
+    game->movement_mode = PLEB_MOVEMENT_PARCEL_SCOOTER;
+    game->walk_ticks = 0u;
+    game->walk_phase = 0u;
+    set_message(
+        game,
+        "Parcel Scooter mounted: each direction checks up to two cells.");
+    return GAME_EVENT_CONFIRM;
+}
+
+game_event game_toggle_travel(game_state *game)
+{
+    const pleb_movement_mode_def *travel =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_MOON_TOKEN_FOLD);
+    const pleb_item_def *item;
+    int selected;
+    if (!game || !travel || travel->kind != PLEB_MOVEMENT_KIND_TRAVEL)
+        return GAME_EVENT_NONE;
+    if (game->mode == GAME_MODE_TRAVEL) {
+        game->mode = GAME_MODE_WORLD;
+        game->return_mode = GAME_MODE_WORLD;
+        set_message(game, "The destination fold closes without moving.");
+        return GAME_EVENT_CANCEL;
+    }
+    if (game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
+    item = pleb_item(travel->required_item);
+    if (!movement_mode_eligible(
+            game, PLEB_MOVEMENT_MOON_TOKEN_FOLD)) {
+        if (game->story_stage < travel->required_stage)
+            set_message(game, "The destination fold remains late-game paperwork.");
+        else if (travel->required_item < 0 ||
+                 game->inventory[travel->required_item] <= 0)
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "%s is required to fold a destination.",
+                item ? item->name : "A lunar token");
+        else
+            set_message(game, "The destination fold cannot open from here.");
+        return GAME_EVENT_ERROR;
+    }
+    if (travel_is_interrupted(game)) {
+        set_message(
+            game,
+            "An alerted field enemy interrupts the destination signal.");
+        return GAME_EVENT_NOTICE;
+    }
+    discover_current_destination(game);
+    selected = game_destination_known(game, game->selected_destination) ?
+        game->selected_destination :
+        next_known_destination(game, game->area, 1);
+    if (selected < 0) {
+        set_message(game, "No visited destination answers the fold.");
+        return GAME_EVENT_ERROR;
+    }
+    dismount_party(game);
+    game->selected_destination = selected;
+    game->return_mode = GAME_MODE_WORLD;
+    game->mode = GAME_MODE_TRAVEL;
+    set_message(
+        game,
+        "Choose a visited destination. Unknown places stay folded away.");
+    return GAME_EVENT_CONFIRM;
+}
+
+game_event game_travel_move(game_state *game, int direction)
+{
+    int next;
+    if (!game || game->mode != GAME_MODE_TRAVEL || direction == 0)
+        return GAME_EVENT_NONE;
+    next = next_known_destination(
+        game, game->selected_destination, direction);
+    if (next < 0) return GAME_EVENT_ERROR;
+    game->selected_destination = next;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "Destination selected: %s.",
+        PLEB_AREAS[next].name);
+    return GAME_EVENT_CONFIRM;
+}
+
+static game_event confirm_travel(game_state *game)
+{
+    const pleb_area_def *destination;
+    const pleb_movement_mode_def *travel =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_MOON_TOKEN_FOLD);
+    if (!game || game->mode != GAME_MODE_TRAVEL || !travel ||
+        !game_destination_known(game, game->selected_destination))
+        return GAME_EVENT_ERROR;
+    if (!movement_mode_eligible(
+            game, PLEB_MOVEMENT_MOON_TOKEN_FOLD) ||
+        travel_is_interrupted(game)) {
+        game->mode = GAME_MODE_WORLD;
+        game->return_mode = GAME_MODE_WORLD;
+        set_message(
+            game,
+            "The destination signal is interrupted; everyone stays put.");
+        return GAME_EVENT_NOTICE;
+    }
+    destination = pleb_area(game->selected_destination);
+    if (!destination) return GAME_EVENT_ERROR;
+    if (game->area == game->selected_destination &&
+        game->player_x == destination->destination_x &&
+        game->player_y == destination->destination_y) {
+        set_message(game, "The party is already standing at that destination.");
+        return GAME_EVENT_ERROR;
+    }
+    if (!relocate_party(
+            game, game->selected_destination,
+            destination->destination_x,
+            destination->destination_y)) {
+        game->mode = GAME_MODE_WORLD;
+        game->return_mode = GAME_MODE_WORLD;
+        set_message(game, "The selected landing point is no longer safe.");
+        return GAME_EVENT_ERROR;
+    }
+    game->mode = GAME_MODE_WORLD;
+    game->return_mode = GAME_MODE_WORLD;
+    game->transition_ticks = game->reduced_motion ? 0 : 12;
+    game->event_serial++;
+    (void)snprintf(
+        game->message, sizeof game->message,
+        "Moon-Token Fold lands the whole party at %s.",
+        destination->name);
+    return GAME_EVENT_DOOR;
+}
+
 game_event game_action(game_state *game)
 {
     const pleb_object_def *object;
@@ -4392,6 +4717,8 @@ game_event game_action(game_state *game)
             game, game->formation[game->selected_party] ==
                   PLEB_FORMATION_FRONT ?
                   PLEB_FORMATION_BACK : PLEB_FORMATION_FRONT);
+    if (game->mode == GAME_MODE_TRAVEL)
+        return confirm_travel(game);
     if (game->mode == GAME_MODE_COMPLETE) {
         const game_cinematic_def *cinematic;
         if (game->cinematic_index + 1 >= GAME_CINEMATIC_COUNT) {
@@ -4434,6 +4761,7 @@ game_event game_action(game_state *game)
     game->dialogue_object = object_index;
     game->dialogue_line = 0;
     game->return_mode = GAME_MODE_WORLD;
+    dismount_party(game);
     game->mode = GAME_MODE_DIALOGUE;
     set_message(game, object->dialogue[0]);
     return GAME_EVENT_DIALOGUE;
@@ -4648,6 +4976,8 @@ game_event game_back(game_state *game)
         return game_toggle_inventory(game);
     if (game->mode == GAME_MODE_FORMATION)
         return game_toggle_formation(game);
+    if (game->mode == GAME_MODE_TRAVEL)
+        return game_toggle_travel(game);
     if (game->mode == GAME_MODE_COMPLETE && game->cinematic_index >= 0) {
         game->cinematic_index = -1;
         set_message(game, "THE END? The mailboxes have filed an appeal.");
@@ -4677,6 +5007,10 @@ void game_autopilot(game_state *game)
     }
     if (game->mode == GAME_MODE_FORMATION) {
         (void)game_toggle_formation(game);
+        return;
+    }
+    if (game->mode == GAME_MODE_TRAVEL) {
+        (void)game_toggle_travel(game);
         return;
     }
     if (game->mode == GAME_MODE_ENCOUNTER) {
@@ -4884,6 +5218,20 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                       ~PLEB_ROLE_TUTORIAL_ALL) != 0u ||
                      (game->joined_mask & UINT32_C(1)) == 0u))
         message = "campaign progression is invalid";
+    if (!message &&
+        (game->movement_mode < PLEB_MOVEMENT_WALK ||
+         game->movement_mode > PLEB_MOVEMENT_PARCEL_SCOOTER ||
+         (game->known_destinations & ~destination_mask_all()) !=
+             UINT32_C(0) ||
+         game->known_destinations == UINT32_C(0) ||
+         game->selected_destination < 0 ||
+         (size_t)game->selected_destination >= PLEB_AREA_COUNT ||
+         !game_destination_known(game, game->selected_destination)))
+        message = "movement or destination state is invalid";
+    if (!message &&
+        game->movement_mode != PLEB_MOVEMENT_WALK &&
+        !movement_mode_eligible(game, game->movement_mode))
+        message = "active movement mode is no longer eligible";
     if (!message && !follower_train_valid(game))
         message = "party follower train is invalid";
     for (index = 0; !message && index < PLEB_FIELD_ENEMY_SLOTS; ++index) {
@@ -5027,8 +5375,15 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
         message = "temporary guest state is invalid";
     if (!message && !party_conscious(game)) message = "the party is unconscious";
     if (!message && (game->mode < GAME_MODE_WORLD ||
-                     game->mode > GAME_MODE_FORMATION))
+                     game->mode > GAME_MODE_TRAVEL))
         message = "game mode is invalid";
+    if (!message && game->mode == GAME_MODE_TRAVEL &&
+        (game->return_mode != GAME_MODE_WORLD ||
+         game->movement_mode != PLEB_MOVEMENT_WALK ||
+         !movement_mode_eligible(
+             game, PLEB_MOVEMENT_MOON_TOKEN_FOLD) ||
+         travel_is_interrupted(game)))
+        message = "travel selection state is invalid";
     if (!message &&
         (game->last_battle_outcome < PLEB_BATTLE_OUTCOME_NONE ||
          game->last_battle_outcome >= PLEB_BATTLE_OUTCOME_COUNT ||
@@ -5366,7 +5721,10 @@ size_t game_save_encode(const game_state *game,
         write_int(payload, &offset, follower->y);
         write_int(payload, &offset, (int)follower->facing);
     }
-    return offset == GAME_V12_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    write_int(payload, &offset, (int)game->movement_mode);
+    write_field(payload, &offset, game->known_destinations);
+    write_int(payload, &offset, game->selected_destination);
+    return offset == GAME_V13_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -5412,6 +5770,27 @@ static void migrate_encounter_reward_defaults(game_state *restored)
     restored->encounter_xp_reward = group->xp;
 }
 
+static void migrate_movement_defaults(game_state *restored)
+{
+    size_t index;
+    if (!restored) return;
+    restored->movement_mode = PLEB_MOVEMENT_WALK;
+    restored->known_destinations = UINT32_C(0);
+    for (index = 0u; index < PLEB_AREA_COUNT && index < 32u; ++index)
+        if (PLEB_AREAS[index].destination_unlock_stage <=
+            restored->story_stage)
+            restored->known_destinations |=
+                UINT32_C(1) << (unsigned int)index;
+    if (restored->area >= 0 && restored->area < 32 &&
+        (size_t)restored->area < PLEB_AREA_COUNT)
+        restored->known_destinations |=
+            UINT32_C(1) << (unsigned int)restored->area;
+    restored->selected_destination =
+        restored->area >= 0 &&
+        (size_t)restored->area < PLEB_AREA_COUNT ?
+        restored->area : 0;
+}
+
 static bool decode_legacy(game_state *game, const uint8_t *payload,
                           size_t payload_size)
 {
@@ -5444,8 +5823,9 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     migrate_action_order(&restored);
     migrate_encounter_reward_defaults(&restored);
     rejoin_followers(&restored);
+    migrate_movement_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 12.");
+    set_message(&restored, "Version-1 save migrated into campaign version 13.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -5534,8 +5914,9 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     migrate_action_order(&restored);
     migrate_encounter_reward_defaults(&restored);
     rejoin_followers(&restored);
+    migrate_movement_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 12.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 13.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -5662,6 +6043,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     migrate_action_order(&restored);
     migrate_encounter_reward_defaults(&restored);
     rejoin_followers(&restored);
+    migrate_movement_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
     if (offset > GAME_V3_BYTES) return false;
     for (padding = offset; padding < GAME_V3_BYTES; ++padding)
@@ -5693,7 +6075,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                           bool has_tutorial_metadata,
                           bool has_field_metadata,
                           bool has_join_metadata,
-                          bool has_follower_metadata)
+                          bool has_follower_metadata,
+                          bool has_movement_metadata)
 {
     game_state restored;
     size_t offset = 8u;
@@ -5737,6 +6120,10 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         (restored.mode < GAME_MODE_WORLD ||
          restored.mode > GAME_MODE_COMPLETE ||
          restored.return_mode < GAME_MODE_WORLD ||
+         restored.return_mode > GAME_MODE_COMPLETE))
+        return false;
+    if (!has_movement_metadata &&
+        (restored.mode > GAME_MODE_FORMATION ||
          restored.return_mode > GAME_MODE_COMPLETE))
         return false;
     if (!read_u32(payload, payload_size, &offset, &restored.joined_mask) ||
@@ -5953,10 +6340,22 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
     } else {
         rejoin_followers(&restored);
     }
+    if (has_movement_metadata) {
+        if (!read_int(payload, payload_size, &offset, &value) ||
+            !read_u32(payload, payload_size, &offset,
+                      &restored.known_destinations) ||
+            !read_int(payload, payload_size, &offset,
+                      &restored.selected_destination))
+            return false;
+        restored.movement_mode = (pleb_movement_mode)value;
+    } else {
+        migrate_movement_defaults(&restored);
+    }
     restored.quit = false;
     if (!has_field_metadata)
         defer_legacy_field_spawn_conflicts(&restored);
-    if (offset != (has_follower_metadata ? GAME_V12_USED_BYTES :
+    if (offset != (has_movement_metadata ? GAME_V13_USED_BYTES :
+                   has_follower_metadata ? GAME_V12_USED_BYTES :
                    has_join_metadata ? GAME_V11_USED_BYTES :
                    has_field_metadata ? GAME_V10_USED_BYTES :
                    has_tutorial_metadata ? GAME_V9_USED_BYTES :
@@ -5977,8 +6376,14 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         push_battle_log(&restored);
     } else if (restored.mode == GAME_MODE_COMPLETE) {
         set_message(&restored, "THE END? The mailboxes have filed an appeal.");
+    } else if (restored.mode == GAME_MODE_TRAVEL) {
+        set_message(
+            &restored,
+            "Destination Fold restored with the selected route intact.");
     } else {
         set_message(&restored,
+                    has_movement_metadata ?
+                    "Campaign version 13 restored with movement and travel." :
                     has_follower_metadata ?
                     "Campaign version 12 restored with a safe party train." :
                     has_join_metadata ?
@@ -6007,7 +6412,7 @@ static bool decode_v4(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V4_VERSION, GAME_V4_BYTES,
                          false, false, false, false, false, false, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v5(game_state *game, const uint8_t *payload,
@@ -6016,7 +6421,7 @@ static bool decode_v5(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V5_VERSION, GAME_V9_BYTES,
                          true, false, false, false, false, false, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v6(game_state *game, const uint8_t *payload,
@@ -6025,7 +6430,7 @@ static bool decode_v6(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V6_VERSION, GAME_V9_BYTES,
                          true, true, false, false, false, false, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v7(game_state *game, const uint8_t *payload,
@@ -6034,7 +6439,7 @@ static bool decode_v7(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V7_VERSION, GAME_V9_BYTES,
                          true, true, true, false, false, false, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v8(game_state *game, const uint8_t *payload,
@@ -6043,7 +6448,7 @@ static bool decode_v8(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V8_VERSION, GAME_V9_BYTES,
                          true, true, true, true, false, false, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v9(game_state *game, const uint8_t *payload,
@@ -6052,7 +6457,7 @@ static bool decode_v9(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V9_VERSION, GAME_V9_BYTES,
                          true, true, true, true, true, false, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v10(game_state *game, const uint8_t *payload,
@@ -6061,7 +6466,7 @@ static bool decode_v10(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V10_VERSION, GAME_V10_BYTES,
                          true, true, true, true, true, true, false,
-                         false);
+                         false, false);
 }
 
 static bool decode_v11(game_state *game, const uint8_t *payload,
@@ -6070,16 +6475,25 @@ static bool decode_v11(game_state *game, const uint8_t *payload,
     return decode_modern(game, payload, payload_size,
                          GAME_V11_VERSION, GAME_V11_BYTES,
                          true, true, true, true, true, true, true,
-                         false);
+                         false, false);
 }
 
 static bool decode_v12(game_state *game, const uint8_t *payload,
                        size_t payload_size)
 {
     return decode_modern(game, payload, payload_size,
-                         (uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES,
+                         GAME_V12_VERSION, GAME_SAVE_BYTES,
                          true, true, true, true, true, true, true,
-                         true);
+                         true, false);
+}
+
+static bool decode_v13(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V13_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true);
 }
 
 typedef struct save_decode_context {
@@ -6178,6 +6592,13 @@ static bool migrate_v12(kilixstate_reader *reader, void *context)
         decode_v12(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v13(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v13(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -6193,7 +6614,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V9_VERSION, GAME_V9_BYTES - 4u, false, migrate_v9},
         {GAME_V10_VERSION, GAME_V10_BYTES - 4u, false, migrate_v10},
         {GAME_V11_VERSION, GAME_V11_BYTES - 4u, false, migrate_v11},
-        {(uint32_t)GAME_SAVE_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v12}
+        {GAME_V12_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v12},
+        {GAME_V13_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v13}
     };
     save_decode_context context = {game, payload, payload_size};
     if (!game || !payload || payload_size < 8u) return false;
@@ -6838,6 +7260,220 @@ static bool field_hazard_replay_test(
     return true;
 }
 
+static bool field_movement_replay_test(
+    pleb_field_replay_report *report, char *error, size_t error_size)
+{
+    const pleb_movement_mode_def *walk =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_WALK);
+    const pleb_movement_mode_def *mount =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_PARCEL_SCOOTER);
+    const pleb_movement_mode_def *travel =
+        pleb_movement_mode_definition(PLEB_MOVEMENT_MOON_TOKEN_FOLD);
+    game_state game;
+    game_state restored;
+    uint8_t payload[GAME_SAVE_BYTES];
+    uint8_t restored_payload[GAME_SAVE_BYTES];
+    uint32_t old_steps;
+    int old_area;
+    int old_x;
+    int old_y;
+    if (!report || !walk || !mount || !travel ||
+        walk->kind != PLEB_MOVEMENT_KIND_WALK ||
+        walk->steps_per_input != 1 ||
+        mount->kind != PLEB_MOVEMENT_KIND_MOUNT ||
+        mount->steps_per_input != 2 ||
+        mount->required_item < 0 ||
+        travel->kind != PLEB_MOVEMENT_KIND_TRAVEL ||
+        travel->steps_per_input != 0 ||
+        travel->required_item < 0)
+        return fail_test(error, error_size,
+                         "authored movement modes are incomplete");
+
+    game_init(&game);
+    isolate_field_enemy(&game, -1);
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_ERROR)
+        return fail_test(error, error_size,
+                         "scooter ignored its story eligibility");
+    game.story_stage = mount->required_stage;
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_ERROR)
+        return fail_test(error, error_size,
+                         "scooter ignored its required item");
+    game.inventory[mount->required_item] = 1;
+    if (!relocate_party(
+            &game, 1, PLEB_AREAS[1].destination_x,
+            PLEB_AREAS[1].destination_y) ||
+        game_toggle_movement_mode(&game) != GAME_EVENT_ERROR)
+        return fail_test(error, error_size,
+                         "scooter ignored its authored area");
+    if (!relocate_party(
+            &game, 0, PLEB_AREAS[0].destination_x,
+            PLEB_AREAS[0].destination_y))
+        return fail_test(error, error_size,
+                         "scooter eligibility could not return home");
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_DIZZY;
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_ERROR)
+        return fail_test(error, error_size,
+                         "unsteady rider mounted the scooter");
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_NONE;
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_CONFIRM ||
+        game.movement_mode != PLEB_MOVEMENT_PARCEL_SCOOTER)
+        return fail_test(error, error_size,
+                         "eligible rider could not mount the scooter");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_ELIGIBILITY;
+
+    old_steps = game.steps;
+    if (game_move(&game, 1, 0) != GAME_EVENT_CONFIRM ||
+        game.player_x != 4 || game.player_y != 3 ||
+        game.steps != old_steps + 2u ||
+        game.movement_mode != PLEB_MOVEMENT_PARCEL_SCOOTER ||
+        !follower_train_valid(&game))
+        return fail_test(error, error_size,
+                         "scooter did not resolve two safe field cells");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_FAST_STEP;
+
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_CANCEL ||
+        game.movement_mode != PLEB_MOVEMENT_WALK ||
+        game_toggle_movement_mode(&game) != GAME_EVENT_CONFIRM)
+        return fail_test(error, error_size,
+                         "manual scooter dismount was not reversible");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_DISMOUNT;
+    game.player_x = 17;
+    game.player_y = 3;
+    rejoin_followers(&game);
+    old_steps = game.steps;
+    if (game_move(&game, 1, 0) != GAME_EVENT_ERROR ||
+        game.player_x != 18 || game.player_y != 3 ||
+        game.steps != old_steps + 1u ||
+        game.movement_mode != PLEB_MOVEMENT_WALK ||
+        !follower_train_valid(&game))
+        return fail_test(error, error_size,
+                         "scooter collision did not stop and dismount safely");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_COLLISION;
+
+    game_init(&game);
+    isolate_field_enemy(&game, -1);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
+        !game_guest_join(
+            &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
+        return fail_test(error, error_size,
+                         "travel party could not assemble");
+    game.story_stage = travel->required_stage;
+    game.inventory[travel->required_item] = 1;
+    if (game.known_destinations != UINT32_C(1) ||
+        !relocate_party(
+            &game, 1, PLEB_AREAS[1].destination_x,
+            PLEB_AREAS[1].destination_y) ||
+        !relocate_party(
+            &game, 2, PLEB_AREAS[2].destination_x,
+            PLEB_AREAS[2].destination_y) ||
+        game.known_destinations != UINT32_C(7) ||
+        game_destination_known(&game, 3))
+        return fail_test(error, error_size,
+                         "destination discovery did not require a visit");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_DISCOVERY;
+    game.selected_destination = 2;
+    if (game_toggle_travel(&game) != GAME_EVENT_CONFIRM ||
+        game.mode != GAME_MODE_TRAVEL ||
+        game_travel_move(&game, 1) != GAME_EVENT_CONFIRM ||
+        game.selected_destination != 0 ||
+        game_action(&game) != GAME_EVENT_DOOR ||
+        game.mode != GAME_MODE_WORLD || game.area != 0 ||
+        game.player_x != PLEB_AREAS[0].destination_x ||
+        game.player_y != PLEB_AREAS[0].destination_y ||
+        game.joined_mask != PLEB_PARTY_MASK || !game.guest.active ||
+        !followers_regrouped(&game) ||
+        game.movement_mode != PLEB_MOVEMENT_WALK ||
+        !game_validate(&game, NULL, 0u))
+        return fail_test(error, error_size,
+                         "known destination travel did not land safely");
+    report->travels++;
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_TRAVEL;
+
+    game_init(&game);
+    isolate_field_enemy(&game, 0);
+    game.story_stage = travel->required_stage;
+    game.inventory[travel->required_item] = 1;
+    game.field_enemies[0].mode = PLEB_FIELD_CHASE;
+    old_area = game.area;
+    old_x = game.player_x;
+    old_y = game.player_y;
+    if (game_toggle_travel(&game) != GAME_EVENT_NOTICE ||
+        game.mode != GAME_MODE_WORLD ||
+        game.area != old_area || game.player_x != old_x ||
+        game.player_y != old_y)
+        return fail_test(error, error_size,
+                         "alerted enemy did not interrupt travel setup");
+    game.field_enemies[0].mode = PLEB_FIELD_IDLE;
+    if (game_toggle_travel(&game) != GAME_EVENT_CONFIRM)
+        return fail_test(error, error_size,
+                         "safe destination fold did not open");
+    game.field_enemies[0].mode = PLEB_FIELD_CHASE;
+    if (game_action(&game) != GAME_EVENT_NOTICE ||
+        game.mode != GAME_MODE_WORLD ||
+        game.area != old_area || game.player_x != old_x ||
+        game.player_y != old_y)
+        return fail_test(error, error_size,
+                         "new threat did not interrupt open travel");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_INTERRUPT;
+
+    game_init(&game);
+    isolate_field_enemy(&game, -1);
+    game.story_stage = travel->required_stage;
+    game.inventory[mount->required_item] = 1;
+    game.inventory[travel->required_item] = 1;
+    game.known_destinations = UINT32_C(7);
+    game.selected_destination = 2;
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_CONFIRM ||
+        game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.movement_mode != PLEB_MOVEMENT_PARCEL_SCOOTER ||
+        restored.known_destinations != UINT32_C(7) ||
+        restored.selected_destination != 2 ||
+        game_save_encode(&restored, restored_payload) != GAME_SAVE_BYTES ||
+        memcmp(payload, restored_payload, sizeof payload) != 0)
+        return fail_test(error, error_size,
+                         "mounted movement state did not round-trip");
+    restored.selected_destination = 0;
+    if (game_toggle_travel(&restored) != GAME_EVENT_CONFIRM ||
+        game_travel_move(&restored, 1) != GAME_EVENT_CONFIRM ||
+        restored.selected_destination != 1 ||
+        game_save_encode(&restored, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&game, payload, sizeof payload) ||
+        game.mode != GAME_MODE_TRAVEL ||
+        game.movement_mode != PLEB_MOVEMENT_WALK ||
+        game.known_destinations != UINT32_C(7) ||
+        game.selected_destination != 1)
+        return fail_test(error, error_size,
+                         "open destination selection did not round-trip");
+    put_u32(
+        payload + GAME_V12_USED_BYTES,
+        (uint32_t)PLEB_MOVEMENT_MOON_TOKEN_FOLD);
+    if (game_save_decode(&game, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "invalid active travel movement was accepted");
+    if (game_save_encode(&restored, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size,
+                         "travel corruption fixture could not reset");
+    put_u32(payload + GAME_V12_USED_BYTES + 4u, UINT32_C(0));
+    if (game_save_decode(&game, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "empty destination discovery was accepted");
+    if (game_save_encode(&restored, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size,
+                         "destination corruption fixture could not reset");
+    put_u32(payload + GAME_V12_USED_BYTES + 8u, UINT32_C(3));
+    if (game_save_decode(&game, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "unknown selected destination was accepted");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_SAVE;
+
+    report->hash = replay_hash_step(
+        report->hash,
+        UINT32_C(0xf4000000) |
+        (uint32_t)(unsigned int)report->travels);
+    return true;
+}
+
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size)
 {
@@ -6872,6 +7508,15 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         GAME_REPLAY_HAZARD_ENCOUNTER |
         GAME_REPLAY_HAZARD_SAFETY |
         GAME_REPLAY_HAZARD_SAVE;
+    const uint32_t expected_movement =
+        GAME_REPLAY_MOVEMENT_ELIGIBILITY |
+        GAME_REPLAY_MOVEMENT_FAST_STEP |
+        GAME_REPLAY_MOVEMENT_COLLISION |
+        GAME_REPLAY_MOVEMENT_DISMOUNT |
+        GAME_REPLAY_MOVEMENT_DISCOVERY |
+        GAME_REPLAY_MOVEMENT_TRAVEL |
+        GAME_REPLAY_MOVEMENT_INTERRUPT |
+        GAME_REPLAY_MOVEMENT_SAVE;
     pleb_field_replay_report result = {0};
     game_state game;
     game_state restored;
@@ -7349,6 +7994,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     if (!follower_replay_test(&result, error, error_size) ||
         !field_hazard_replay_test(&result, error, error_size) ||
+        !field_movement_replay_test(&result, error, error_size) ||
         !field_replay_safety(&result, error, error_size))
         return false;
     result.hash = replay_hash_step(result.hash, result.behavior_mask);
@@ -7357,6 +8003,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.instant_mask);
     result.hash = replay_hash_step(result.hash, result.follower_mask);
     result.hash = replay_hash_step(result.hash, result.hazard_mask);
+    result.hash = replay_hash_step(result.hash, result.movement_mask);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.contacts);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.joins);
     result.hash = replay_hash_step(
@@ -7367,6 +8014,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.hash, (uint32_t)result.follower_transitions);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.hazard_activations);
+    result.hash = replay_hash_step(result.hash, (uint32_t)result.travels);
     result.hash = replay_hash_step(result.hash, (uint32_t)result.respawns);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.safety_samples);
@@ -7376,11 +8024,13 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.instant_mask != expected_instants ||
         result.follower_mask != expected_followers ||
         result.hazard_mask != expected_hazards ||
+        result.movement_mask != expected_movement ||
         result.contacts < 5 || result.joins != 2 ||
         result.instant_victories != 1 || result.respawns != 1 ||
         result.follower_steps < 128 ||
         result.follower_transitions != 64 ||
         result.hazard_activations != 6 ||
+        result.travels != 1 ||
         result.safety_samples != (int)(PLEB_AREA_COUNT * 128u))
         return fail_test(error, error_size,
                          "field replay coverage is incomplete");

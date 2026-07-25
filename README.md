@@ -10,9 +10,9 @@ encounter resolutions and is implemented on the shared Kilix top-down stack.
 
 `content/campaign.json` is the single source of truth for four maps, collision
 layers, encounter tables, visible field-enemy actors and behavior metadata,
-walkable environmental hazards, items, PSI abilities, enemies, groups,
-dialogue, NPCs, doors, phone/save points, shops, companion scenes, surreal
-props, bosses, and the ending.
+walkable environmental hazards, safe destinations, movement modes, items, PSI
+abilities, enemies, groups, dialogue, NPCs, doors, phone/save points, shops,
+companion scenes, surreal props, bosses, and the ending.
 `tools/compile_content.py` strictly validates cross-references, dimensions, and
 safe actor placement, then deterministically generates a C header under
 `build/`. Generated content is never checked in.
@@ -84,7 +84,15 @@ schema or scripting runtime.
   unsafe instant victories; carrying the Moon Laundry Token prevents it. A
   nearby Courtesy Reset Mat clears negative conditions on contact, so disrupted
   control never removes the route to recovery. Hazard consequences use the
-  existing v12 HP, condition, inventory, equipment, and position state.
+  existing HP, condition, inventory, equipment, and position state.
+- Three authored movement records cover walking, a temporary fast mode, and
+  late-game travel. The borrowed Parcel Scooter requires its story milestone,
+  key pass, a steady Pip, and Maple Loop; one input resolves two ordinary
+  collision-checked cells and safely dismounts on architecture, hazards,
+  encounters, or other interruptions. The Moon-Token Fold lists only safe
+  destinations the party has actually visited, rechecks alert threats before
+  departure, and lands every core member and guest together. Mode, discovery,
+  and menu selection round-trip in saves.
 - A dedicated formation screen places each joined member in the Front or Back
   row. Front members keep full Bash damage but draw three shares of enemy
   attention; Back members draw one share, deal 75 percent Bash damage, and take
@@ -140,7 +148,8 @@ so he no longer leans sideways or shifts his torso while walking.
 
 - World: WASD/arrows move, Enter/Space interacts, `1` makes Pip complete a
   visible Bent Bat practice swing anywhere, I opens inventory, F opens
-  formation, and B starts an available area encounter.
+  formation, M mounts or parks the available Parcel Scooter, T opens or closes
+  the late-game destination fold, and B starts an available area encounter.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next carried consumable; 1 Bashes, 2 uses PSI, 3 uses the selected
   consumable, 4 Talks, R uses the active member's role action, G Guards, X
@@ -149,8 +158,9 @@ so he no longer leans sideways or shifts his torso while walking.
   Left/Right selects a conscious party target instead.
 - Menus: inventory arrows select an item and party member; Enter uses or equips
   it. Formation uses Up/Down to select a member and Left/Right to assign Front
-  or Back. Enter swaps the selected row; Escape backs out. Enter advances
-  dialogue.
+  or Back. Enter swaps the selected row. In the destination fold, arrows select
+  a visited landing and Enter travels; T or Escape closes it. Escape otherwise
+  backs out, and Enter advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
   Escape returns to the completed-campaign screen.
 - System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
@@ -168,18 +178,19 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-16 mandatory asset-backed render-state goldens plus code-native fallback
-coverage, version-12 save storage, a seeded field replay covering all seven
+18 mandatory asset-backed render-state goldens plus code-native fallback
+coverage, version-13 save storage, a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
-and 512 transition-safety samples,
+all eight movement/travel acceptance cases, one whole-party destination
+landing, and 512 transition-safety samples,
 100,000 seeded initiative orders, formation target distribution, Bash formula
 goldens, exhaustive 0–99 condition Resistance, multi-hit/defense/dispel
 ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption, runtime graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-11 migration fixtures,
+version-1 through version-12 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -193,7 +204,7 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 1024-byte version-12 payload. In addition to the
+Campaign saves use a fixed 1024-byte version-13 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -202,8 +213,10 @@ attempts, terminal battle outcome, cinematic state, movement presentation, and
 accessibility settings, it atomically stores every field actor's position,
 facing, behavior, timers, the complete participating-actor mask, and the
 composite cash/XP reward budget. It also stores the ordered cell and facing of
-all four core train slots and the support-guest slot. The loader explicitly
-migrates the 1024-byte version-11 encounter-link state, version-10
+all four core train slots and the support-guest slot, the active movement mode,
+the visited-destination mask, and the current destination selection. The loader
+explicitly migrates the 1024-byte version-12 follower-train state, version-11
+encounter-link state, version-10
 visible-enemy state, 768-byte version-9 role-practice state, version-8 defense
 state, version-7 tactics state, version-6 initiative state, version-5 battle
 state, and version-4 campaign, plus the 512-byte version-3 campaign, 160-byte

@@ -24,6 +24,7 @@ MIN_ENEMIES = 8
 MIN_GROUPS = 6
 MIN_OBJECTS = 12
 MIN_HAZARDS = 3
+EXPECTED_MOVEMENT_MODES = 3
 MAX_STAGE = 20
 MAX_LEVEL = 20
 MAX_BOND = 10
@@ -106,6 +107,11 @@ HAZARD_EFFECTS = {
     "condition": "PLEB_HAZARD_CONDITION",
     "cure": "PLEB_HAZARD_CURE",
 }
+MOVEMENT_KINDS = {
+    "walk": "PLEB_MOVEMENT_KIND_WALK",
+    "mount": "PLEB_MOVEMENT_KIND_MOUNT",
+    "travel": "PLEB_MOVEMENT_KIND_TRAVEL",
+}
 OBJECT_KINDS = {
     "npc": "PLEB_OBJECT_NPC",
     "door": "PLEB_OBJECT_DOOR",
@@ -187,6 +193,7 @@ def validate(data: object) -> dict:
         "enemies",
         "groups",
         "field_enemies",
+        "movement_modes",
         "hazards",
         "objects",
     }
@@ -200,6 +207,8 @@ def validate(data: object) -> dict:
     areas = data["areas"]
     if len(areas) < 4:
         fail("at least four authored areas are required")
+    if len(areas) > 32:
+        fail("campaign cannot define more than 32 destination areas")
     if len(data["enemies"]) < MIN_ENEMIES:
         fail(f"at least {MIN_ENEMIES} enemies are required")
     if len(data["groups"]) < MIN_GROUPS:
@@ -211,6 +220,7 @@ def validate(data: object) -> dict:
         require_string(area, "name", context)
         require_string(area, "location", context)
         start = area.get("start")
+        destination = area.get("destination")
         rows = area.get("map")
         groups = area.get("encounter_groups")
         if not isinstance(start, list) or len(start) != 2 or not all(is_integer(v) for v in start):
@@ -223,6 +233,22 @@ def validate(data: object) -> dict:
         x, y = start
         if not (0 <= x < COLUMNS and 0 <= y < ROWS) or rows[y][x] != ".":
             fail(f"{context}.start must identify open floor")
+        if (
+            not isinstance(destination, list)
+            or len(destination) != 2
+            or not all(is_integer(value) for value in destination)
+        ):
+            fail(f"{context}.destination must contain two integers")
+        destination_x, destination_y = destination
+        if (
+            not (0 <= destination_x < COLUMNS and
+                 0 <= destination_y < ROWS)
+            or rows[destination_y][destination_x] != "."
+        ):
+            fail(f"{context}.destination must identify open floor")
+        bounded_integer(
+            area, "destination_unlock_stage", 0, MAX_STAGE
+        )
         if not isinstance(groups, list) or len(groups) > MAX_AREA_GROUPS or not all(is_integer(v) for v in groups):
             fail(f"{context}.encounter_groups is invalid")
         bounded_integer(area, "encounter_stride", 0, MAX_STAT)
@@ -260,6 +286,74 @@ def validate(data: object) -> dict:
         item["id"]: index
         for index, item in enumerate(items)
     }
+    movement_modes = data["movement_modes"]
+    if len(movement_modes) != EXPECTED_MOVEMENT_MODES:
+        fail(
+            f"campaign must define exactly {EXPECTED_MOVEMENT_MODES} "
+            "movement modes"
+        )
+    movement_kinds: list[str] = []
+    all_area_indices = set(range(len(areas)))
+    for mode in movement_modes:
+        context = f"movement mode {identifier(mode, 'movement mode')}"
+        require_string(mode, "name", context)
+        kind = mode.get("kind")
+        if kind not in MOVEMENT_KINDS:
+            fail(f"{context}.kind is invalid")
+        movement_kinds.append(kind)
+        steps_per_input = bounded_integer(
+            mode, "steps_per_input", 0, 3
+        )
+        required_stage = bounded_integer(
+            mode, "required_stage", 0, MAX_STAGE
+        )
+        required_item = mode.get("required_item")
+        area_indices = mode.get("areas")
+        if (
+            not isinstance(area_indices, list)
+            or not area_indices
+            or any(
+                not is_integer(area_index)
+                or area_index < 0
+                or area_index >= len(areas)
+                for area_index in area_indices
+            )
+            or len(area_indices) != len(set(area_indices))
+        ):
+            fail(f"{context}.areas is invalid")
+        if required_item is not None:
+            if (
+                not isinstance(required_item, str)
+                or required_item not in item_ids
+            ):
+                fail(f"{context}.required_item is unknown")
+            if items[item_ids[required_item]]["kind"] != "key":
+                fail(f"{context}.required_item must be a key item")
+        if kind == "walk":
+            if (
+                steps_per_input != 1
+                or required_stage != 0
+                or required_item is not None
+                or set(area_indices) != all_area_indices
+            ):
+                fail(f"{context} walking metadata is invalid")
+        elif kind == "mount":
+            if (
+                steps_per_input < 2
+                or required_stage < 1
+                or required_item is None
+            ):
+                fail(f"{context} mount metadata is invalid")
+        elif (
+            steps_per_input != 0
+            or required_stage < 1
+            or required_item is None
+            or set(area_indices) != all_area_indices
+        ):
+            fail(f"{context} travel metadata is invalid")
+    if movement_kinds != ["walk", "mount", "travel"]:
+        fail("movement modes must preserve walk, mount, travel order")
+
     hazards = data["hazards"]
     if len(hazards) < MIN_HAZARDS:
         fail(f"campaign must define at least {MIN_HAZARDS} field hazards")
@@ -510,6 +604,10 @@ def validate(data: object) -> dict:
         for obj in objects
         if obj.get("script") == "door"
     )
+    reserved_positions.update(
+        (area_index, area["destination"][0], area["destination"][1])
+        for area_index, area in enumerate(areas)
+    )
     for field_enemy in field_enemies:
         context = (
             f"field enemy {identifier(field_enemy, 'field enemy')}"
@@ -590,6 +688,11 @@ def validate(data: object) -> dict:
                         f"hazard tile {tile} is unreachable "
                         f"from {area['id']}.start"
                     )
+        if tuple(area["destination"]) not in reachable:
+            fail(
+                f"destination for {area['id']} is unreachable "
+                f"from {area['id']}.start"
+            )
     return data
 
 
@@ -614,6 +717,14 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .location = {c_string(area['location'])},")
         lines.append(f"        .tiles = {{{rows}}},")
         lines.append(f"        .start_x = {area['start'][0]}, .start_y = {area['start'][1]},")
+        lines.append(
+            f"        .destination_x = {area['destination'][0]}, "
+            f".destination_y = {area['destination'][1]},"
+        )
+        lines.append(
+            f"        .destination_unlock_stage = "
+            f"{area['destination_unlock_stage']},"
+        )
         lines.append(f"        .encounter_stride = {area['encounter_stride']},")
         lines.append(f"        .encounter_groups = {{{', '.join(map(str, groups))}}},")
         lines.append(f"        .encounter_group_count = {len(area['encounter_groups'])}")
@@ -732,6 +843,39 @@ def emit(data: dict, source_bytes: bytes) -> str:
         item["id"]: index
         for index, item in enumerate(data["items"])
     }
+    lines.append("const pleb_movement_mode_def PLEB_MOVEMENT_MODES[] = {")
+    for mode in data["movement_modes"]:
+        required_item = mode.get("required_item")
+        required_index = (
+            item_ids[required_item]
+            if required_item is not None
+            else -1
+        )
+        area_mask = sum(
+            1 << area_index for area_index in mode["areas"]
+        )
+        lines.append("    {")
+        lines.append(
+            f"        .id = {c_string(mode['id'])}, "
+            f".name = {c_string(mode['name'])},"
+        )
+        lines.append(
+            f"        .kind = {MOVEMENT_KINDS[mode['kind']]}, "
+            f".steps_per_input = {mode['steps_per_input']},"
+        )
+        lines.append(
+            f"        .required_stage = {mode['required_stage']}, "
+            f".required_item = {required_index}, "
+            f".area_mask = UINT32_C(0x{area_mask:08x})"
+        )
+        lines.append("    },")
+    lines.extend([
+        "};",
+        f"const size_t PLEB_MOVEMENT_MODE_DATA_COUNT = "
+        f"{len(data['movement_modes'])}u;",
+        "",
+    ])
+
     lines.append("const pleb_hazard_def PLEB_HAZARDS[] = {")
     for hazard in data["hazards"]:
         protection_item = hazard.get("protection_item")
@@ -810,6 +954,7 @@ def main() -> int:
             f"items={len(data['items'])} psi={len(data['psi'])} "
             f"enemies={len(data['enemies'])} groups={len(data['groups'])} "
             f"field={len(data['field_enemies'])} "
+            f"movement={len(data['movement_modes'])} "
             f"hazards={len(data['hazards'])} "
             f"crc={zlib.crc32(source_bytes) & 0xffffffff:08x}"
         )

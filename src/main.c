@@ -148,7 +148,7 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[64];
+    uint8_t suite_bytes[80];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -158,6 +158,8 @@ static int render_test(const char *path)
     char join_path[PATH_MAX];
     char follower_path[PATH_MAX];
     char hazard_path[PATH_MAX];
+    char scooter_path[PATH_MAX];
+    char travel_path[PATH_MAX];
     char auto_path[PATH_MAX];
     int path_length;
     int advantage;
@@ -273,6 +275,54 @@ static int render_test(const char *path)
         (size_t)path_length >= sizeof hazard_path ||
         !sr_write_ppm(
             ki_td_soft_canvas(&renderer), hazard_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    game.story_stage =
+        PLEB_MOVEMENT_MODES[PLEB_MOVEMENT_PARCEL_SCOOTER].required_stage;
+    game.inventory[
+        PLEB_MOVEMENT_MODES[
+            PLEB_MOVEMENT_PARCEL_SCOOTER].required_item] = 1;
+    if (game_toggle_movement_mode(&game) != GAME_EVENT_CONFIRM ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        scooter_path, sizeof scooter_path, "%s.scooter.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof scooter_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), scooter_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    game_init(&game);
+    game.story_stage =
+        PLEB_MOVEMENT_MODES[PLEB_MOVEMENT_MOON_TOKEN_FOLD].required_stage;
+    game.inventory[
+        PLEB_MOVEMENT_MODES[
+            PLEB_MOVEMENT_MOON_TOKEN_FOLD].required_item] = 1;
+    game.known_destinations = UINT32_C(7);
+    game.selected_destination = 2;
+    if (game_toggle_travel(&game) != GAME_EVENT_CONFIRM ||
+        !game_render(&renderer, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        travel_path, sizeof travel_path, "%s.travel.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof travel_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), travel_path))
         goto fail;
     suite_bytes[suite_offset++] = (uint8_t)hash;
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
@@ -474,7 +524,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=16 file=%s\n",
+                 "suite=%08x states=18 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -523,7 +573,12 @@ static bool configure_save_fixture(game_state *game)
     game->field_enemies[0].mode = PLEB_FIELD_RETURN;
     game->field_enemies[1].mode = PLEB_FIELD_DESPAWN;
     game->field_enemies[1].respawn_steps = 4;
-    return true;
+    game->inventory[
+        PLEB_MOVEMENT_MODES[
+            PLEB_MOVEMENT_PARCEL_SCOOTER].required_item] = 1;
+    game->known_destinations = UINT32_C(7);
+    game->selected_destination = 2;
+    return game_toggle_movement_mode(game) == GAME_EVENT_CONFIRM;
 }
 
 static int save_test(const char *base_directory)
@@ -619,11 +674,14 @@ static int fixture_test(const char *directory)
     static const char *const names[] = {
         "save-v1.hex", "save-v2.hex", "save-v3.hex", "save-v4.hex",
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
-        "save-v9.hex", "save-v10.hex", "save-v11.hex"
+        "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
-        1024u, 1024u
+        1024u, 1024u, 1024u
+    };
+    static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
+        6, 5, 4, 3, 2
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
@@ -638,12 +696,14 @@ static int fixture_test(const char *directory)
         size = read_hex_file(path, payload, sizeof payload);
         if (size != sizes[index] || !game_save_decode(&game, payload, size) ||
             game.cash != (index == 0u ? 25 : 31) ||
-            game.player_x != 2 || game.player_y != 3 ||
+            game.player_x != (index == 11u ? 6 : 2) ||
+            game.player_y != 3 ||
             game.story_stage != (index >= 3u ? 4 : 2) ||
             (game.joined_mask &
              (UINT32_C(1) << (unsigned int)PLEB_ROLE_INVENTOR)) == 0u ||
             game.steps != (index == 0u ? 16u : 42u) ||
             game.rng != (index == 0u ? 11u :
+                         index == 11u ? UINT32_C(0x191c48e9) :
                          index >= 3u ? UINT32_C(0xb0a2d123) : 12345u) ||
             game.auto_battle ||
             game.formation[PLEB_ROLE_KID] != PLEB_FORMATION_FRONT ||
@@ -676,6 +736,10 @@ static int fixture_test(const char *directory)
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
             game.party[PLEB_ROLE_INVENTOR].reflect_hits != 0 ||
+            game.movement_mode != PLEB_MOVEMENT_WALK ||
+            game.known_destinations !=
+                (index >= 3u ? UINT32_C(15) : UINT32_C(7)) ||
+            game.selected_destination != 0 ||
             (index > 0u &&
              (game.active_member != (index >= 3u ? 0 : 1) ||
               game.inventory[0] != 6))) {
@@ -684,18 +748,23 @@ static int fixture_test(const char *directory)
             return EXIT_FAILURE;
         }
         for (follower = 0; follower < PLEB_FOLLOWER_SLOTS; ++follower)
-            if (game.followers[follower].x != game.player_x ||
+            if (game.followers[follower].x !=
+                    (index == 11u ?
+                     v12_follower_x[follower] : game.player_x) ||
                 game.followers[follower].y != game.player_y ||
-                game.followers[follower].facing != game.player_facing) {
+                game.followers[follower].facing !=
+                    (index == 11u ?
+                     GAME_PLAYER_RIGHT : game.player_facing)) {
                 (void)fprintf(
                     stderr,
-                    "FAIL: fixture %s did not regroup follower %d\n",
+                    "FAIL: fixture %s changed follower %d\n",
                     names[index], follower);
                 return EXIT_FAILURE;
             }
     }
     (void)printf(
-        "PASS migration-fixtures versions=1,2,3,4,5,6,7,8,9,10,11 target=%u\n",
+        "PASS migration-fixtures "
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12 target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
 }
@@ -759,16 +828,17 @@ static int field_replay_test(void)
     }
     (void)printf(
         "PASS field-replay behavior=%08x advantage=%08x join=%08x "
-        "instant=%08x followers=%08x hazards=%08x contacts=%d joins=%d "
+        "instant=%08x followers=%08x hazards=%08x movement=%08x "
+        "contacts=%d joins=%d "
         "instant-wins=%d follower-steps=%d transitions=%d respawns=%d "
-        "hazard-activations=%d safety=%d hash=%08x\n",
+        "hazard-activations=%d travels=%d safety=%d hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
-        report.hazard_mask,
+        report.hazard_mask, report.movement_mask,
         report.contacts, report.joins, report.instant_victories,
         report.follower_steps, report.follower_transitions,
         report.respawns, report.hazard_activations,
-        report.safety_samples, report.hash);
+        report.travels, report.safety_samples, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -785,6 +855,8 @@ static game_event directional_input(game_state *game, int dx, int dy)
         return game_menu_move(game, dx, dy);
     if (game->mode == GAME_MODE_FORMATION)
         return game_formation_move(game, dx, dy);
+    if (game->mode == GAME_MODE_TRAVEL)
+        return game_travel_move(game, dy != 0 ? dy : dx);
     if (game->mode == GAME_MODE_ENCOUNTER) {
         if (dx != 0) return game_target_next(game, dx);
         if (dy != 0) return game_cycle_psi(game, dy);
@@ -850,6 +922,10 @@ static void handle_key(const kittykb_event *event, game_state *game,
         result = game_toggle_inventory(game);
     else if (!repeat && event_letter(event, 'f'))
         result = game_toggle_formation(game);
+    else if (!repeat && event_letter(event, 'm'))
+        result = game_toggle_movement_mode(game);
+    else if (!repeat && event_letter(event, 't'))
+        result = game_toggle_travel(game);
     else if (!repeat && (event->key == KITTYKB_KEY_ENTER ||
                          kittykb_event_matches_key(event, ' ')))
         result = game_action(game);
