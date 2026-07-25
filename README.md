@@ -285,6 +285,16 @@ so he no longer leans sideways or shifts his torso while walking.
 
 ## Controls
 
+Keyboard and controller input share one context-aware action layer. The runtime
+detects controllers without restarting, returns to keyboard prompts after a
+disconnect, and changes every on-screen prompt to the most recently used
+device. F1 or controller Start opens the system menu from gameplay, campaign
+selection, dialogue, and cinematics. Its Controls page can remap two keyboard
+bindings and one controller binding for each gameplay action; a conflicting
+binding is swapped safely and saved immediately. Only directional input
+repeats: controller movement begins repeating after 12 fixed updates and then
+every four updates, while commands remain one press per action.
+
 - World: WASD/arrows move, Enter/Space converses with or activates an object in
   reach, C checks without activating it, `1` makes Pip complete a visible Bent
   Bat practice swing anywhere, I opens goods/equipment, F opens party
@@ -322,10 +332,17 @@ so he no longer leans sideways or shifts his torso while walking.
   on-screen letter grid with arrows and Enter; ERASE removes a letter and DONE
   advances to the next role. Delete requires a separate Enter confirmation,
   while Escape cancels naming or deletion without changing the slot.
-- System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 saves the
-  active slot, and F9 reloads it. Escape withdraws from a menu; from the world
-  it saves and opens the campaign selector. Q saves the active slot and quits.
-  Authored phones also save the active slot.
+- Controller: the pad or left stick moves, A confirms or Bashes, B cancels or
+  runs, X/Y/LB/RB take the labeled context actions, L3 changes movement mode,
+  R3 opens travel or Talks in battle, Back toggles Auto, Guide starts an
+  available encounter, and Start opens the system menu. Every gameplay action,
+  including the extra button used for practice/Use, is shown and replaceable
+  on the Controls page.
+- System: F1 or Start opens Resume, save, load, Controls, reduced motion, high
+  contrast, timing assist, restore-defaults, and quit actions. F2–F5 and F9
+  remain direct keyboard shortcuts. Escape withdraws from a menu; from the
+  world it saves and opens the campaign selector. Q saves the active slot and
+  quits. Authored phones also save the active slot.
 
 ## Build, test, and package
 
@@ -344,12 +361,18 @@ all six fixed-update phases, phase precedence, the role-command submenu,
 two-update cadence, heal-before-zero rescue, failure, multi-hit, healing cap,
 and battle-end stabilization at golden hash `249742ad`, a checked four-member
 battle replay,
-86 mandatory asset-backed render-state goldens, including every authored area
+89 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
-illustrated scene, plus code-native fallback coverage, version-20 save storage,
+illustrated scene, controller prompts, the system menu, and the remapping grid,
+plus code-native fallback coverage, version-20 save storage,
 a dedicated 39-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
 ten-part status-information audit,
+a dedicated input replay covering all 30 semantic actions on keyboard and
+controller, twelve frontend/gameplay/overlay contexts, delayed directional
+repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
+conflict-safe keyboard/controller remapping, and one exact settings round trip
+plus malformed-settings recovery at golden hash `09feeb41`,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary
@@ -449,6 +472,12 @@ opening or replacing either neighbor. F5, F9, phone checkpoints, world-exit,
 and quit all target the active slot. If Slot 1 is empty and a valid earlier
 `campaign.save` exists, its state is copied into Slot 1 and the source is
 left untouched.
+
+Control mappings use a separate validated `input-settings.save` store shared
+by all campaign slots. Its version-1 payload is fixed at 372 bytes, is written
+atomically, and falls back to defaults if its magic, version, action count,
+reserved bytes, key ranges, required bindings, or context conflicts are
+invalid. Changing controls never rewrites campaign progress.
 
 Campaign saves use a fixed 2048-byte version-20 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,

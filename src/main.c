@@ -3,6 +3,7 @@
 #include "cinematics.h"
 #include "content.h"
 #include "graphics.h"
+#include "input.h"
 #include "save_slots.h"
 
 #include <errno.h>
@@ -48,13 +49,8 @@ _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
                "render-suite golden must be nonzero");
-
-static bool event_letter(const kittykb_event *event, char lower)
-{
-    char upper = (char)(lower - 'a' + 'A');
-    return kittykb_event_matches_key(event, (uint32_t)(unsigned char)lower) ||
-           kittykb_event_matches_key(event, (uint32_t)(unsigned char)upper);
-}
+_Static_assert(PLEB_INPUT_EXPECTED_REPLAY_CRC != 0u,
+               "input-replay golden must be nonzero");
 
 static game_audio_cue event_cue(game_event event)
 {
@@ -177,8 +173,9 @@ static int render_test(const char *path)
     game_graphics graphics = {0};
     game_state game;
     pleb_save_system saves;
+    pleb_input_system input = {0};
     uint8_t suite_bytes[
-        (PLEB_MAX_AREAS + 23 + PLEB_BATTLE_VISUAL_COUNT) * 4];
+        (PLEB_MAX_AREAS + 26 + PLEB_BATTLE_VISUAL_COUNT) * 4];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -199,6 +196,9 @@ static int render_test(const char *path)
     char cinematic_path[PATH_MAX];
     char slots_path[PATH_MAX];
     char naming_path[PATH_MAX];
+    char controller_path[PATH_MAX];
+    char system_path[PATH_MAX];
+    char bindings_path[PATH_MAX];
     int path_length;
     int advantage;
     int area_index;
@@ -818,6 +818,78 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
+    game_init(&game);
+    pleb_input_set_defaults(&input);
+    pleb_input_set_controller_connected(
+        &input, true, "TEST CONTROLLER");
+    input.active_device = PLEB_INPUT_CONTROLLER;
+    (void)snprintf(
+        game.message, sizeof game.message,
+        "Controller prompts follow the most recent accepted input.");
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        controller_path, sizeof controller_path,
+        "%s.controller.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof controller_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), controller_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    input.overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
+    input.system_cursor = 3;
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        system_path, sizeof system_path,
+        "%s.system.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof system_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), system_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    input.overlay_page = PLEB_INPUT_OVERLAY_BINDINGS;
+    input.binding_cursor = PLEB_INPUT_POWER;
+    input.binding_column = 2;
+    input.binding_scroll = PLEB_INPUT_INVENTORY;
+    input.capture = true;
+    (void)snprintf(
+        input.status, sizeof input.status,
+        "Press the new input; conflicts swap safely.");
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        bindings_path, sizeof bindings_path,
+        "%s.bindings.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof bindings_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), bindings_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
     suite_hash = kilixstate_crc32(suite_bytes, suite_offset);
     if (suite_hash != GAME_EXPECTED_RENDER_SUITE_CRC) {
         (void)fprintf(stderr,
@@ -831,7 +903,7 @@ static int render_test(const char *path)
                  "suite=%08x states=%zu file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash,
-                 PLEB_AREA_COUNT + 23u + PLEB_BATTLE_VISUAL_COUNT,
+                 PLEB_AREA_COUNT + 26u + PLEB_BATTLE_VISUAL_COUNT,
                  path);
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
@@ -1708,6 +1780,31 @@ static int save_slot_replay_test(const char *base_directory)
     return EXIT_SUCCESS;
 }
 
+static int input_replay_test(const char *base_directory)
+{
+    pleb_input_replay_report report;
+    char error[512];
+    if (!pleb_input_replay_test(
+            base_directory, &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL input-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS input-replay actions=%08x devices=%08x "
+        "contexts=%08x repeat=%08x prompts=%08x hotplug=%08x "
+        "remap=%08x translations=%d routes=%d repeats=%d "
+        "prompt-samples=%d persistence=%d hash=%08x\n",
+        report.action_mask, report.device_mask,
+        report.context_mask, report.repeat_mask,
+        report.prompt_mask, report.hotplug_mask,
+        report.remap_mask, report.translations,
+        report.routed_actions, report.repeat_events,
+        report.prompt_samples, report.persistence_roundtrips,
+        report.hash);
+    return EXIT_SUCCESS;
+}
+
 static void copy_save_status(game_state *game,
                              const pleb_save_system *saves)
 {
@@ -1716,141 +1813,74 @@ static void copy_save_status(game_state *game,
         game->message, sizeof game->message, "%s", saves->status);
 }
 
-static void handle_key(const kittykb_event *event, game_state *game,
-                       game_audio *audio, pleb_save_system *saves)
+static bool frontend_control(pleb_input_action action,
+                             pleb_control *control)
 {
-    bool repeat = event->action == KITTYKB_ACTION_REPEAT;
+    if (!control) return false;
+    switch (action) {
+    case PLEB_INPUT_LEFT: *control = PLEB_CONTROL_LEFT; return true;
+    case PLEB_INPUT_RIGHT: *control = PLEB_CONTROL_RIGHT; return true;
+    case PLEB_INPUT_UP: *control = PLEB_CONTROL_UP; return true;
+    case PLEB_INPUT_DOWN: *control = PLEB_CONTROL_DOWN; return true;
+    case PLEB_INPUT_CONFIRM: *control = PLEB_CONTROL_CONFIRM; return true;
+    case PLEB_INPUT_CANCEL: *control = PLEB_CONTROL_CANCEL; return true;
+    default: return false;
+    }
+}
+
+static void apply_input_route(const pleb_input_route *route,
+                              game_state *game, game_audio *audio,
+                              pleb_save_system *saves)
+{
     bool saves_ready = saves && saves->initialized;
+    bool frontend =
+        saves_ready && !game_save_system_is_playing(saves);
     game_event result = GAME_EVENT_NONE;
-    if (event->action == KITTYKB_ACTION_RELEASE) return;
-    if ((event_letter(event, 'c') &&
-         (event->modifiers & KITTYKB_MOD_CTRL) != 0u) ||
-        event_letter(event, 'q')) {
-        game->quit = true;
+    if (!route || !game || !audio) return;
+    switch (route->kind) {
+    case PLEB_INPUT_ROUTE_NONE:
         return;
-    }
-    if (saves_ready && !game_save_system_is_playing(saves)) {
-        if (!repeat && event->key == KITTYKB_KEY_F2)
-            result = game_toggle_accessibility(game, 0);
-        else if (!repeat && event->key == KITTYKB_KEY_F3)
-            result = game_toggle_accessibility(game, 1);
-        else if (!repeat && event->key == KITTYKB_KEY_F4)
-            result = game_toggle_accessibility(game, 2);
-        else if (event->key == KITTYKB_KEY_LEFT ||
-                 event_letter(event, 'a'))
-            result = game_save_system_apply_control(
-                saves, game, PLEB_CONTROL_LEFT);
-        else if (event->key == KITTYKB_KEY_RIGHT ||
-                 event_letter(event, 'd'))
-            result = game_save_system_apply_control(
-                saves, game, PLEB_CONTROL_RIGHT);
-        else if (event->key == KITTYKB_KEY_UP ||
-                 event_letter(event, 'w'))
-            result = game_save_system_apply_control(
-                saves, game, PLEB_CONTROL_UP);
-        else if (event->key == KITTYKB_KEY_DOWN ||
-                 event_letter(event, 's'))
-            result = game_save_system_apply_control(
-                saves, game, PLEB_CONTROL_DOWN);
-        else if (!repeat &&
-                 (event->key == KITTYKB_KEY_ENTER ||
-                  kittykb_event_matches_key(event, ' ')))
-            result = game_save_system_apply_control(
-                saves, game, PLEB_CONTROL_CONFIRM);
-        else if (!repeat && event->key == KITTYKB_KEY_ESCAPE)
-            result = game_save_system_apply_control(
-                saves, game, PLEB_CONTROL_CANCEL);
-        play_event(audio, result);
-        return;
-    }
-    if (!repeat && event->key == KITTYKB_KEY_F2)
-        result = game_toggle_accessibility(game, 0);
-    else if (!repeat && event->key == KITTYKB_KEY_F3)
-        result = game_toggle_accessibility(game, 1);
-    else if (!repeat && event->key == KITTYKB_KEY_F4)
-        result = game_toggle_accessibility(game, 2);
-    else if (!repeat && event->key == KITTYKB_KEY_F5) {
-        result = saves_ready ?
-            game_save_system_save_active(saves, game) :
-            GAME_EVENT_ERROR;
-        if (saves_ready) copy_save_status(game, saves);
-    } else if (!repeat && event->key == KITTYKB_KEY_F9) {
-        result = saves_ready ?
-            game_save_system_load_active(saves, game) :
-            GAME_EVENT_ERROR;
-        if (saves_ready) copy_save_status(game, saves);
-    } else if (!repeat &&
-               (game->mode == GAME_MODE_INVENTORY ||
-                game->mode == GAME_MODE_SERVICE) &&
-               kittykb_event_matches_key(event, '1'))
-        result = game_apply_control(game, PLEB_CONTROL_USE);
-    else if (!repeat &&
-             (game->mode == GAME_MODE_INVENTORY ||
-              game->mode == GAME_MODE_SERVICE) &&
-             kittykb_event_matches_key(event, '2'))
-        result = game_apply_control(game, PLEB_CONTROL_GIVE);
-    else if (!repeat &&
-             (game->mode == GAME_MODE_INVENTORY ||
-              game->mode == GAME_MODE_SERVICE) &&
-             kittykb_event_matches_key(event, '3'))
-        result = game_apply_control(game, PLEB_CONTROL_DROP);
-    else if (!repeat &&
-             (game->mode == GAME_MODE_INVENTORY ||
-              game->mode == GAME_MODE_SERVICE) &&
-             kittykb_event_matches_key(event, '4'))
-        result = game_apply_control(game, PLEB_CONTROL_HELP);
-    else if (event->key == KITTYKB_KEY_LEFT || event_letter(event, 'a'))
-        result = game_apply_control(game, PLEB_CONTROL_LEFT);
-    else if (event->key == KITTYKB_KEY_RIGHT || event_letter(event, 'd'))
-        result = game_apply_control(game, PLEB_CONTROL_RIGHT);
-    else if (event->key == KITTYKB_KEY_UP || event_letter(event, 'w'))
-        result = game_apply_control(game, PLEB_CONTROL_UP);
-    else if (event->key == KITTYKB_KEY_DOWN || event_letter(event, 's'))
-        result = game_apply_control(game, PLEB_CONTROL_DOWN);
-    else if (!repeat && kittykb_event_matches_key(event, '1'))
-        result = game_standard_attack(game);
-    else if (!repeat && kittykb_event_matches_key(event, '2'))
-        result = game_battle_command(game, PLEB_COMMAND_PSI);
-    else if (!repeat && kittykb_event_matches_key(event, '3'))
-        result = game_battle_command(game, PLEB_COMMAND_ITEM);
-    else if (!repeat && kittykb_event_matches_key(event, '4'))
-        result = game_battle_command(game, PLEB_COMMAND_TALK);
-    else if (!repeat && event_letter(event, 'r'))
-        result = game_apply_control(game, PLEB_CONTROL_ROLE);
-    else if (!repeat && event_letter(event, 'g'))
-        result = game_battle_command(game, PLEB_COMMAND_GUARD);
-    else if (!repeat && event_letter(event, 'x'))
-        result = game_battle_command(game, PLEB_COMMAND_AUTO);
-    else if (!repeat && event_letter(event, 'p'))
-        result = game->mode == GAME_MODE_WORLD ||
-                 game->mode == GAME_MODE_POWER ?
-                 game_apply_control(game, PLEB_CONTROL_POWER) :
-                 game_cycle_psi(game, 1);
-    else if (!repeat && event_letter(event, 'i'))
-        result = game_apply_control(game, PLEB_CONTROL_INVENTORY);
-    else if (!repeat && event_letter(event, 'f'))
-        result = game_apply_control(game, PLEB_CONTROL_STATUS);
-    else if (!repeat && event_letter(event, 'c'))
-        result = game_apply_control(game, PLEB_CONTROL_CHECK);
-    else if (!repeat && event_letter(event, 'm'))
-        result = game_toggle_movement_mode(game);
-    else if (!repeat && event_letter(event, 't'))
-        result = game_toggle_travel(game);
-    else if (!repeat && (event->key == KITTYKB_KEY_ENTER ||
-                         kittykb_event_matches_key(event, ' ')))
-        result = game_apply_control(game, PLEB_CONTROL_CONFIRM);
-    else if (!repeat && event_letter(event, 'b'))
-        result = game_begin_encounter(game);
-    else if (!repeat && event->key == KITTYKB_KEY_ESCAPE) {
-        if (saves_ready && game->mode == GAME_MODE_WORLD) {
+    case PLEB_INPUT_ROUTE_GAME:
+        if (frontend) {
+            pleb_control control;
+            if (frontend_control(route->action, &control))
+                result = game_save_system_apply_control(
+                    saves, game, control);
+        } else if (route->action == PLEB_INPUT_CANCEL &&
+                   saves_ready && game->mode == GAME_MODE_WORLD) {
             if (saves->active_slot >= 0)
                 (void)game_save_system_save_active(saves, game);
             game_save_system_open(saves);
             result = GAME_EVENT_CANCEL;
         } else {
             result =
-                game_apply_control(game, PLEB_CONTROL_CANCEL);
+                pleb_input_apply_game_action(game, route->action);
         }
+        break;
+    case PLEB_INPUT_ROUTE_SAVE:
+        result = saves_ready ?
+            game_save_system_save_active(saves, game) :
+            GAME_EVENT_ERROR;
+        if (saves_ready) copy_save_status(game, saves);
+        break;
+    case PLEB_INPUT_ROUTE_LOAD:
+        result = saves_ready ?
+            game_save_system_load_active(saves, game) :
+            GAME_EVENT_ERROR;
+        if (saves_ready) copy_save_status(game, saves);
+        break;
+    case PLEB_INPUT_ROUTE_ACCESS_MOTION:
+        result = game_toggle_accessibility(game, 0);
+        break;
+    case PLEB_INPUT_ROUTE_ACCESS_CONTRAST:
+        result = game_toggle_accessibility(game, 1);
+        break;
+    case PLEB_INPUT_ROUTE_ACCESS_TIMING:
+        result = game_toggle_accessibility(game, 2);
+        break;
+    case PLEB_INPUT_ROUTE_QUIT:
+        game->quit = true;
+        return;
     }
     if (result == GAME_EVENT_PHONE) {
         play_event(audio, result);
@@ -1862,12 +1892,39 @@ static void handle_key(const kittykb_event *event, game_state *game,
     play_event(audio, result);
 }
 
+static void handle_input_event(pleb_input_system *input,
+                               const pleb_input_event *event,
+                               game_state *game, game_audio *audio,
+                               pleb_save_system *saves)
+{
+    pleb_input_route route;
+    if (!input || !event) return;
+    if (pleb_input_route_event(input, event, &route))
+        apply_input_route(&route, game, audio, saves);
+}
+
+static void handle_key(const kittykb_event *event,
+                       pleb_input_system *input,
+                       game_state *game, game_audio *audio,
+                       pleb_save_system *saves)
+{
+    pleb_input_event translated;
+    bool frontend =
+        saves && saves->initialized &&
+        !game_save_system_is_playing(saves);
+    if (pleb_input_keyboard_event(
+            input, event, game->mode, frontend, &translated))
+        handle_input_event(
+            input, &translated, game, audio, saves);
+}
+
 static int run_interactive(void)
 {
     kittyts_options terminal_options;
     kilix_game_clock clock;
     kilix_game_signal_scope signals = {0};
     pleb_save_system saves;
+    pleb_input_system input;
     ki_td_soft_renderer renderer = {0};
     game_audio audio;
     game_graphics graphics = {0};
@@ -1881,6 +1938,7 @@ static int run_interactive(void)
     game_init(&game);
     (void)game_graphics_init(&graphics);
     saves_ready = game_save_system_init(&saves, NULL);
+    (void)pleb_input_init(&input, NULL, true);
     (void)game_audio_init(&audio, true);
     kittyts_session_init(&terminal_session);
     kittyts_options_init(&terminal_options);
@@ -1895,6 +1953,7 @@ static int run_interactive(void)
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
         if (saves_ready) game_save_system_close(&saves);
+        pleb_input_close(&input);
         return EXIT_FAILURE;
     }
     if (!kilix_game_signals_install(&signals)) {
@@ -1903,6 +1962,7 @@ static int run_interactive(void)
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
         if (saves_ready) game_save_system_close(&saves);
+        pleb_input_close(&input);
         return EXIT_FAILURE;
     }
     width = kittyts_width(&terminal_session);
@@ -1939,12 +1999,35 @@ static int run_interactive(void)
             break;
         }
         while (kittyts_next_key_event(&terminal_session, &event))
-            handle_key(&event, &game, &audio, &saves);
+            handle_key(
+                &event, &input, &game, &audio, &saves);
+        {
+            bool frontend =
+                saves_ready &&
+                !game_save_system_is_playing(&saves);
+            pleb_input_event controller_event;
+            pleb_input_poll_controller(
+                &input, game.mode, frontend);
+            while (pleb_input_next_event(
+                       &input, &controller_event))
+                handle_input_event(
+                    &input, &controller_event,
+                    &game, &audio, &saves);
+        }
         now = kilix_game_monotonic_ns();
         frame = kilix_game_clock_advance(&clock, now);
         for (step = 0u; step < frame.steps; ++step) {
-            if (!saves_ready ||
-                game_save_system_is_playing(&saves))
+            pleb_input_event repeated_event;
+            pleb_input_step_repeats(&input);
+            while (pleb_input_next_event(
+                       &input, &repeated_event))
+                handle_input_event(
+                    &input, &repeated_event,
+                    &game, &audio, &saves);
+            if (input.overlay_page ==
+                    PLEB_INPUT_OVERLAY_CLOSED &&
+                (!saves_ready ||
+                 game_save_system_is_playing(&saves)))
                 game_update(&game);
             game_audio_update(
                 &audio, (float)kilix_game_clock_step_seconds(&clock));
@@ -1953,9 +2036,11 @@ static int run_interactive(void)
             bool rendered =
                 saves_ready &&
                 !game_save_system_is_playing(&saves) ?
-                game_render_save_system(
-                    &renderer, &saves, &game, &graphics) :
-                game_render(&renderer, &game, &graphics);
+                game_render_save_system_with_input(
+                    &renderer, &saves, &game, &graphics,
+                    &input) :
+                game_render_with_input(
+                    &renderer, &game, &graphics, &input);
             if (!rendered ||
                 !kittyts_present(&terminal_session, renderer.rgba,
                                  renderer.width, renderer.height)) {
@@ -1979,6 +2064,7 @@ static int run_interactive(void)
     game_graphics_destroy(&graphics);
     game_audio_shutdown(&audio);
     if (saves_ready) game_save_system_close(&saves);
+    pleb_input_close(&input);
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
@@ -1987,6 +2073,7 @@ static void usage(const char *program)
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--save-test DIR | --slot-replay-test DIR | "
+        "--input-replay-test DIR | "
         "--fixture-test DIR | --audio-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
@@ -2018,6 +2105,8 @@ int main(int argc, char **argv)
         return save_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--slot-replay-test") == 0)
         return save_slot_replay_test(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--input-replay-test") == 0)
+        return input_replay_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--fixture-test") == 0)
         return fixture_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--audio-test") == 0)

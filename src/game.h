@@ -66,7 +66,7 @@
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x323b5e6b)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x90e7d514)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x29cd40e4)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -906,6 +906,8 @@ typedef struct game_audio {
     kilix_game_audio runtime;
 } game_audio;
 
+struct pleb_input_system;
+
 typedef struct game_graphics game_graphics;
 
 extern const game_profile GAME_PROFILE;
@@ -1083,5 +1085,9 @@ bool game_audio_assets_selftest(size_t *loaded_cues);
 
 bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                  const game_graphics *graphics);
+bool game_render_with_input(
+    ki_td_soft_renderer *renderer, const game_state *game,
+    const game_graphics *graphics,
+    const struct pleb_input_system *input);
 
 #endif

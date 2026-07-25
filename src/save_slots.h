@@ -89,5 +89,11 @@ bool game_render_save_system(ki_td_soft_renderer *renderer,
                              const pleb_save_system *system,
                              const game_state *game,
                              const game_graphics *graphics);
+bool game_render_save_system_with_input(
+    ki_td_soft_renderer *renderer,
+    const pleb_save_system *system,
+    const game_state *game,
+    const game_graphics *graphics,
+    const struct pleb_input_system *input);
 
 #endif

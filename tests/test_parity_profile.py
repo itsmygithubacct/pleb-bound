@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 74, "PARTIAL": 7, "MISSING": 6},
+            {"DONE": 75, "PARTIAL": 6, "MISSING": 6},
         )
-        self.assertEqual(first["evidence_links"], 679)
+        self.assertEqual(first["evidence_links"], 685)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -162,6 +162,27 @@ class ParityProfileTests(unittest.TestCase):
                 "Makefile",
             ):
                 self.assertIn(path, requirement["evidence"])
+
+    def test_device_neutral_input_is_closed_with_blocking_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        requirement = requirements["PB-PROD-007"]
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "src/input.c",
+            "src/input.h",
+            "src/main.c",
+            "src/render.c",
+            "src/save_slots.h",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, requirement["evidence"])
 
     def test_rejects_omitted_requirement(self) -> None:
         profile = deepcopy(self.profile)

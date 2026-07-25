@@ -40,6 +40,76 @@ saves, one rename, two confirmed deletions, cancel paths, one corrupt store,
 cross-slot isolation, one legacy import, one exact v20 round trip, and
 customized authored dialogue. Its golden hash is `8f323e90`.
 
+## Device-neutral input policy
+
+The interactive adapter translates keyboard and Linux joystick events into a
+stable registry of 30 semantic actions before frontend or game logic sees
+them. The first 23 are remappable gameplay actions: four directions, Confirm,
+Cancel, Goods, Use, Give, Drop, Help, Role command, Check, Field power, Party
+status, Battle PSI, Battle item, Battle talk, Guard, Auto, Movement mode,
+Destination travel, and Start encounter. The remaining seven are fixed system
+routes for the system menu, quick save, quick load, reduced motion, high
+contrast, timing assist, and quit. Fixed routes are available in every
+context; controller users reach save, load, accessibility, defaults, and quit
+through the Start menu.
+
+Default controller bindings are context-sensitive where actions cannot occur
+together:
+
+| Physical input | Semantic actions |
+|---|---|
+| Pad or left stick | Move and menu selection |
+| A | Confirm / Bash |
+| B | Cancel / Run |
+| X | Goods, Give, or Battle PSI |
+| Y | Check, Drop, or Battle item |
+| LB | Party status or Role command |
+| RB | Field power, Help, or Guard |
+| L3 / R3 | Movement mode / Destination travel or Battle talk |
+| Back / Guide / Start | Auto / Start encounter / System menu |
+| Button 15 | Use or the visible practice/Bash action |
+
+The action contexts are frontend, world, battle, inventory, service,
+formation, travel, field power, role command, narrative, system menu, and
+binding editor. Bindings may be shared only when their actions never overlap
+in one of those contexts. The binding editor exposes two keyboard columns and
+one controller column for every gameplay action. Capturing a collision swaps
+the old value into the conflicting slot and validates the complete matrix
+before committing it. F1–F5, F9, Menu, Q, and controller Start remain reserved
+so the system routes cannot become unreachable. Delete or controller Y restores
+one selected default; the system menu can restore the whole matrix.
+
+Only the four directions allow repeat. Keyboard direction-repeat events pass
+through unchanged, while other keyboard repeats are rejected. A held
+controller direction emits its first repeat after 12 fixed simulation updates
+and subsequent repeats every four updates. Release, disconnect, and hot-plug
+state changes clear all held directions. Menus and movement therefore work
+without rapid presses, while Confirm and gameplay commands cannot fire more
+than once from a held input. Opening either system overlay pauses game updates,
+so no action requires a precision-timed response.
+
+On Linux, the runtime nonblockingly probes `/dev/input/js0` through `js3`,
+normalizes the first two stick/pad axis pairs and common directional buttons,
+and notices removal without restarting. A disconnect clears pending repeats
+and returns prompts to keyboard. Any accepted keyboard or controller event
+becomes the active device, and all world, battle, menu, dialogue, cinematic,
+and campaign-selector prompts use that device's current bindings.
+
+Mappings live outside campaign state in the atomic
+`input-settings.save` store. Version 1 is a fixed 372-byte little-endian
+payload: a `PBIN` magic, version, action count, and one 12-byte record per
+action containing two 32-bit keys, one 16-bit controller code, and two zero
+reserved bytes. Decode validates every range, required binding, duplicate, and
+context conflict. Missing or invalid settings restore defaults without
+altering any campaign slot.
+
+The release-blocking input replay walks all 30 actions on both devices and all
+twelve contexts. It records action mask `3fffffff`, device mask `00000003`,
+context mask `00000fff`, repeat and prompt masks `0000003f`, hot-plug mask
+`0000001f`, remap/recovery mask `0000003f`, 54 direct translations, 60 routed
+actions, two synthetic repeats, five prompt samples, one exact settings round
+trip, one malformed-settings recovery, and golden hash `09feeb41`.
+
 ## Rolling HP timing
 
 Damage and recovery change `target_hp` immediately. Displayed `hp` moves one
@@ -710,8 +780,9 @@ invalid packaged graphics continue through the existing deterministic
 fallback.
 
 The render suite captures all 24 profiles in addition to every authored area,
-menus, VM cinematic, ending, and postgame states. Its 86-state suite hash is
-`90e7d514`; the representative encounter frame hash is `cedf300e`.
+menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
+binding-editor states. Its 89-state suite hash is `29cd40e4`; the
+representative encounter frame hash is `cedf300e`.
 
 ## Enemy behavior policy
 

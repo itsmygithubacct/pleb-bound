@@ -88,7 +88,7 @@
     {"id":"PB-PROD-004","priority":"P1","status":"PARTIAL","evidence":["src/render.c","assets/graphics/manifest.json"]},
     {"id":"PB-PROD-005","priority":"P1","status":"MISSING","evidence":[]},
     {"id":"PB-PROD-006","priority":"P1","status":"DONE","evidence":["assets/audio/core/suburban/manifest.json","assets/audio/source-provenance.json","packaging/release-artifacts.json","tools/validate_release_artifacts.py","tests/test_release_artifacts.py","Makefile","README.md"]},
-    {"id":"PB-PROD-007","priority":"P1","status":"PARTIAL","evidence":["src/game.c","src/game.h","src/main.c","Makefile"]},
+    {"id":"PB-PROD-007","priority":"P1","status":"DONE","evidence":["Makefile","src/game.c","src/game.h","src/input.c","src/input.h","src/main.c","src/render.c","src/save_slots.h","docs/STATE_MODEL.md","README.md"]},
     {"id":"PB-PROD-008","priority":"P1","status":"PARTIAL","evidence":["src/game.c","src/main.c","src/render.c"]},
     {"id":"PB-PROD-009","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},
     {"id":"PB-PROD-010","priority":"P1","status":"DONE","evidence":["src/game.c","src/game.h","src/main.c","tools/validate_campaign_profiles.py","tests/test_campaign_profiles.py","README.md","Makefile"]},

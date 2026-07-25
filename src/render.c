@@ -3,6 +3,7 @@
 #include "cinematics.h"
 #include "content.h"
 #include "graphics.h"
+#include "input.h"
 #include "kilix_ui.h"
 #include "save_slots.h"
 
@@ -2058,7 +2059,8 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
                            const ki_td_view *view,
                            const game_state *game,
                            const game_graphics *graphics,
-                           const render_palette *palette)
+                           const render_palette *palette,
+                           const pleb_input_system *input)
 {
     const game_cinematic_def *cinematic =
         game_cinematic(game->cinematic_index);
@@ -2070,6 +2072,7 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
     char heading[64];
     char first[50];
     char second[50];
+    char prompt[160];
 
     if (ki_td_rgba8_is_valid(&image)) {
         ki_td_soft_rgba_resized(renderer, view, 0.0f, 0.0f, &image,
@@ -2097,12 +2100,10 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
     text_at(canvas, view, 8.0f, 198.0f, first, palette->text, 1);
     if (second[0] != '\0')
         text_at(canvas, view, 8.0f, 209.0f, second, palette->text, 1);
-    text_at(
-        canvas, view, 44.0f, 228.0f,
-        game->mode == GAME_MODE_CINEMATIC ?
-            "ENTER CONTINUE  ESC SKIP  F5 SAVE" :
-            "ENTER NEXT  ESC RETURN  F5 SAVE",
-        palette->text, 1);
+    pleb_input_prompt(
+        input, game->mode, false, prompt, sizeof prompt);
+    text_at(canvas, view, 22.0f, 228.0f,
+            prompt, palette->text, 1);
 }
 
 static void draw_campaign_effect(
@@ -2123,8 +2124,146 @@ static void draw_campaign_effect(
             palette->accent, alpha);
 }
 
-bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
-                 const game_graphics *graphics)
+static const char *input_menu_value(const game_state *game, int index)
+{
+    if (!game) return "";
+    if (index == 4)
+        return game->reduced_motion ? "ON" : "OFF";
+    if (index == 5)
+        return game->high_contrast ? "ON" : "OFF";
+    if (index == 6)
+        return game->timing_assist ? "ON" : "OFF";
+    return "";
+}
+
+static void draw_input_overlay(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const pleb_input_system *input,
+    const render_palette *palette)
+{
+    kilix_ui_style style;
+    sr_canvas *canvas;
+    char label[160];
+    const char *device;
+    int row;
+    if (!renderer || !view || !game || !input || !palette ||
+        input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED)
+        return;
+    style = game_ui_style(palette, palette->panel, palette->accent);
+    style.panel_alpha = game->high_contrast ? 1.0f : 0.98f;
+    kilix_ui_draw_panel(
+        renderer, view, (ki_td_rect){18, 20, 284, 200},
+        &style, NULL);
+    canvas = ki_td_soft_canvas(renderer);
+    device =
+        input->active_device == PLEB_INPUT_CONTROLLER ?
+        (input->controller_connected ?
+         input->controller_name : "CONTROLLER") :
+        "KEYBOARD";
+    if (input->overlay_page == PLEB_INPUT_OVERLAY_SYSTEM) {
+        (void)snprintf(
+            label, sizeof label, "SYSTEM // %.38s", device);
+        text_at(canvas, view, 69.0f, 29.0f,
+                label, palette->accent, 2);
+        for (row = 0; row < PLEB_INPUT_SYSTEM_MENU_COUNT; ++row) {
+            bool selected = row == input->system_cursor;
+            (void)snprintf(
+                label, sizeof label, "%c %-30s %s",
+                selected ? '>' : ' ',
+                pleb_input_system_menu_name(row),
+                input_menu_value(game, row));
+            text_at(
+                canvas, view, 44.0f,
+                53.0f + (float)row * 14.0f,
+                label,
+                selected ? palette->accent : palette->text, 1);
+        }
+        text_at(
+            canvas, view, 30.0f, 185.0f,
+            input->controller_connected ?
+            "PAD LIVE // LAST INPUT CHOOSES PROMPTS" :
+            "PAD WAITING // HOT-PLUG IS AUTOMATIC",
+            palette->text, 1);
+        text_at(
+            canvas, view, 30.0f, 198.0f,
+            input->active_device == PLEB_INPUT_CONTROLLER ?
+            "PAD UP/DOWN  A SELECT  B/START CLOSE" :
+            "UP/DOWN  ENTER SELECT  ESC/F1 CLOSE",
+            palette->text, 1);
+    } else {
+        text_at(canvas, view, 72.0f, 27.0f,
+                "REMAP CONTROLS", palette->accent, 2);
+        text_at(
+            canvas, view, 30.0f, 44.0f,
+            "ACTION                         K1       K2       PAD",
+            palette->text, 1);
+        for (row = 0; row < 12; ++row) {
+            int action = input->binding_scroll + row;
+            char first[20];
+            char second[20];
+            char controller[20];
+            char first_field[24];
+            char second_field[24];
+            char controller_field[24];
+            bool selected;
+            if (action >= PLEB_INPUT_REMAPPABLE_COUNT) break;
+            selected = action == input->binding_cursor;
+            pleb_input_binding_label(
+                input, (pleb_input_action)action, 0,
+                first, sizeof first);
+            pleb_input_binding_label(
+                input, (pleb_input_action)action, 1,
+                second, sizeof second);
+            pleb_input_binding_label(
+                input, (pleb_input_action)action, 2,
+                controller, sizeof controller);
+            (void)snprintf(
+                first_field, sizeof first_field,
+                input->binding_column == 0 && selected ?
+                "[%.9s]" : " %.9s ", first);
+            (void)snprintf(
+                second_field, sizeof second_field,
+                input->binding_column == 1 && selected ?
+                "[%.9s]" : " %.9s ", second);
+            (void)snprintf(
+                controller_field, sizeof controller_field,
+                input->binding_column == 2 && selected ?
+                "[%.9s]" : " %.9s ", controller);
+            (void)snprintf(
+                label, sizeof label,
+                "%c %-27.27s %-11.11s %-11.11s %-11.11s",
+                selected ? '>' : ' ',
+                pleb_input_action_name((pleb_input_action)action),
+                first_field, second_field, controller_field);
+            text_at(
+                canvas, view, 27.0f,
+                56.0f + (float)row * 10.0f,
+                label,
+                selected ? palette->accent : palette->text, 1);
+        }
+        (void)snprintf(
+            label, sizeof label, "%.76s", input->status);
+        text_at(canvas, view, 30.0f, 181.0f,
+                label, palette->accent, 1);
+        text_at(
+            canvas, view, 30.0f, 194.0f,
+            input->active_device == PLEB_INPUT_CONTROLLER ?
+            "PAD CHOOSE  LR COLUMN  A CAPTURE  Y RESET  B BACK  START CLOSE" :
+            "UD CHOOSE LR COLUMN ENTER CAPTURE DELETE RESET ESC BACK F1 CLOSE",
+            palette->text, 1);
+        if (input->capture)
+            text_at(
+                canvas, view, 56.0f, 207.0f,
+                input->binding_column == 2 ?
+                "WAITING FOR CONTROLLER INPUT..." :
+                "WAITING FOR KEYBOARD INPUT...",
+                palette->accent, 1);
+    }
+}
+
+bool game_render_with_input(
+    ki_td_soft_renderer *renderer, const game_state *game,
+    const game_graphics *graphics, const pleb_input_system *input)
 {
     ki_td_fit_spec spec;
     ki_td_view ui_view;
@@ -2132,7 +2271,8 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     sr_canvas *canvas;
     render_palette palette;
     char status[160];
-    char message[96];
+    char message[192];
+    char input_prompt[192];
     char hp_status[PLEB_PARTY_COUNT][24] = {{0}};
     char bond_status[PLEB_PARTY_COUNT][12] = {{0}};
     char guest_status[32] = "";
@@ -2155,6 +2295,9 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     if (!ki_td_view_fit(&ui_view, &spec)) return false;
     world_view = ui_view;
     palette = palette_for(game);
+    pleb_input_prompt(
+        input, game->mode, false,
+        input_prompt, sizeof input_prompt);
     if (!game->reduced_motion && game->campaign_camera_ticks > 0) {
         world_offset_x += game->campaign_camera_x * 3;
         world_offset_y += game->campaign_camera_y * 3;
@@ -2178,8 +2321,11 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
     if ((game->mode == GAME_MODE_COMPLETE ||
          game->mode == GAME_MODE_CINEMATIC) &&
         game->cinematic_index >= 0) {
-        draw_cinematic(renderer, &ui_view, game, graphics, &palette);
+        draw_cinematic(
+            renderer, &ui_view, game, graphics, &palette, input);
         draw_campaign_effect(renderer, &ui_view, game, &palette);
+        draw_input_overlay(
+            renderer, &ui_view, game, input, &palette);
         return ki_td_soft_pack_rgba(renderer) != NULL;
     }
     frame_style = game_ui_style(&palette, palette.panel, palette.wall);
@@ -2239,9 +2385,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
             &dialogue_style, NULL,
             ki_td_rgba8_is_valid(&portrait) ? &portrait : NULL,
             "CONVERSATION", lines, second[0] != '\0' ? 2u : 1u,
-            game->campaign_program >= 0 ?
-                "ENTER CONTINUE  ESC SKIP" :
-                "ENTER CONTINUE  ESC PAUSE");
+            input_prompt);
     } else if (game->mode == GAME_MODE_ENCOUNTER) {
         int log_index;
         int line_count = game->battle_log_count > 0 ?
@@ -2293,67 +2437,42 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         game->mode != GAME_MODE_ENCOUNTER &&
         game->mode != GAME_MODE_ROLE)
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
-    if (game->mode == GAME_MODE_WORLD)
+    if (game->mode == GAME_MODE_ENCOUNTER &&
+        !game->auto_battle &&
+        game->active_member >= 0 &&
+        game->active_member < PLEB_PARTY_COUNT &&
+        !game_role_tutorial_seen(game, game->active_member)) {
+        char role_binding[20];
+        const char *tutorial =
+            game_role_tutorial_prompt(game->active_member);
+        int column =
+            input &&
+            input->active_device == PLEB_INPUT_CONTROLLER ? 2 : 0;
+        pleb_input_binding_label(
+            input, PLEB_INPUT_ROLE, column,
+            role_binding, sizeof role_binding);
+        if (tutorial[0] == 'R' && tutorial[1] == ' ')
+            tutorial += 2;
+        (void)snprintf(
+            message, sizeof message, "ROLE TIP // %s %s",
+            role_binding, tutorial);
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "ENTER TALK C CHECK P POWER I GOODS/EQUIP F STATUS WASD MOVE",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_ROLE)
+                message, palette.accent, 1);
+    } else {
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD TECHNIQUE LR TARGET ENTER USE R/ESC CANCEL // NO TURN WASTE",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_ENCOUNTER) {
-        if (!game->auto_battle &&
-            game->active_member >= 0 &&
-            game->active_member < PLEB_PARTY_COUNT &&
-            !game_role_tutorial_seen(game, game->active_member)) {
-            (void)snprintf(message, sizeof message, "ROLE TIP // %s",
-                           game_role_tutorial_prompt(game->active_member));
-            text_at(canvas, &ui_view, 22.0f, 211.0f,
-                    message, palette.accent, 1);
-        } else {
-            text_at(
-                canvas, &ui_view, 22.0f, 211.0f,
-                "LR TARGET UD PSI 1-4 COMMON R ROLE G GUARD X AUTO/STOP ESC RUN",
-                palette.text, 1);
-        }
+                input_prompt, palette.text, 1);
     }
-    else if (game->mode == GAME_MODE_INVENTORY)
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD ITEM LR PERSON 1 USE 2 GIVE 3 DROP 4 HELP ENTER ACT",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_DIALOGUE)
-        text_at(canvas, &ui_view, 65.0f, 211.0f,
-                "ENTER CONTINUE  ESC PAUSE  F5 SAVE",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_FORMATION)
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD MEMBER LR ROW ENTER SWAP F/ESC CLOSE // HP SHOWN>TARGET/MAX",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_TRAVEL)
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD DESTINATION ENTER FOLD T OR ESC CLOSE F5 SAVE",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_SERVICE)
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD ITEM/AMOUNT LR PERSON 1-4 ACTION ENTER CONFIRM ESC CLOSE",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_POWER)
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD POWER LR TARGET P CASTER ENTER USE ESC CLOSE // NO WASTE",
-                palette.text, 1);
-    else if (game->mode == GAME_MODE_CAMPAIGN)
-        text_at(
-            canvas, &ui_view, 22.0f, 211.0f,
-            game->campaign_wait_ticks > 0 ?
-                "EVENT WAIT // F5 SAVE // ESC SKIP AFTER VIEWING" :
-                "LR CHOICE ENTER CONFIRM // ESC SKIP AFTER VIEWING",
-            palette.text, 1);
-    else
-        text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "CAMPAIGN COMPLETE // F5 SAVE // Q QUIT",
-                palette.text, 1);
     draw_campaign_effect(renderer, &ui_view, game, &palette);
+    draw_input_overlay(
+        renderer, &ui_view, game, input, &palette);
     return ki_td_soft_pack_rgba(renderer) != NULL;
+}
+
+bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
+                 const game_graphics *graphics)
+{
+    return game_render_with_input(
+        renderer, game, graphics, NULL);
 }
 
 static void draw_save_slot_rows(
@@ -2422,10 +2541,12 @@ static void draw_save_slot_rows(
 static void draw_save_naming(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
     const pleb_save_system *system, const game_state *game,
-    const render_palette *palette)
+    const render_palette *palette,
+    const pleb_input_system *input)
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     char label[96];
+    char prompt[160];
     int member;
     int key;
     (void)snprintf(
@@ -2469,20 +2590,22 @@ static void draw_save_naming(
         strlen(game->party_names[system->name_member]),
         PLEB_PARTY_NAME_MAX);
     text_at(canvas, view, 28.0f, 171.0f, label, palette->text, 1);
-    text_at(
-        canvas, view, 28.0f, 184.0f,
-        "ARROWS CHOOSE // ENTER TYPE // ERASE REMOVES // DONE ADVANCES",
-        palette->text, 1);
+    pleb_input_prompt(
+        input, game->mode, true, prompt, sizeof prompt);
+    text_at(canvas, view, 28.0f, 184.0f,
+            prompt, palette->text, 1);
     text_at(
         canvas, view, 28.0f, 197.0f,
-        "ESC CANCELS THE WHOLE EDIT WITHOUT CHANGING THE SLOT",
+        "LETTER GRID // ERASE REMOVES // DONE ADVANCES // BACK CANCELS EDIT",
         palette->text, 1);
 }
 
-bool game_render_save_system(ki_td_soft_renderer *renderer,
-                             const pleb_save_system *system,
-                             const game_state *game,
-                             const game_graphics *graphics)
+bool game_render_save_system_with_input(
+    ki_td_soft_renderer *renderer,
+    const pleb_save_system *system,
+    const game_state *game,
+    const game_graphics *graphics,
+    const pleb_input_system *input)
 {
     ki_td_fit_spec spec;
     ki_td_view view;
@@ -2490,10 +2613,12 @@ bool game_render_save_system(ki_td_soft_renderer *renderer,
     kilix_ui_style frame_style;
     sr_canvas *canvas;
     char label[128];
+    char prompt[160];
     if (!renderer || !system || !game)
         return false;
     if (system->screen == PLEB_SAVE_SCREEN_PLAYING)
-        return game_render(renderer, game, graphics);
+        return game_render_with_input(
+            renderer, game, graphics, input);
     if (!ki_td_fit_spec_init(
             &spec, GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT,
             ki_td_soft_width(renderer), ki_td_soft_height(renderer)))
@@ -2521,7 +2646,7 @@ bool game_render_save_system(ki_td_soft_renderer *renderer,
         GAME_PROFILE.title, palette.accent, 2);
     if (system->screen == PLEB_SAVE_SCREEN_NAMING) {
         draw_save_naming(
-            renderer, &view, system, game, &palette);
+            renderer, &view, system, game, &palette, input);
     } else if (system->screen ==
                PLEB_SAVE_SCREEN_DELETE_CONFIRM) {
         draw_save_slot_rows(renderer, &view, system, &palette);
@@ -2538,10 +2663,11 @@ bool game_render_save_system(ki_td_soft_renderer *renderer,
         text_at(
             canvas, &view, 99.0f, 98.0f,
             label, palette.accent, 2);
-        text_at(
-            canvas, &view, 74.0f, 124.0f,
-            "ENTER DELETE // ESC KEEP",
-            palette.text, 1);
+        pleb_input_prompt(
+            input, game->mode, true,
+            prompt, sizeof prompt);
+        text_at(canvas, &view, 55.0f, 124.0f,
+                prompt, palette.text, 1);
     } else {
         text_at(
             canvas, &view, 84.0f, 33.0f,
@@ -2554,17 +2680,27 @@ bool game_render_save_system(ki_td_soft_renderer *renderer,
         text_at(
             canvas, &view, 30.0f, 190.0f,
             label, palette.accent, 1);
-        text_at(
-            canvas, &view, 30.0f, 203.0f,
-            system->active_slot >= 0 ?
-            "ESC RETURNS TO THE ACTIVE CAMPAIGN" :
-            "SELECT NEW OR CONTINUE TO PLAY",
-            palette.text, 1);
+        pleb_input_prompt(
+            input, game->mode, true,
+            prompt, sizeof prompt);
+        text_at(canvas, &view, 30.0f, 203.0f,
+                prompt, palette.text, 1);
     }
     (void)snprintf(
         label, sizeof label, "%.92s", system->status);
     text_at(
         canvas, &view, 22.0f, 219.0f,
         label, palette.text, 1);
+    draw_input_overlay(
+        renderer, &view, game, input, &palette);
     return ki_td_soft_pack_rgba(renderer) != NULL;
+}
+
+bool game_render_save_system(ki_td_soft_renderer *renderer,
+                             const pleb_save_system *system,
+                             const game_state *game,
+                             const game_graphics *graphics)
+{
+    return game_render_save_system_with_input(
+        renderer, system, game, graphics, NULL);
 }
