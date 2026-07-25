@@ -94,6 +94,11 @@
     (GAME_V18_USED_BYTES + \
      (PLEB_FIELD_ENEMY_SLOTS - GAME_LEGACY_FIELD_ENEMY_SLOTS) * \
          GAME_FIELD_FIELDS_PER_ENEMY * 4u)
+#define GAME_V20_VERSION UINT32_C(20)
+#define GAME_V20_NAME_BYTES \
+    (PLEB_PARTY_COUNT * PLEB_PARTY_NAME_BYTES)
+#define GAME_V20_USED_BYTES \
+    (GAME_V19_USED_BYTES + GAME_V20_NAME_BYTES)
 #define GAME_MODERN_PARTY_OFFSET 192u
 #define GAME_MODERN_MEMBER_BYTES 52u
 #define GAME_MODERN_MEMBER_XP_OFFSET 16u
@@ -244,8 +249,8 @@
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
-    (uint32_t)GAME_SAVE_VERSION == GAME_V19_VERSION,
-    "current save version must match the v19 codec");
+    (uint32_t)GAME_SAVE_VERSION == GAME_V20_VERSION,
+    "current save version must match the v20 codec");
 _Static_assert(
     GAME_V17_USED_BYTES <= GAME_SAVE_BYTES,
     "v17 save metadata must fit the fixed save payload");
@@ -255,6 +260,9 @@ _Static_assert(
 _Static_assert(
     GAME_V19_USED_BYTES <= GAME_SAVE_BYTES,
     "v19 save metadata must fit the fixed save payload");
+_Static_assert(
+    GAME_V20_USED_BYTES <= GAME_SAVE_BYTES,
+    "v20 save metadata must fit the fixed save payload");
 _Static_assert(
     PLEB_FIELD_ENEMY_SLOTS == 24,
     "v19 field actor count is part of the frozen save layout");
@@ -324,10 +332,80 @@ static bool mode_is_battle(game_mode mode)
     return mode == GAME_MODE_ENCOUNTER || mode == GAME_MODE_ROLE;
 }
 
+static bool ascii_letter(char value)
+{
+    return (value >= 'A' && value <= 'Z') ||
+           (value >= 'a' && value <= 'z');
+}
+
+static char ascii_upper(char value)
+{
+    return value >= 'a' && value <= 'z' ?
+           (char)(value - 'a' + 'A') : value;
+}
+
+static bool default_name_at(const char *text, size_t offset,
+                            const char *name)
+{
+    size_t index;
+    size_t length;
+    if (!text || !name) return false;
+    length = strlen(name);
+    if (offset > 0u && ascii_letter(text[offset - 1u]))
+        return false;
+    for (index = 0u; index < length; ++index)
+        if (text[offset + index] == '\0' ||
+            ascii_upper(text[offset + index]) !=
+                ascii_upper(name[index]))
+            return false;
+    if (text[offset + length] != '\0' &&
+        ascii_letter(text[offset + length]))
+        return false;
+    return true;
+}
+
 static void set_message(game_state *game, const char *message)
 {
+    size_t source = 0u;
+    size_t destination = 0u;
     if (!game) return;
-    (void)snprintf(game->message, sizeof game->message, "%s", message);
+    if (!message) message = "";
+    while (message[source] != '\0' &&
+           destination + 1u < sizeof game->message) {
+        int member;
+        int matched = -1;
+        size_t matched_length = 0u;
+        for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+            const pleb_member_def *definition = pleb_member(member);
+            const char *custom =
+                game_custom_party_name(game, member);
+            size_t length;
+            if (!definition ||
+                strcmp(custom, definition->name) == 0 ||
+                !default_name_at(
+                    message, source, definition->name))
+                continue;
+            length = strlen(definition->name);
+            if (length > matched_length) {
+                matched = member;
+                matched_length = length;
+            }
+        }
+        if (matched >= 0) {
+            const char *custom =
+                game_custom_party_name(game, matched);
+            size_t index;
+            for (index = 0u;
+                 custom[index] != '\0' &&
+                 destination + 1u < sizeof game->message;
+                 ++index)
+                game->message[destination++] = custom[index];
+            source += matched_length;
+        } else {
+            game->message[destination++] = message[source++];
+        }
+    }
+    game->message[destination] = '\0';
 }
 
 static void clear_battle_log(game_state *game)
@@ -468,10 +546,66 @@ static bool percent_roll_succeeds(int chance, uint32_t random)
            (int)(random % UINT32_C(100)) < chance;
 }
 
-const char *game_party_name(int index)
+static bool party_name_character_valid(char value)
+{
+    return (value >= 'A' && value <= 'Z') ||
+           (value >= 'a' && value <= 'z') ||
+           value == '-' || value == '\'';
+}
+
+bool game_party_name_is_valid(const char *name)
+{
+    size_t length;
+    size_t index;
+    if (!name) return false;
+    length = strnlen(name, PLEB_PARTY_NAME_BYTES);
+    if (length == 0u || length > PLEB_PARTY_NAME_MAX ||
+        name[length] != '\0')
+        return false;
+    for (index = 0u; index < length; ++index)
+        if (!party_name_character_valid(name[index]))
+            return false;
+    return true;
+}
+
+static bool stored_party_name_is_valid(
+    const char name[PLEB_PARTY_NAME_BYTES])
+{
+    size_t length;
+    size_t index;
+    if (!game_party_name_is_valid(name)) return false;
+    length = strlen(name);
+    for (index = length + 1u; index < PLEB_PARTY_NAME_BYTES; ++index)
+        if (name[index] != '\0') return false;
+    return true;
+}
+
+bool game_set_party_name(game_state *game, int index, const char *name)
+{
+    size_t length;
+    if (!game || index < 0 || index >= PLEB_PARTY_COUNT ||
+        !game_party_name_is_valid(name))
+        return false;
+    length = strlen(name);
+    (void)memset(
+        game->party_names[index], 0,
+        sizeof game->party_names[index]);
+    (void)memcpy(game->party_names[index], name, length);
+    return true;
+}
+
+const char *game_custom_party_name(const game_state *game, int index)
 {
     const pleb_member_def *member = pleb_member(index);
-    return member ? member->name : "?";
+    if (!member) return "?";
+    return game &&
+           stored_party_name_is_valid(game->party_names[index]) ?
+           game->party_names[index] : member->name;
+}
+
+const char *game_party_name(int index)
+{
+    return game_custom_party_name(NULL, index);
 }
 
 const char *game_role_name(int index)
@@ -812,7 +946,7 @@ static int advance_item_transformations(
                 (void)snprintf(
                     game->message, sizeof game->message,
                     "%s's %s became %s exactly once.",
-                    game_party_name(owner), definition->name,
+                    game_custom_party_name(game, owner), definition->name,
                     result ? result->name : "something fresher");
         }
     }
@@ -4207,7 +4341,7 @@ static void push_enemy_attack_log(game_state *game,
         "%.10s %s x%d>%.8s: %d/%d HIT; A%d-E%d=%d%%; "
         "%d rolling HP; V%d.",
         definition->name, attack_label, result->hits_planned,
-        game_party_name(party_index), result->hits_landed,
+        game_custom_party_name(game, party_index), result->hits_landed,
         result->hits_attempted, definition->accuracy,
         result->target_evasion, result->hit_chance, result->damage,
         definition->damage_variance);
@@ -4216,7 +4350,7 @@ static void push_enemy_attack_log(game_state *game,
             game->message, sizeof game->message,
             "%.12s %s x%d>%.8s: MISS %d/%d; ACC %d-EVA %d=%d%%.",
             definition->name, attack_label, result->hits_planned,
-            game_party_name(party_index), result->misses,
+            game_custom_party_name(game, party_index), result->misses,
             result->hits_attempted, definition->accuracy,
             result->target_evasion, result->hit_chance);
     push_battle_log(game);
@@ -4489,7 +4623,7 @@ static void advance_action_order(game_state *game)
                     (void)snprintf(
                         game->message, sizeof game->message,
                         "%s is STUNNED, misses one turn, then recovers.",
-                        game_party_name(token));
+                        game_custom_party_name(game, token));
                     push_battle_log(game);
                     continue;
                 }
@@ -4550,8 +4684,12 @@ void game_init(game_state *game)
     game->cinematic_index = -1;
     game->campaign_program = -1;
     game->scripted_battle_object = -1;
-    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
+        const pleb_member_def *definition = pleb_member(index);
         game->selected_modifier[index] = -1;
+        if (definition)
+            (void)game_set_party_name(game, index, definition->name);
+    }
     initialize_field_enemies(game);
     rejoin_followers(game);
     clear_battle_order(game);
@@ -5139,7 +5277,7 @@ static bool begin_actor_turn(game_state *game, int actor_index)
         (void)snprintf(
             game->message, sizeof game->message,
             "%s is %s and loses the thread.",
-            game_party_name(actor_index), condition->name);
+            game_custom_party_name(game, actor_index), condition->name);
         push_battle_log(game);
         advance_action_order(game);
         return false;
@@ -5152,7 +5290,7 @@ static bool begin_actor_turn(game_state *game, int actor_index)
         actor->condition = PLEB_CONDITION_NONE;
         (void)snprintf(game->message, sizeof game->message,
                        "%s argues with an imaginary mailbox.",
-                       game_party_name(actor_index));
+                       game_custom_party_name(game, actor_index));
         push_battle_log(game);
         advance_action_order(game);
         return false;
@@ -5163,14 +5301,14 @@ static bool begin_actor_turn(game_state *game, int actor_index)
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s wakes from DROWSY and can act.",
-                game_party_name(actor_index));
+                game_custom_party_name(game, actor_index));
             push_battle_log(game);
             return true;
         }
         (void)snprintf(
             game->message, sizeof game->message,
             "%s is DROWSY and sleeps through the turn.",
-            game_party_name(actor_index));
+            game_custom_party_name(game, actor_index));
         push_battle_log(game);
         advance_action_order(game);
         return false;
@@ -5202,8 +5340,8 @@ static bool begin_actor_turn(game_state *game, int actor_index)
         (void)snprintf(
             game->message, sizeof game->message,
             "%s is REROUTED into %s for %d rolling HP.",
-            game_party_name(actor_index),
-            game_party_name(target_index), damage);
+            game_custom_party_name(game, actor_index),
+            game_custom_party_name(game, target_index), damage);
         push_battle_log(game);
         advance_action_order(game);
         return false;
@@ -5265,7 +5403,8 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
             game->selected_modifier[owner] = -1;
             (void)snprintf(
                 game->message, sizeof game->message,
-                "%s puts %s away.", game_party_name(owner), item->name);
+                "%s puts %s away.",
+                game_custom_party_name(game, owner), item->name);
         } else {
             int recovery;
             game->selected_modifier[owner] = game->selected_item;
@@ -5276,7 +5415,7 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s arms %s for the next compatible food.",
-                game_party_name(owner), item->name);
+                game_custom_party_name(game, owner), item->name);
         }
         if (consumes_turn) {
             push_battle_log(game);
@@ -5305,7 +5444,8 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
                 (void)snprintf(
                     game->message, sizeof game->message,
                     "%s finds %s incompatible with %s.",
-                    game_party_name(target), modifier->name, item->name);
+                    game_custom_party_name(game, target),
+                    modifier->name, item->name);
                 return GAME_EVENT_ERROR;
             }
             modifier_percent = modifier->modifier_percent[target];
@@ -5348,18 +5488,20 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s combines %s + %s for %d%% recovery.",
-                game_party_name(target), item->name, modifier->name,
+                game_custom_party_name(game, target),
+                item->name, modifier->name,
                 modifier_percent);
         else if (owner == target)
             (void)snprintf(
                 game->message, sizeof game->message,
-                "%s uses %s.", game_party_name(owner), item->name);
+                "%s uses %s.",
+                game_custom_party_name(game, owner), item->name);
         else
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s gives %s to %s.",
-                game_party_name(owner), item->name,
-                game_party_name(target));
+                game_custom_party_name(game, owner), item->name,
+                game_custom_party_name(game, target));
         if (consumes_turn) {
             push_battle_log(game);
             advance_action_order(game);
@@ -5383,7 +5525,7 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
         (void)snprintf(
             game->message, sizeof game->message,
             "%s cannot equip %s.",
-            game_party_name(target), item->name);
+            game_custom_party_name(game, target), item->name);
         return GAME_EVENT_ERROR;
     }
     if (!preview.return_fits) {
@@ -5408,7 +5550,7 @@ static game_event use_inventory_item(game_state *game, bool consumes_turn)
     *equipment_slot = game->selected_item;
     (void)snprintf(game->message, sizeof game->message,
                    "%s equips %s in %s.",
-                   game_party_name(target), item->name,
+                   game_custom_party_name(game, target), item->name,
                    game_equipment_slot_name(preview.slot));
     return GAME_EVENT_EQUIP;
 }
@@ -5470,7 +5612,8 @@ static game_event give_inventory_item(game_state *game)
     (void)snprintf(
         game->message, sizeof game->message,
         "%s gives %s to %s.",
-        game_party_name(owner), item->name, game_party_name(target));
+        game_custom_party_name(game, owner), item->name,
+        game_custom_party_name(game, target));
     return GAME_EVENT_ITEM;
 }
 
@@ -5490,7 +5633,7 @@ static game_event drop_inventory_item(game_state *game)
     }
     (void)snprintf(
         game->message, sizeof game->message,
-        "%s drops %s.", game_party_name(owner), item->name);
+        "%s drops %s.", game_custom_party_name(game, owner), item->name);
     return GAME_EVENT_ITEM;
 }
 
@@ -5954,67 +6097,67 @@ static void set_psi_result_message(game_state *game,
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: IMMUNE on %d target%s (authored immunity).",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->immune, result->immune == 1 ? "" : "s");
     } else if (power->effect == PLEB_PSI_DAMAGE) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: %d/%d HIT; %d HP; ACC %d%%; %d IMMUNE.",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->landed_hits, result->attempted_hits,
             result->amount, result->chance, result->immune);
     } else if (power->effect == PLEB_PSI_MOOD) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: Mood -%d on %d; %d RESIST; %d IMMUNE (%d%%).",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->amount, result->affected,
             result->resisted, result->immune, result->chance);
     } else if (power->effect == PLEB_PSI_SLEEP) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: SLEEP %d; %d RESIST; %d IMMUNE (%d%%).",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->resisted,
             result->immune, result->chance);
     } else if (power->effect == PLEB_PSI_HEAL) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: %d target%s gain %d rolling HP.",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s",
             result->amount);
     } else if (power->effect == PLEB_PSI_CURE) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: cured %d target%s.",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s");
     } else if (power->effect == PLEB_PSI_INSPIRE) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: %d target%s INSPIRED (+ACC/EVA/RES).",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s");
     } else if (power->effect == PLEB_PSI_RESTORE_PP) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: %d target%s recover %d PP.",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s",
             result->amount);
     } else if (power->effect == PLEB_PSI_REVIVE) {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: %d friend%s revived with %d rolling HP.",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s",
             result->amount);
     } else {
         (void)snprintf(
             game->message, sizeof game->message,
             "%s %s: %d target%s protected; power %d.",
-            game_party_name(actor_index), power->name,
+            game_custom_party_name(game, actor_index), power->name,
             result->affected, result->affected == 1 ? "" : "s",
             power->power);
     }
@@ -6223,7 +6366,9 @@ static game_event apply_role_command(game_state *game, int actor_index,
         }
         (void)snprintf(game->message, sizeof game->message,
                        "COVER: %s +%d rolling HP; MO GUARDS.",
-                       ally >= 0 ? game_party_name(ally) : "nobody", amount);
+                       ally >= 0 ?
+                       game_custom_party_name(game, ally) : "nobody",
+                       amount);
         return GAME_EVENT_HEAL;
     }
     if (technique->effect == PLEB_ROLE_EFFECT_COVER_LINE) {
@@ -6274,7 +6419,7 @@ static game_event apply_role_command(game_state *game, int actor_index,
         (void)snprintf(
             game->message, sizeof game->message,
             "LAST STAND: %s %s at %d rolling HP; MO GUARDS.",
-            game_party_name(ally),
+            game_custom_party_name(game, ally),
             revived ? "REVIVED" : "STABILIZED",
             member->target_hp);
         return revived ? GAME_EVENT_HEAL : GAME_EVENT_STATUS;
@@ -6929,7 +7074,7 @@ static game_event battle_command(game_state *game, pleb_command command,
                 "%s needs %s in %s's inventory; no turn spent.",
                 technique->name,
                 pleb_item(technique->required_item)->name,
-                game_party_name(actor_index));
+                game_custom_party_name(game, actor_index));
             return GAME_EVENT_ERROR;
         }
         if (!role_target_is_legal(game, technique))
@@ -6992,13 +7137,13 @@ static game_event battle_command(game_state *game, pleb_command command,
         maybe_surrender(game, game->target_enemy);
         (void)snprintf(game->message, sizeof game->message,
                        "%s tries basic manners. Mood -%d.",
-                       game_party_name(actor_index), calm);
+                       game_custom_party_name(game, actor_index), calm);
         event = GAME_EVENT_DIALOGUE;
     } else if (command == PLEB_COMMAND_GUARD) {
         actor->guarding = true;
         (void)snprintf(game->message, sizeof game->message,
                        "%s assumes a surprisingly sturdy pose.",
-                       game_party_name(actor_index));
+                       game_custom_party_name(game, actor_index));
     } else if (command == PLEB_COMMAND_ROLE) {
         event = apply_role_command(game, actor_index, grade);
         if (manual_role && event != GAME_EVENT_ERROR)
@@ -7028,7 +7173,8 @@ static game_event battle_command(game_state *game, pleb_command command,
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s BASH > %.18s: MISS; roll %d >= ACC %d%%.",
-                game_party_name(actor_index), enemy_definition->name,
+                game_custom_party_name(game, actor_index),
+                enemy_definition->name,
                 result.hit_roll, result.hit_chance);
             event = GAME_EVENT_MISS;
         } else {
@@ -7036,7 +7182,8 @@ static game_event battle_command(game_state *game, pleb_command command,
             (void)snprintf(
                 game->message, sizeof game->message,
                 "%s BASH > %.18s: (%d%+d VAR)%s=%d HP; ACC %d%%.",
-                game_party_name(actor_index), enemy_definition->name,
+                game_custom_party_name(game, actor_index),
+                enemy_definition->name,
                 result.base_damage, result.variance,
                 result.critical ? "x1.5 CRIT" : "",
                 result.damage, result.hit_chance);
@@ -7389,7 +7536,8 @@ static game_event service_store(game_state *game)
         (void)snprintf(
             game->message, sizeof game->message,
             "Sold %s from %s for the posted $%d refund.",
-            item->name, game_party_name(owner), entry->sell_price);
+            item->name, game_custom_party_name(game, owner),
+            entry->sell_price);
         return GAME_EVENT_ITEM;
     }
     if (game->service_action != PLEB_SERVICE_PRIMARY &&
@@ -7429,12 +7577,14 @@ static game_event service_store(game_state *game)
         (void)snprintf(
             game->message, sizeof game->message,
             "Bought and equipped %s for %s at $%d.",
-            item->name, game_party_name(owner), entry->buy_price);
+            item->name, game_custom_party_name(game, owner),
+            entry->buy_price);
     else
         (void)snprintf(
             game->message, sizeof game->message,
             "Bought %s for $%d; %s carries it.",
-            item->name, entry->buy_price, game_party_name(owner));
+            item->name, entry->buy_price,
+            game_custom_party_name(game, owner));
     return game->service_action == PLEB_SERVICE_TERTIARY ?
            GAME_EVENT_EQUIP : GAME_EVENT_ITEM;
 }
@@ -7524,7 +7674,7 @@ static game_event service_storage(game_state *game)
         (void)snprintf(
             game->message, sizeof game->message,
             "%s // %s HAS %d // STORAGE %d // %d/%d stacks.",
-            item->name, game_party_name(owner),
+            item->name, game_custom_party_name(game, owner),
             game_inventory_quantity(game, owner, game->service_cursor),
             game->storage_inventory[game->service_cursor],
             game_storage_used_slots(game), PLEB_STORAGE_SLOTS);
@@ -7564,7 +7714,7 @@ static game_event service_storage(game_state *game)
         item->name,
         game->service_action == PLEB_SERVICE_PRIMARY ?
         "from" : "for",
-        game_party_name(owner));
+        game_custom_party_name(game, owner));
     return GAME_EVENT_ITEM;
 }
 
@@ -7750,7 +7900,8 @@ static game_event service_remote(game_state *game)
         (void)snprintf(
             game->message, sizeof game->message,
             "Delivered %s to %s for $%d.",
-            item->name, game_party_name(game->service_owner), amount);
+            item->name,
+            game_custom_party_name(game, game->service_owner), amount);
     else
         (void)snprintf(
             game->message, sizeof game->message,
@@ -7979,24 +8130,28 @@ static game_event resolve_object(game_state *game, int object_index)
         (void)snprintf(
             game->message, sizeof game->message,
             "%s receives %s; Bond +%d -> %d/10 cap.",
-            game_party_name(object->actor), reward->name,
+            game_custom_party_name(game, object->actor), reward->name,
             bond_gain, game->party[object->actor].bond);
     else if (object->script == PLEB_SCRIPT_ARC)
         (void)snprintf(
             game->message, sizeof game->message,
             "%s Bond +%d -> %d/10 cap.",
-            game_party_name(object->actor), bond_gain,
+            game_custom_party_name(game, object->actor), bond_gain,
             game->party[object->actor].bond);
     else if (party_changed && reward)
         (void)snprintf(game->message, sizeof game->message,
                        "%s joins the party. Received %s.",
-                       game_party_name(object->join_actor), reward->name);
+                       game_custom_party_name(
+                           game, object->join_actor),
+                       reward->name);
     else if (party_changed)
         (void)snprintf(game->message, sizeof game->message,
                        "%s changes the party formation.",
-                       game_party_name(object->join_actor >= 0 ?
-                                       object->join_actor :
-                                       object->leave_actor));
+                       game_custom_party_name(
+                           game,
+                           object->join_actor >= 0 ?
+                           object->join_actor :
+                           object->leave_actor));
     else if (reward)
         (void)snprintf(game->message, sizeof game->message,
                        "Received %s. The plot thickens responsibly.", reward->name);
@@ -8020,7 +8175,8 @@ static game_event set_selected_formation(game_state *game,
         return GAME_EVENT_NONE;
     if (game->formation[member] == row) {
         (void)snprintf(game->message, sizeof game->message,
-                       "%s remains in %s.", game_party_name(member),
+                       "%s remains in %s.",
+                       game_custom_party_name(game, member),
                        game_formation_name(row));
         return GAME_EVENT_CONFIRM;
     }
@@ -8034,7 +8190,7 @@ static game_event set_selected_formation(game_state *game,
     (void)snprintf(
         game->message, sizeof game->message,
         "%s moves to %s: %s.",
-        game_party_name(member), game_formation_name(row),
+        game_custom_party_name(game, member), game_formation_name(row),
         row == PLEB_FORMATION_FRONT ?
         "full Bash, three shares of enemy attention" :
         "three-quarter Bash, three-quarter incoming damage");
@@ -8389,7 +8545,8 @@ game_event game_target_next(game_state *game, int direction)
         }
         (void)snprintf(game->message, sizeof game->message,
                        "PSI target: %s (%s).",
-                       game_party_name(game->selected_party),
+                       game_custom_party_name(
+                           game, game->selected_party),
                        game_target_mode_name(power->target));
         return GAME_EVENT_CONFIRM;
     }
@@ -8459,7 +8616,8 @@ static void set_role_selection_message(game_state *game)
     else if (!game_role_technique_usable(game, index))
         state = "ITEM NEEDED";
     if (technique->target == PLEB_TARGET_ONE_ALLY)
-        target = game_party_name(game->selected_party);
+        target =
+            game_custom_party_name(game, game->selected_party);
     else if (technique->target == PLEB_TARGET_ONE_ENEMY ||
              technique->target == PLEB_TARGET_ENEMY_GROUP) {
         const pleb_enemy_def *enemy =
@@ -8620,7 +8778,7 @@ static game_event confirm_role_technique(game_state *game)
             game->message, sizeof game->message,
             "%s needs %s in %s's inventory; no turn spent.",
             technique->name, item ? item->name : "its gadget",
-            game_party_name(game->active_member));
+            game_custom_party_name(game, game->active_member));
         return GAME_EVENT_ERROR;
     }
     if (!role_target_is_legal(game, technique)) {
@@ -8684,14 +8842,15 @@ static void set_power_selection_message(game_state *game)
     power = pleb_psi(game->selected_psi[game->active_member]);
     if (!power) return;
     if (power->target == PLEB_TARGET_ONE_ALLY)
-        target = game_party_name(game->selected_party);
+        target =
+            game_custom_party_name(game, game->selected_party);
     else if (power->effect == PLEB_PSI_TRAVEL &&
              game_destination_known(game, game->selected_destination))
         target = PLEB_AREAS[game->selected_destination].name;
     (void)snprintf(
         game->message, sizeof game->message,
         "%s: %s T%d // %d PP // %s%s%s.",
-        game_party_name(game->active_member),
+        game_custom_party_name(game, game->active_member),
         game_power_category_name((int)power->category),
         power->tier, power->cost, power->name,
         target[0] != '\0' ? " -> " : "", target);
@@ -9063,13 +9222,14 @@ game_event game_inventory_select_verb(
         (void)snprintf(
             game->message, sizeof game->message,
             "GIVE selected: recipient %s.",
-            game_party_name(game->inventory_target));
+            game_custom_party_name(game, game->inventory_target));
     } else {
         game->inventory_target = game->inventory_owner;
         (void)snprintf(
             game->message, sizeof game->message,
             "%s selected for %s.",
-            names[verb], game_party_name(game->inventory_owner));
+            names[verb],
+            game_custom_party_name(game, game->inventory_owner));
     }
     return GAME_EVENT_CONFIRM;
 }
@@ -9201,7 +9361,8 @@ game_event game_formation_move(game_state *game, int dx, int dy)
         definition = pleb_member(game->selected_party);
         (void)snprintf(game->message, sizeof game->message,
                        "%s in %s // %s",
-                       game_party_name(game->selected_party),
+                       game_custom_party_name(
+                           game, game->selected_party),
                        game_formation_name(
                            game->formation[game->selected_party]),
                        definition ? definition->field_trait :
@@ -9635,6 +9796,9 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     if (!message && !mode_is_battle(game->mode) &&
         game->field_encounter_enemy != -1)
         message = "inactive field encounter link was not cleared";
+    for (index = 0; !message && index < PLEB_PARTY_COUNT; ++index)
+        if (!stored_party_name_is_valid(game->party_names[index]))
+            message = "party name is invalid or noncanonical";
     if (!message && (game->active_member < 0 ||
                      game->active_member >= PLEB_PARTY_COUNT ||
                      game->selected_party < 0 ||
@@ -10568,7 +10732,12 @@ size_t game_save_encode(const game_state *game,
         write_int(payload, &offset, field->wait_steps);
         write_int(payload, &offset, field->respawn_steps);
     }
-    return offset == GAME_V19_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner)
+        for (index = 0; index < PLEB_PARTY_NAME_BYTES; ++index)
+            write_byte(
+                payload, &offset,
+                (uint8_t)(unsigned char)game->party_names[owner][index]);
+    return offset == GAME_V20_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -10736,7 +10905,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     migrate_movement_defaults(&restored);
     migrate_campaign_defaults(&restored);
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 19.");
+    set_message(&restored, "Version-1 save migrated into campaign version 20.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -10834,7 +11003,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 19.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 20.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -11022,6 +11191,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         expected_version >= GAME_V18_VERSION;
     bool has_extended_field_metadata =
         expected_version >= GAME_V19_VERSION;
+    bool has_name_metadata =
+        expected_version >= GAME_V20_VERSION;
     if (!game || !payload ||
         payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
@@ -11593,6 +11764,20 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             field->mode = (pleb_field_enemy_mode)value;
         }
     }
+    if (has_name_metadata) {
+        for (owner = 0; owner < PLEB_PARTY_COUNT; ++owner) {
+            for (index = 0; index < PLEB_PARTY_NAME_BYTES; ++index) {
+                uint8_t raw;
+                if (!read_byte(
+                        payload, payload_size, &offset, &raw))
+                    return false;
+                restored.party_names[owner][index] = (char)raw;
+            }
+            if (!stored_party_name_is_valid(
+                    restored.party_names[owner]))
+                return false;
+        }
+    }
     restored.quit = false;
     if (!has_field_metadata) {
         defer_legacy_field_spawn_conflicts(&restored);
@@ -11612,7 +11797,9 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             field->respawn_steps = 1;
         }
     }
-    if (offset != (has_extended_field_metadata ?
+    if (offset != (has_name_metadata ?
+                       GAME_V20_USED_BYTES :
+                   has_extended_field_metadata ?
                        GAME_V19_USED_BYTES :
                    has_campaign_metadata ?
                        GAME_V18_USED_BYTES :
@@ -11705,6 +11892,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             "Service desk restored with no transaction repeated.");
     } else {
         set_message(&restored,
+                    has_name_metadata ?
+                    "Campaign version 20 restored with party names." :
                     has_extended_field_metadata ?
                     "Campaign version 19 restored with regional field actors." :
                     has_campaign_metadata ?
@@ -11885,6 +12074,15 @@ static bool decode_v19(game_state *game, const uint8_t *payload,
                          true, true, true, true);
 }
 
+static bool decode_v20(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V20_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true, true, true);
+}
+
 typedef struct save_decode_context {
     game_state *game;
     const uint8_t *payload;
@@ -12030,6 +12228,13 @@ static bool migrate_v19(kilixstate_reader *reader, void *context)
         decode_v19(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v20(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v20(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -12052,7 +12257,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V16_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v16},
         {GAME_V17_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v17},
         {GAME_V18_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v18},
-        {GAME_V19_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v19}
+        {GAME_V19_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v19},
+        {GAME_V20_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v20}
     };
     save_decode_context context = {game, payload, payload_size};
     kilixstate_codec_result result;
@@ -23516,6 +23722,31 @@ bool game_genre_selftest(char *error, size_t error_size)
     payload[GAME_SAVE_BYTES - 1u] = UINT8_C(1);
     if (game_save_decode(&restored, payload, sizeof payload))
         return fail_test(error, error_size, "noncanonical save padding accepted");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    payload[GAME_V19_USED_BYTES] = UINT8_C(0);
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size, "empty party name was accepted");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    payload[GAME_V19_USED_BYTES + 1u] = UINT8_C(1);
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "unsafe party-name character was accepted");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    payload[GAME_V19_USED_BYTES + 4u] = (uint8_t)'X';
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "noncanonical party-name tail was accepted");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
+        return fail_test(error, error_size, "valid save could not be re-encoded");
+    (void)memset(
+        payload + GAME_V19_USED_BYTES, 'A',
+        PLEB_PARTY_NAME_BYTES);
+    if (game_save_decode(&restored, payload, sizeof payload))
+        return fail_test(error, error_size,
+                         "unterminated party name was accepted");
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES)
         return fail_test(error, error_size, "valid save could not be re-encoded");
     put_u32(payload + 20u, (uint32_t)PLEB_MAX_CASH + UINT32_C(1));

@@ -15,11 +15,13 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 19u
+#define GAME_SAVE_VERSION 20u
 #define GAME_SAVE_BYTES 2048u
 #define GAME_AUDIO_CUE_COUNT 25u
 #define GAME_CAMPAIGN_VARIABLE_SLOTS 8
 #define PLEB_PARTY_COUNT 4
+#define PLEB_PARTY_NAME_MAX 12
+#define PLEB_PARTY_NAME_BYTES (PLEB_PARTY_NAME_MAX + 1)
 #define PLEB_FOLLOWER_SLOTS (PLEB_PARTY_COUNT + 1)
 #define PLEB_GUEST_FOLLOWER_SLOT PLEB_PARTY_COUNT
 #define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
@@ -45,21 +47,22 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x64828725)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x59e8c3e0)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x149b49ce)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xa0da7690)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xdca8c145)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xa80f6f2a)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xa9d34c4e)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0x4feff41d)
-#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x6956a76a)
-#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x12d9311c)
-#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0xfcba833a)
+#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xc09516f9)
+#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0xb866f82d)
+#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9926ab03)
 #define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x972c5bdb)
 #define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x2949e5ce)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xc5af246b)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xadf3a896)
 #define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x6e51a2cc)
-#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0xfede0a95)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0xadbe43a6)
+#define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0x49ef61d8)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x60f9abc1)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x149e410e)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -427,6 +430,7 @@ typedef struct game_state {
     uint32_t rng;
     game_mode mode;
     game_mode return_mode;
+    char party_names[PLEB_PARTY_COUNT][PLEB_PARTY_NAME_BYTES];
     pleb_party_member party[PLEB_PARTY_COUNT];
     uint32_t joined_mask;
     pleb_formation_row formation[PLEB_PARTY_COUNT];
@@ -773,6 +777,9 @@ typedef struct game_graphics game_graphics;
 extern const game_profile GAME_PROFILE;
 
 const char *game_party_name(int index);
+const char *game_custom_party_name(const game_state *game, int index);
+bool game_set_party_name(game_state *game, int index, const char *name);
+bool game_party_name_is_valid(const char *name);
 const char *game_role_name(int index);
 const char *game_role_command_name(int index);
 const char *game_role_tutorial_prompt(int index);

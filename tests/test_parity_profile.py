@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 65, "PARTIAL": 10, "MISSING": 12},
+            {"DONE": 67, "PARTIAL": 9, "MISSING": 11},
         )
-        self.assertEqual(first["evidence_links"], 616)
+        self.assertEqual(first["evidence_links"], 633)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -64,6 +64,20 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
         self.assertEqual(first["stable_id_counts"]["movement_modes"], 3)
 
+    def test_save_slot_requirements_are_closed_with_runtime_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        for requirement_id in ("PB-START-001", "PB-SERVICE-003"):
+            requirement = requirements[requirement_id]
+            self.assertEqual(requirement["status"], "DONE")
+            self.assertIn("src/save_slots.c", requirement["evidence"])
+            self.assertIn("src/save_slots.h", requirement["evidence"])
+            self.assertIn("tests/fixtures/save-v19.hex", requirement["evidence"])
+
     def test_rejects_omitted_requirement(self) -> None:
         profile = deepcopy(self.profile)
         profile["requirements"].pop()
@@ -72,7 +86,7 @@ class ParityProfileTests(unittest.TestCase):
 
     def test_rejects_claim_without_evidence(self) -> None:
         profile = deepcopy(self.profile)
-        profile["requirements"][0]["status"] = "DONE"
+        profile["requirements"][0]["evidence"] = []
         with self.assertRaisesRegex(ValueError, "needs evidence"):
             VALIDATOR.validate_profile(profile)
 

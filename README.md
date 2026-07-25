@@ -28,6 +28,12 @@ safe actor placement, plus the milestone graph, event operands, finale gate,
 skip policy, and mutually exclusive overlays, then deterministically generates
 a C header under `build/`. Generated content is never checked in.
 
+New campaigns begin at a controller-driven three-slot selector. Each slot is
+isolated, can be continued, renamed, or deleted, and carries player-selected
+names for all four principal party roles. The same names appear in party UI,
+slot summaries, and authored dialogue. Existing single-file campaigns are
+offered in Slot 1 without modifying the earlier file.
+
 The game-local compiler owns game rules and campaign data. `kilix-content`
 retains its narrower security boundary: it validates immutable installation and
 launch metadata in `packaging/kilix-content.json`; it is not a game-content
@@ -280,8 +286,15 @@ so he no longer leans sideways or shifts his torso while walking.
   advances dialogue.
 - Postgame: Enter opens and advances the illustrated Reminisces gallery;
   Escape returns to the completed-campaign screen.
-- System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 save, F9
-  load, Escape withdraw/back, and Q quit. Authored phones also save.
+- Campaign selector: Up/Down chooses one of three slots, Left/Right chooses its
+  available action, and Enter confirms. New and renamed campaigns use the
+  on-screen letter grid with arrows and Enter; ERASE removes a letter and DONE
+  advances to the next role. Delete requires a separate Enter confirmation,
+  while Escape cancels naming or deletion without changing the slot.
+- System: F2 reduced motion, F3 high contrast, F4 timing assist, F5 saves the
+  active slot, and F9 reloads it. Escape withdraws from a menu; from the world
+  it saves and opens the campaign selector. Q saves the active slot and quits.
+  Authored phones also save the active slot.
 
 ## Build, test, and package
 
@@ -295,12 +308,12 @@ make release-gate
 
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a checked four-member battle replay,
-33 mandatory asset-backed render-state goldens, including all twelve regions
+35 mandatory asset-backed render-state goldens, including all twelve regions
 and a VM-triggered
-illustrated scene, plus code-native fallback coverage, version-19 save storage,
+illustrated scene, plus code-native fallback coverage, version-20 save storage,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
-victory, all sixteen appended regional actors and their exact in-battle v19
+victory, all sixteen appended regional actors and their exact in-battle v20
 round trips, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
@@ -313,11 +326,11 @@ ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption; a dedicated progression replay covering 100 level samples,
 640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
 boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
-800 exhaustive Nerve lethal-survival samples, and an exact v19 round trip; a
+800 exhaustive Nerve lethal-survival samples, and an exact v20 round trip; a
 dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
-an exact transient-menu v19 round trip; a dedicated condition replay covering
+an exact transient-menu v20 round trip; a dedicated condition replay covering
 all 11 stable records plus unconsciousness, 12 application paths, ten
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
@@ -336,7 +349,7 @@ one resumable scripted battle, order-flexible prerequisites, all twelve
 regions, seven premature-gate rejections, 168 controller-driven traversal
 steps, and a reloaded final save; a dedicated side-story replay covering all
 20 arcs, all 12 region bits, five callback contexts, 100 controller-driven
-repeat interactions, and an exact v19 round trip; a dedicated enemy-behavior
+repeat interactions, and an exact v20 round trip; a dedicated enemy-behavior
 replay covering all six profiles, five target policies, Strike/Mend/Rally, all
 24 enemy phase records, all four defeat effects, a one-time reinforcement, UI
 metadata, and an exact reinforced-battle save round trip; and a 151-operation
@@ -350,10 +363,13 @@ malformed-codec probes; a 658-operation service replay covering three store
 inventories, bank transfers and battle-income routing, storage and paid
 delivery, ordinary and specialist care, four progressive hints, limited remote
 calls, six campaign-phase defeats, three service-state codec boundaries, and
-256 economy-friction cycles; runtime
+256 economy-friction cycles; a controller-only save-slot replay covering all
+three slots, create, continue, rename, delete confirmation and cancellation,
+corruption isolation, legacy import, customized dialogue, and exact v20
+round-trips across 323 inputs; runtime
 graphics and audio loading, campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-18 migration fixtures,
+version-1 through version-19 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, and a reproducible checked release archive. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
@@ -367,7 +383,15 @@ every statically linked Kilix component.
 
 ## Save compatibility
 
-Campaign saves use a fixed 2048-byte version-19 payload. In addition to the
+The runtime manages `campaign-1.save`, `campaign-2.save`, and
+`campaign-3.save` as independent validated stores. A missing slot is available
+for a new campaign; an unreadable slot is isolated and can be deleted without
+opening or replacing either neighbor. F5, F9, phone checkpoints, world-exit,
+and quit all target the active slot. If Slot 1 is empty and a valid earlier
+`campaign.save` exists, its state is copied into Slot 1 and the source is
+left untouched.
+
+Campaign saves use a fixed 2048-byte version-20 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -386,7 +410,7 @@ without a dense catalog-sized payload.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
-at tier one. Persistent New/Practiced progress remains part of v19, and a
+at tier one. Persistent New/Practiced progress remains part of v20, and a
 decode/re-encode produces identical bytes.
 
 Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
@@ -425,6 +449,13 @@ initialize these appended actors at their authored homes; if a restored player
 already occupies one of those homes, that actor receives a one-step deferred
 respawn. The frozen v18 fixture proves the prefix boundary.
 
+Version 20 preserves the complete 1,635-byte version-19 prefix and appends four
+fixed 13-byte party-name records. Each name contains one to twelve ASCII
+letters, apostrophes, or hyphens followed by a zero byte and zero-filled tail.
+The canonical state uses 1,687 bytes and requires the remaining 361 envelope
+bytes to be zero. Version 1 through version 19 initialize these records to the
+four authored role names; the frozen v19 fixture proves the prefix boundary.
+
 Member growth curves, derived combat stats, reward percentages, and Nerve
 probabilities are immutable authored rules. Existing level, XP, bond,
 equipment, condition, HP, and PP fields reproduce them after load, so this
@@ -432,7 +463,8 @@ earlier progression milestone required no save-layout change.
 The curves preserve or raise every prior v17 HP/PP ceiling, and loading a
 prior level-20 surplus canonicalizes it to the documented `XP MAX` state.
 
-The loader explicitly migrates the exact 2048-byte version-18 campaign state,
+The loader explicitly migrates the exact 2048-byte version-19 campaign state,
+version-18 campaign state,
 version-17 service state,
 version-16 lifecycle state,
 1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,

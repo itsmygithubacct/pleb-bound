@@ -8,6 +8,38 @@ campaign-flag, campaign-variable, campaign-program, and world-overlay IDs.
 IDs may gain new records, but a shipped ID cannot be silently renamed or
 reused for a different meaning.
 
+## Campaign slot and party-name policy
+
+Startup enters a controller-driven selector for three independent stores:
+`campaign-1.save`, `campaign-2.save`, and `campaign-3.save`. Missing stores are
+shown as empty. A store that fails authentication, decoding, or state
+validation is shown as unreadable and is never substituted for another slot.
+Continue, rename-party, and delete are available only for a valid occupied
+slot; delete has a separate confirmation screen. Canceling naming or deletion
+does not write the slot. F5, F9, checkpoint phones, leaving the world for the
+selector, and quit all target the active slot.
+
+If Slot 1 is empty, startup checks the earlier single-store name
+`campaign.save`. A valid state is copied into Slot 1 through the current
+encoder, leaving the source untouched; invalid or absent input has no effect.
+The selector itself is runtime presentation state and is not serialized into a
+campaign payload.
+
+Every new campaign names all four stable party roles through a 7-by-4
+controller keyboard containing A through Z, ERASE, and DONE. A name contains
+one to twelve ASCII letters, apostrophes, or hyphens. Runtime validation
+requires a terminating zero and a zero-filled fixed-record tail. Names are
+shown in slot summaries and party UI, and whole-word authored role-name
+mentions are replaced when a player chooses a different name. Renaming loads
+the chosen slot, changes only these four records, and writes the complete
+validated state back atomically.
+
+The deterministic slot replay drives 323 controller actions across all three
+slots. Its coverage mask `000001ff` checks two creations, two loads, five
+saves, one rename, two confirmed deletions, cancel paths, one corrupt store,
+cross-slot isolation, one legacy import, one exact v20 round trip, and
+customized authored dialogue. Its golden hash is `8f323e90`.
+
 ## Rolling HP timing
 
 Damage and recovery change `target_hp` immediately. Displayed `hp` moves one
@@ -72,7 +104,7 @@ all earlier condition ordinals and requires no save-version change.
 The deterministic condition replay covers all 11 catalog records plus
 unconsciousness: 12 application paths, ten resistance/immunity paths, 13 tick
 paths, 12 UI boundaries, 12 exact save/load boundaries, 11 battle fixtures,
-three field fixtures, and ten cures. Its golden hash is `fcba833a`.
+three field fixtures, and ten cures. Its golden hash is `9926ab03`.
 
 ## Follower train policy
 
@@ -231,10 +263,10 @@ cycles every blocked actor home through repeated one-step spawn deferral, and
 requires eventual respawn after the obstruction clears.
 
 The same replay approaches each of the sixteen appended actors from a checked
-walkable cell, enters its authored group, and performs an exact in-battle v19
+walkable cell, enters its authored group, and performs an exact in-battle v20
 encode/decode/re-encode. Its regional actor mask is `00ffff00`; together with
 the original prefix, this proves runtime contact and persistence for all 24
-stable actors. The complete field replay hash is `149b49ce`.
+stable actors. The complete field replay hash is `a80f6f2a`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -347,8 +379,9 @@ thresholds plus the cap endpoint), all 80 member/level pairs, 640 stat values,
 168 derived-resource and mechanic samples, 16 reward-policy boundaries, 880
 level/Bond ability-unlock combinations, the Nerve critical formula, 800
 exhaustive Nerve lethal-survival samples, the displayed Nerve explanation, and
-a byte-identical v19 save round trip. Curves and policies are immutable
-content; the existing saved level, XP, Bond, equipment, condition, HP, and PP
+a byte-identical v20 save round trip. Its golden hash is `c09516f9`. Curves and
+policies are immutable content; the existing saved level, XP, Bond, equipment,
+condition, HP, and PP
 fields reproduce every derived value, so no save-layout change is required.
 The decoder accepts and discards a prior v17 level-20 XP surplus, producing the
 single current cap representation on the next save.
@@ -396,11 +429,11 @@ closes the menu.
 The power menu is presentation state rather than a new save boundary. Encoding
 while it is open canonicalizes mode and return mode to world while preserving
 the selected stable ability and target/destination state; decoding and
-re-encoding produces the same v19 bytes.
+re-encoding produces the same v20 bytes.
 The deterministic power replay checks all 32 records, eight categories, 28
 families, four tier steps, 104 exact and immediately-below unlock boundaries,
 16 battle fixtures, 13 field fixtures, seven recovery boundaries, 15 PP-policy
-boundaries, and one exact v19 round trip. Its golden hash is `12d9311c`.
+boundaries, and one exact v20 round trip. Its golden hash is `b866f82d`.
 
 ## Battle sequence policy
 
@@ -597,13 +630,13 @@ through 20. The caller must begin with fewer than three enemies. At the
 configured round boundary the enemy is appended once, receives normal story
 scaling, joins the newly built action order, and cannot be called again.
 Presence is inferred from the bounded enemy count, so the complete reinforced
-battle reproduces in the existing v19 battle-state prefix without a new serialized
-flag.
+battle reproduces in the unchanged battle-state prefix without a new
+serialized flag.
 
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
 bits, all 24 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `fede0a95`. The condition
+reinforced-battle round trip. Its golden hash is `adbe43a6`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -659,7 +692,7 @@ The selected family tier is presentation state rather than persistent campaign
 state. Encoding while the role menu is open canonicalizes it to encounter mode
 with a world return, while preserving the current action token, targets,
 battle state, and persistent practice mask. Decoding initializes every family
-to tier one, and encoding the restored state reproduces the same v19 bytes.
+to tier one, and encoding the restored state reproduces the same v20 bytes.
 
 ## Cross-system balance and Bond policy
 
@@ -815,7 +848,7 @@ controller inputs cover successful Use, Give, Drop, Help, Equip, modifier
 arming and depletion, cancellation, a full recipient, and forbidden key
 dropping. Six compare fixtures cover all four equipment slots, member
 restrictions, immunity/Resistance effects, and full replacement rollback. Two
-byte-exact v19 round trips plus twelve codec samples check canonical sparse and
+byte-exact v20 round trips plus twelve codec samples check canonical sparse and
 lifecycle encoding and malformed-state rejection.
 
 ## Economy and service policy
@@ -891,7 +924,8 @@ and 256 buy/refund economy cycles with periodic bank and storage transfers.
 The nested campaign catalog owns nine stable flags, four named variables,
 eight milestones, eight matching programs, and eight Maple Loop overlay cells.
 The runtime reserves eight signed variable slots and a 64-bit viewed-program
-mask so those append-only catalogs can grow without changing the v19 layout.
+mask so those append-only catalogs can grow without changing the fixed v20
+layout.
 Milestones form a compiler-checked acyclic prerequisite graph. Every milestone
 has exactly one matching program, and the finale operation is legal only after
 all eight milestone bits are set. The objective service selects the first
@@ -950,7 +984,7 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`c5af246b`.
+`adf3a896`.
 
 ## Optional arc and callback policy
 
@@ -966,7 +1000,7 @@ have personal capacity before any state changes, the one-shot flag is set, and
 the focal member gains two Bond up to the visible cap of 10. The shipped arcs
 change no chapter, milestone, campaign-variable, or completion state. The
 critical traversal reaches every boss and region without completing one. Arc
-flags use the existing object-flag field, so version 19 needs no new layout.
+flags use the existing object-flag field, so version 20 needs no new layout.
 
 After completion, interacting again bypasses the first-visit dialogue and
 reward. Exactly one authored line is selected with this priority:
@@ -979,13 +1013,13 @@ reward. Exactly one authored line is selected with this priority:
 
 The deterministic side-story replay completes all 20 arcs, covers region mask
 `00000fff` and callback mask `0000001f`, routes all five contexts through 100
-field-input repeat interactions, and performs one byte-exact v19
+field-input repeat interactions, and performs one byte-exact v20
 save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
 is `6e51a2cc`.
 
 ## Save policy
 
-Version 19 is a canonical 2048-byte little-endian payload. It stores the full
+Version 20 is a canonical 2048-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -1000,7 +1034,8 @@ state additionally stores
 deterministic action tokens and scores, the current cursor, opening advantage,
 repeated run attempts, persistent Auto state, physical and ability shield
 strength/lifetime, counter strength/charges, reflection charges, and the last
-terminal battle outcome.
+terminal battle outcome. Four fixed party-name records preserve the
+player-selected names used by the selector, UI, and authored dialogue.
 
 The version-15-compatible prefix reuses the former 32-byte group-goods region
 as 16 canonical sparse
@@ -1046,6 +1081,13 @@ the canonical version-19 state uses 1,635 bytes and requires its final 413
 bytes to be zero. The fixed eight-actor prefix remains the only actor region
 read by v10 through v18 decoders.
 
+Version 20 leaves the entire 1,635-byte version-19 prefix unchanged and appends
+four 13-byte party-name records in stable member order. Every record contains
+one to twelve allowed ASCII characters, a terminating zero, and a zero-filled
+tail. The 52-byte extension makes the canonical version-20 state use 1,687
+bytes and requires its final 361 bytes to be zero. V1 through v19 initialize
+the names to the four authored role defaults.
+
 Member identity, growth curves, maximum-resource formulas, Accuracy, Evasion,
 Defense, Speed, critical and Nerve-hold probabilities, Resistance, XP/reward
 policy, ability requirements, condition immunities, attack hit count, variance,
@@ -1076,6 +1118,7 @@ The decoder dispatches only exact known layouts:
 - v18: 2048-byte campaign state with milestones, variables, viewed events,
   viewed cinematics, and resumable event presentation
 - v19: 2048-byte campaign state with sixteen appended regional field actors
+- v20: 2048-byte campaign state with four canonical party names
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -1121,8 +1164,9 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v18
-preserve their role-practice mask. Each v1-v18 legacy layout has a checked
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v19
+preserve their role-practice mask. V1 through v19 initialize missing party-name
+records to the authored defaults. Each v1-v19 legacy layout has a checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation
@@ -1148,6 +1192,8 @@ invalid choice/camera/effect state, and a finale that lacks all required
 milestones.
 Version 19 additionally rejects invalid appended actor positions, facing,
 behavior, timers, encounter links, participant bits, or nonzero tail padding.
+Version 20 additionally rejects empty or unterminated party names, disallowed
+characters, nonzero bytes after a terminator, and nonzero final padding.
 
 Standard-attack presentation uses a canonical inactive state of zero remaining
 ticks and actor/target `-1`. An active pose lasts at most 12 fixed updates and

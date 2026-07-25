@@ -4,6 +4,7 @@
 #include "content.h"
 #include "graphics.h"
 #include "kilix_ui.h"
+#include "save_slots.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -783,7 +784,7 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
             y + (downed && !hit ? 2.0f : 0.0f), 24, 25,
             vital_state == PLEB_VITAL_UNCONSCIOUS ? 0.55f : 1.0f);
     (void)snprintf(label, sizeof label, "%s %s L%d B%d %s%s%s",
-                   game_party_name(index),
+                   game_custom_party_name(game, index),
                    game_formation_name(game->formation[index]),
                    member->level, member->bond,
                    status,
@@ -1072,7 +1073,7 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
         (void)snprintf(label, sizeof label,
                        "R%d %s I%d/%d S%d // %s // RUN %d%%",
                        game->battle_round,
-                       game_party_name(game->active_member),
+                       game_custom_party_name(game, game->active_member),
                        game->action_order_cursor, game->action_order_count,
                        score,
                        game_encounter_advantage_name(
@@ -1231,10 +1232,10 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
         (void)snprintf(
             heading, sizeof heading,
             "%s  %d/%d SLOTS  // GIVE > %s",
-            game_party_name(game->inventory_owner),
+            game_custom_party_name(game, game->inventory_owner),
             game_inventory_used_slots(game, game->inventory_owner),
             PLEB_PERSONAL_INVENTORY_SLOTS,
-            game_party_name(game->inventory_target));
+            game_custom_party_name(game, game->inventory_target));
     else {
         const pleb_item_def *modifier =
             pleb_item(game->selected_modifier[game->inventory_owner]);
@@ -1242,7 +1243,7 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             (void)snprintf(
                 heading, sizeof heading,
                 "%s %d/%d // %s // +%s",
-                game_party_name(game->inventory_owner),
+                game_custom_party_name(game, game->inventory_owner),
                 game_inventory_used_slots(game, game->inventory_owner),
                 PLEB_PERSONAL_INVENTORY_SLOTS,
                 verb_names[game->inventory_verb], modifier->name);
@@ -1250,7 +1251,7 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             (void)snprintf(
                 heading, sizeof heading,
                 "%s  %d/%d SLOTS  // %s",
-                game_party_name(game->inventory_owner),
+                game_custom_party_name(game, game->inventory_owner),
                 game_inventory_used_slots(game, game->inventory_owner),
                 PLEB_PERSONAL_INVENTORY_SLOTS,
                 verb_names[game->inventory_verb]);
@@ -1316,7 +1317,7 @@ static void draw_formation(ki_td_soft_renderer *renderer,
                               GAME_GRAPHICS_CHARACTERS, index, 0,
                               sprite_x, y - 1.0f, 10, 14, 1.0f);
         (void)snprintf(label, sizeof label, "%s // %s // %s",
-                       game_party_name(index),
+                       game_custom_party_name(game, index),
                        game_role_command_name(index),
                        game_role_tutorial_seen(game, index) ?
                        "PRACTICED" : "NEW");
@@ -1474,7 +1475,7 @@ static void draw_service(ki_td_soft_renderer *renderer,
         (void)snprintf(
             label, sizeof label,
             "%s // %s CARRIES %d",
-            game_party_name(game->service_owner),
+            game_custom_party_name(game, game->service_owner),
             item ? item->name : "?",
             game_inventory_quantity(
                 game, game->service_owner,
@@ -1513,7 +1514,7 @@ static void draw_service(ki_td_soft_renderer *renderer,
         (void)snprintf(
             label, sizeof label,
             "%s // HP %d/%d PP %d/%d // %s",
-            game_party_name(game->service_owner),
+            game_custom_party_name(game, game->service_owner),
             member->hp, member->max_hp,
             member->pp, member->max_pp,
             game_condition_name(member->condition));
@@ -1627,7 +1628,7 @@ static void draw_role(ki_td_soft_renderer *renderer,
                           game->high_contrast ? 0.12f : 0.24f);
     (void)snprintf(
         label, sizeof label, "%s // %s FAMILY // ZERO PP",
-        game_party_name(game->active_member),
+        game_custom_party_name(game, game->active_member),
         game_role_command_name(game->active_member));
     text_at(canvas, view, 47.0f, 40.0f,
             label, palette->accent, 1);
@@ -1669,7 +1670,8 @@ static void draw_role(ki_td_soft_renderer *renderer,
         const char *target =
             game_target_mode_name(selected->target);
         if (selected->target == PLEB_TARGET_ONE_ALLY)
-            target = game_party_name(game->selected_party);
+            target =
+                game_custom_party_name(game, game->selected_party);
         else if ((selected->target == PLEB_TARGET_ONE_ENEMY ||
                   selected->target == PLEB_TARGET_ENEMY_GROUP) &&
                  game->target_enemy >= 0 &&
@@ -1711,7 +1713,7 @@ static void draw_power(ki_td_soft_renderer *renderer,
                           game->high_contrast ? 0.12f : 0.24f);
     (void)snprintf(
         label, sizeof label, "FIELD POWERS // %s // PP %d/%d",
-        game_party_name(game->active_member),
+        game_custom_party_name(game, game->active_member),
         game->party[game->active_member].pp,
         game->party[game->active_member].max_pp);
     text_at(canvas, view, 53.0f, 40.0f,
@@ -1739,7 +1741,8 @@ static void draw_power(ki_td_soft_renderer *renderer,
     if (selected) {
         const char *target = game_target_mode_name(selected->target);
         if (selected->target == PLEB_TARGET_ONE_ALLY)
-            target = game_party_name(game->selected_party);
+            target =
+                game_custom_party_name(game, game->selected_party);
         else if (selected->effect == PLEB_PSI_TRAVEL &&
                  game_destination_known(
                      game, game->selected_destination))
@@ -2170,5 +2173,218 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                 "CAMPAIGN COMPLETE // F5 SAVE // Q QUIT",
                 palette.text, 1);
     draw_campaign_effect(renderer, &ui_view, game, &palette);
+    return ki_td_soft_pack_rgba(renderer) != NULL;
+}
+
+static void draw_save_slot_rows(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const pleb_save_system *system, const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    int slot;
+    for (slot = 0; slot < PLEB_SAVE_SLOT_COUNT; ++slot) {
+        const pleb_save_slot_summary *summary = &system->slots[slot];
+        const pleb_area_def *area =
+            summary->status == PLEB_SAVE_SLOT_READY ?
+            pleb_area(summary->area) : NULL;
+        bool selected = slot == system->selected_slot;
+        uint32_t border = selected ? palette->accent : palette->wall;
+        char heading[96];
+        char detail[128];
+        float y = 45.0f + (float)slot * 47.0f;
+        ki_td_soft_fill_rect(
+            renderer, view, 28.0f, y, 264.0f, 39.0f,
+            border, 1.0f);
+        ki_td_soft_fill_rect(
+            renderer, view, 30.0f, y + 2.0f, 260.0f, 35.0f,
+            palette->background, 0.97f);
+        if (summary->status == PLEB_SAVE_SLOT_READY) {
+            (void)snprintf(
+                heading, sizeof heading,
+                "%c SLOT %d // %s / %s / %s / %s",
+                selected ? '>' : ' ', slot + 1,
+                summary->party_names[0],
+                summary->party_names[1],
+                summary->party_names[2],
+                summary->party_names[3]);
+            (void)snprintf(
+                detail, sizeof detail,
+                "  %s // CH %d // %u STEPS%s",
+                area ? area->name : "UNKNOWN PLACE",
+                summary->story_stage, summary->steps,
+                summary->campaign_complete ? " // COMPLETE" : "");
+        } else if (summary->status == PLEB_SAVE_SLOT_CORRUPT) {
+            (void)snprintf(
+                heading, sizeof heading,
+                "%c SLOT %d // UNREADABLE",
+                selected ? '>' : ' ', slot + 1);
+            (void)snprintf(
+                detail, sizeof detail,
+                "  Progress is isolated; DELETE remains available.");
+        } else {
+            (void)snprintf(
+                heading, sizeof heading,
+                "%c SLOT %d // EMPTY",
+                selected ? '>' : ' ', slot + 1);
+            (void)snprintf(
+                detail, sizeof detail,
+                "  Start a separately named campaign.");
+        }
+        text_at(
+            canvas, view, 35.0f, y + 7.0f, heading,
+            selected ? palette->accent : palette->text, 1);
+        text_at(
+            canvas, view, 35.0f, y + 22.0f, detail,
+            palette->text, 1);
+    }
+}
+
+static void draw_save_naming(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const pleb_save_system *system, const game_state *game,
+    const render_palette *palette)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char label[96];
+    int member;
+    int key;
+    (void)snprintf(
+        label, sizeof label, "%s PARTY // SLOT %d",
+        system->rename_existing ? "RENAME" : "NAME",
+        system->selected_slot + 1);
+    text_at(canvas, view, 67.0f, 38.0f, label, palette->accent, 2);
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+        float y = 69.0f + (float)member * 24.0f;
+        bool selected = member == system->name_member;
+        (void)snprintf(
+            label, sizeof label, "%c %-10.10s // %-12.12s",
+            selected ? '>' : ' ', game_role_name(member),
+            game->party_names[member]);
+        text_at(
+            canvas, view, 28.0f, y, label,
+            selected ? palette->accent : palette->text, 1);
+    }
+    for (key = 0; key < PLEB_SAVE_KEY_COUNT; ++key) {
+        int row = key / PLEB_SAVE_KEY_COLUMNS;
+        int column = key % PLEB_SAVE_KEY_COLUMNS;
+        bool selected = key == system->keyboard_cursor;
+        float x = 126.0f + (float)column * 24.0f;
+        float y = 67.0f + (float)row * 27.0f;
+        float width = key >= 26 ? 23.0f : 19.0f;
+        ki_td_soft_fill_rect(
+            renderer, view, x - 2.0f, y - 3.0f,
+            width, 18.0f,
+            selected ? palette->accent : palette->wall, 1.0f);
+        ki_td_soft_fill_rect(
+            renderer, view, x, y - 1.0f,
+            width - 4.0f, 14.0f,
+            palette->background, 0.97f);
+        text_at(
+            canvas, view, x + (key < 26 ? 4.0f : 1.0f), y + 2.0f,
+            game_save_keyboard_label(key),
+            selected ? palette->accent : palette->text, 1);
+    }
+    (void)snprintf(
+        label, sizeof label, "%zu/%d LETTERS",
+        strlen(game->party_names[system->name_member]),
+        PLEB_PARTY_NAME_MAX);
+    text_at(canvas, view, 28.0f, 171.0f, label, palette->text, 1);
+    text_at(
+        canvas, view, 28.0f, 184.0f,
+        "ARROWS CHOOSE // ENTER TYPE // ERASE REMOVES // DONE ADVANCES",
+        palette->text, 1);
+    text_at(
+        canvas, view, 28.0f, 197.0f,
+        "ESC CANCELS THE WHOLE EDIT WITHOUT CHANGING THE SLOT",
+        palette->text, 1);
+}
+
+bool game_render_save_system(ki_td_soft_renderer *renderer,
+                             const pleb_save_system *system,
+                             const game_state *game,
+                             const game_graphics *graphics)
+{
+    ki_td_fit_spec spec;
+    ki_td_view view;
+    render_palette palette;
+    kilix_ui_style frame_style;
+    sr_canvas *canvas;
+    char label[128];
+    if (!renderer || !system || !game)
+        return false;
+    if (system->screen == PLEB_SAVE_SCREEN_PLAYING)
+        return game_render(renderer, game, graphics);
+    if (!ki_td_fit_spec_init(
+            &spec, GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT,
+            ki_td_soft_width(renderer), ki_td_soft_height(renderer)))
+        return false;
+    spec.scale_policy = KI_TD_SCALE_PIXEL_ART;
+    spec.integer_scale_threshold = 2.0f;
+    spec.minimum_scale = 0.5f;
+    if (!ki_td_view_fit(&view, &spec)) return false;
+    palette = palette_for(game);
+    frame_style =
+        game_ui_style(&palette, palette.panel, palette.accent);
+    frame_style.panel_alpha = game->high_contrast ? 1.0f : 0.96f;
+    ki_td_soft_clear(renderer, palette.background);
+    kilix_ui_draw_panel(
+        renderer, &view, (ki_td_rect){10, 8, 300, 224},
+        &frame_style, NULL);
+    (void)draw_atlas_cell(
+        renderer, &view, graphics,
+        GAME_GRAPHICS_INTERFACE, 0, 4,
+        12.0f, 10.0f, 296, 220,
+        game->high_contrast ? 0.06f : 0.15f);
+    canvas = ki_td_soft_canvas(renderer);
+    text_at(
+        canvas, &view, 91.0f, 15.0f,
+        GAME_PROFILE.title, palette.accent, 2);
+    if (system->screen == PLEB_SAVE_SCREEN_NAMING) {
+        draw_save_naming(
+            renderer, &view, system, game, &palette);
+    } else if (system->screen ==
+               PLEB_SAVE_SCREEN_DELETE_CONFIRM) {
+        draw_save_slot_rows(renderer, &view, system, &palette);
+        ki_td_soft_fill_rect(
+            renderer, &view, 48.0f, 83.0f, 224.0f, 70.0f,
+            palette.accent, 1.0f);
+        ki_td_soft_fill_rect(
+            renderer, &view, 51.0f, 86.0f, 218.0f, 64.0f,
+            palette.background, 1.0f);
+        (void)snprintf(
+            label, sizeof label,
+            "DELETE SLOT %d?",
+            system->selected_slot + 1);
+        text_at(
+            canvas, &view, 99.0f, 98.0f,
+            label, palette.accent, 2);
+        text_at(
+            canvas, &view, 74.0f, 124.0f,
+            "ENTER DELETE // ESC KEEP",
+            palette.text, 1);
+    } else {
+        text_at(
+            canvas, &view, 84.0f, 33.0f,
+            "THREE ISOLATED CAMPAIGNS", palette.text, 1);
+        draw_save_slot_rows(renderer, &view, system, &palette);
+        (void)snprintf(
+            label, sizeof label,
+            "ACTION < %s > // UP/DOWN SLOT // ENTER APPLY",
+            game_save_system_action_label(system));
+        text_at(
+            canvas, &view, 30.0f, 190.0f,
+            label, palette.accent, 1);
+        text_at(
+            canvas, &view, 30.0f, 203.0f,
+            system->active_slot >= 0 ?
+            "ESC RETURNS TO THE ACTIVE CAMPAIGN" :
+            "SELECT NEW OR CONTINUE TO PLAY",
+            palette.text, 1);
+    }
+    (void)snprintf(
+        label, sizeof label, "%.92s", system->status);
+    text_at(
+        canvas, &view, 22.0f, 219.0f,
+        label, palette.text, 1);
     return ki_td_soft_pack_rgba(renderer) != NULL;
 }

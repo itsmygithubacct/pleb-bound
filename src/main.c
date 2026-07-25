@@ -3,6 +3,7 @@
 #include "cinematics.h"
 #include "content.h"
 #include "graphics.h"
+#include "save_slots.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -35,6 +36,8 @@ _Static_assert(GAME_EXPECTED_CAMPAIGN_REPLAY_CRC != 0u,
                "campaign-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_SIDE_STORY_REPLAY_CRC != 0u,
                "side-story-replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC != 0u,
+               "save-slot-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_CRC != 0u,
                "render golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
@@ -167,7 +170,8 @@ static int render_test(const char *path)
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
     game_state game;
-    uint8_t suite_bytes[132];
+    pleb_save_system saves;
+    uint8_t suite_bytes[140];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -185,6 +189,8 @@ static int render_test(const char *path)
     char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
     char cinematic_path[PATH_MAX];
+    char slots_path[PATH_MAX];
+    char naming_path[PATH_MAX];
     int path_length;
     int advantage;
     int area_index;
@@ -684,6 +690,71 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
+    game_init(&game);
+    (void)game_set_party_name(&game, 0, "Ivy");
+    (void)game_set_party_name(&game, 1, "Jax");
+    (void)game_set_party_name(&game, 2, "Koa");
+    (void)game_set_party_name(&game, 3, "Luz");
+    (void)memset(&saves, 0, sizeof saves);
+    saves.initialized = true;
+    saves.active_slot = -1;
+    saves.screen = PLEB_SAVE_SCREEN_SELECT;
+    saves.action = PLEB_SAVE_ACTION_CONTINUE;
+    saves.slots[0].status = PLEB_SAVE_SLOT_READY;
+    saves.slots[0].area = 4;
+    saves.slots[0].story_stage = 6;
+    saves.slots[0].steps = UINT32_C(4321);
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+        (void)snprintf(
+            saves.slots[0].party_names[member],
+            sizeof saves.slots[0].party_names[member], "%s",
+            game_custom_party_name(&game, member));
+    saves.slots[1].status = PLEB_SAVE_SLOT_EMPTY;
+    saves.slots[2].status = PLEB_SAVE_SLOT_CORRUPT;
+    (void)snprintf(
+        saves.status, sizeof saves.status,
+        "Choose a campaign slot.");
+    if (!game_render_save_system(
+            &renderer, &saves, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        slots_path, sizeof slots_path, "%s.slots.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof slots_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), slots_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
+    saves.screen = PLEB_SAVE_SCREEN_NAMING;
+    saves.rename_existing = true;
+    saves.name_member = 1;
+    saves.keyboard_cursor = 9;
+    (void)snprintf(
+        saves.status, sizeof saves.status,
+        "Rename each party role; DONE advances.");
+    if (!game_render_save_system(
+            &renderer, &saves, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        naming_path, sizeof naming_path, "%s.naming.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof naming_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), naming_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
     suite_hash = kilixstate_crc32(suite_bytes, suite_offset);
     if (suite_hash != GAME_EXPECTED_RENDER_SUITE_CRC) {
         (void)fprintf(stderr,
@@ -694,7 +765,7 @@ static int render_test(const char *path)
         return EXIT_FAILURE;
     }
     (void)printf("PASS render game=%s size=%dx%d encounter=%08x "
-                 "suite=%08x states=33 file=%s\n",
+                 "suite=%08x states=35 file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash, path);
     game_graphics_destroy(&graphics);
@@ -864,12 +935,12 @@ static int fixture_test(const char *directory)
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
         "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex",
-        "save-v17.hex", "save-v18.hex"
+        "save-v17.hex", "save-v18.hex", "save-v19.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
         1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u, 2048u,
-        2048u
+        2048u, 2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -921,9 +992,29 @@ static int fixture_test(const char *directory)
             game.field_enemies[0].mode !=
                 (index >= 9u ? PLEB_FIELD_RETURN : PLEB_FIELD_IDLE) ||
             game.field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].x !=
-                PLEB_FIELD_ENEMIES[PLEB_FIELD_ENEMY_SLOTS - 1].x ||
+                PLEB_FIELD_ENEMIES[
+                    PLEB_FIELD_ENEMY_SLOTS - 1].x +
+                (index >= 18u ? 1 : 0) ||
             game.field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].y !=
                 PLEB_FIELD_ENEMIES[PLEB_FIELD_ENEMY_SLOTS - 1].y ||
+            game.field_enemies[
+                PLEB_FIELD_ENEMY_SLOTS - 1].facing !=
+                (index >= 18u ?
+                 GAME_PLAYER_LEFT :
+                 (game_player_facing)(
+                     (PLEB_FIELD_ENEMY_SLOTS - 1) % 4)) ||
+            game.field_enemies[
+                PLEB_FIELD_ENEMY_SLOTS - 1].mode !=
+                (index >= 18u ?
+                 PLEB_FIELD_RETURN : PLEB_FIELD_IDLE) ||
+            strcmp(game_custom_party_name(
+                       &game, PLEB_ROLE_KID), "PIP") != 0 ||
+            strcmp(game_custom_party_name(
+                       &game, PLEB_ROLE_PAL), "MO") != 0 ||
+            strcmp(game_custom_party_name(
+                       &game, PLEB_ROLE_ODDBALL), "DOT") != 0 ||
+            strcmp(game_custom_party_name(
+                       &game, PLEB_ROLE_INVENTOR), "BERYL") != 0 ||
             game.party[PLEB_ROLE_KID].physical_shield != 0 ||
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
@@ -1025,7 +1116,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18 "
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19 "
         "target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
@@ -1343,24 +1434,87 @@ static int enemy_ai_replay_test(void)
     return EXIT_SUCCESS;
 }
 
-static void set_status(game_state *game, const char *prefix,
-                       kilixstate_result result)
+static int save_slot_replay_test(const char *base_directory)
 {
-    (void)snprintf(game->message, sizeof game->message, "%s: %s",
-                   prefix, kilixstate_result_name(result));
+    pleb_save_slot_replay_report report;
+    char error[256];
+    if (!game_save_slot_replay_test(
+            base_directory, &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL slot-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    if (report.hash != GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC) {
+        (void)fprintf(
+            stderr,
+            "FAIL slot-replay hash expected=%08x actual=%08x\n",
+            GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC, report.hash);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS slot-replay coverage=%08x actions=%d creates=%d "
+        "loads=%d saves=%d renames=%d deletes=%d corruptions=%d "
+        "migrations=%d roundtrips=%d hash=%08x\n",
+        report.coverage_mask, report.controller_actions,
+        report.creates, report.loads, report.saves,
+        report.renames, report.deletes, report.corruptions,
+        report.migrations, report.roundtrips, report.hash);
+    return EXIT_SUCCESS;
+}
+
+static void copy_save_status(game_state *game,
+                             const pleb_save_system *saves)
+{
+    if (!game || !saves) return;
+    (void)snprintf(
+        game->message, sizeof game->message, "%s", saves->status);
 }
 
 static void handle_key(const kittykb_event *event, game_state *game,
-                       game_audio *audio, kilixstate_store *store,
-                       bool store_ready)
+                       game_audio *audio, pleb_save_system *saves)
 {
     bool repeat = event->action == KITTYKB_ACTION_REPEAT;
+    bool saves_ready = saves && saves->initialized;
     game_event result = GAME_EVENT_NONE;
     if (event->action == KITTYKB_ACTION_RELEASE) return;
     if ((event_letter(event, 'c') &&
          (event->modifiers & KITTYKB_MOD_CTRL) != 0u) ||
         event_letter(event, 'q')) {
         game->quit = true;
+        return;
+    }
+    if (saves_ready && !game_save_system_is_playing(saves)) {
+        if (!repeat && event->key == KITTYKB_KEY_F2)
+            result = game_toggle_accessibility(game, 0);
+        else if (!repeat && event->key == KITTYKB_KEY_F3)
+            result = game_toggle_accessibility(game, 1);
+        else if (!repeat && event->key == KITTYKB_KEY_F4)
+            result = game_toggle_accessibility(game, 2);
+        else if (event->key == KITTYKB_KEY_LEFT ||
+                 event_letter(event, 'a'))
+            result = game_save_system_apply_control(
+                saves, game, PLEB_CONTROL_LEFT);
+        else if (event->key == KITTYKB_KEY_RIGHT ||
+                 event_letter(event, 'd'))
+            result = game_save_system_apply_control(
+                saves, game, PLEB_CONTROL_RIGHT);
+        else if (event->key == KITTYKB_KEY_UP ||
+                 event_letter(event, 'w'))
+            result = game_save_system_apply_control(
+                saves, game, PLEB_CONTROL_UP);
+        else if (event->key == KITTYKB_KEY_DOWN ||
+                 event_letter(event, 's'))
+            result = game_save_system_apply_control(
+                saves, game, PLEB_CONTROL_DOWN);
+        else if (!repeat &&
+                 (event->key == KITTYKB_KEY_ENTER ||
+                  kittykb_event_matches_key(event, ' ')))
+            result = game_save_system_apply_control(
+                saves, game, PLEB_CONTROL_CONFIRM);
+        else if (!repeat && event->key == KITTYKB_KEY_ESCAPE)
+            result = game_save_system_apply_control(
+                saves, game, PLEB_CONTROL_CANCEL);
+        play_event(audio, result);
         return;
     }
     if (!repeat && event->key == KITTYKB_KEY_F2)
@@ -1370,15 +1524,15 @@ static void handle_key(const kittykb_event *event, game_state *game,
     else if (!repeat && event->key == KITTYKB_KEY_F4)
         result = game_toggle_accessibility(game, 2);
     else if (!repeat && event->key == KITTYKB_KEY_F5) {
-        kilixstate_result saved = store_ready ?
-            game_save_store(store, game) : KILIXSTATE_NOT_INITIALIZED;
-        set_status(game, "Save", saved);
-        if (saved == KILIXSTATE_OK) result = GAME_EVENT_SAVE;
+        result = saves_ready ?
+            game_save_system_save_active(saves, game) :
+            GAME_EVENT_ERROR;
+        if (saves_ready) copy_save_status(game, saves);
     } else if (!repeat && event->key == KITTYKB_KEY_F9) {
-        kilixstate_result loaded = store_ready ?
-            game_load_store(store, game) : KILIXSTATE_NOT_INITIALIZED;
-        if (loaded != KILIXSTATE_OK) set_status(game, "Load", loaded);
-        else result = GAME_EVENT_CONFIRM;
+        result = saves_ready ?
+            game_save_system_load_active(saves, game) :
+            GAME_EVENT_ERROR;
+        if (saves_ready) copy_save_status(game, saves);
     } else if (!repeat &&
                (game->mode == GAME_MODE_INVENTORY ||
                 game->mode == GAME_MODE_SERVICE) &&
@@ -1441,15 +1595,23 @@ static void handle_key(const kittykb_event *event, game_state *game,
         result = game_apply_control(game, PLEB_CONTROL_CONFIRM);
     else if (!repeat && event_letter(event, 'b'))
         result = game_begin_encounter(game);
-    else if (!repeat && event->key == KITTYKB_KEY_ESCAPE)
-        result = game_apply_control(game, PLEB_CONTROL_CANCEL);
+    else if (!repeat && event->key == KITTYKB_KEY_ESCAPE) {
+        if (saves_ready && game->mode == GAME_MODE_WORLD) {
+            if (saves->active_slot >= 0)
+                (void)game_save_system_save_active(saves, game);
+            game_save_system_open(saves);
+            result = GAME_EVENT_CANCEL;
+        } else {
+            result =
+                game_apply_control(game, PLEB_CONTROL_CANCEL);
+        }
+    }
     if (result == GAME_EVENT_PHONE) {
-        kilixstate_result saved;
         play_event(audio, result);
-        saved = store_ready ? game_save_store(store, game) :
-                              KILIXSTATE_NOT_INITIALIZED;
-        set_status(game, "Phone save", saved);
-        result = saved == KILIXSTATE_OK ? GAME_EVENT_SAVE : GAME_EVENT_ERROR;
+        result = saves_ready ?
+            game_save_system_save_active(saves, game) :
+            GAME_EVENT_ERROR;
+        if (saves_ready) copy_save_status(game, saves);
     }
     play_event(audio, result);
 }
@@ -1459,12 +1621,12 @@ static int run_interactive(void)
     kittyts_options terminal_options;
     kilix_game_clock clock;
     kilix_game_signal_scope signals = {0};
-    kilixstate_store store;
+    pleb_save_system saves;
     ki_td_soft_renderer renderer = {0};
     game_audio audio;
     game_graphics graphics = {0};
     game_state game;
-    bool store_ready;
+    bool saves_ready;
     bool failed = false;
     int width;
     int height;
@@ -1472,8 +1634,7 @@ static int run_interactive(void)
 
     game_init(&game);
     (void)game_graphics_init(&graphics);
-    store_ready = init_state_store(&store, NULL);
-    if (store_ready) (void)game_load_store(&store, &game);
+    saves_ready = game_save_system_init(&saves, NULL);
     (void)game_audio_init(&audio, true);
     kittyts_session_init(&terminal_session);
     kittyts_options_init(&terminal_options);
@@ -1487,7 +1648,7 @@ static int run_interactive(void)
                       GAME_PROFILE.id, strerror(errno));
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
-        if (store_ready) kilixstate_store_close(&store);
+        if (saves_ready) game_save_system_close(&saves);
         return EXIT_FAILURE;
     }
     if (!kilix_game_signals_install(&signals)) {
@@ -1495,7 +1656,7 @@ static int run_interactive(void)
         kittyts_stop(&terminal_session);
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
-        if (store_ready) kilixstate_store_close(&store);
+        if (saves_ready) game_save_system_close(&saves);
         return EXIT_FAILURE;
     }
     width = kittyts_width(&terminal_session);
@@ -1532,16 +1693,24 @@ static int run_interactive(void)
             break;
         }
         while (kittyts_next_key_event(&terminal_session, &event))
-            handle_key(&event, &game, &audio, &store, store_ready);
+            handle_key(&event, &game, &audio, &saves);
         now = kilix_game_monotonic_ns();
         frame = kilix_game_clock_advance(&clock, now);
         for (step = 0u; step < frame.steps; ++step) {
-            game_update(&game);
+            if (!saves_ready ||
+                game_save_system_is_playing(&saves))
+                game_update(&game);
             game_audio_update(
                 &audio, (float)kilix_game_clock_step_seconds(&clock));
         }
         if (now >= next_frame) {
-            if (!game_render(&renderer, &game, &graphics) ||
+            bool rendered =
+                saves_ready &&
+                !game_save_system_is_playing(&saves) ?
+                game_render_save_system(
+                    &renderer, &saves, &game, &graphics) :
+                game_render(&renderer, &game, &graphics);
+            if (!rendered ||
                 !kittyts_present(&terminal_session, renderer.rgba,
                                  renderer.width, renderer.height)) {
                 failed = true;
@@ -1555,13 +1724,15 @@ static int run_interactive(void)
         (void)kilix_game_sleep_until_ns(
             kilix_game_monotonic_ns() + INT64_C(2000000));
     }
-    if (store_ready) (void)game_save_store(&store, &game);
+    if (saves_ready && game_save_system_is_playing(&saves) &&
+        saves.active_slot >= 0)
+        (void)game_save_system_save_active(&saves, &game);
     kittyts_stop(&terminal_session);
     kilix_game_signals_restore(&signals);
     ki_td_soft_renderer_destroy(&renderer);
     game_graphics_destroy(&graphics);
     game_audio_shutdown(&audio);
-    if (store_ready) kilixstate_store_close(&store);
+    if (saves_ready) game_save_system_close(&saves);
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
@@ -1569,7 +1740,8 @@ static void usage(const char *program)
 {
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
-        "--save-test DIR | --fixture-test DIR | --audio-test | "
+        "--save-test DIR | --slot-replay-test DIR | "
+        "--fixture-test DIR | --audio-test | "
         "--graphics-test | --battle-replay-test | --field-replay-test | "
         "--inventory-replay-test | --service-replay-test | "
         "--progression-replay-test | "
@@ -1595,6 +1767,8 @@ int main(int argc, char **argv)
         return render_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--save-test") == 0)
         return save_test(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--slot-replay-test") == 0)
+        return save_slot_replay_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--fixture-test") == 0)
         return fixture_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--audio-test") == 0)
