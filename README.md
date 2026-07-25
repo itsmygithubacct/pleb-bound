@@ -54,8 +54,10 @@ schema or scripting runtime.
   drive Bash and role power, incoming defense, initiative, critical chance and
   a visible lethal-damage hold chance, maximum HP, maximum PP and technical
   effects, accuracy/evasion, and condition resistance. The formation screen
-  exposes the selected member's complete stat line, critical chance, hold
-  chance, XP progress, role trait, and level-cap state.
+  doubles as party status: it exposes displayed/target/maximum HP, PP,
+  condition, XP remaining, all eight base stats, the eight battle totals,
+  all four equipped goods, role/command, field trait, row, and level-cap
+  state.
 - XP thresholds and reward sharing are authored with the same campaign data.
   Joined conscious members receive the full displayed base reward,
   unconscious members receive 50 percent, and members at least two levels
@@ -183,10 +185,11 @@ schema or scripting runtime.
   destinations the party has actually visited, rechecks alert threats before
   departure, and lands every core member and guest together. Mode, discovery,
   and menu selection round-trip in saves.
-- A dedicated formation screen places each joined member in the Front or Back
-  row. Front members keep full Bash damage but draw three shares of enemy
-  attention; Back members draw one share, deal 75 percent Bash damage, and take
-  75 percent incoming damage. At least one joined member must hold the Front.
+- A dedicated status/formation screen places each joined member in the Front
+  or Back row. Front members keep full Bash damage but draw three shares of
+  enemy attention; Back members draw one share, deal 75 percent Bash damage,
+  and take 75 percent incoming damage. At least one joined member must hold the
+  Front.
   Battle Auto persists across party turns, visibly announces itself, preserves
   a PP reserve, recognizes emergency healing, surrender opportunities, and
   useful attack-class defenses, and stops without consuming a turn when X or a
@@ -282,11 +285,14 @@ so he no longer leans sideways or shifts his torso while walking.
 
 ## Controls
 
-- World: WASD/arrows move, Enter/Space interacts, `1` makes Pip complete a
-  visible Bent Bat practice swing anywhere, I opens inventory, F opens
-  formation, P opens field powers, M mounts or parks the available Parcel
-  Scooter, T opens or closes the late-game destination fold, and B starts an
-  available area encounter.
+- World: WASD/arrows move, Enter/Space converses with or activates an object in
+  reach, C checks without activating it, `1` makes Pip complete a visible Bent
+  Bat practice swing anywhere, I opens goods/equipment, F opens party
+  status/formation, P opens field powers, M mounts or parks the available
+  Parcel Scooter, T opens or closes the late-game destination fold, and B
+  starts an available area encounter. Talk and Check both explain when nothing
+  is in reach; goods, equipment, powers, and status remain available at either
+  range.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next policy-approved carried battle good; 1 Bashes, 2 uses PSI,
   3 uses the selected good, 4 Talks, R opens the active member's role family,
@@ -295,8 +301,10 @@ so he no longer leans sideways or shifts his torso while walking.
   one-ally PSI, Left/Right selects a conscious party target instead.
 - Menus: inventory Up/Down selects a good; Left/Right selects its owner or the
   Give recipient. Keys 1–4 select Use, Give, Drop, or Help, and Enter performs
-  the selected verb. Formation uses Up/Down to select a member and Left/Right
-  to assign Front or Back. Enter swaps the selected row. In the field-power
+  the selected verb. Status/formation uses Up/Down to select a member and
+  Left/Right to assign Front or Back. Enter swaps the selected row. Its HP
+  notation is displayed value `>` rolling target `/` maximum; `BASE` shows
+  authored stats and `TOTAL` shows battle-ready values. In the field-power
   menu, Up/Down selects a learned field ability, Left/Right selects its legal
   ally or visited landing, P changes the conscious caster, and Enter uses it.
   Invalid, interrupted, and no-effect attempts explain the cause and spend no
@@ -339,6 +347,9 @@ battle replay,
 86 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, plus code-native fallback coverage, version-20 save storage,
+a dedicated 39-input field-action replay covering Converse, Check, field
+ability, goods, equipment, and status both in and out of object range, with a
+ten-part status-information audit,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary

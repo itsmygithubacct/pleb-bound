@@ -1278,6 +1278,16 @@ int game_member_evasion(const game_state *game, int party_index)
     return clamp_int(result, 0, 75);
 }
 
+int game_member_offense(const game_state *game, int party_index)
+{
+    if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return 0;
+    return maximum_int(
+        0,
+        game_member_stat(game, party_index, PLEB_STAT_OFFENSE) +
+        member_attack_bonus(&game->party[party_index]));
+}
+
 int game_member_defense(const game_state *game, int party_index)
 {
     if (!game || party_index < 0 || party_index >= PLEB_PARTY_COUNT)
@@ -8495,6 +8505,93 @@ static game_event confirm_travel(game_state *game)
     return GAME_EVENT_DOOR;
 }
 
+static const char *field_check_object_text(pleb_object_kind kind)
+{
+    switch (kind) {
+    case PLEB_OBJECT_NPC:
+        return "A neighbor is within reach and ready to converse.";
+    case PLEB_OBJECT_DOOR:
+        return "A doorway is within reach.";
+    case PLEB_OBJECT_PHONE:
+        return "A checkpoint phone is within reach.";
+    case PLEB_OBJECT_PROP:
+        return "A noteworthy object is within reach.";
+    case PLEB_OBJECT_SHOP:
+        return "A shop counter is within reach.";
+    case PLEB_OBJECT_SERVICE:
+        return "A service desk is within reach.";
+    case PLEB_OBJECT_BOSS:
+        return "A dangerous presence is within reach.";
+    case PLEB_OBJECT_ENDING:
+        return "A final route is within reach.";
+    }
+    return "Something noteworthy is within reach.";
+}
+
+static const char *field_check_tile_text(char tile)
+{
+    switch (tile) {
+    case '=': return "An opened route continues underfoot.";
+    case '!': return "Freezer runoff is underfoot.";
+    case '?': return "A coupon carousel is underfoot.";
+    case '+': return "A courtesy reset mat is underfoot.";
+    case 'D': return "A doorway marker is nearby, but not within reach.";
+    case 'N': return "A neighbor is visible, but not within reach.";
+    case 'P': return "A phone is visible, but not within reach.";
+    case 'O': return "An object is visible, but not within reach.";
+    case 'X': return "A marked route is still closed.";
+    case '#': return "A solid boundary blocks this direction.";
+    case '~': return "Deep water blocks this direction.";
+    default: return "Open ground has no object within reach.";
+    }
+}
+
+game_event game_check(game_state *game)
+{
+    const pleb_hazard_def *hazard;
+    const pleb_object_def *object;
+    int object_index;
+    if (!game || game->mode != GAME_MODE_WORLD ||
+        game->standard_attack_ticks > 0)
+        return GAME_EVENT_NONE;
+    ensure_follower_leader_synced(game);
+    object_index = pleb_object_near(
+        game->area, game->player_x, game->player_y);
+    object = pleb_object(object_index);
+    if (object) {
+        if (game->story_stage < object->required_stage) {
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "CHECK // Visible now; usable from chapter %d.",
+                object->required_stage);
+        } else if (object_already_done(game, object)) {
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "CHECK // %.70s Its earlier result is already recorded.",
+                field_check_object_text(object->kind));
+        } else {
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "CHECK // %s", field_check_object_text(object->kind));
+        }
+        return GAME_EVENT_NOTICE;
+    }
+    hazard = field_hazard_at(
+        game->area, game->player_x, game->player_y);
+    if (hazard) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "CHECK // %s is underfoot.", hazard->name);
+    } else {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "CHECK // %s: %s", game_area_name(game),
+            field_check_tile_text(game_world_tile(
+                game, game->area, game->player_x, game->player_y)));
+    }
+    return GAME_EVENT_NOTICE;
+}
+
 game_event game_action(game_state *game)
 {
     const pleb_object_def *object;
@@ -9386,6 +9483,14 @@ game_event game_apply_control(game_state *game, pleb_control control)
             GAME_EVENT_NONE;
     case PLEB_CONTROL_ROLE:
         return game_toggle_role(game);
+    case PLEB_CONTROL_CHECK:
+        return game_check(game);
+    case PLEB_CONTROL_POWER:
+        return game->mode == GAME_MODE_POWER ?
+            game_power_cycle_owner(game, 1) :
+            game_toggle_power(game);
+    case PLEB_CONTROL_STATUS:
+        return game_toggle_formation(game);
     case PLEB_CONTROL_COUNT:
         return GAME_EVENT_NONE;
     }
@@ -18692,6 +18797,376 @@ bool game_rolling_hp_replay_test(
                 result.phase_mask, result.boundary_mask,
                 result.phase_samples, result.roll_steps,
                 result.mortal_samples, result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
+typedef enum field_action_replay_verb {
+    FIELD_ACTION_REPLAY_CONVERSE = 0,
+    FIELD_ACTION_REPLAY_CHECK,
+    FIELD_ACTION_REPLAY_ABILITY,
+    FIELD_ACTION_REPLAY_GOODS,
+    FIELD_ACTION_REPLAY_EQUIPMENT,
+    FIELD_ACTION_REPLAY_STATUS,
+    FIELD_ACTION_REPLAY_VERB_COUNT
+} field_action_replay_verb;
+
+static game_event field_action_control(
+    pleb_field_action_replay_report *report, game_state *game,
+    pleb_control control)
+{
+    game_event event = game_apply_control(game, control);
+    uint32_t message_hash = kilixstate_crc32(
+        (const uint8_t *)game->message, strlen(game->message));
+    report->controller_steps++;
+    report->hash = replay_hash_step(
+        report->hash,
+        (uint32_t)control |
+        (uint32_t)event << 8 |
+        (uint32_t)game->mode << 16);
+    report->hash = replay_hash_step(report->hash, message_hash);
+    return event;
+}
+
+static void field_action_record(
+    pleb_field_action_replay_report *report, int range,
+    field_action_replay_verb verb)
+{
+    uint32_t action_bit =
+        UINT32_C(1) << (unsigned int)verb;
+    unsigned int range_bit_index =
+        (unsigned int)range * (unsigned int)FIELD_ACTION_REPLAY_VERB_COUNT +
+        (unsigned int)verb;
+    uint32_t range_bit = UINT32_C(1) << range_bit_index;
+    report->action_mask |= action_bit;
+    report->range_mask |= range_bit;
+}
+
+static bool field_action_place(
+    game_state *game, bool in_range, int object_index)
+{
+    const pleb_object_def *object = pleb_object(object_index);
+    int x;
+    int y;
+    if (!game || !object) return false;
+    if (in_range)
+        return relocate_party(
+            game, object->area, object->x, object->y);
+    for (y = 0; y < GAME_WORLD_ROWS; ++y)
+        for (x = 0; x < GAME_WORLD_COLUMNS; ++x)
+            if (tile_walkable_for_game(
+                    game, object->area, x, y) &&
+                pleb_object_near(object->area, x, y) < 0)
+                return relocate_party(game, object->area, x, y);
+    return false;
+}
+
+static uint32_t field_status_information(
+    const game_state *game, int party_index)
+{
+    const pleb_member_def *definition = pleb_member(party_index);
+    const pleb_party_member *member;
+    uint32_t mask = UINT32_C(0);
+    int equipment[PLEB_EQUIPMENT_SLOT_COUNT];
+    int index;
+    bool stats_valid = true;
+    bool equipment_valid = true;
+    if (!game || !definition ||
+        party_index < 0 || party_index >= PLEB_PARTY_COUNT)
+        return UINT32_C(0);
+    member = &game->party[party_index];
+    if (member->level >= 1 && member->level <= PLEB_MAX_LEVEL)
+        mask |= GAME_REPLAY_STATUS_LEVEL;
+    if (pleb_condition_definition(member->condition))
+        mask |= GAME_REPLAY_STATUS_CONDITION;
+    if (member->max_hp > 0 && member->hp >= 0 &&
+        member->hp <= member->max_hp && member->target_hp >= 0 &&
+        member->target_hp <= member->max_hp)
+        mask |= GAME_REPLAY_STATUS_HP;
+    if (member->max_pp > 0 && member->pp >= 0 &&
+        member->pp <= member->max_pp)
+        mask |= GAME_REPLAY_STATUS_PP;
+    if (member->xp >= 0 && game_member_xp_to_next(
+            game, party_index) >= 0)
+        mask |= GAME_REPLAY_STATUS_XP;
+    for (index = PLEB_STAT_OFFENSE;
+         index < PLEB_STAT_COUNT; ++index)
+        if (game_member_stat(
+                game, party_index, (pleb_stat)index) <= 0)
+            stats_valid = false;
+    if (stats_valid) mask |= GAME_REPLAY_STATUS_STATS;
+    if (game_member_offense(game, party_index) > 0 &&
+        game_member_defense(game, party_index) >= 0 &&
+        game_member_speed(game, party_index) > 0 &&
+        game_member_accuracy(game, party_index) >= 25 &&
+        game_member_evasion(game, party_index) >= 0 &&
+        game_member_resistance(game, party_index) >= 0 &&
+        game_member_critical_chance(game, party_index, 0) >= 5 &&
+        game_member_survival_chance(game, party_index) >= 0)
+        mask |= GAME_REPLAY_STATUS_DERIVED;
+    equipment[PLEB_EQUIPMENT_WEAPON] = member->weapon;
+    equipment[PLEB_EQUIPMENT_BODY] = member->body;
+    equipment[PLEB_EQUIPMENT_HEAD] = member->head;
+    equipment[PLEB_EQUIPMENT_CHARM] = member->charm;
+    for (index = 0; index < PLEB_EQUIPMENT_SLOT_COUNT; ++index)
+        if (equipment[index] < -1 ||
+            ((size_t)equipment[index] >= PLEB_ITEM_COUNT &&
+             equipment[index] != -1) ||
+            (equipment[index] >= 0 &&
+             !pleb_item(equipment[index])))
+            equipment_valid = false;
+    if (equipment_valid)
+        mask |= GAME_REPLAY_STATUS_EQUIPMENT;
+    if (definition->role && definition->role[0] != '\0' &&
+        definition->command && definition->command[0] != '\0')
+        mask |= GAME_REPLAY_STATUS_ROLE;
+    if (definition->field_trait &&
+        definition->field_trait[0] != '\0')
+        mask |= GAME_REPLAY_STATUS_TRAIT;
+    return mask;
+}
+
+static bool field_action_walk(
+    pleb_field_action_replay_report *report, bool in_range,
+    int object_index, int equipment_item,
+    char *error, size_t error_size)
+{
+    game_state game;
+    const pleb_object_def *object = pleb_object(object_index);
+    int range = in_range ? 0 : 1;
+    int step;
+    int previous_target;
+    int previous_pp;
+    if (!report || !object || equipment_item < 0)
+        return false;
+    game_init(&game);
+    if (!field_action_place(&game, in_range, object_index) ||
+        (pleb_object_near(
+             game.area, game.player_x, game.player_y) >= 0) != in_range)
+        return fail_test(
+            error, error_size,
+            "field-action range fixture could not be placed");
+    report->hash = replay_hash_step(
+        report->hash,
+        (uint32_t)(unsigned int)range << 24 |
+        (uint32_t)(unsigned int)game.area << 16 |
+        (uint32_t)(unsigned int)game.player_x << 8 |
+        (uint32_t)(unsigned int)game.player_y);
+
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_CONFIRM) !=
+            (in_range ? GAME_EVENT_DIALOGUE : GAME_EVENT_CONFIRM) ||
+        game.mode != (in_range ? GAME_MODE_DIALOGUE : GAME_MODE_WORLD))
+        return fail_test(
+            error, error_size,
+            "controller converse action did not respect interaction range");
+    field_action_record(
+        report, range, FIELD_ACTION_REPLAY_CONVERSE);
+    report->conversations++;
+    if (in_range &&
+        (field_action_control(
+             report, &game, PLEB_CONTROL_CANCEL) != GAME_EVENT_CANCEL ||
+         game.mode != GAME_MODE_WORLD))
+        return fail_test(
+            error, error_size,
+            "controller converse action could not return to the field");
+
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_CHECK) != GAME_EVENT_NOTICE ||
+        game.mode != GAME_MODE_WORLD ||
+        game.dialogue_object != -1 ||
+        (in_range &&
+         strstr(game.message, "within reach") == NULL) ||
+        (!in_range &&
+         strstr(game.message, "no object within reach") == NULL))
+        return fail_test(
+            error, error_size,
+            "controller check action did not report its range");
+    field_action_record(
+        report, range, FIELD_ACTION_REPLAY_CHECK);
+    report->checks++;
+
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+        return fail_test(
+            error, error_size,
+            "field-action ability setup could not join its user");
+    game.story_stage = 2;
+    game.party[PLEB_ROLE_INVENTOR].level = 5;
+    game.party[PLEB_ROLE_INVENTOR].bond = 2;
+    game.party[PLEB_ROLE_INVENTOR].max_hp =
+        member_max_hp(PLEB_ROLE_INVENTOR, 5);
+    game.party[PLEB_ROLE_INVENTOR].max_pp =
+        member_max_pp(PLEB_ROLE_INVENTOR, 5);
+    game.party[PLEB_ROLE_INVENTOR].hp =
+        game.party[PLEB_ROLE_INVENTOR].max_hp;
+    game.party[PLEB_ROLE_INVENTOR].target_hp =
+        game.party[PLEB_ROLE_INVENTOR].max_hp;
+    game.party[PLEB_ROLE_INVENTOR].pp =
+        game.party[PLEB_ROLE_INVENTOR].max_pp;
+    game.active_member = PLEB_ROLE_INVENTOR;
+    game.selected_party = PLEB_ROLE_KID;
+    game.party[PLEB_ROLE_KID].target_hp -= 20;
+    previous_target = game.party[PLEB_ROLE_KID].target_hp;
+    previous_pp = game.party[PLEB_ROLE_INVENTOR].pp;
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_POWER) != GAME_EVENT_CONFIRM ||
+        game.mode != GAME_MODE_POWER ||
+        game.active_member != PLEB_ROLE_INVENTOR ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].target_hp <= previous_target ||
+        game.party[PLEB_ROLE_INVENTOR].pp >= previous_pp ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_CANCEL) != GAME_EVENT_CANCEL ||
+        game.mode != GAME_MODE_WORLD)
+        return fail_test(
+            error, error_size,
+            "controller field-ability action did not resolve and close");
+    field_action_record(
+        report, range, FIELD_ACTION_REPLAY_ABILITY);
+    report->abilities++;
+
+    game.selected_party = PLEB_ROLE_KID;
+    game.selected_item = 0;
+    game.party[PLEB_ROLE_KID].target_hp -= 20;
+    previous_target = game.party[PLEB_ROLE_KID].target_hp;
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_INVENTORY) !=
+            GAME_EVENT_CONFIRM ||
+        game.mode != GAME_MODE_INVENTORY ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_USE) != GAME_EVENT_CONFIRM ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_HEAL ||
+        game.party[PLEB_ROLE_KID].target_hp <= previous_target ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_CANCEL) != GAME_EVENT_CANCEL ||
+        game.mode != GAME_MODE_WORLD)
+        return fail_test(
+            error, error_size,
+            "controller goods action did not resolve and close");
+    field_action_record(
+        report, range, FIELD_ACTION_REPLAY_GOODS);
+    report->goods++;
+
+    if (!inventory_add(
+            &game, PLEB_ROLE_KID, equipment_item, 1)) {
+        return fail_test(
+            error, error_size,
+            "field-action equipment setup exceeded personal capacity");
+    }
+    game.selected_party = PLEB_ROLE_KID;
+    game.selected_item = 0;
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_INVENTORY) !=
+            GAME_EVENT_CONFIRM ||
+        game.mode != GAME_MODE_INVENTORY)
+        return fail_test(
+            error, error_size,
+            "controller equipment action could not open goods");
+    for (step = 0; step < equipment_item; ++step)
+        if (field_action_control(
+                report, &game, PLEB_CONTROL_DOWN) !=
+                GAME_EVENT_CONFIRM)
+            return fail_test(
+                error, error_size,
+                "controller equipment action could not reach its good");
+    if (game.selected_item != equipment_item ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_USE) != GAME_EVENT_CONFIRM ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_EQUIP ||
+        game.party[PLEB_ROLE_KID].weapon != equipment_item ||
+        field_action_control(
+            report, &game, PLEB_CONTROL_CANCEL) != GAME_EVENT_CANCEL ||
+        game.mode != GAME_MODE_WORLD)
+        return fail_test(
+            error, error_size,
+            "controller equipment action did not equip and close");
+    field_action_record(
+        report, range, FIELD_ACTION_REPLAY_EQUIPMENT);
+    report->equipment++;
+
+    game.selected_party = PLEB_ROLE_KID;
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_STATUS) != GAME_EVENT_CONFIRM ||
+        game.mode != GAME_MODE_FORMATION)
+        return fail_test(
+            error, error_size,
+            "controller status action did not open");
+    report->status_mask |= field_status_information(
+        &game, game.selected_party);
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_DOWN) != GAME_EVENT_CONFIRM ||
+        game.selected_party != PLEB_ROLE_PAL)
+        return fail_test(
+            error, error_size,
+            "controller status action could not change member");
+    report->status_mask |= field_status_information(
+        &game, game.selected_party);
+    if (field_action_control(
+            report, &game, PLEB_CONTROL_CANCEL) != GAME_EVENT_CANCEL ||
+        game.mode != GAME_MODE_WORLD)
+        return fail_test(
+            error, error_size,
+            "controller status action could not close");
+    field_action_record(
+        report, range, FIELD_ACTION_REPLAY_STATUS);
+    report->status_views++;
+
+    if ((pleb_object_near(
+             game.area, game.player_x, game.player_y) >= 0) != in_range ||
+        !game_validate(&game, error, error_size))
+        return fail_test(
+            error, error_size,
+            "field-action walk changed range or produced invalid state");
+    return true;
+}
+
+bool game_field_action_replay_test(
+    pleb_field_action_replay_report *report,
+    char *error, size_t error_size)
+{
+    pleb_field_action_replay_report result = {0};
+    int object_index = pleb_object_index("beryl");
+    int equipment_item = pleb_item_index("bent_bat");
+    int expected_steps = 33 + equipment_item * 2;
+    result.hash = UINT32_C(2166136261);
+    if (object_index < 0 || equipment_item < 0 ||
+        !field_action_walk(
+            &result, true, object_index, equipment_item,
+            error, error_size) ||
+        !field_action_walk(
+            &result, false, object_index, equipment_item,
+            error, error_size))
+        return false;
+    result.hash = replay_hash_step(result.hash, result.action_mask);
+    result.hash = replay_hash_step(result.hash, result.range_mask);
+    result.hash = replay_hash_step(result.hash, result.status_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.controller_steps);
+    if (result.action_mask != GAME_REPLAY_FIELD_ACTION_ALL ||
+        result.range_mask != GAME_REPLAY_FIELD_ACTION_RANGE_ALL ||
+        result.status_mask != GAME_REPLAY_STATUS_ALL ||
+        result.controller_steps != expected_steps ||
+        result.conversations != 2 || result.checks != 2 ||
+        result.abilities != 2 || result.goods != 2 ||
+        result.equipment != 2 || result.status_views != 2 ||
+        result.hash != GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "field-action replay mismatch actions=%08" PRIx32
+                " ranges=%08" PRIx32 " status=%08" PRIx32
+                " steps=%d counts=%d/%d/%d/%d/%d/%d hash=%08" PRIx32,
+                result.action_mask, result.range_mask,
+                result.status_mask, result.controller_steps,
+                result.conversations, result.checks,
+                result.abilities, result.goods, result.equipment,
+                result.status_views, result.hash);
         return false;
     }
     if (report) *report = result;

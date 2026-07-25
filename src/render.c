@@ -1381,6 +1381,31 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                             items, PLEB_INVENTORY_COUNT);
 }
 
+static const char *status_equipment_name(int item)
+{
+    const pleb_item_def *definition = pleb_item(item);
+    return definition ? definition->name : "-";
+}
+
+static void split_status_trait(const char *trait,
+                               char first[48], char second[48])
+{
+    size_t length;
+    size_t split;
+    if (!trait) trait = "No field trait.";
+    length = strlen(trait);
+    split = length < 44u ? length : 44u;
+    if (split < length) {
+        size_t candidate = split;
+        while (candidate > 0u && trait[candidate] != ' ')
+            candidate--;
+        if (candidate > 20u) split = candidate;
+    }
+    (void)snprintf(first, 48u, "%.*s", (int)split, trait);
+    while (split < length && trait[split] == ' ') split++;
+    (void)snprintf(second, 48u, "%.44s", trait + split);
+}
+
 static void draw_formation(ki_td_soft_renderer *renderer,
                            const ki_td_view *view, const game_state *game,
                            const game_graphics *graphics,
@@ -1389,7 +1414,13 @@ static void draw_formation(ki_td_soft_renderer *renderer,
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     kilix_ui_style style =
         game_ui_style(palette, palette->panel, palette->accent);
-    char label[96];
+    const pleb_party_member *selected =
+        &game->party[game->selected_party];
+    const pleb_member_def *definition =
+        pleb_member(game->selected_party);
+    char label[128];
+    char trait_first[48];
+    char trait_second[48];
     int slot = 0;
     int index;
     style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
@@ -1399,11 +1430,8 @@ static void draw_formation(ki_td_soft_renderer *renderer,
                           GAME_GRAPHICS_INTERFACE, 0, 4,
                           20.0f, 36.0f, 280, 124,
                           game->high_contrast ? 0.12f : 0.24f);
-    text_at(canvas, view, 84.0f, 39.0f,
-            "TACTICAL FORMATION", palette->accent, 2);
-    text_at(canvas, view, 31.0f, 55.0f,
-            "FRONT FULL/3X // BACK 75% BASH+DAMAGE/1X",
-            palette->text, 1);
+    text_at(canvas, view, 68.0f, 38.0f,
+            "STATUS + FORMATION", palette->accent, 2);
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
         float y;
         float sprite_x;
@@ -1411,76 +1439,114 @@ static void draw_formation(ki_td_soft_renderer *renderer,
         if ((game->joined_mask &
              (UINT32_C(1) << (unsigned int)index)) == 0u)
             continue;
-        y = 66.0f + (float)slot * 19.0f;
+        y = 50.0f + (float)slot * 10.0f;
         sprite_x = game->formation[index] == PLEB_FORMATION_BACK ?
-                   38.0f : 27.0f;
+                   36.0f : 27.0f;
         border = index == game->selected_party ?
                  palette->accent : palette->wall;
-        ki_td_soft_fill_rect(renderer, view, 24.0f, y - 2.0f,
-                             272.0f, 17.0f, border, 1.0f);
+        ki_td_soft_fill_rect(renderer, view, 24.0f, y - 1.0f,
+                             272.0f, 9.0f, border, 1.0f);
         ki_td_soft_fill_rect(renderer, view, 26.0f, y,
-                             268.0f, 13.0f, palette->background, 0.96f);
+                             268.0f, 7.0f, palette->background, 0.96f);
         (void)draw_atlas_cell(renderer, view, graphics,
                               GAME_GRAPHICS_CHARACTERS, index, 0,
-                              sprite_x, y - 1.0f, 10, 14, 1.0f);
-        (void)snprintf(label, sizeof label, "%s // %s // %s",
+                              sprite_x, y - 2.0f, 7, 9, 1.0f);
+        (void)snprintf(label, sizeof label, "%s / %s / %s",
                        game_custom_party_name(game, index),
                        game_role_command_name(index),
                        game_role_tutorial_seen(game, index) ?
                        "PRACTICED" : "NEW");
-        text_at(canvas, view, 55.0f, y + 2.0f,
+        text_at(canvas, view, 48.0f, y,
                 label, palette->text, 1);
-        text_at(canvas, view, 246.0f, y + 2.0f,
+        text_at(canvas, view, 251.0f, y,
                 game_formation_name(game->formation[index]),
                 index == game->selected_party ?
                 palette->accent : palette->text, 1);
         slot++;
     }
-    if (game->party[game->selected_party].level >= PLEB_MAX_LEVEL) {
+    if (selected->level >= PLEB_MAX_LEVEL) {
         (void)snprintf(
             label, sizeof label,
-            "LV%d XP MAX  OFF%d DEF%d SPD%d NER%d",
-            game->party[game->selected_party].level,
-            game_member_stat(
-                game, game->selected_party, PLEB_STAT_OFFENSE),
-            game_member_defense(game, game->selected_party),
-            game_member_speed(game, game->selected_party),
-            game_member_stat(
-                game, game->selected_party, PLEB_STAT_NERVE));
+            "LV%d %s HP%d>%d/%d PP%d/%d XP MAX",
+            selected->level,
+            game_condition_name(selected->condition),
+            selected->hp, selected->target_hp, selected->max_hp,
+            selected->pp, selected->max_pp);
     } else {
         (void)snprintf(
             label, sizeof label,
-            "LV%d XP %d/%d  OFF%d DEF%d SPD%d NER%d",
-            game->party[game->selected_party].level,
-            game->party[game->selected_party].xp,
-            game_member_xp_to_next(game, game->selected_party) +
-                game->party[game->selected_party].xp,
-            game_member_stat(
-                game, game->selected_party, PLEB_STAT_OFFENSE),
-            game_member_defense(game, game->selected_party),
-            game_member_speed(game, game->selected_party),
-            game_member_stat(
-                game, game->selected_party, PLEB_STAT_NERVE));
+            "LV%d %s HP%d>%d/%d PP%d/%d XP%d NEXT%d",
+            selected->level,
+            game_condition_name(selected->condition),
+            selected->hp, selected->target_hp, selected->max_hp,
+            selected->pp, selected->max_pp, selected->xp,
+            game_member_xp_to_next(game, game->selected_party));
     }
-    text_at(canvas, view, 31.0f, 142.0f,
+    text_at(canvas, view, 31.0f, 94.0f,
             label, palette->text, 1);
     (void)snprintf(
         label, sizeof label,
-        "VIT%d INT%d LCK%d RES%d // %s // CRIT%d%% HOLD%d%%",
+        "BASE O%d D%d S%d N%d V%d I%d L%d R%d",
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_OFFENSE),
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_DEFENSE),
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_SPEED),
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_NERVE),
         game_member_stat(
             game, game->selected_party, PLEB_STAT_VITALITY),
         game_member_stat(
             game, game->selected_party, PLEB_STAT_INTELLECT),
         game_member_stat(
             game, game->selected_party, PLEB_STAT_LUCK),
+        game_member_stat(
+            game, game->selected_party, PLEB_STAT_RESISTANCE));
+    text_at(canvas, view, 31.0f, 103.0f,
+            label, palette->text, 1);
+    (void)snprintf(
+        label, sizeof label,
+        "TOTAL O%d D%d S%d A%d E%d R%d C%d H%d",
+        game_member_offense(game, game->selected_party),
+        game_member_defense(game, game->selected_party),
+        game_member_speed(game, game->selected_party),
+        game_member_accuracy(game, game->selected_party),
+        game_member_evasion(game, game->selected_party),
         game_member_resistance(game, game->selected_party),
-        game_condition_name(
-            game->party[game->selected_party].condition),
         game_member_critical_chance(
             game, game->selected_party, 0),
         game_member_survival_chance(
             game, game->selected_party));
-    text_at(canvas, view, 31.0f, 153.0f,
+    text_at(canvas, view, 31.0f, 112.0f,
+            label, palette->accent, 1);
+    (void)snprintf(
+        label, sizeof label,
+        "GEAR W:%.8s B:%.8s H:%.8s C:%.8s",
+        status_equipment_name(selected->weapon),
+        status_equipment_name(selected->body),
+        status_equipment_name(selected->head),
+        status_equipment_name(selected->charm));
+    text_at(canvas, view, 31.0f, 121.0f,
+            label, palette->text, 1);
+    (void)snprintf(
+        label, sizeof label, "ROLE %s / %s / %s",
+        definition ? definition->role : "?",
+        definition ? definition->command : "?",
+        game_formation_name(
+            game->formation[game->selected_party]));
+    text_at(canvas, view, 31.0f, 130.0f,
+            label, palette->text, 1);
+    split_status_trait(
+        definition ? definition->field_trait : NULL,
+        trait_first, trait_second);
+    (void)snprintf(
+        label, sizeof label, "TRAIT %s", trait_first);
+    text_at(canvas, view, 31.0f, 139.0f,
+            label, palette->accent, 1);
+    (void)snprintf(
+        label, sizeof label, "      %s", trait_second);
+    text_at(canvas, view, 31.0f, 149.0f,
             label, palette->accent, 1);
 }
 
@@ -2229,7 +2295,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
         text_at(canvas, &ui_view, 22.0f, 197.0f, status, palette.accent, 1);
     if (game->mode == GAME_MODE_WORLD)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "WASD MOVE ENTER ACT P POWERS M SCOOT T TRAVEL I ITEMS F FORM",
+                "ENTER TALK C CHECK P POWER I GOODS/EQUIP F STATUS WASD MOVE",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_ROLE)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
@@ -2261,7 +2327,7 @@ bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
                 palette.text, 1);
     else if (game->mode == GAME_MODE_FORMATION)
         text_at(canvas, &ui_view, 22.0f, 211.0f,
-                "UD MEMBER LR ROW ENTER SWAP F OR ESC CLOSE F5 SAVE",
+                "UD MEMBER LR ROW ENTER SWAP F/ESC CLOSE // HP SHOWN>TARGET/MAX",
                 palette.text, 1);
     else if (game->mode == GAME_MODE_TRAVEL)
         text_at(canvas, &ui_view, 22.0f, 211.0f,

@@ -425,6 +425,55 @@ fields reproduce every derived value, so no save-layout change is required.
 The decoder accepts and discards a prior v17 level-20 XP surplus, producing the
 single current cap representation on the next save.
 
+## Field action and status policy
+
+Field actions share the same `pleb_control` boundary used by menu and replay
+input. The runtime keyboard adapter does not bypass it for Check, Power,
+Inventory, or Status. Interaction range is Manhattan distance one from an
+authored object, including the object's own cell.
+
+| Field verb | Shared control path | Object in reach | No object in reach |
+|---|---|---|---|
+| Converse/activate | Confirm | Opens authored dialogue, then resolves its object script | Reports that nobody nearby has useful gossip without changing mode |
+| Check | Check | Describes the nearby object kind without opening dialogue or resolving a script | Describes the current area, ground, hazard, or visible out-of-range marker |
+| Field ability | Power, directions, Confirm | Opens the field-power menu and applies the selected legal effect | Identical; object proximity cannot hide recovery or travel tools |
+| Goods | Inventory, Use, directions, Confirm | Opens personal goods and resolves a field-use policy | Identical |
+| Equipment | Inventory, directions, Use, Confirm | Performs the same eligible, capacity-atomic equipment transaction as any other field cell | Identical |
+| Status | Status, directions | Opens status/formation and changes the selected joined member | Identical |
+
+Check is observational: it never advances dialogue, runs a service, awards a
+good, changes a flag, or spends a resource. A chapter-gated object may be seen
+and checked before it can be activated, and the check message states the
+required chapter. Power and Status act as their own close/cycle controls while
+their menus are active; Cancel always returns to the field without spending PP
+or changing goods.
+
+The status/formation panel is the information audit for one selected member:
+
+- `HP displayed>target/maximum` exposes the rolling value, pending destination,
+  and ceiling together; PP shows current/maximum, and XP shows stored progress
+  plus the exact amount remaining or `MAX`.
+- `BASE O D S N V I L R` is Offense, Defense, Speed, Nerve, Vitality,
+  Intellect, Luck, and Resistance from the authored level curve.
+- `TOTAL O D S A E R C H` is equipment-adjusted Offense, total Defense,
+  condition/Bond-adjusted Speed, Accuracy, Evasion, Resistance, neutral-timing
+  critical chance, and lethal-damage hold chance. Their exact formulas are in
+  “Party stat and progression policy” and “Ability catalog and field-use
+  policy”; battle row multipliers are shown by the selected Front/Back label.
+- `GEAR W B H C` names the weapon, body, head, and charm. Role, unique command,
+  New/Practiced state, and the complete authored field trait are visible on the
+  same panel.
+
+The release-blocking field-action replay performs both an in-range and
+out-of-range walk using only `game_apply_control`. It reaches all six verbs,
+actually spends PP on a legal heal, consumes a healing good, equips a weapon,
+navigates status, and closes every transient menu. It records action mask
+`0000003f`, twelve range/action pairs `00000fff`, status-information mask
+`000003ff`, 39 controller steps, two executions per verb, and golden hash
+`7c8aed6b`. The render suite separately captures nonmatching displayed and
+target HP, partial PP/XP, a condition, four equipped goods, totals, role, and
+the wrapped field trait. No new persisted field is required.
+
 ## Ability catalog and field-use policy
 
 The campaign authors exactly 32 PSI records, eight for each core member. Every
@@ -517,9 +566,12 @@ Equipment may also declare exact condition-immunity bits. An immunity bypasses
 the probability roll and is logged as equipment immunity; a failed ordinary
 roll is logged as resistance. The Raincoat demonstrates Blue immunity and the
 Friendship Pin demonstrates Homesick immunity. Their numeric bonuses remain
-visible in item descriptions. The formation screen shows all eight authored
-stats plus total Defense, Resistance, critical chance, lethal hold chance,
-level, and XP progress for the selected member.
+visible in item descriptions. The status/formation screen shows all eight
+authored stats; displayed, target, and maximum HP; current and maximum PP;
+condition; level and XP remaining; equipment-adjusted Offense; total Defense,
+Speed, Accuracy, Evasion, Resistance, critical chance, and lethal hold chance;
+all four equipment slots; role command and practice state; field trait; and
+Front/Back row for the selected member.
 
 A basic Bash first calculates its base damage as Offense plus equipment
 attack and four per timing grade, minus enemy Defense. Inspired adds four. It
@@ -659,7 +711,7 @@ fallback.
 
 The render suite captures all 24 profiles in addition to every authored area,
 menus, VM cinematic, ending, and postgame states. Its 86-state suite hash is
-`89e7eb8f`; the representative encounter frame hash is `cedf300e`.
+`90e7d514`; the representative encounter frame hash is `cedf300e`.
 
 ## Enemy behavior policy
 

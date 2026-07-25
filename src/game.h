@@ -51,6 +51,7 @@
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x8f3a6fa9)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x8dd8d3ee)
 #define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
+#define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0x7c8aed6b)
 #define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xe8e20ab2)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0x26c17609)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
@@ -65,7 +66,7 @@
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x323b5e6b)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x89e7eb8f)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x90e7d514)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -290,6 +291,9 @@ typedef enum pleb_control {
     PLEB_CONTROL_DROP,
     PLEB_CONTROL_HELP,
     PLEB_CONTROL_ROLE,
+    PLEB_CONTROL_CHECK,
+    PLEB_CONTROL_POWER,
+    PLEB_CONTROL_STATUS,
     PLEB_CONTROL_COUNT
 } pleb_control;
 
@@ -561,6 +565,20 @@ typedef struct pleb_rolling_hp_replay_report {
     int mortal_samples;
 } pleb_rolling_hp_replay_report;
 
+typedef struct pleb_field_action_replay_report {
+    uint32_t action_mask;
+    uint32_t range_mask;
+    uint32_t status_mask;
+    uint32_t hash;
+    int controller_steps;
+    int conversations;
+    int checks;
+    int abilities;
+    int goods;
+    int equipment;
+    int status_views;
+} pleb_field_action_replay_report;
+
 typedef struct pleb_field_replay_report {
     uint32_t behavior_mask;
     uint32_t advantage_mask;
@@ -830,6 +848,27 @@ typedef struct pleb_enemy_ai_replay_report {
 #define GAME_REPLAY_ROLLING_BATTLE_END UINT32_C(128)
 #define GAME_REPLAY_ROLLING_ALL UINT32_C(255)
 
+#define GAME_REPLAY_FIELD_ACTION_CONVERSE UINT32_C(1)
+#define GAME_REPLAY_FIELD_ACTION_CHECK UINT32_C(2)
+#define GAME_REPLAY_FIELD_ACTION_ABILITY UINT32_C(4)
+#define GAME_REPLAY_FIELD_ACTION_GOODS UINT32_C(8)
+#define GAME_REPLAY_FIELD_ACTION_EQUIPMENT UINT32_C(16)
+#define GAME_REPLAY_FIELD_ACTION_STATUS UINT32_C(32)
+#define GAME_REPLAY_FIELD_ACTION_ALL UINT32_C(63)
+#define GAME_REPLAY_FIELD_ACTION_RANGE_ALL UINT32_C(4095)
+
+#define GAME_REPLAY_STATUS_LEVEL UINT32_C(1)
+#define GAME_REPLAY_STATUS_CONDITION UINT32_C(2)
+#define GAME_REPLAY_STATUS_HP UINT32_C(4)
+#define GAME_REPLAY_STATUS_PP UINT32_C(8)
+#define GAME_REPLAY_STATUS_XP UINT32_C(16)
+#define GAME_REPLAY_STATUS_STATS UINT32_C(32)
+#define GAME_REPLAY_STATUS_DERIVED UINT32_C(64)
+#define GAME_REPLAY_STATUS_EQUIPMENT UINT32_C(128)
+#define GAME_REPLAY_STATUS_ROLE UINT32_C(256)
+#define GAME_REPLAY_STATUS_TRAIT UINT32_C(512)
+#define GAME_REPLAY_STATUS_ALL UINT32_C(1023)
+
 #define GAME_TELEMETRY_ENCOUNTER_APPROACH UINT32_C(1)
 #define GAME_TELEMETRY_ROLLING_RESCUE UINT32_C(2)
 #define GAME_TELEMETRY_RESOURCES UINT32_C(4)
@@ -913,6 +952,7 @@ int game_member_evasion(const game_state *game, int party_index);
 int game_member_stat_at_level(int party_index, pleb_stat stat, int level);
 int game_member_stat(const game_state *game, int party_index,
                      pleb_stat stat);
+int game_member_offense(const game_state *game, int party_index);
 int game_member_defense(const game_state *game, int party_index);
 int game_member_speed(const game_state *game, int party_index);
 int game_member_resistance(const game_state *game, int party_index);
@@ -942,6 +982,7 @@ void game_init(game_state *game);
 void game_update(game_state *game);
 game_event game_move(game_state *game, int dx, int dy);
 game_event game_action(game_state *game);
+game_event game_check(game_state *game);
 game_event game_battle_command(game_state *game, pleb_command command);
 game_event game_standard_attack(game_state *game);
 game_event game_begin_encounter(game_state *game);
@@ -986,6 +1027,9 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
                              char *error, size_t error_size);
 bool game_rolling_hp_replay_test(
     pleb_rolling_hp_replay_report *report,
+    char *error, size_t error_size);
+bool game_field_action_replay_test(
+    pleb_field_action_replay_report *report,
     char *error, size_t error_size);
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size);

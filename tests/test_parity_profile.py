@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 72, "PARTIAL": 8, "MISSING": 7},
+            {"DONE": 74, "PARTIAL": 7, "MISSING": 6},
         )
-        self.assertEqual(first["evidence_links"], 666)
+        self.assertEqual(first["evidence_links"], 679)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -141,6 +141,27 @@ class ParityProfileTests(unittest.TestCase):
             "Makefile",
         ):
             self.assertIn(path, requirement["evidence"])
+
+    def test_field_actions_and_status_are_closed_with_blocking_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        for requirement_id in ("PB-WORLD-002", "PB-PARTY-008"):
+            requirement = requirements[requirement_id]
+            self.assertEqual(requirement["status"], "DONE")
+            for path in (
+                "src/game.c",
+                "src/game.h",
+                "src/main.c",
+                "src/render.c",
+                "docs/STATE_MODEL.md",
+                "README.md",
+                "Makefile",
+            ):
+                self.assertIn(path, requirement["evidence"])
 
     def test_rejects_omitted_requirement(self) -> None:
         profile = deepcopy(self.profile)

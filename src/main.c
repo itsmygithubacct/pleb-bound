@@ -20,6 +20,8 @@ _Static_assert(GAME_EXPECTED_LONGTEST_CRC != 0u,
                "long-test golden must be nonzero");
 _Static_assert(GAME_EXPECTED_ROLLING_HP_REPLAY_CRC != 0u,
                "rolling-HP replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC != 0u,
+               "field-action replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_FIELD_REPLAY_CRC != 0u,
                "field-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_INVENTORY_REPLAY_CRC != 0u,
@@ -460,6 +462,18 @@ static int render_test(const char *path)
         (UINT32_C(1) << PLEB_ROLE_ODDBALL);
     game.party[PLEB_ROLE_KID].condition =
         PLEB_CONDITION_CHILLED;
+    game.party[PLEB_ROLE_KID].hp = 77;
+    game.party[PLEB_ROLE_KID].target_hp = 63;
+    game.party[PLEB_ROLE_KID].pp = 17;
+    game.party[PLEB_ROLE_KID].xp = 8;
+    game.party[PLEB_ROLE_KID].weapon =
+        pleb_item_index("bent_bat");
+    game.party[PLEB_ROLE_KID].body =
+        pleb_item_index("raincoat");
+    game.party[PLEB_ROLE_KID].head =
+        pleb_item_index("courtesy_crown");
+    game.party[PLEB_ROLE_KID].charm =
+        pleb_item_index("friendship_pin");
     if (game_toggle_formation(&game) != GAME_EVENT_CONFIRM ||
         !game_render(&renderer, &game, &graphics))
         goto fail;
@@ -1239,6 +1253,27 @@ static int rolling_hp_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int field_action_replay_test(void)
+{
+    pleb_field_action_replay_report report;
+    char error[256];
+    if (!game_field_action_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL field-action-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS field-action-replay actions=%08x ranges=%08x "
+        "status=%08x controls=%d counts=%d/%d/%d/%d/%d/%d "
+        "hash=%08x\n",
+        report.action_mask, report.range_mask, report.status_mask,
+        report.controller_steps, report.conversations, report.checks,
+        report.abilities, report.goods, report.equipment,
+        report.status_views, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static int field_replay_test(void)
 {
     pleb_field_replay_report report;
@@ -1787,16 +1822,16 @@ static void handle_key(const kittykb_event *event, game_state *game,
     else if (!repeat && event_letter(event, 'x'))
         result = game_battle_command(game, PLEB_COMMAND_AUTO);
     else if (!repeat && event_letter(event, 'p'))
-        result =
-            game->mode == GAME_MODE_WORLD ?
-            game_toggle_power(game) :
-            game->mode == GAME_MODE_POWER ?
-            game_power_cycle_owner(game, 1) :
-            game_cycle_psi(game, 1);
+        result = game->mode == GAME_MODE_WORLD ||
+                 game->mode == GAME_MODE_POWER ?
+                 game_apply_control(game, PLEB_CONTROL_POWER) :
+                 game_cycle_psi(game, 1);
     else if (!repeat && event_letter(event, 'i'))
         result = game_apply_control(game, PLEB_CONTROL_INVENTORY);
     else if (!repeat && event_letter(event, 'f'))
-        result = game_toggle_formation(game);
+        result = game_apply_control(game, PLEB_CONTROL_STATUS);
+    else if (!repeat && event_letter(event, 'c'))
+        result = game_apply_control(game, PLEB_CONTROL_CHECK);
     else if (!repeat && event_letter(event, 'm'))
         result = game_toggle_movement_mode(game);
     else if (!repeat && event_letter(event, 't'))
@@ -1954,7 +1989,8 @@ static void usage(const char *program)
         "--save-test DIR | --slot-replay-test DIR | "
         "--fixture-test DIR | --audio-test | "
         "--graphics-test | --rolling-hp-replay-test | "
-        "--battle-replay-test | --field-replay-test | "
+        "--battle-replay-test | --field-action-replay-test | "
+        "--field-replay-test | "
         "--inventory-replay-test | --service-replay-test | "
         "--progression-replay-test | "
         "--power-replay-test | "
@@ -1992,6 +2028,8 @@ int main(int argc, char **argv)
         return rolling_hp_replay_test();
     if (argc == 2 && strcmp(argv[1], "--battle-replay-test") == 0)
         return battle_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--field-action-replay-test") == 0)
+        return field_action_replay_test();
     if (argc == 2 && strcmp(argv[1], "--field-replay-test") == 0)
         return field_replay_test();
     if (argc == 2 && strcmp(argv[1], "--inventory-replay-test") == 0)
