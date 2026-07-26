@@ -15,13 +15,16 @@
 #define GAME_LOGICAL_HEIGHT 240
 #define GAME_WORLD_COLUMNS 20
 #define GAME_WORLD_ROWS 12
-#define GAME_SAVE_VERSION 20u
+#define GAME_SAVE_VERSION 21u
 #define GAME_SAVE_BYTES 2048u
 #define GAME_AUDIO_CUE_COUNT 37u
 #define GAME_CAMPAIGN_VARIABLE_SLOTS 8
 #define PLEB_PARTY_COUNT 4
 #define PLEB_PARTY_NAME_MAX 12
 #define PLEB_PARTY_NAME_BYTES (PLEB_PARTY_NAME_MAX + 1)
+#define PLEB_PERSONAL_PROMPT_COUNT 2
+#define PLEB_PERSONAL_VALUE_MAX 12
+#define PLEB_PERSONAL_VALUE_BYTES (PLEB_PERSONAL_VALUE_MAX + 1)
 #define PLEB_FOLLOWER_SLOTS (PLEB_PARTY_COUNT + 1)
 #define PLEB_GUEST_FOLLOWER_SLOT PLEB_PARTY_COUNT
 #define PLEB_ROLE_TUTORIAL_ALL UINT32_C(0x0f)
@@ -50,28 +53,33 @@
 #define PLEB_TIMING_OFFSET_MIN (-12)
 #define PLEB_TIMING_OFFSET_MAX 12
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x11b2ed08)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x475c9f33)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x44f6d1fe)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd73dcbb1)
 #define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
-#define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0x7c8aed6b)
-#define GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC UINT32_C(0x7f79e585)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x955f3878)
-#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0x26c17609)
+#define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0x7e84a351)
+#define GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC UINT32_C(0x58d0c18a)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x40d68a32)
+#define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xfd800115)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
-#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xc09516f9)
-#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0xb866f82d)
-#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9926ab03)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xc9229fc0)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x5582c5c3)
-#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x0f5da70d)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xabc2a567)
-#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x045d6b23)
-#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0xb630aad8)
-#define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
+#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x2390b8eb)
+#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x2c991497)
+#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x45c02f51)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x3b921632)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xc99b8341)
+#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x0cfceb33)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x238634bf)
+#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x8534e834)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x8181b628)
+#define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x0173adf3)
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0x9ace1b4e)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x4bd35464)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xf6b86fc2)
-#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0x30689392)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xbbe9ecce)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x1407e8fa)
+#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0xc86fe9bc)
+#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0xdc6693b0)
+#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0x86d7ee15)
+#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0xfd7b887e)
+#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0x783082be)
+#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0xbf5ddc5f)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -310,6 +318,23 @@ typedef enum pleb_inventory_verb {
     PLEB_INVENTORY_VERB_COUNT
 } pleb_inventory_verb;
 
+typedef enum pleb_inventory_sort {
+    PLEB_INVENTORY_SORT_CATALOG = 0,
+    PLEB_INVENTORY_SORT_NAME,
+    PLEB_INVENTORY_SORT_TYPE,
+    PLEB_INVENTORY_SORT_QUANTITY,
+    PLEB_INVENTORY_SORT_COUNT
+} pleb_inventory_sort;
+
+typedef enum pleb_inventory_filter {
+    PLEB_INVENTORY_FILTER_OWNED = 0,
+    PLEB_INVENTORY_FILTER_USABLE,
+    PLEB_INVENTORY_FILTER_EQUIPMENT,
+    PLEB_INVENTORY_FILTER_KEY_GOODS,
+    PLEB_INVENTORY_FILTER_ALL,
+    PLEB_INVENTORY_FILTER_COUNT
+} pleb_inventory_filter;
+
 typedef enum pleb_service_action {
     PLEB_SERVICE_PRIMARY = 0,
     PLEB_SERVICE_SECONDARY,
@@ -512,6 +537,8 @@ typedef struct game_state {
     game_mode mode;
     game_mode return_mode;
     char party_names[PLEB_PARTY_COUNT][PLEB_PARTY_NAME_BYTES];
+    char personal_values[PLEB_PERSONAL_PROMPT_COUNT]
+                        [PLEB_PERSONAL_VALUE_BYTES];
     pleb_party_member party[PLEB_PARTY_COUNT];
     uint32_t joined_mask;
     pleb_formation_row formation[PLEB_PARTY_COUNT];
@@ -522,6 +549,8 @@ typedef struct game_state {
     int inventory_owner;
     int inventory_target;
     pleb_inventory_verb inventory_verb;
+    pleb_inventory_sort inventory_sort;
+    pleb_inventory_filter inventory_filter;
     int selected_psi[PLEB_PARTY_COUNT];
     int selected_role_technique[PLEB_PARTY_COUNT];
     int personal_inventory[PLEB_PARTY_COUNT][PLEB_INVENTORY_COUNT];
@@ -707,6 +736,10 @@ typedef struct pleb_inventory_replay_report {
     int repair_samples;
     int policy_samples;
     int rest_samples;
+    int sort_samples;
+    int filter_samples;
+    int batch_transfers;
+    int loadout_members;
 } pleb_inventory_replay_report;
 
 typedef struct pleb_service_replay_report {
@@ -1077,6 +1110,11 @@ const char *game_party_name(int index);
 const char *game_custom_party_name(const game_state *game, int index);
 bool game_set_party_name(game_state *game, int index, const char *name);
 bool game_party_name_is_valid(const char *name);
+const char *game_personal_prompt_name(int index);
+const char *game_personal_value(const game_state *game, int index);
+bool game_set_personal_value(
+    game_state *game, int index, const char *value);
+bool game_personal_value_is_valid(const char *value);
 const char *game_role_name(int index);
 const char *game_role_command_name(int index);
 const char *game_role_tutorial_prompt(int index);
@@ -1137,6 +1175,10 @@ int game_campaign_next_milestone(const game_state *game);
 const char *game_campaign_objective(const game_state *game);
 int game_inventory_quantity(const game_state *game, int owner, int item);
 int game_inventory_used_slots(const game_state *game, int owner);
+const char *game_inventory_sort_name(pleb_inventory_sort sort);
+const char *game_inventory_filter_name(pleb_inventory_filter filter);
+int game_inventory_visible_items(
+    const game_state *game, int items[PLEB_INVENTORY_COUNT]);
 int game_storage_used_slots(const game_state *game);
 const char *game_equipment_slot_name(pleb_equipment_slot slot);
 bool game_equipment_preview(const game_state *game, int owner, int item,
@@ -1167,6 +1209,9 @@ game_event game_toggle_inventory(game_state *game);
 game_event game_menu_move(game_state *game, int dx, int dy);
 game_event game_inventory_select_verb(
     game_state *game, pleb_inventory_verb verb);
+game_event game_inventory_cycle_sort(game_state *game, int direction);
+game_event game_inventory_cycle_filter(game_state *game, int direction);
+game_event game_inventory_distribute_selected(game_state *game);
 game_event game_service_select_action(
     game_state *game, pleb_service_action action);
 game_event game_apply_control(game_state *game, pleb_control control);

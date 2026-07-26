@@ -28,6 +28,37 @@ typedef struct render_palette {
     uint32_t text;
 } render_palette;
 
+typedef struct environment_render_profile {
+    uint32_t lighting;
+    uint32_t ambient;
+    uint32_t weather;
+    float backdrop_alpha;
+    float lighting_alpha;
+    int cadence;
+    int drift_x;
+    int drift_y;
+} environment_render_profile;
+
+static const environment_render_profile ENVIRONMENT_RENDER_PROFILES[
+    PLEB_ENVIRONMENT_PROFILE_COUNT] = {
+    {
+        UINT32_C(0xf6c56f), UINT32_C(0xffd77a),
+        UINT32_C(0xd7ef9b), 0.065f, 0.055f, 5, 1, 1
+    },
+    {
+        UINT32_C(0x8ad9d0), UINT32_C(0xffeeaa),
+        UINT32_C(0xe9f2df), 0.075f, 0.060f, 4, 2, 0
+    },
+    {
+        UINT32_C(0x7699c9), UINT32_C(0xaed9ff),
+        UINT32_C(0xb9dcff), 0.085f, 0.075f, 3, -1, 2
+    },
+    {
+        UINT32_C(0x8b62c4), UINT32_C(0xe6b8ff),
+        UINT32_C(0x92e7ff), 0.095f, 0.085f, 3, 1, -2
+    }
+};
+
 static bool draw_atlas_cell(ki_td_soft_renderer *renderer,
                             const ki_td_view *view,
                             const game_graphics *graphics,
@@ -178,6 +209,156 @@ static int environment_column(int environment, char tile, int x, int y)
     if (environment == PLEB_ENVIRONMENT_UNCANNY)
         return (x * 5 + y) % 13 == 0 ? 2 : 0;
     return 0;
+}
+
+static int positive_mod(int value, int modulus)
+{
+    int result;
+    if (modulus <= 0) return 0;
+    result = value % modulus;
+    return result < 0 ? result + modulus : result;
+}
+
+static const environment_render_profile *environment_render_profile_for(
+    const game_state *game)
+{
+    int environment = game ? area_environment(game->area) : -1;
+    return environment >= PLEB_ENVIRONMENT_NEIGHBORHOOD &&
+           environment < PLEB_ENVIRONMENT_PROFILE_COUNT ?
+           &ENVIRONMENT_RENDER_PROFILES[environment] : NULL;
+}
+
+static void draw_environment_layers(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const game_graphics *graphics)
+{
+    const environment_render_profile *profile =
+        environment_render_profile_for(game);
+    int environment = game ? area_environment(game->area) : -1;
+    ki_td_rgba8 backdrop =
+        game_graphics_backdrop(graphics, environment);
+    if (!profile || environment < 0) return;
+    if (ki_td_rgba8_is_valid(&backdrop) &&
+        backdrop.height >= 100) {
+        ki_td_rgba8 band = backdrop;
+        uint32_t motion =
+            game->reduced_motion ? UINT32_C(0) :
+            game->tick / UINT32_C(4);
+        int source_y = (int)(
+            (motion +
+             (uint32_t)(unsigned int)(environment * 19)) %
+            UINT32_C(80));
+        band.pixels += (size_t)source_y * band.stride;
+        band.height = 96;
+        ki_td_soft_rgba_resized(
+            renderer, view, MAP_X, MAP_Y, &band,
+            (int)(GAME_WORLD_COLUMNS * (int)TILE_W),
+            (int)(GAME_WORLD_ROWS * (int)TILE_H),
+            game->high_contrast ?
+                profile->backdrop_alpha * 0.45f :
+                profile->backdrop_alpha);
+    }
+    ki_td_soft_fill_rect(
+        renderer, view, MAP_X, MAP_Y,
+        (float)GAME_WORLD_COLUMNS * TILE_W,
+        (float)GAME_WORLD_ROWS * TILE_H,
+        profile->lighting,
+        game->high_contrast ?
+            profile->lighting_alpha * 0.35f :
+            profile->lighting_alpha);
+}
+
+static void draw_environment_ambient(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game)
+{
+    const environment_render_profile *profile =
+        environment_render_profile_for(game);
+    int environment = game ? area_environment(game->area) : -1;
+    int pulse;
+    int index;
+    if (!profile || environment < 0) return;
+    pulse = game->reduced_motion ?
+        0 : (int)((game->tick / UINT32_C(9)) % UINT32_C(3));
+    for (index = 0; index < 7; ++index) {
+        int x = positive_mod(
+            index * 43 + environment * 31, 272);
+        int y = positive_mod(
+            index * 29 + environment * 17, 108);
+        float px = MAP_X + 4.0f + (float)x;
+        float py = MAP_Y + 5.0f + (float)y;
+        float alpha =
+            ((index + pulse) % 3 == 0) ? 0.72f : 0.38f;
+        if (environment == PLEB_ENVIRONMENT_MERCANTILE) {
+            ki_td_soft_fill_rect(
+                renderer, view, px, py, 5.0f, 1.0f,
+                profile->ambient, alpha);
+        } else if (environment == PLEB_ENVIRONMENT_CIVIC) {
+            ki_td_soft_line(
+                renderer, view, px - 2.0f, py,
+                px + 2.0f, py, 1.0f,
+                profile->ambient, alpha);
+            ki_td_soft_line(
+                renderer, view, px, py - 2.0f,
+                px, py + 2.0f, 1.0f,
+                profile->ambient, alpha);
+        } else {
+            ki_td_soft_fill_circle(
+                renderer, view, px, py,
+                environment == PLEB_ENVIRONMENT_UNCANNY ?
+                    1.4f : 1.0f,
+                profile->ambient, alpha);
+        }
+    }
+}
+
+static void draw_environment_weather(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game)
+{
+    const environment_render_profile *profile =
+        environment_render_profile_for(game);
+    int environment = game ? area_environment(game->area) : -1;
+    int phase;
+    int index;
+    if (!profile || environment < 0) return;
+    phase = game->reduced_motion ? 0 :
+        (int)(game->tick /
+              (uint32_t)(unsigned int)profile->cadence);
+    for (index = 0; index < 14; ++index) {
+        int seed_x = index * 37 + environment * 53;
+        int seed_y = index * 23 + environment * 41;
+        int x = positive_mod(
+            seed_x + phase * profile->drift_x, 276);
+        int y = positive_mod(
+            seed_y + phase * profile->drift_y, 116);
+        float px = MAP_X + 2.0f + (float)x;
+        float py = MAP_Y + 2.0f + (float)y;
+        if (environment == PLEB_ENVIRONMENT_NEIGHBORHOOD) {
+            ki_td_soft_line(
+                renderer, view, px, py,
+                px + 2.5f, py + 1.5f, 1.0f,
+                profile->weather, 0.48f);
+        } else if (environment == PLEB_ENVIRONMENT_MERCANTILE) {
+            ki_td_soft_fill_rect(
+                renderer, view, px, py, 3.0f, 1.0f,
+                profile->weather, 0.42f);
+        } else if (environment == PLEB_ENVIRONMENT_CIVIC) {
+            ki_td_soft_line(
+                renderer, view, px, py,
+                px - 2.0f, py + 5.0f, 1.0f,
+                profile->weather, 0.50f);
+        } else {
+            ki_td_soft_line(
+                renderer, view, px, py,
+                px + 1.5f, py - 5.0f, 1.0f,
+                profile->weather, 0.58f);
+            if ((index & 3) == 0)
+                ki_td_soft_fill_circle(
+                    renderer, view, px, py,
+                    1.2f, profile->ambient, 0.42f);
+        }
+    }
 }
 
 static render_palette palette_for(const game_state *game)
@@ -775,6 +956,8 @@ static void draw_world(ki_td_soft_renderer *renderer,
              x < visible.first_column + visible.column_count; ++x)
             draw_tile(renderer, view, game, graphics, palette,
                       game_world_tile(game, game->area, x, y), x, y);
+    draw_environment_layers(renderer, view, game, graphics);
+    draw_environment_ambient(renderer, view, game);
     draw_field_enemies(renderer, view, game, graphics, palette);
     if (game->guest.active)
         draw_world_guest(
@@ -788,6 +971,7 @@ static void draw_world(ki_td_soft_renderer *renderer,
                 renderer, view, game, graphics, palette,
                 have_layout ? &grid : NULL, have_layout ? &layout : NULL,
                 member);
+    draw_environment_weather(renderer, view, game);
 }
 
 static void append_defense_badge(char *buffer, size_t size,
@@ -1301,8 +1485,12 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     };
     kilix_ui_inventory_item items[PLEB_INVENTORY_COUNT];
     char details[PLEB_INVENTORY_COUNT][256];
-    char heading[96];
+    int visible[PLEB_INVENTORY_COUNT];
+    char heading[128];
+    char organization[96];
     char row_label[160];
+    int visible_count;
+    int selected_position = -1;
     int first_visible;
     int index;
     kilix_ui_style style =
@@ -1421,7 +1609,14 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     }
     style.padding = 4;
     style.panel_alpha = game->high_contrast ? 0.96f : 0.86f;
-    first_visible = game->selected_item / 4 * 4;
+    visible_count = game_inventory_visible_items(game, visible);
+    for (index = 0; index < visible_count; ++index)
+        if (visible[index] == game->selected_item) {
+            selected_position = index;
+            break;
+        }
+    first_visible =
+        selected_position >= 0 ? selected_position / 4 * 4 : 0;
     if (game->inventory_verb == PLEB_INVENTORY_GIVE)
         (void)snprintf(
             heading, sizeof heading,
@@ -1456,7 +1651,7 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     text_at(canvas, view, 30.0f, 37.0f, heading, palette->accent, 1);
     {
         const pleb_item_def *selected = pleb_item(game->selected_item);
-        if (selected)
+        if (selected && selected_position >= 0)
             (void)draw_atlas_cell(
                 renderer, view, graphics,
                 GAME_GRAPHICS_ITEMS_EFFECTS,
@@ -1466,12 +1661,27 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
     kilix_ui_draw_panel(
         renderer, view, (ki_td_rect){18, 48, 284, 114},
         &style, NULL);
+    (void)snprintf(
+        organization, sizeof organization,
+        "FILTER %s // SORT %s // %d SHOWN",
+        game_inventory_filter_name(game->inventory_filter),
+        game_inventory_sort_name(game->inventory_sort),
+        visible_count);
+    text_at(
+        canvas, view, 28.0f, 49.0f,
+        organization, palette->text, 1);
+    if (visible_count == 0)
+        text_at(
+            canvas, view, 28.0f, 65.0f,
+            "NO GOODS MATCH THIS FILTER",
+            palette->accent, 1);
     for (index = first_visible;
          index < first_visible + 4 &&
-         index < PLEB_INVENTORY_COUNT; ++index) {
-        const kilix_ui_inventory_item *item = &items[index];
-        bool selected = index == game->selected_item;
-        float y = 53.0f + (float)(index - first_visible) * 13.0f;
+         index < visible_count; ++index) {
+        int item_index = visible[index];
+        const kilix_ui_inventory_item *item = &items[item_index];
+        bool selected = item_index == game->selected_item;
+        float y = 62.0f + (float)(index - first_visible) * 13.0f;
         if (selected)
             ki_td_soft_fill_rect(
                 renderer, view, 24.0f, y - 2.0f,
@@ -1486,10 +1696,11 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             canvas, view, 28.0f, y, row_label,
             selected ? palette->accent : palette->text, 1);
     }
-    if (game->selected_item >= 0 &&
+    if (selected_position >= 0 &&
+        game->selected_item >= 0 &&
         game->selected_item < PLEB_INVENTORY_COUNT) {
         (void)wrapped_text_at(
-            canvas, view, 28.0f, 108.0f, 11.0f,
+            canvas, view, 28.0f, 116.0f, 11.0f,
             details[game->selected_item], 44u, 4u,
             palette->text);
     }
@@ -2843,33 +3054,12 @@ static void draw_save_slot_rows(
     }
 }
 
-static void draw_save_naming(
+static void draw_save_keyboard(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
-    const pleb_save_system *system, const game_state *game,
-    const render_palette *palette,
-    const pleb_input_system *input)
+    const pleb_save_system *system, const render_palette *palette)
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
-    char label[96];
-    char prompt[160];
-    int member;
     int key;
-    (void)snprintf(
-        label, sizeof label, "%s PARTY // SLOT %d",
-        system->rename_existing ? "RENAME" : "NAME",
-        system->selected_slot + 1);
-    text_at(canvas, view, 67.0f, 38.0f, label, palette->accent, 2);
-    for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
-        float y = 69.0f + (float)member * 24.0f;
-        bool selected = member == system->name_member;
-        (void)snprintf(
-            label, sizeof label, "%c %-10.10s // %-12.12s",
-            selected ? '>' : ' ', game_role_name(member),
-            game->party_names[member]);
-        text_at(
-            canvas, view, 28.0f, y, label,
-            selected ? palette->accent : palette->text, 1);
-    }
     for (key = 0; key < PLEB_SAVE_KEY_COUNT; ++key) {
         int row = key / PLEB_SAVE_KEY_COLUMNS;
         int column = key % PLEB_SAVE_KEY_COLUMNS;
@@ -2890,6 +3080,35 @@ static void draw_save_naming(
             game_save_keyboard_label(key),
             selected ? palette->accent : palette->text, 1);
     }
+}
+
+static void draw_save_naming(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const pleb_save_system *system, const game_state *game,
+    const render_palette *palette,
+    const pleb_input_system *input)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char label[96];
+    char prompt[160];
+    int member;
+    (void)snprintf(
+        label, sizeof label, "%s PARTY // SLOT %d",
+        system->rename_existing ? "RENAME" : "NAME",
+        system->selected_slot + 1);
+    text_at(canvas, view, 67.0f, 38.0f, label, palette->accent, 2);
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+        float y = 69.0f + (float)member * 24.0f;
+        bool selected = member == system->name_member;
+        (void)snprintf(
+            label, sizeof label, "%c %-10.10s // %-12.12s",
+            selected ? '>' : ' ', game_role_name(member),
+            game->party_names[member]);
+        text_at(
+            canvas, view, 28.0f, y, label,
+            selected ? palette->accent : palette->text, 1);
+    }
+    draw_save_keyboard(renderer, view, system, palette);
     (void)snprintf(
         label, sizeof label, "%zu/%d LETTERS",
         strlen(game->party_names[system->name_member]),
@@ -2911,6 +3130,70 @@ static void draw_save_naming(
         text_at(
             canvas, view, 28.0f, 197.0f,
             "LETTER GRID // ERASE REMOVES // DONE ADVANCES // BACK CANCELS EDIT",
+            palette->text, 1);
+    }
+}
+
+static void draw_save_personal(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const pleb_save_system *system, const game_state *game,
+    const render_palette *palette,
+    const pleb_input_system *input)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char label[96];
+    char prompt[160];
+    int personal;
+    (void)snprintf(
+        label, sizeof label, "PERSONAL CALLBACKS // SLOT %d",
+        system->selected_slot + 1);
+    text_at(canvas, view, 39.0f, 38.0f, label, palette->accent, 2);
+    for (personal = 0;
+         personal < PLEB_PERSONAL_PROMPT_COUNT; ++personal) {
+        float y = 67.0f + (float)personal * 48.0f;
+        bool selected = personal == system->personal_prompt;
+        (void)snprintf(
+            label, sizeof label, "%c %s",
+            selected ? '>' : ' ',
+            game_personal_prompt_name(personal));
+        text_at(
+            canvas, view, 28.0f, y, label,
+            selected ? palette->accent : palette->text, 1);
+        (void)snprintf(
+            label, sizeof label, "  %-12.12s",
+            game_personal_value(game, personal));
+        text_at(
+            canvas, view, 28.0f, y + 15.0f, label,
+            selected ? palette->accent : palette->text, 1);
+    }
+    draw_save_keyboard(renderer, view, system, palette);
+    (void)snprintf(
+        label, sizeof label, "%zu/%d LETTERS",
+        strlen(game_personal_value(
+            game, system->personal_prompt)),
+        PLEB_PERSONAL_VALUE_MAX);
+    text_at(canvas, view, 28.0f, 164.0f, label, palette->text, 1);
+    pleb_input_prompt(
+        input, game->mode, true, prompt, sizeof prompt);
+    if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO) {
+        (void)wrapped_text_at(
+            canvas, view, 20.0f, 176.0f, 9.0f,
+            prompt, 64u, 2u, palette->text);
+        (void)wrapped_text_at(
+            canvas, view, 20.0f, 196.0f, 9.0f,
+            "OPTIONAL FLAVOR ONLY // SAFE DEFAULTS // DONE ADVANCES // BACK CANCELS EDIT",
+            64u, 2u, palette->text);
+    } else {
+        text_at(
+            canvas, view, 28.0f, 177.0f,
+            prompt, palette->text, 1);
+        text_at(
+            canvas, view, 28.0f, 193.0f,
+            "OPTIONAL FLAVOR ONLY // SAFE DEFAULTS // DONE ADVANCES",
+            palette->text, 1);
+        text_at(
+            canvas, view, 28.0f, 206.0f,
+            "ANSWERS RETURN IN LATER CONVERSATIONS // BACK CANCELS",
             palette->text, 1);
     }
 }
@@ -2957,6 +3240,9 @@ bool game_render_save_system_with_input(
         GAME_PROFILE.title, palette.accent, 2);
     if (system->screen == PLEB_SAVE_SCREEN_NAMING) {
         draw_save_naming(
+            renderer, &view, system, game, &palette, input);
+    } else if (system->screen == PLEB_SAVE_SCREEN_PERSONAL) {
+        draw_save_personal(
             renderer, &view, system, game, &palette, input);
     } else if (system->screen ==
                PLEB_SAVE_SCREEN_DELETE_CONFIRM) {

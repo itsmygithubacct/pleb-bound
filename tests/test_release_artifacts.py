@@ -295,6 +295,18 @@ class ReleaseArtifactTests(unittest.TestCase):
                 set(self.contract["submodules"]),
             )
 
+    def test_save_fixture_allowlist_ends_at_latest_legacy_version(self) -> None:
+        self.assertIsNotNone(
+            VALIDATOR.SAVE_FIXTURE_PATTERN.fullmatch(
+                "tests/fixtures/save-v20.hex"
+            )
+        )
+        self.assertIsNone(
+            VALIDATOR.SAVE_FIXTURE_PATTERN.fullmatch(
+                "tests/fixtures/save-v21.hex"
+            )
+        )
+
     def test_rejects_incomplete_license_mapping(self) -> None:
         contract = deepcopy(self.contract)
         contract["licenses"].pop()

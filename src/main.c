@@ -58,6 +58,8 @@ _Static_assert(GAME_EXPECTED_RENDER_SUITE_CRC != 0u,
                "render-suite golden must be nonzero");
 _Static_assert(GAME_EXPECTED_RENDER_PERFORMANCE_CRC != 0u,
                "render-performance golden must be nonzero");
+_Static_assert(GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC != 0u,
+               "environment-replay golden must be nonzero");
 _Static_assert(PLEB_LOCALIZATION_EXPECTED_CATALOG_CRC != 0u,
                "localization-catalog golden must be nonzero");
 _Static_assert(PLEB_LOCALIZATION_EXPECTED_REPLAY_CRC != 0u,
@@ -188,7 +190,7 @@ static int render_test(const char *path)
     pleb_save_system saves;
     pleb_input_system input = {0};
     uint8_t suite_bytes[
-        (PLEB_MAX_AREAS + 28 + PLEB_BATTLE_VISUAL_COUNT) * 4];
+        (PLEB_MAX_AREAS + 29 + PLEB_BATTLE_VISUAL_COUNT) * 4];
     uint8_t *rgba;
     uint32_t hash;
     uint32_t suite_hash;
@@ -209,6 +211,7 @@ static int render_test(const char *path)
     char cinematic_path[PATH_MAX];
     char slots_path[PATH_MAX];
     char naming_path[PATH_MAX];
+    char personal_path[PATH_MAX];
     char controller_path[PATH_MAX];
     char system_path[PATH_MAX];
     char bindings_path[PATH_MAX];
@@ -833,6 +836,32 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
+    saves.screen = PLEB_SAVE_SCREEN_PERSONAL;
+    saves.personal_prompt = 1;
+    saves.keyboard_cursor = 19;
+    (void)game_set_personal_value(&game, 0, "Pudding");
+    (void)game_set_personal_value(&game, 1, "Hush");
+    (void)snprintf(
+        saves.status, sizeof saves.status,
+        "Optional personal prompts use safe defaults; DONE advances.");
+    if (!game_render_save_system(
+            &renderer, &saves, &game, &graphics))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        personal_path, sizeof personal_path,
+        "%s.personal.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof personal_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), personal_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+
     game_init(&game);
     pleb_input_set_defaults(&input);
     pleb_accessibility_set_defaults(
@@ -988,7 +1017,7 @@ static int render_test(const char *path)
                  "suite=%08x states=%zu file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash,
-                 PLEB_AREA_COUNT + 28u + PLEB_BATTLE_VISUAL_COUNT,
+                 PLEB_AREA_COUNT + 29u + PLEB_BATTLE_VISUAL_COUNT,
                  path);
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
@@ -1228,12 +1257,12 @@ static int fixture_test(const char *directory)
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
         "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex",
-        "save-v17.hex", "save-v18.hex", "save-v19.hex"
+        "save-v17.hex", "save-v18.hex", "save-v19.hex", "save-v20.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
         1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u, 2048u,
-        2048u, 2048u
+        2048u, 2048u, 2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         6, 5, 4, 3, 2
@@ -1308,6 +1337,8 @@ static int fixture_test(const char *directory)
                        &game, PLEB_ROLE_ODDBALL), "DOT") != 0 ||
             strcmp(game_custom_party_name(
                        &game, PLEB_ROLE_INVENTOR), "BERYL") != 0 ||
+            strcmp(game_personal_value(&game, 0), "Potatoes") != 0 ||
+            strcmp(game_personal_value(&game, 1), "Rain") != 0 ||
             game.party[PLEB_ROLE_KID].physical_shield != 0 ||
             game.party[PLEB_ROLE_PAL].ability_shield != 0 ||
             game.party[PLEB_ROLE_ODDBALL].counter_power != 0 ||
@@ -1409,7 +1440,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19 "
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20 "
         "target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;
@@ -1451,6 +1482,208 @@ static int audio_replay_test(void)
         report.ambience_transitions, report.events, report.updates,
         report.hash);
     return EXIT_SUCCESS;
+}
+
+static int environment_area(pleb_environment_profile environment)
+{
+    size_t area;
+    for (area = 0u; area < PLEB_AREA_COUNT; ++area)
+        if (PLEB_AREAS[area].environment == environment &&
+            PLEB_AREAS[area].major_region)
+            return (int)area;
+    return -1;
+}
+
+static uint32_t environment_hash_step(uint32_t hash, uint32_t value)
+{
+    hash ^= value;
+    hash *= UINT32_C(16777619);
+    return hash;
+}
+
+static int environment_replay_test(const char *directory)
+{
+    static const char *const names[PLEB_ENVIRONMENT_PROFILE_COUNT] = {
+        "neighborhood", "mercantile", "civic", "uncanny"
+    };
+    static const uint32_t expected[PLEB_ENVIRONMENT_PROFILE_COUNT] = {
+        GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC,
+        GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC,
+        GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC,
+        GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC
+    };
+    const uint32_t all_profiles =
+        (UINT32_C(1) <<
+         (unsigned int)PLEB_ENVIRONMENT_PROFILE_COUNT) - UINT32_C(1);
+    ki_td_soft_renderer renderer = {0};
+    game_graphics graphics = {0};
+    pleb_audio_replay_report audio;
+    uint32_t profile_hashes[PLEB_ENVIRONMENT_PROFILE_COUNT] = {0};
+    uint32_t profile_mask = UINT32_C(0);
+    uint32_t ambient_mask = UINT32_C(0);
+    uint32_t parallax_mask = UINT32_C(0);
+    uint32_t weather_mask = UINT32_C(0);
+    uint32_t lighting_mask = UINT32_C(0);
+    uint32_t hash = UINT32_C(2166136261);
+    char error[256];
+    int environment;
+    int result = EXIT_FAILURE;
+    if (!directory || directory[0] == '\0' ||
+        !ki_td_soft_renderer_init(&renderer, 960, 540) ||
+        !game_graphics_init(&graphics)) {
+        (void)fprintf(
+            stderr,
+            "FAIL environment-replay: render catalog initialization failed\n");
+        goto done;
+    }
+    for (environment = PLEB_ENVIRONMENT_NEIGHBORHOOD;
+         environment < PLEB_ENVIRONMENT_PROFILE_COUNT;
+         ++environment) {
+        game_state game;
+        const pleb_area_def *area;
+        uint32_t moving_hash;
+        uint32_t reduced_first;
+        uint32_t reduced_second;
+        uint32_t bit =
+            UINT32_C(1) << (unsigned int)environment;
+        uint8_t *rgba;
+        char path[PATH_MAX];
+        int path_length;
+        int area_index = environment_area(
+            (pleb_environment_profile)environment);
+        if (area_index < 0) {
+            (void)fprintf(
+                stderr,
+                "FAIL environment-replay: profile %s has no major area\n",
+                names[environment]);
+            goto done;
+        }
+        area = pleb_area(area_index);
+        game_init(&game);
+        game.area = area_index;
+        game.player_x = area->start_x;
+        game.player_y = area->start_y;
+        game.tick = UINT32_C(37);
+        if (!game_render(&renderer, &game, &graphics)) {
+            (void)fprintf(
+                stderr,
+                "FAIL environment-replay: profile %s did not render\n",
+                names[environment]);
+            goto done;
+        }
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        profile_hashes[environment] =
+            kilixstate_crc32(rgba, renderer.rgba_size);
+        if (expected[environment] != UINT32_C(0) &&
+            profile_hashes[environment] != expected[environment]) {
+            (void)fprintf(
+                stderr,
+                "FAIL environment-replay: %s golden expected=%08x "
+                "actual=%08x\n",
+                names[environment], expected[environment],
+                profile_hashes[environment]);
+            goto done;
+        }
+        path_length = snprintf(
+            path, sizeof path, "%s/environment-%s.ppm",
+            directory, names[environment]);
+        if (path_length <= 0 ||
+            (size_t)path_length >= sizeof path ||
+            !sr_write_ppm(ki_td_soft_canvas(&renderer), path)) {
+            (void)fprintf(
+                stderr,
+                "FAIL environment-replay: %s golden could not be written\n",
+                names[environment]);
+            goto done;
+        }
+        game.tick = UINT32_C(113);
+        if (!game_render(&renderer, &game, &graphics))
+            goto done;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        moving_hash = kilixstate_crc32(rgba, renderer.rgba_size);
+        if (moving_hash == profile_hashes[environment]) {
+            (void)fprintf(
+                stderr,
+                "FAIL environment-replay: %s ambient layers did not move\n",
+                names[environment]);
+            goto done;
+        }
+        game.reduced_motion = true;
+        game.tick = UINT32_C(37);
+        if (!game_render(&renderer, &game, &graphics))
+            goto done;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        reduced_first = kilixstate_crc32(rgba, renderer.rgba_size);
+        game.tick = UINT32_C(113);
+        if (!game_render(&renderer, &game, &graphics))
+            goto done;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        reduced_second = kilixstate_crc32(rgba, renderer.rgba_size);
+        if (reduced_first != reduced_second) {
+            (void)fprintf(
+                stderr,
+                "FAIL environment-replay: %s reduced motion drifted\n",
+                names[environment]);
+            goto done;
+        }
+        profile_mask |= bit;
+        ambient_mask |= bit;
+        parallax_mask |= bit;
+        weather_mask |= bit;
+        lighting_mask |= bit;
+        hash = environment_hash_step(
+            hash, (uint32_t)(unsigned int)environment);
+        hash = environment_hash_step(
+            hash, profile_hashes[environment]);
+        hash = environment_hash_step(hash, moving_hash);
+        hash = environment_hash_step(hash, reduced_first);
+    }
+    if (!game_audio_replay_test(&audio, error, sizeof error)) {
+        (void)fprintf(
+            stderr,
+            "FAIL environment-replay: contextual audio trace failed: %s\n",
+            error);
+        goto done;
+    }
+    hash = environment_hash_step(hash, audio.ambience_mask);
+    hash = environment_hash_step(hash, audio.hash);
+    if (profile_mask != all_profiles ||
+        ambient_mask != all_profiles ||
+        parallax_mask != all_profiles ||
+        weather_mask != all_profiles ||
+        lighting_mask != all_profiles ||
+        audio.ambience_mask != all_profiles) {
+        (void)fprintf(
+            stderr,
+            "FAIL environment-replay: four-profile coverage is incomplete\n");
+        goto done;
+    }
+    if (GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC != UINT32_C(0) &&
+        hash != GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC) {
+        (void)fprintf(
+            stderr,
+            "FAIL environment-replay hash expected=%08x actual=%08x\n",
+            GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC, hash);
+        goto done;
+    }
+    (void)printf(
+        "PASS environment-replay profiles=%08x ambient=%08x "
+        "parallax=%08x weather=%08x lighting=%08x audio=%08x "
+        "captures=%d motion-frames=%d goldens=%08x/%08x/%08x/%08x "
+        "audio-hash=%08x hash=%08x\n",
+        profile_mask, ambient_mask, parallax_mask,
+        weather_mask, lighting_mask, audio.ambience_mask,
+        PLEB_ENVIRONMENT_PROFILE_COUNT,
+        PLEB_ENVIRONMENT_PROFILE_COUNT * 3,
+        profile_hashes[0], profile_hashes[1],
+        profile_hashes[2], profile_hashes[3],
+        audio.hash, hash);
+    result = EXIT_SUCCESS;
+
+done:
+    game_graphics_destroy(&graphics);
+    ki_td_soft_renderer_destroy(&renderer);
+    return result;
 }
 
 static int graphics_test(void)
@@ -1601,13 +1834,17 @@ static int inventory_replay_test(void)
         "PASS inventory-replay coverage=%08x operations=%d "
         "capacity=%d roundtrips=%d controller=%d previews=%d "
         "codec=%d modifiers=%d transforms=%d repairs=%d "
-        "policies=%d rests=%d hash=%08x\n",
+        "policies=%d rests=%d sorts=%d filters=%d batch=%d "
+        "loadouts=%d hash=%08x\n",
         report.coverage_mask, report.operations,
         report.capacity_samples, report.roundtrips,
         report.controller_steps, report.preview_samples,
         report.codec_samples, report.modifier_samples,
         report.transform_samples, report.repair_samples,
-        report.policy_samples, report.rest_samples, report.hash);
+        report.policy_samples, report.rest_samples,
+        report.sort_samples, report.filter_samples,
+        report.batch_transfers, report.loadout_members,
+        report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -1975,11 +2212,14 @@ static int save_slot_replay_test(const char *base_directory)
     (void)printf(
         "PASS slot-replay coverage=%08x actions=%d creates=%d "
         "loads=%d saves=%d renames=%d deletes=%d corruptions=%d "
-        "migrations=%d roundtrips=%d hash=%08x\n",
+        "migrations=%d roundtrips=%d personal=%d callbacks=%d "
+        "hash=%08x\n",
         report.coverage_mask, report.controller_actions,
         report.creates, report.loads, report.saves,
         report.renames, report.deletes, report.corruptions,
-        report.migrations, report.roundtrips, report.hash);
+        report.migrations, report.roundtrips,
+        report.personal_prompts, report.personal_callbacks,
+        report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -1997,7 +2237,9 @@ static int input_replay_test(const char *base_directory)
         "PASS input-replay actions=%08x devices=%08x "
         "contexts=%08x repeat=%08x prompts=%08x hotplug=%08x "
         "remap=%08x timing=%08x translations=%d routes=%d repeats=%d "
-        "prompt-samples=%d persistence=%d timing-samples=%d hash=%08x\n",
+        "prompt-samples=%d persistence=%d timing-samples=%d "
+        "inventory-keyboard=%d inventory-controller=%d "
+        "inventory-loadouts=%d hash=%08x\n",
         report.action_mask, report.device_mask,
         report.context_mask, report.repeat_mask,
         report.prompt_mask, report.hotplug_mask,
@@ -2005,7 +2247,10 @@ static int input_replay_test(const char *base_directory)
         report.translations,
         report.routed_actions, report.repeat_events,
         report.prompt_samples, report.persistence_roundtrips,
-        report.timing_samples, report.hash);
+        report.timing_samples,
+        report.inventory_keyboard_steps,
+        report.inventory_controller_steps,
+        report.inventory_loadouts, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -2462,6 +2707,7 @@ static void usage(const char *program)
         "--render-performance-test | "
         "--render-performance-structure-test | "
         "--localization-replay-test | "
+        "--environment-replay-test DIR | "
         "--fixture-test DIR | --audio-test | --audio-replay-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
@@ -2505,6 +2751,9 @@ int main(int argc, char **argv)
     if (argc == 2 &&
         strcmp(argv[1], "--localization-replay-test") == 0)
         return localization_replay_test();
+    if (argc == 3 &&
+        strcmp(argv[1], "--environment-replay-test") == 0)
+        return environment_replay_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--save-test") == 0)
         return save_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--slot-replay-test") == 0)

@@ -577,8 +577,15 @@ bool pleb_release_readiness_test(
         PLEB_RELEASE_QUICK_EXPECTED_CRC :
         updates == PLEB_RELEASE_FULL_UPDATES ?
         PLEB_RELEASE_FULL_EXPECTED_CRC : 0u;
-    if (expected_hash != 0u && measured.hash != expected_hash)
+    if (expected_hash != 0u && measured.hash != expected_hash) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "release readiness hash expected=%08" PRIx32
+                " actual=%08" PRIx32,
+                expected_hash, measured.hash);
         goto cleanup;
+    }
     if (report) *report = measured;
     if (error && error_size) error[0] = '\0';
     ok = true;

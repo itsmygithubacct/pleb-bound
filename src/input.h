@@ -14,7 +14,7 @@
     (PLEB_ACCESSIBILITY_OPTION_COUNT + 2)
 #define PLEB_INPUT_REPEAT_DELAY 12u
 #define PLEB_INPUT_REPEAT_INTERVAL 4u
-#define PLEB_INPUT_EXPECTED_REPLAY_CRC UINT32_C(0xb851de74)
+#define PLEB_INPUT_EXPECTED_REPLAY_CRC UINT32_C(0xffcf865b)
 #define PLEB_INPUT_CONTROLLER_NONE UINT16_MAX
 #define PLEB_INPUT_CONTROLLER_LEFT UINT16_C(64)
 #define PLEB_INPUT_CONTROLLER_RIGHT UINT16_C(65)
@@ -147,6 +147,9 @@ typedef struct pleb_input_replay_report {
     int prompt_samples;
     int persistence_roundtrips;
     int timing_samples;
+    int inventory_keyboard_steps;
+    int inventory_controller_steps;
+    int inventory_loadouts;
 } pleb_input_replay_report;
 
 void pleb_input_set_defaults(pleb_input_system *input);

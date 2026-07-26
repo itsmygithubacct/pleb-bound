@@ -37,9 +37,13 @@ a C header under `build/`. Generated content is never checked in.
 
 New campaigns begin at a controller-driven three-slot selector. Each slot is
 isolated, can be continued, renamed, or deleted, and carries player-selected
-names for all four principal party roles. The same names appear in party UI,
-slot summaries, and authored dialogue. Existing single-file campaigns are
-offered in Slot 1 without modifying the earlier file.
+names for all four principal party roles plus optional Comfort Dish and Lucky
+Sound answers. All six prompts use the same keyboard/controller on-screen
+keyboard, retain safe authored defaults, and can be edited later. Names appear
+in party UI, slot summaries, and authored dialogue; both personal answers each
+return in two later story callbacks without changing combat balance. Existing
+single-file campaigns are offered in Slot 1 without modifying the earlier
+file.
 
 The game-local compiler owns game rules and campaign data. `kilix-content`
 retains its narrower security boundary: it validates immutable installation and
@@ -78,9 +82,12 @@ schema or scripting runtime.
   four distinct carried
   stacks of up to 99; cash and the two protected plot keys remain group-owned.
   The inventory menu exposes Use, Give, Drop, and Help through one shared
-  control path, with capacity-checked transfers, protected-key feedback, and
-  transactional equipment changes. Equipment eligibility is authored per
-  member, and the selected gear shows compact Power, Defense, Accuracy,
+  control path, five filters, four stable sort orders, capacity-checked
+  transfers, protected-key feedback, and transactional equipment changes.
+  Check cycles the filter, Status cycles the sort, and Role atomically shares
+  one selected stack across every joined member who still needs it; any full
+  recipient rolls the entire share back. Equipment eligibility is authored
+  per member, and the selected gear shows compact Power, Defense, Accuracy,
   Evasion, Resistance, and immunity deltas before commitment. Equipped gear
   sits outside carried capacity.
 - Pocket Mustard can be armed separately and combines with compatible food at
@@ -275,9 +282,9 @@ the page. Changes apply immediately and are shared by all campaign slots
 through a separate atomic settings store.
 
 `content/locales/en-US.json` is the checked localization contract. It assigns
-stable IDs and bounded layout metadata to 3,271 strings—482 authored content
-labels and descriptions, 600 dialogue lines, 26 cinematic accessibility
-strings, and 2,163 runtime strings—plus three typed format records for text,
+stable IDs and bounded layout metadata to 3,355 strings—482 authored content
+labels and descriptions, 600 dialogue lines, 26 accessibility strings, and
+2,247 runtime strings—plus three typed format records for text,
 integer variables, and one/other plurals. The build validates the catalog
 against the campaign, cinematic index, and runtime text, then generates the C
 table under `build/`; missing, stale, reordered, unsupported-glyph, malformed
@@ -289,8 +296,8 @@ font's printable-ASCII range. Dialogue, inventory details, role and PSI
 descriptions, status traits, cinematics, service counters, save summaries, and
 system tables use localization-aware wrapping. A release-blocking replay
 checks every catalog entry and renders all game modes, frontend states, and
-system overlays at three framebuffer sizes and all three UI scales: 162
-frames, 2,952 audited text draws, and zero canvas clips at hash `873c5e8e`.
+system overlays at three framebuffer sizes and all three UI scales: 171
+frames, 3,312 audited text draws, and zero canvas clips at hash `c4629f3a`.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -299,7 +306,14 @@ geometry, freezes its motion under reduced motion, and remains visible in high
 contrast. The render suite captures every profile rather than sampling one
 profile per backdrop.
 
-A blocking 183-frame hot-render matrix covers the minimum, reference, and
+World areas use those same four authored environment profiles for contextual
+ambience plus distinct lighting, animated signs/glows, weather particles, and
+a slowly cropped packaged-backdrop layer. Reduced motion freezes every
+parallax and weather phase. A dedicated replay captures neighborhood,
+mercantile, civic, and uncanny frames, proves moving and frozen variants, and
+cross-checks all four ambience traces at hash `bf5ddc5f`.
+
+A blocking 184-frame hot-render matrix covers the minimum, reference, and
 maximum terminal framebuffers; all three UI scales; all 39 authored areas; all
 24 battle profiles in standard, reduced-motion, high-contrast, and combined
 modes; gameplay and frontend windows; all thirteen cinematics; eight
@@ -308,7 +322,7 @@ rendering. CPU timing surrounds rendering only, excluding asset startup and
 golden hashing. The matrix enforces a 25 ms average and 33.333 ms p95 against
 the 30 Hz runtime cadence, permits no frame above 66.666 ms, and repeats under
 allocator interception with zero allocation operations. Its deterministic
-matrix hash is `30689392`.
+matrix hash is `c86fe9bc`.
 
 The bundled audio system loads 37 semantic cues: 25 one-shot roles selected
 from the 64-WAV `core/suburban` bank, four original looping themes, four
@@ -424,26 +438,27 @@ all six fixed-update phases, phase precedence, the role-command submenu,
 two-update cadence, heal-before-zero rescue, failure, multi-hit, healing cap,
 and battle-end stabilization at golden hash `249742ad`, a checked four-member
 battle replay,
-91 mandatory asset-backed render-state goldens, including every authored area
+92 mandatory asset-backed render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, controller prompts, the system menu, and the remapping grid,
-plus code-native fallback coverage, a 183-frame presentation-performance
-matrix over every battle visual and cinematic at golden hash `30689392`, and a
-zero-allocation replay of the same hot frames, version-20 save storage,
-a dedicated 39-input field-action replay covering Converse, Check, field
+plus code-native fallback coverage, a 184-frame presentation-performance
+matrix over every battle visual and cinematic at golden hash `c86fe9bc`, and a
+zero-allocation replay of the same hot frames, version-21 save storage,
+a dedicated 37-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
 ten-part status-information audit,
 a dedicated object-role replay discovering all nine fixtures from compiled
 metadata, exercising two safe rejection paths, switch-to-condition flow,
 item retention policy, nonduplicating container rewards, a moved-object save
 round trip, a door landing, and a campaign-sequence launch at golden hash
-`7f79e585`,
+`58d0c18a`,
 a dedicated input replay covering all 30 semantic actions on keyboard and
 controller, twelve frontend/gameplay/overlay contexts, delayed directional
 repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
 conflict-safe keyboard/controller remapping, and one exact settings round trip
 plus malformed-settings recovery, with a twelve-vector keyboard/controller,
-latency, assist, and missed-window matrix at golden hash `b851de74`,
+latency, assist, and missed-window matrix plus two 31-action full-party
+loadout workflows at golden hash `ffcf865b`,
 a dedicated accessibility replay covering all thirteen settings, four text
 speeds and confirm-to-reveal, three battle speeds, four rolling-HP policies,
 seven signed timing offsets, three UI scales, three flash/shake levels, two
@@ -457,7 +472,7 @@ three persisted levels at golden hash `9ace1b4e`,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary
-groups, eight interior set-piece battles, and exact in-battle v20 round trips
+groups, eight interior set-piece battles, and exact in-battle v21 round trips
 for all sixteen appended actor records, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
@@ -473,11 +488,11 @@ ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption; a dedicated progression replay covering 100 level samples,
 640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
 boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
-800 exhaustive Nerve lethal-survival samples, and an exact v20 round trip; a
+800 exhaustive Nerve lethal-survival samples, and an exact v21 round trip; a
 dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
-an exact transient-menu v20 round trip; a dedicated condition replay covering
+an exact transient-menu v21 round trip; a dedicated condition replay covering
 all 11 stable records plus unconsciousness, 12 application paths, ten
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
@@ -503,15 +518,16 @@ one resumable scripted battle, order-flexible prerequisites, all twelve
 regions, seven premature-gate rejections, 168 controller-driven traversal
 steps, and a reloaded final save; a dedicated side-story replay covering all
 20 arcs, all 12 region bits, five callback contexts, 100 controller-driven
-repeat interactions, and an exact v20 round trip; a dedicated enemy-behavior
+repeat interactions, and an exact v21 round trip; a dedicated enemy-behavior
 replay covering all six profiles, five target policies, Strike/Mend/Rally, all
 60 enemy phase records, all four defeat effects, a one-time reinforcement, UI
-metadata, and an exact reinforced-battle save round trip; and a 281-operation
+metadata, and an exact reinforced-battle save round trip; and a 315-operation
 inventory replay covering all four members, capacity pressure, every goods
 verb, equipment rollback, protected keys,
 join/leave/knockout retention, modifier preference and depletion, exact-once
 step/battle/rest transformations, bounded repair and lodging transactions,
-all explicit item-policy families, 99 shared-control inputs, six
+all explicit item-policy families, four sorts, five filters, twelve atomic
+party transfers, four complete loadouts, 95 shared-control inputs, six
 equipment-preview fixtures, two exact save round trips, and twelve
 malformed-codec probes; an 818-operation service replay covering all 80 catalog
 goods, 48 equipment records, 11 stores, 25 service points, all 78 sellable
@@ -520,14 +536,14 @@ delivery, ordinary and specialist care, four progressive hints, limited remote
 calls, six campaign-phase defeats, three service-state codec boundaries, and
 256 economy-friction cycles; a controller-only save-slot replay covering all
 three slots, create, continue, rename, delete confirmation and cancellation,
-corruption isolation, legacy import, customized dialogue, and exact v20
-round-trips across 323 inputs; runtime
+corruption isolation, legacy import, six personal prompt entries, four later
+callbacks, and exact v21 round-trips across 540 inputs; runtime
 graphics and audio loading; a 36,000-update release-readiness replay covering
 private writable paths, bounded structured logging, an interrupted atomic
 write, orderly signal shutdown, mixed world/battle play, and exact
 memory/disk save round-trips; campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-19 migration fixtures,
+version-1 through version-20 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, a reproducible checked release archive, a read-only clean-install
 package check, and the fixed 2,592,000-update release soak. `make authoring-gate`
@@ -612,7 +628,7 @@ opened; an invalid store is replaced with defaults. Every adjustment is
 written atomically, and changing access preferences never rewrites campaign
 progress.
 
-Campaign saves use a fixed 2048-byte version-20 payload. In addition to the
+Campaign saves use a fixed 2048-byte version-21 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -632,7 +648,7 @@ catalog-sized payload.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
-at tier one. Persistent New/Practiced progress remains part of v20, and a
+at tier one. Persistent New/Practiced progress remains part of v21, and a
 decode/re-encode produces identical bytes.
 
 Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
@@ -678,6 +694,13 @@ The canonical state uses 1,687 bytes and requires the remaining 361 envelope
 bytes to be zero. Version 1 through version 19 initialize these records to the
 four authored role names; the frozen v19 fixture proves the prefix boundary.
 
+Version 21 preserves the complete 1,687-byte version-20 prefix and appends two
+fixed 13-byte personal-answer records: Comfort Dish and Lucky Sound. Each uses
+the same bounded ASCII and zero-tail rules as party names. The canonical state
+uses 1,713 bytes and requires the remaining 335 envelope bytes to be zero.
+Version 1 through version 20 initialize both answers to safe authored defaults;
+the frozen v20 fixture proves the prefix boundary.
+
 Member growth curves, derived combat stats, reward percentages, and Nerve
 probabilities are immutable authored rules. Existing level, XP, bond,
 equipment, condition, HP, and PP fields reproduce them after load, so this
@@ -685,8 +708,8 @@ earlier progression milestone required no save-layout change.
 The curves preserve or raise every prior v17 HP/PP ceiling, and loading a
 prior level-20 surplus canonicalizes it to the documented `XP MAX` state.
 
-The loader explicitly migrates the exact 2048-byte version-19 campaign state,
-version-18 campaign state,
+The loader explicitly migrates the exact 2048-byte version-20 named campaign
+state, version-19 campaign state, version-18 campaign state,
 version-17 service state,
 version-16 lifecycle state,
 1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,
@@ -722,9 +745,8 @@ equipment records, 32 abilities, 25 service points, 300 interactions, 20
 optional stories, callbacks in every region, 60 enemies across 15 role
 families, 100 encounter groups, twelve boss/set pieces, and 24 battle-visual
 profiles. This scale dashboard is a content-capacity gate; the separate
-87-requirement parity profile continues to report the remaining optional-start,
-environmental-presentation, inventory-friction, timing-accessibility, and
-battle-usability work.
+87-requirement parity profile now reports all 87 rows `DONE`, with no partial
+or missing acceptance evidence.
 
 ## Shared stack
 

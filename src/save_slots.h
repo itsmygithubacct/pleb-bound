@@ -16,6 +16,7 @@ typedef enum pleb_save_slot_status {
 typedef enum pleb_save_screen {
     PLEB_SAVE_SCREEN_SELECT = 0,
     PLEB_SAVE_SCREEN_NAMING,
+    PLEB_SAVE_SCREEN_PERSONAL,
     PLEB_SAVE_SCREEN_DELETE_CONFIRM,
     PLEB_SAVE_SCREEN_PLAYING
 } pleb_save_screen;
@@ -45,6 +46,7 @@ typedef struct pleb_save_system {
     pleb_save_screen screen;
     pleb_save_action action;
     int name_member;
+    int personal_prompt;
     int keyboard_cursor;
     bool rename_existing;
     bool initialized;
@@ -62,6 +64,8 @@ typedef struct pleb_save_slot_replay_report {
     int corruptions;
     int migrations;
     int roundtrips;
+    int personal_prompts;
+    int personal_callbacks;
     uint32_t hash;
 } pleb_save_slot_replay_report;
 

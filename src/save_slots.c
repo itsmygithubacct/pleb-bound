@@ -14,7 +14,8 @@
 #define SLOT_REPLAY_NAMES UINT32_C(0x00000040)
 #define SLOT_REPLAY_LEGACY UINT32_C(0x00000080)
 #define SLOT_REPLAY_ROUNDTRIP UINT32_C(0x00000100)
-#define SLOT_REPLAY_ALL UINT32_C(0x000001ff)
+#define SLOT_REPLAY_PERSONAL UINT32_C(0x00000200)
+#define SLOT_REPLAY_ALL UINT32_C(0x000003ff)
 
 static const char *const SLOT_FILENAMES[PLEB_SAVE_SLOT_COUNT] = {
     "campaign-1.save",
@@ -264,6 +265,17 @@ static void begin_naming(pleb_save_system *system, game_state *game,
         "Name each party role; DONE advances.");
 }
 
+static void begin_personal_prompts(pleb_save_system *system)
+{
+    if (!system) return;
+    system->screen = PLEB_SAVE_SCREEN_PERSONAL;
+    system->personal_prompt = 0;
+    system->keyboard_cursor = PLEB_SAVE_KEY_COUNT - 1;
+    slot_status(
+        system,
+        "Optional personal prompts use safe defaults; DONE advances.");
+}
+
 static game_event select_confirm(pleb_save_system *system,
                                  game_state *game)
 {
@@ -360,18 +372,33 @@ static void move_keyboard(pleb_save_system *system, pleb_control control)
     system->keyboard_cursor = row * PLEB_SAVE_KEY_COLUMNS + column;
 }
 
-static game_event finish_naming(pleb_save_system *system,
-                                game_state *game)
+static game_event finish_naming(pleb_save_system *system)
 {
-    int slot = system->selected_slot;
     if (system->name_member + 1 < PLEB_PARTY_COUNT) {
         system->name_member++;
         system->keyboard_cursor = PLEB_SAVE_KEY_COUNT - 1;
         slot_status(system, "Name accepted; continue to the next role.");
         return GAME_EVENT_CONFIRM;
     }
+    begin_personal_prompts(system);
+    return GAME_EVENT_CONFIRM;
+}
+
+static game_event finish_personal_prompt(
+    pleb_save_system *system, game_state *game)
+{
+    int slot = system->selected_slot;
+    if (system->personal_prompt + 1 <
+        PLEB_PERSONAL_PROMPT_COUNT) {
+        system->personal_prompt++;
+        system->keyboard_cursor = PLEB_SAVE_KEY_COUNT - 1;
+        slot_status(
+            system,
+            "Personal answer accepted; one optional prompt remains.");
+        return GAME_EVENT_CONFIRM;
+    }
     if (game_save_store(&system->stores[slot], game) != KILIXSTATE_OK) {
-        slot_status(system, "The named campaign could not be saved.");
+        slot_status(system, "The personalized campaign could not be saved.");
         return GAME_EVENT_ERROR;
     }
     (void)game_save_system_refresh(system);
@@ -379,11 +406,13 @@ static game_event finish_naming(pleb_save_system *system,
         system->screen = PLEB_SAVE_SCREEN_SELECT;
         system->selected_slot = slot;
         system->action = PLEB_SAVE_ACTION_CONTINUE;
-        slot_status(system, "Party names updated without changing progress.");
+        slot_status(
+            system,
+            "Party names and personal callbacks updated without changing progress.");
     } else {
         system->active_slot = slot;
         system->screen = PLEB_SAVE_SCREEN_PLAYING;
-        slot_status(system, "New campaign created and saved.");
+        slot_status(system, "Personalized campaign created and saved.");
     }
     return GAME_EVENT_SAVE;
 }
@@ -437,7 +466,64 @@ static game_event apply_naming_control(pleb_save_system *system,
         slot_status(system, "Enter at least one letter before DONE.");
         return GAME_EVENT_ERROR;
     }
-    return finish_naming(system, game);
+    return finish_naming(system);
+}
+
+static game_event apply_personal_control(
+    pleb_save_system *system, game_state *game,
+    pleb_control control)
+{
+    char *value =
+        game->personal_values[system->personal_prompt];
+    size_t length = strlen(value);
+    if (control == PLEB_CONTROL_LEFT ||
+        control == PLEB_CONTROL_RIGHT ||
+        control == PLEB_CONTROL_UP ||
+        control == PLEB_CONTROL_DOWN) {
+        move_keyboard(system, control);
+        return GAME_EVENT_CONFIRM;
+    }
+    if (control == PLEB_CONTROL_CANCEL) {
+        (void)game_save_system_refresh(system);
+        system->screen = PLEB_SAVE_SCREEN_SELECT;
+        system->action = default_action(
+            system->slots[system->selected_slot].status);
+        slot_status(
+            system,
+            "Personal prompts canceled; no slot data changed.");
+        return GAME_EVENT_CANCEL;
+    }
+    if (control != PLEB_CONTROL_CONFIRM) return GAME_EVENT_NONE;
+    if (system->keyboard_cursor < 26) {
+        char letter;
+        if (length >= PLEB_PERSONAL_VALUE_MAX) {
+            slot_status(system, "That answer is already at its limit.");
+            return GAME_EVENT_ERROR;
+        }
+        letter = (char)('A' + system->keyboard_cursor);
+        if (length > 0u)
+            letter = (char)(letter - 'A' + 'a');
+        value[length] = letter;
+        value[length + 1u] = '\0';
+        slot_status(system, "Letter added to the personal answer.");
+        return GAME_EVENT_CONFIRM;
+    }
+    if (system->keyboard_cursor == 26) {
+        if (length == 0u) {
+            slot_status(system, "The personal answer is already empty.");
+            return GAME_EVENT_ERROR;
+        }
+        value[length - 1u] = '\0';
+        slot_status(system, "Letter erased from the personal answer.");
+        return GAME_EVENT_CANCEL;
+    }
+    if (!game_personal_value_is_valid(value)) {
+        slot_status(
+            system,
+            "Keep the safe default or enter at least one letter before DONE.");
+        return GAME_EVENT_ERROR;
+    }
+    return finish_personal_prompt(system, game);
 }
 
 static game_event apply_delete_control(pleb_save_system *system,
@@ -481,6 +567,8 @@ game_event game_save_system_apply_control(pleb_save_system *system,
         return apply_select_control(system, game, control);
     if (system->screen == PLEB_SAVE_SCREEN_NAMING)
         return apply_naming_control(system, game, control);
+    if (system->screen == PLEB_SAVE_SCREEN_PERSONAL)
+        return apply_personal_control(system, game, control);
     if (system->screen == PLEB_SAVE_SCREEN_DELETE_CONFIRM)
         return apply_delete_control(system, control);
     return GAME_EVENT_NONE;
@@ -492,7 +580,7 @@ const char *game_save_system_action_label(const pleb_save_system *system)
     switch (system->action) {
     case PLEB_SAVE_ACTION_NEW: return "NEW";
     case PLEB_SAVE_ACTION_CONTINUE: return "CONTINUE";
-    case PLEB_SAVE_ACTION_RENAME: return "RENAME PARTY";
+    case PLEB_SAVE_ACTION_RENAME: return "EDIT PROFILE";
     case PLEB_SAVE_ACTION_DELETE: return "DELETE";
     }
     return "?";
@@ -578,13 +666,12 @@ static bool move_key_for_replay(
     return system->keyboard_cursor == target;
 }
 
-static bool enter_name_for_replay(
-    pleb_save_system *system, game_state *game, const char *name,
+static bool enter_text_for_replay(
+    pleb_save_system *system, game_state *game, size_t existing,
+    const char *name,
     pleb_save_slot_replay_report *report)
 {
     size_t index;
-    size_t existing =
-        strlen(game->party_names[system->name_member]);
     if (!move_key_for_replay(system, game, 26, report))
         return false;
     for (index = 0u; index < existing; ++index)
@@ -612,6 +699,16 @@ static bool enter_name_for_replay(
                GAME_EVENT_ERROR;
 }
 
+static bool enter_name_for_replay(
+    pleb_save_system *system, game_state *game, const char *name,
+    pleb_save_slot_replay_report *report)
+{
+    return enter_text_for_replay(
+        system, game,
+        strlen(game->party_names[system->name_member]),
+        name, report);
+}
+
 static bool enter_party_for_replay(
     pleb_save_system *system, game_state *game,
     const char *const names[PLEB_PARTY_COUNT],
@@ -627,6 +724,112 @@ static bool enter_party_for_replay(
     return true;
 }
 
+static bool enter_personal_for_replay(
+    pleb_save_system *system, game_state *game,
+    const char *const values[PLEB_PERSONAL_PROMPT_COUNT],
+    pleb_save_slot_replay_report *report)
+{
+    int prompt;
+    for (prompt = 0;
+         prompt < PLEB_PERSONAL_PROMPT_COUNT; ++prompt)
+        if (system->screen != PLEB_SAVE_SCREEN_PERSONAL ||
+            system->personal_prompt != prompt ||
+            !enter_text_for_replay(
+                system, game,
+                strlen(game->personal_values[prompt]),
+                values[prompt], report))
+            return false;
+    report->personal_prompts += PLEB_PERSONAL_PROMPT_COUNT;
+    return true;
+}
+
+static bool enter_profile_for_replay(
+    pleb_save_system *system, game_state *game,
+    const char *const names[PLEB_PARTY_COUNT],
+    const char *const values[PLEB_PERSONAL_PROMPT_COUNT],
+    pleb_save_slot_replay_report *report)
+{
+    return enter_party_for_replay(
+               system, game, names, report) &&
+           enter_personal_for_replay(
+               system, game, values, report);
+}
+
+static uint32_t slot_replay_hash_text(
+    uint32_t hash, const char *text)
+{
+    if (!text) return replay_hash(hash, UINT32_MAX);
+    while (*text != '\0') {
+        hash = replay_hash(
+            hash, (uint32_t)(unsigned char)*text);
+        text++;
+    }
+    return replay_hash(hash, UINT32_C(0));
+}
+
+static bool exercise_personal_callbacks(
+    const game_state *source,
+    pleb_save_slot_replay_report *report)
+{
+    int comfort_callbacks = 0;
+    int signal_callbacks = 0;
+    size_t object_index;
+    if (!source || !report) return false;
+    for (object_index = 0u;
+         object_index < PLEB_OBJECT_COUNT; ++object_index) {
+        const pleb_object_def *object =
+            &PLEB_OBJECTS[object_index];
+        const char *callback;
+        const char *expected_value;
+        game_state probe;
+        bool comfort;
+        bool signal;
+        if (object->script != PLEB_SCRIPT_ARC ||
+            object->callback_count != PLEB_ARC_CALLBACK_COUNT)
+            continue;
+        callback =
+            object->callbacks[PLEB_ARC_CALLBACK_DEFAULT];
+        comfort = callback && strstr(callback, "{COMFORT}") != NULL;
+        signal = callback && strstr(callback, "{SIGNAL}") != NULL;
+        if (!comfort && !signal) continue;
+        probe = *source;
+        if ((probe.joined_mask &
+             (UINT32_C(1) <<
+              (unsigned int)PLEB_ROLE_INVENTOR)) == 0u &&
+            !game_party_join(&probe, PLEB_ROLE_INVENTOR))
+            return false;
+        probe.mode = GAME_MODE_WORLD;
+        probe.return_mode = GAME_MODE_WORLD;
+        probe.guest.active = false;
+        probe.milestone_flags = UINT32_C(0);
+        (void)memset(
+            probe.campaign_variables, 0,
+            sizeof probe.campaign_variables);
+        probe.party[object->actor].condition =
+            PLEB_CONDITION_NONE;
+        probe.object_flags |=
+            UINT64_C(1) << (unsigned int)object->flag;
+        probe.area = object->area;
+        probe.player_x = object->x;
+        probe.player_y = object->y;
+        if (game_action(&probe) != GAME_EVENT_DIALOGUE ||
+            probe.mode != GAME_MODE_WORLD ||
+            strstr(probe.message, "{COMFORT}") != NULL ||
+            strstr(probe.message, "{SIGNAL}") != NULL)
+            return false;
+        expected_value = game_personal_value(
+            &probe, comfort ? 0 : 1);
+        if (!strstr(probe.message, expected_value))
+            return false;
+        if (comfort) comfort_callbacks++;
+        if (signal) signal_callbacks++;
+        report->personal_callbacks++;
+        report->hash = slot_replay_hash_text(
+            report->hash, probe.message);
+    }
+    return comfort_callbacks >= 2 && signal_callbacks >= 2;
+}
+
 bool game_save_slot_replay_test(const char *base_directory,
                                 pleb_save_slot_replay_report *report,
                                 char *error, size_t error_size)
@@ -639,6 +842,18 @@ bool game_save_slot_replay_test(const char *base_directory,
     };
     static const char *const renamed[PLEB_PARTY_COUNT] = {
         "Ivy", "Jax", "Koa", "Luz"
+    };
+    static const char *const first_personal[
+        PLEB_PERSONAL_PROMPT_COUNT] = {
+        "Stew", "Bells"
+    };
+    static const char *const second_personal[
+        PLEB_PERSONAL_PROMPT_COUNT] = {
+        "Soup", "Static"
+    };
+    static const char *const renamed_personal[
+        PLEB_PERSONAL_PROMPT_COUNT] = {
+        "Pudding", "Hush"
     };
     pleb_save_slot_replay_report result = {0};
     pleb_save_system system;
@@ -666,8 +881,8 @@ bool game_save_slot_replay_test(const char *base_directory,
     if (replay_control(
             &system, &game, PLEB_CONTROL_CONFIRM, &result) ==
             GAME_EVENT_ERROR ||
-        !enter_party_for_replay(
-            &system, &game, first_names, &result) ||
+        !enter_profile_for_replay(
+            &system, &game, first_names, first_personal, &result) ||
         !game_save_system_is_playing(&system) ||
         system.active_slot != 0) {
         game_save_system_close(&system);
@@ -685,6 +900,16 @@ bool game_save_slot_replay_test(const char *base_directory,
             game_save_system_close(&system);
             return replay_fail(error, error_size,
                                "created party name did not reach runtime");
+        }
+    for (member = 0;
+         member < PLEB_PERSONAL_PROMPT_COUNT; ++member)
+        if (strcmp(
+                game_personal_value(&game, member),
+                first_personal[member]) != 0) {
+            game_save_system_close(&system);
+            return replay_fail(
+                error, error_size,
+                "created personal answer did not reach runtime");
         }
     restored = game;
     restored.player_x = PLEB_OBJECTS[3].x;
@@ -725,8 +950,8 @@ bool game_save_slot_replay_test(const char *base_directory,
         replay_control(
             &system, &game, PLEB_CONTROL_CONFIRM, &result) ==
             GAME_EVENT_ERROR ||
-        !enter_party_for_replay(
-            &system, &game, second_names, &result) ||
+        !enter_profile_for_replay(
+            &system, &game, second_names, second_personal, &result) ||
         system.active_slot != 1) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
@@ -771,10 +996,12 @@ bool game_save_slot_replay_test(const char *base_directory,
         replay_control(
             &system, &game, PLEB_CONTROL_CONFIRM, &result) ==
             GAME_EVENT_ERROR ||
-        !enter_party_for_replay(
-            &system, &game, renamed, &result) ||
+        !enter_profile_for_replay(
+            &system, &game, renamed, renamed_personal, &result) ||
         system.screen != PLEB_SAVE_SCREEN_SELECT ||
-        strcmp(system.slots[0].party_names[0], "Ivy") != 0) {
+        strcmp(system.slots[0].party_names[0], "Ivy") != 0 ||
+        strcmp(game_personal_value(&game, 0), "Pudding") != 0 ||
+        strcmp(game_personal_value(&game, 1), "Hush") != 0) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
                            "controller-only party rename failed");
@@ -787,12 +1014,22 @@ bool game_save_slot_replay_test(const char *base_directory,
             GAME_EVENT_ERROR ||
         game.story_stage != 5 || game.steps != UINT32_C(111) ||
         game.cash != 71 ||
-        strcmp(game_custom_party_name(&game, 0), "Ivy") != 0) {
+        strcmp(game_custom_party_name(&game, 0), "Ivy") != 0 ||
+        strcmp(game_personal_value(&game, 0), "Pudding") != 0 ||
+        strcmp(game_personal_value(&game, 1), "Hush") != 0) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
                            "rename changed progress or failed to reload");
     }
     result.loads++;
+
+    if (!exercise_personal_callbacks(&game, &result)) {
+        game_save_system_close(&system);
+        return replay_fail(
+            error, error_size,
+            "personal answers did not reach four later callbacks");
+    }
+    result.coverage_mask |= SLOT_REPLAY_PERSONAL;
 
     if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
         !game_save_decode(&restored, payload, sizeof payload) ||
@@ -800,7 +1037,7 @@ bool game_save_slot_replay_test(const char *base_directory,
         memcmp(payload, roundtrip, sizeof payload) != 0) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
-                           "named v20 state did not round trip exactly");
+                           "personalized v21 state did not round trip exactly");
     }
     result.roundtrips++;
     result.coverage_mask |= SLOT_REPLAY_ROUNDTRIP;
@@ -882,7 +1119,10 @@ bool game_save_slot_replay_test(const char *base_directory,
     if (system.slots[0].status != PLEB_SAVE_SLOT_READY ||
         strcmp(system.slots[0].party_names[0], "Mira") != 0 ||
         system.slots[0].story_stage != 7 ||
-        system.slots[0].steps != UINT32_C(333)) {
+        system.slots[0].steps != UINT32_C(333) ||
+        !load_slot(&system, &legacy_game, 0) ||
+        strcmp(game_personal_value(&legacy_game, 0), "Potatoes") != 0 ||
+        strcmp(game_personal_value(&legacy_game, 1), "Rain") != 0) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
                            "earlier single save was not imported");
@@ -899,7 +1139,22 @@ bool game_save_slot_replay_test(const char *base_directory,
             result.creates + result.loads + result.saves +
             result.renames + result.deletes +
             result.corruptions + result.migrations +
-            result.roundtrips));
+            result.roundtrips + result.personal_prompts +
+            result.personal_callbacks));
+    result.hash = replay_hash(
+        result.hash,
+        (uint32_t)(unsigned int)result.personal_prompts);
+    result.hash = replay_hash(
+        result.hash,
+        (uint32_t)(unsigned int)result.personal_callbacks);
+    if (result.personal_prompts !=
+            3 * PLEB_PERSONAL_PROMPT_COUNT ||
+        result.personal_callbacks != 4) {
+        game_save_system_close(&system);
+        return replay_fail(
+            error, error_size,
+            "personal prompt replay counts are incomplete");
+    }
     if (result.coverage_mask != SLOT_REPLAY_ALL) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,

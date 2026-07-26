@@ -24,6 +24,8 @@ MAX_SERVICE_HINTS = 4
 MAX_CAMPAIGN_INSTRUCTIONS = 24
 EXPECTED_CAMPAIGN_MILESTONES = 8
 EXPECTED_REGIONAL_ARCS = 20
+PERSONAL_CALLBACK_TOKENS = ("{COMFORT}", "{SIGNAL}")
+MIN_PERSONAL_CALLBACKS_PER_VALUE = 2
 MAX_CAMPAIGN_FLAGS = 64
 MAX_CAMPAIGN_VARIABLES = 8
 MAX_ENEMIES = 3
@@ -2104,6 +2106,9 @@ def validate(data: object) -> dict:
     condition_references: list[tuple[str, int]] = []
     represented_object_roles: set[str] = set()
     arc_regions: set[int] = set()
+    personal_callback_counts = {
+        token: 0 for token in PERSONAL_CALLBACK_TOKENS
+    }
     stocked_item_ids: set[str] = set()
     arc_count = 0
     for obj in objects:
@@ -2298,6 +2303,18 @@ def validate(data: object) -> dict:
                 )
             arc_count += 1
             arc_regions.add(areas[area_index]["region"])
+            for callback in callbacks.values():
+                remaining = callback
+                for token in PERSONAL_CALLBACK_TOKENS:
+                    personal_callback_counts[token] += (
+                        callback.count(token)
+                    )
+                    remaining = remaining.replace(token, "")
+                if "{" in remaining or "}" in remaining:
+                    fail(
+                        f"{context}.callbacks contains an unknown "
+                        "personal substitution"
+                    )
         elif callbacks is not None:
             fail(f"{context}.callbacks is only valid for arcs")
         join_actor = integer(obj, "join_actor", -1)
@@ -2468,6 +2485,13 @@ def validate(data: object) -> dict:
             f"campaign requires {EXPECTED_REGIONAL_ARCS} arcs "
             "with at least one in every region"
         )
+    for token, count in personal_callback_counts.items():
+        if count < MIN_PERSONAL_CALLBACKS_PER_VALUE:
+            fail(
+                f"campaign needs at least "
+                f"{MIN_PERSONAL_CALLBACKS_PER_VALUE} later callbacks "
+                f"for personal value {token}"
+            )
     public_interior_roles: set[str] = set()
     for area_index, area in enumerate(areas):
         if area["public_interior"]:

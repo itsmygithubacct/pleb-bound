@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 84, "PARTIAL": 0, "MISSING": 3},
+            {"DONE": 87, "PARTIAL": 0, "MISSING": 0},
         )
-        self.assertEqual(first["evidence_links"], 778)
+        self.assertEqual(first["evidence_links"], 817)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -66,6 +66,36 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["stable_id_counts"]["field_enemies"], 24)
         self.assertEqual(first["stable_id_counts"]["hazards"], 3)
         self.assertEqual(first["stable_id_counts"]["movement_modes"], 3)
+
+    def test_final_usability_rows_are_closed_with_runtime_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        expected = {
+            "PB-START-002": (
+                "src/save_slots.c",
+                "tests/fixtures/save-v20.hex",
+                "tests/test_content_compiler.py",
+            ),
+            "PB-WORLD-012": (
+                "src/render.c",
+                "src/audio.c",
+                "assets/graphics/manifest.json",
+            ),
+            "PB-ITEM-008": (
+                "src/game.c",
+                "src/input.c",
+                "src/render.c",
+            ),
+        }
+        for requirement_id, evidence in expected.items():
+            requirement = requirements[requirement_id]
+            self.assertEqual(requirement["status"], "DONE")
+            for path in evidence:
+                self.assertIn(path, requirement["evidence"])
 
     def test_save_slot_requirements_are_closed_with_runtime_evidence(
         self,

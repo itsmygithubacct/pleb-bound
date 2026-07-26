@@ -107,9 +107,9 @@ class ReleaseReadinessValidatorTests(unittest.TestCase):
     def test_runtime_log_requires_exact_ascii_records(self) -> None:
         valid = (
             b"PLEB1 seq=1 event=start result=ok code=0 "
-            b"content=01f910b6 save=20\n"
+            b"content=b41c89b0 save=21\n"
             b"PLEB1 seq=2 event=stop result=ok code=36000 "
-            b"content=01f910b6 save=20\n"
+            b"content=b41c89b0 save=21\n"
         )
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "runtime.log"
@@ -123,12 +123,12 @@ class ReleaseReadinessValidatorTests(unittest.TestCase):
 
     def test_structural_timing_does_not_change_report_output_hash(self) -> None:
         first = (
-            "PASS render-performance frames=183 average-us=12001 "
-            "p95-us=17002 worst-us=28003 timing=structural hash=30689392\n"
+            "PASS render-performance frames=184 average-us=12001 "
+            "p95-us=17002 worst-us=28003 timing=structural hash=c86fe9bc\n"
         )
         second = (
-            "PASS render-performance frames=183 average-us=13004 "
-            "p95-us=18005 worst-us=29006 timing=structural hash=30689392\n"
+            "PASS render-performance frames=184 average-us=13004 "
+            "p95-us=18005 worst-us=29006 timing=structural hash=c86fe9bc\n"
         )
         self.assertEqual(
             VALIDATOR.normalized_command_output(first),

@@ -30,7 +30,8 @@
 #define LOCALIZATION_SCREEN_SYSTEM UINT32_C(32768)
 #define LOCALIZATION_SCREEN_BINDINGS UINT32_C(65536)
 #define LOCALIZATION_SCREEN_ACCESSIBILITY UINT32_C(131072)
-#define LOCALIZATION_SCREEN_ALL UINT32_C(262143)
+#define LOCALIZATION_SCREEN_FRONTEND_PERSONAL UINT32_C(262144)
+#define LOCALIZATION_SCREEN_ALL UINT32_C(524287)
 
 #define LOCALIZATION_SIZE_MINIMUM UINT32_C(1)
 #define LOCALIZATION_SIZE_REFERENCE UINT32_C(2)
@@ -330,6 +331,16 @@ static bool render_fixture(
         saves.keyboard_cursor = 9;
         return game_render_save_system_with_input(
             renderer, &saves, &game, graphics, input);
+    case LOCALIZATION_SCREEN_FRONTEND_PERSONAL:
+        prepare_saves(&saves, &game);
+        saves.screen = PLEB_SAVE_SCREEN_PERSONAL;
+        saves.rename_existing = true;
+        saves.personal_prompt = 1;
+        saves.keyboard_cursor = 19;
+        (void)game_set_personal_value(&game, 0, "Pudding");
+        (void)game_set_personal_value(&game, 1, "Hush");
+        return game_render_save_system_with_input(
+            renderer, &saves, &game, graphics, input);
     case LOCALIZATION_SCREEN_FRONTEND_DELETE:
         prepare_saves(&saves, &game);
         saves.screen = PLEB_SAVE_SCREEN_DELETE_CONFIRM;
@@ -408,6 +419,7 @@ bool pleb_localization_replay_test(
         {"cinematic", LOCALIZATION_SCREEN_CINEMATIC},
         {"frontend-select", LOCALIZATION_SCREEN_FRONTEND_SELECT},
         {"frontend-naming", LOCALIZATION_SCREEN_FRONTEND_NAMING},
+        {"frontend-personal", LOCALIZATION_SCREEN_FRONTEND_PERSONAL},
         {"frontend-delete", LOCALIZATION_SCREEN_FRONTEND_DELETE},
         {"system", LOCALIZATION_SCREEN_SYSTEM},
         {"bindings", LOCALIZATION_SCREEN_BINDINGS},
@@ -517,7 +529,7 @@ bool pleb_localization_replay_test(
     if (report->screen_mask != LOCALIZATION_SCREEN_ALL ||
         report->scale_mask != LOCALIZATION_SCALE_ALL ||
         report->size_mask != LOCALIZATION_SIZE_ALL ||
-        report->frames != 162 ||
+        report->frames != 171 ||
         report->clipped != 0) {
         (void)replay_fail(
             error, error_size,

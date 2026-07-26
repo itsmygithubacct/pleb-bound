@@ -387,6 +387,36 @@ class CampaignCompilerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "complete callbacks"):
             COMPILER.validate(data)
 
+    def test_rejects_unknown_personal_callback_substitution(self) -> None:
+        data = deepcopy(self.data)
+        arc = next(
+            obj
+            for obj in data["objects"]
+            if "{COMFORT}" in obj.get("callbacks", {}).get("default", "")
+        )
+        arc["callbacks"]["default"] = arc["callbacks"]["default"].replace(
+            "{COMFORT}", "{MASCOT}"
+        )
+        with self.assertRaisesRegex(
+            ValueError, "unknown personal substitution"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_too_few_personal_callbacks(self) -> None:
+        data = deepcopy(self.data)
+        arc = next(
+            obj
+            for obj in data["objects"]
+            if "{SIGNAL}" in obj.get("callbacks", {}).get("default", "")
+        )
+        arc["callbacks"]["default"] = arc["callbacks"]["default"].replace(
+            "{SIGNAL}", "the station bell"
+        )
+        with self.assertRaisesRegex(
+            ValueError, "at least 2 later callbacks.*SIGNAL"
+        ):
+            COMPILER.validate(data)
+
     def test_rejects_arc_that_advances_chapter_state(self) -> None:
         data = deepcopy(self.data)
         arc = next(

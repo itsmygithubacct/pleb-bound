@@ -3981,7 +3981,7 @@
     },
     {
       "id": "content.object.dead_letter_postmaster.callback.default",
-      "text": "POSTMASTER: One note found a porch by remembering the porch light.",
+      "text": "POSTMASTER: One note found a porch by remembering the sound of {SIGNAL}.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -6095,7 +6095,7 @@
     },
     {
       "id": "content.object.raincheck_caretaker.callback.default",
-      "text": "CARETAKER: Quiet hour is active. Helping currently sounds like no knock.",
+      "text": "CARETAKER: Quiet hour is active. {COMFORT} waits under a covered dish.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -6774,7 +6774,7 @@
     },
     {
       "id": "content.object.ten_second_transmitter.callback.default",
-      "text": "A crow returned one transmitter screw and invoiced for consulting.",
+      "text": "The transmitter archived the sound of {SIGNAL} between two honest silences.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -6942,7 +6942,7 @@
     },
     {
       "id": "content.object.wqst_host.callback.default",
-      "text": "HOST: Today the silence carried dishes, rain, and one relieved sigh.",
+      "text": "HOST: Today the silence carried {COMFORT}, rain, and one relieved sigh.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -8621,6 +8621,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.0251dcd604fbfeb9",
+      "text": "v21 save metadata must fit the fixed save payload",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.028d9e488fd99d26",
       "text": "dialogue state is invalid",
       "domain": "runtime",
@@ -9076,6 +9083,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.0c6e1409abf326bb",
+      "text": "friendship_pin",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.0c8cabc04c8ad5a2",
       "text": "absent member received battle XP",
       "domain": "runtime",
@@ -9106,6 +9120,13 @@
     {
       "id": "runtime.game.0cd0fb02c20676a1",
       "text": "escape chance formula drifted",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.0d0df024ef1a5116",
+      "text": "inventory catalog order is not stable",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -9321,6 +9342,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.12b76b169d7607d5",
+      "text": "party share could not distribute a loadout stack",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.12c2f8dd451d3a06",
       "text": "PSI selected: %s (%s).",
       "domain": "runtime",
@@ -9463,6 +9491,13 @@
     {
       "id": "runtime.game.161ba1f71558dedf",
       "text": "CHECK // %s: %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.163182afd73ff0fa",
+      "text": "Party share needs %d copies of %s.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -9797,13 +9832,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.1ed4515b999ea3bd",
-      "text": "Version-1 save migrated into campaign version 20.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.1edbdb85c3e8cd20",
       "text": "NO PSI",
       "domain": "runtime",
@@ -9820,6 +9848,13 @@
     {
       "id": "runtime.game.1ee8b67ea1a0810f",
       "text": "economy simulation store transfer failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.1f1287393d36d5f7",
+      "text": "Every joined party member already has that good.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -9890,6 +9925,13 @@
     {
       "id": "runtime.game.209046d2ca8b1d14",
       "text": "power ownership is not eight records per member",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.20d2586a16eb3414",
+      "text": "inventory catalog sort did not wrap",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -10042,6 +10084,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.233502f0eb0e9c24",
+      "text": "inventory type sort control did not advance",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.2353723f13461f77",
       "text": "phone-save script failed",
       "domain": "runtime",
@@ -10058,6 +10107,13 @@
     {
       "id": "runtime.game.239cf5d6046db8f4",
       "text": "unlocks=%d nerve=%d saves=%d hash=%08",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.23fd2dacbd9749f0",
+      "text": "{SIGNAL}",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -10107,6 +10163,13 @@
     {
       "id": "runtime.game.2538ab9e804b0480",
       "text": "controller GIVE path did not transfer one item",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.257016f5feb8d3dc",
+      "text": "{COMFORT}",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -10420,6 +10483,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.2d56fd7d2bda944b",
+      "text": "repairs=%d policies=%d rests=%d sorts=%d filters=%d ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.2d86c6e92ad78e9b",
       "text": " overlays=%08",
       "domain": "runtime",
@@ -10632,6 +10702,13 @@
     {
       "id": "runtime.game.32aab65d03f8a750",
       "text": "%s combines %s + %s for %d%% recovery.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.32b17bb215bc1dc7",
+      "text": "KEY GOODS",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -10973,6 +11050,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.39e67d8d27c9213b",
+      "text": "Party share rolled back without losing any goods.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.39f6610a8cfa8371",
       "text": "reward summary did not answer XP, cash, and Bond",
       "domain": "runtime",
@@ -11183,6 +11267,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.3efab4f4a4c326e6",
+      "text": "Version-2 party save migrated to campaign version 21.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.3f24d76d6993f09c",
       "text": "validator accepted ineligible equipment",
       "domain": "runtime",
@@ -11248,6 +11339,13 @@
     {
       "id": "runtime.game.410820c0f236b58a",
       "text": "object item-use role did not reject a missing item",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.41202f023b63fe3e",
+      "text": "and ROLE shares.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11561,6 +11659,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.48c9605fa20f293a",
+      "text": "CATALOG",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4949603404dc10f9",
+      "text": "loadout usability could not select USE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.4952db5a18aaafc6",
       "text": " programs=%d instructions=%d saves=%d ",
       "domain": "runtime",
@@ -11619,6 +11731,13 @@
     {
       "id": "runtime.game.4a68718cea1f3888",
       "text": "campaign masks contain unknown stable ids",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4a77d6a372e8913e",
+      "text": "LUCKY SOUND",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11757,6 +11876,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.4d3ad214808a8535",
+      "text": "Campaign version 21 restored with personal callbacks.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.4d3e43e5caf72a06",
       "text": "hazard/equipment balance setup failed",
       "domain": "runtime",
@@ -11780,6 +11906,13 @@
     {
       "id": "runtime.game.4dbfc4d8a9350c88",
       "text": "object container fixture could not be staged",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4ddc84f7a691b323",
+      "text": "inventory quantity sort is not deterministic",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -12088,6 +12221,13 @@
     {
       "id": "runtime.game.541acf5ce939a7c3",
       "text": "object switch role did not begin",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.5424d36a366ee1fd",
+      "text": "%s shares %s with %d party member%s.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -12527,13 +12667,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.6053930d00258fcf",
-      "text": "repairs=%d policies=%d rests=%d hash=%08",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.60616bc8f7369295",
       "text": "full shield did not block attached status",
       "domain": "runtime",
@@ -12627,6 +12760,13 @@
     {
       "id": "runtime.game.61f39987b68ae2ad",
       "text": "follower train could not spread",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.61ff9aa3e3cee966",
+      "text": "Party share needs one safe destination slot per recipient.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -12975,6 +13115,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.69531eeaadd7dd1d",
+      "text": "inventory name sort control did not advance",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.69687b6783799e23",
+      "text": "party share did not give every member one copy",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.6985e24e9b80844a",
       "text": "field encounter did not round-trip atomically",
       "domain": "runtime",
@@ -12984,6 +13138,13 @@
     {
       "id": "runtime.game.6a5e84f352c14806",
       "text": "battle log omitted shield or counter cause",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.6a6258932dbd5fca",
+      "text": "inventory name sort is not deterministic",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13068,6 +13229,13 @@
     {
       "id": "runtime.game.6b906a9714994a93",
       "text": "member ability access or field utility drifted",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.6b99c4d11809ab59",
+      "text": "owned inventory filter omitted staged goods",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13236,6 +13404,13 @@
     {
       "id": "runtime.game.6fee3406c121589b",
       "text": "reduced modifier could not arm",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.701be8c8353e4a6c",
+      "text": "inventory filter controls lost a catalog class",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13850,6 +14025,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.7da34e499bdc96ae",
+      "text": "a party member did not receive a full loadout",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.7dd4d50805c21b1d",
       "text": "side-story completion state did not round-trip exactly",
       "domain": "runtime",
@@ -13887,6 +14069,13 @@
     {
       "id": "runtime.game.7e88ce9dee9895c3",
       "text": "party condition, formation, defense, or equipment is invalid",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.7ea26c8d05c8d8fc",
+      "text": "batch=%d loadouts=%d hash=%08",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14041,6 +14230,13 @@
     {
       "id": "runtime.game.8096bbe296afb5a3",
       "text": "%s %s: %d target%s INSPIRED (+ACC/EVA/RES).",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.80aec7d71729bf18",
+      "text": "inventory type sort is not deterministic",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14753,6 +14949,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.93fc6ec560dce84a",
+      "text": "OWNED",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.9402b54ba9cacf27",
       "text": "random target mode was not singular",
       "domain": "runtime",
@@ -15173,6 +15376,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.9c1bc9516ab0e7ce",
+      "text": "EQUIPMENT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.9c5df9f58fc108ce",
       "text": "battle log count is invalid",
       "domain": "runtime",
@@ -15252,6 +15462,13 @@
     {
       "id": "runtime.game.9dba4df4991f03d1",
       "text": "eligible rider could not mount the scooter",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.9dbb9c1e676daf9b",
+      "text": "Goods filter: %s.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15357,6 +15574,13 @@
     {
       "id": "runtime.game.a01ec3bf5de8779e",
       "text": "enemy-attack pose did not advance",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a047909e23ee779c",
+      "text": "Goods sorted by %s.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15607,8 +15831,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.a69c87c2f26c8e02",
+      "text": "full-party loadout exceeded its four source stacks",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.a6bc260f3b9aefc4",
       "text": "pocket_bread",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a6d20aa6a4c73f0d",
+      "text": "Rain",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15623,6 +15861,20 @@
     {
       "id": "runtime.game.a71626e2a9a8970f",
       "text": "RESIST",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a71ce7172589f617",
+      "text": "Group key goods already belong to everyone.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a7c390241ea1ba39",
+      "text": "Goods: arrows select; verbs act; CHECK filters, STATUS sorts, ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15658,6 +15910,13 @@
     {
       "id": "runtime.game.a8e7710f8da66714",
       "text": "blocked transformation lost goods or deadline",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a90bab6ff81b3d09",
+      "text": "TYPE",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15798,13 +16057,6 @@
     {
       "id": "runtime.game.ac3c078d8933e52d",
       "text": "That battle command is not part of the plan.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.game.ac4de4658a96f527",
-      "text": "current save version must match the v20 codec",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16055,6 +16307,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.b1a9be16c7d6ce36",
+      "text": "loadout usability could not advance party owner",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.b2a92a8b3530cf61",
       "text": "INSPIRED application missed a party member",
       "domain": "runtime",
@@ -16092,13 +16351,6 @@
     {
       "id": "runtime.game.b3c2ed23b44e753d",
       "text": "USE",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.game.b3d24b594a4c2fab",
-      "text": "Inventory: arrows select, 1 USE, 2 GIVE, 3 DROP, 4 HELP.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16169,6 +16421,13 @@
     {
       "id": "runtime.game.b5b280f66e14e923",
       "text": "locked role choice or cancel consumed a turn",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.b5c7aed7cd2a3085",
+      "text": "ALL",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16482,6 +16741,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.bcacf6ecacf67060",
+      "text": "loadout usability could not equip a visible good",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.bcbb7e1f81a79c4f",
       "text": "persistent AUTO did not advance itself",
       "domain": "runtime",
@@ -16657,6 +16923,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.c023314e12cc0367",
+      "text": "Version-1 save migrated into campaign version 21.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.c0293af7fb9c101d",
       "text": "counter-before-dispel ordering drifted",
       "domain": "runtime",
@@ -16708,6 +16981,13 @@
     {
       "id": "runtime.game.c0d9d8bc011bba82",
       "text": "cured controls did not return to normal",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.c0db23fce130033e",
+      "text": "Potatoes",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16944,6 +17224,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.c5112534f042216d",
+      "text": "COMFORT DISH",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.c55dcafeaf1f4a21",
       "text": "NERVE: %d/%d HELD at 1 rolling HP; last roll %d, chance %d%%.",
       "domain": "runtime",
@@ -17086,6 +17373,13 @@
     {
       "id": "runtime.game.c8c8934246fd330a",
       "text": "finale state accepted a missing required milestone",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.c8d5dc7ceadc179b",
+      "text": "loadout usability setup could not join the full party",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17315,13 +17609,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.ce67c84f1a306bba",
-      "text": "Version-2 party save migrated to campaign version 20.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.ce8294c378c4aabc",
       "text": "Down %d%%; catch-up %d%%.",
       "domain": "runtime",
@@ -17387,6 +17674,13 @@
     {
       "id": "runtime.game.cfa0e3a38a60cf61",
       "text": "The borrowed Parcel Scooter is parked safely.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.cfd0e2add0b21d42",
+      "text": "QUANTITY",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17651,6 +17945,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.d4a296ada7c86315",
+      "text": "full-recipient party share was not atomic",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.d4c43747c04244ca",
       "text": "object door role did not use its authored target",
       "domain": "runtime",
@@ -17779,6 +18080,13 @@
     {
       "id": "runtime.game.d83d3e9f141088a1",
       "text": "multi-hit status explanation lost its causal roll",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.d89d0d266641115c",
+      "text": "inventory quantity sort control did not advance",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -18001,6 +18309,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.dc4cf4491652f1de",
+      "text": "current save version must match the v21 codec",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.dc59e9737916d54d",
       "text": "defeat consumed-item setup failed",
       "domain": "runtime",
@@ -18031,6 +18346,13 @@
     {
       "id": "runtime.game.de44f6c8b7d5bd36",
       "text": "small recovery good lost its lower healing band",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.de95fd15a721d4fd",
+      "text": "USABLE",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -18542,6 +18864,13 @@
     {
       "id": "runtime.game.ea79348c3a132a6b",
       "text": "zero-PP role technique failed at its unlock boundary",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.eaa5893227310099",
+      "text": "NAME",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -19324,6 +19653,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.fb9b799f47f6df73",
+      "text": "personal prompt value is invalid or noncanonical",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.fc22b6e7bab38a0c",
       "text": "moon_principal",
       "domain": "runtime",
@@ -19583,8 +19919,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.0c6e1409abf326bb",
+      "text": "friendship_pin",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.0fafcd03eb165094",
       "text": "Quit game",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.10b9c53540904e48",
+      "text": "inventory-loadouts=%d ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20024,6 +20374,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.70bf94210842ef8e",
+      "text": "%s PICK %s/%s/%s/%s VERB %s ACT %s FILTER %s SORT %s SHARE %s BACK",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.719387197bc9c9c0",
       "text": "PAD DOWN",
       "domain": "runtime",
@@ -20040,6 +20397,13 @@
     {
       "id": "runtime.input.737de0b0f1b9cc6c",
       "text": "Invalid control settings",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.7384e5c57b8c7dec",
+      "text": "bent_bat",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20262,6 +20626,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.b6958aab121d91a7",
+      "text": "raincoat",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.b6e084c59b2e6e41",
       "text": "B14",
       "domain": "runtime",
@@ -20334,6 +20705,13 @@
     {
       "id": "runtime.input.be9392c46fd418f4",
       "text": "controller action did not reach its semantic route",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.bfedfe115e9cb1ea",
+      "text": "inventory-keyboard=%d inventory-controller=%d ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20446,6 +20824,13 @@
     {
       "id": "runtime.input.cdc5bac9ba213f4f",
       "text": "default input settings could not be stored",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.ceee86976a1ecb7b",
+      "text": "courtesy_crown",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20990,6 +21375,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.1b8127cef8862642",
+      "text": "NO GOODS MATCH THIS FILTER",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.1d7eaecc4a49e933",
       "text": "%s // %s FAMILY // ZERO PP",
       "domain": "runtime",
@@ -21046,6 +21438,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.28f0e57d178a4e0a",
+      "text": "PERSONAL CALLBACKS // SLOT %d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.2967ef7863442c7b",
       "text": "%s / %s / %s",
       "domain": "runtime",
@@ -21069,6 +21468,13 @@
     {
       "id": "runtime.render.2d56ef83878982dc",
       "text": "%.4s x%d A%d E%d R%d D:%s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.2d8a8a85472f969e",
+      "text": "  %-12.12s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21223,6 +21629,13 @@
     {
       "id": "runtime.render.46eddefa26b9774d",
       "text": "  Progress is isolated; DELETE remains available.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.48831cf23f6c3384",
+      "text": "OPTIONAL FLAVOR ONLY // SAFE DEFAULTS // DONE ADVANCES",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21473,6 +21886,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.7338d561ec052a28",
+      "text": "OPTIONAL FLAVOR ONLY // SAFE DEFAULTS // DONE ADVANCES // BACK CANCELS EDIT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.747d52a6cc056a35",
       "text": " %c%d>%d",
       "domain": "runtime",
@@ -21601,6 +22021,13 @@
     {
       "id": "runtime.render.8b076bed512fbb90",
       "text": "ACTION < %s > // UP/DOWN SLOT // ENTER APPLY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.8bed2e30ef53e07f",
+      "text": "%c %s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21769,6 +22196,13 @@
     {
       "id": "runtime.render.afa17777bb552f1b",
       "text": "NOWHERE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.b0c5f6df21a444b9",
+      "text": "FILTER %s // SORT %s // %d SHOWN",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21944,6 +22378,13 @@
     {
       "id": "runtime.render.cdbd82c6a1757916",
       "text": "No field trait.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ce862fc3b3b71297",
+      "text": "ANSWERS RETURN IN LATER CONVERSATIONS // BACK CANCELS",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22187,6 +22628,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.00b71a489e4f3f43",
+      "text": "Personal answer accepted; one optional prompt remains.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.024b2a0e64159c5d",
       "text": "Slot deleted.",
       "domain": "runtime",
@@ -22196,6 +22644,13 @@
     {
       "id": "runtime.save_slots.04ac1eada725186a",
       "text": "That slot could not be renamed.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.073d47e6fc3d5fe3",
+      "text": "Stew",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22257,8 +22712,36 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.1c1ea2afa332f04b",
+      "text": "EDIT PROFILE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.1d2c73dc01f2359b",
+      "text": "Static",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.1e64f473bb7e8652",
       "text": "Slot 1 progress save failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.23fd2dacbd9749f0",
+      "text": "{SIGNAL}",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.257016f5feb8d3dc",
+      "text": "{COMFORT}",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22287,6 +22770,13 @@
     {
       "id": "runtime.save_slots.2b73456bb3c55236",
       "text": "controller-only Slot 1 creation failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.2cd492bda33a1a9e",
+      "text": "The personalized campaign could not be saved.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22334,15 +22824,15 @@
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.43930f607216cfae",
-      "text": "Nox",
+      "id": "runtime.save_slots.426fe7573577e964",
+      "text": "Letter added to the personal answer.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.4419acca33bb7208",
-      "text": "named v20 state did not round trip exactly",
+      "id": "runtime.save_slots.43930f607216cfae",
+      "text": "Nox",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22369,8 +22859,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.4903708e489b8a52",
+      "text": "Personalized campaign created and saved.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.4ae81572f06e1b88",
       "text": "Q",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.4af4b52a20543b44",
+      "text": "personal prompt replay counts are incomplete",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22516,13 +23020,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.6f2aea97e3ff82c6",
-      "text": "RENAME PARTY",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.save_slots.71d311ad53c73796",
       "text": "campaign.save",
       "domain": "runtime",
@@ -22593,8 +23090,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.878211a52dc6ce40",
+      "text": "Keep the safe default or enter at least one letter before DONE.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.87bace7581ba5baa",
       "text": "That name is already at its limit.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.8953a6ccd84d792d",
+      "text": "created personal answer did not reach runtime",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22642,8 +23153,8 @@
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.9f5712d19ca36d5b",
-      "text": "Party names updated without changing progress.",
+      "id": "runtime.save_slots.9687e50570fa9c4d",
+      "text": "Hush",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22670,8 +23181,15 @@
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.a7afad9c87e2947c",
-      "text": "The named campaign could not be saved.",
+      "id": "runtime.save_slots.a4c44b9f94304c60",
+      "text": "Bells",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.a6d20aa6a4c73f0d",
+      "text": "Rain",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22705,6 +23223,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.b21db2fd6e6a4484",
+      "text": "Pudding",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.b3d65d6c564fc2e4",
+      "text": "Optional personal prompts use safe defaults; DONE advances.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.b523dd1ed0b3c902",
       "text": "The active slot could not be loaded.",
       "domain": "runtime",
@@ -22719,8 +23251,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.b96735d51421822d",
+      "text": "That answer is already at its limit.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.b9bae658d9657985",
       "text": "Eve",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.ba639ad17cf632ab",
+      "text": "Personal prompts canceled; no slot data changed.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22733,8 +23279,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.bc25b098f5845ef3",
+      "text": "The personal answer is already empty.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.bc93115b9ef04d8e",
       "text": "That slot action is unavailable.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.c0db23fce130033e",
+      "text": "Potatoes",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22831,6 +23391,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.ddb5a48c35fcf534",
+      "text": "Party names and personal callbacks updated without changing progress.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.de5a6f78116eca62",
       "text": "V",
       "domain": "runtime",
@@ -22866,8 +23433,36 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.ea60c47977c82818",
+      "text": "personalized v21 state did not round trip exactly",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.ee127f46da9c6053",
+      "text": "Soup",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.ef9ee12da914a3b0",
       "text": "Mira",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.f002a026bb284e26",
+      "text": "personal answers did not reach four later callbacks",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.f37383b171b81bb6",
+      "text": "Letter erased from the personal answer.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22924,13 +23519,6 @@
     {
       "id": "runtime.save_slots.fed1a0585f331f52",
       "text": "Ivy",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.save_slots.ff132d619bb20621",
-      "text": "New campaign created and saved.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

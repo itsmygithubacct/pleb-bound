@@ -1,4 +1,5 @@
 #include "input.h"
+#include "content.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -123,16 +124,16 @@ void pleb_input_set_defaults(pleb_input_system *input)
     set_binding(input, PLEB_INPUT_DROP, '3', 'z', UINT16_C(3));
     set_binding(input, PLEB_INPUT_HELP, '4', 'h', UINT16_C(5));
     set_binding(input, PLEB_INPUT_ROLE, 'r', 'l', UINT16_C(4));
-    set_binding(input, PLEB_INPUT_CHECK, 'c', 'k', UINT16_C(3));
+    set_binding(input, PLEB_INPUT_CHECK, 'c', 'k', UINT16_C(6));
     set_binding(input, PLEB_INPUT_POWER, 'p', 'e', UINT16_C(5));
-    set_binding(input, PLEB_INPUT_STATUS, 'f', 'o', UINT16_C(4));
+    set_binding(input, PLEB_INPUT_STATUS, 'f', 'o', UINT16_C(9));
     set_binding(input, PLEB_INPUT_PSI, '2', 'p', UINT16_C(2));
     set_binding(input, PLEB_INPUT_ITEM, '3', 'i', UINT16_C(3));
     set_binding(input, PLEB_INPUT_TALK, '4', 't', UINT16_C(10));
     set_binding(input, PLEB_INPUT_GUARD, 'g', 'v', UINT16_C(5));
     set_binding(input, PLEB_INPUT_AUTO, 'x', 'z', UINT16_C(6));
     set_binding(input, PLEB_INPUT_MOVEMENT,
-                'm', KITTYKB_KEY_KP_0, UINT16_C(9));
+                'm', KITTYKB_KEY_KP_0, UINT16_C(3));
     set_binding(input, PLEB_INPUT_TRAVEL,
                 't', KITTYKB_KEY_HOME, UINT16_C(10));
     set_binding(input, PLEB_INPUT_ENCOUNTER,
@@ -231,6 +232,15 @@ bool pleb_input_action_is_active(pleb_input_action action,
                action == PLEB_INPUT_AUTO ||
                action == PLEB_INPUT_USE;
     case GAME_MODE_INVENTORY:
+        return action == PLEB_INPUT_CONFIRM ||
+               action == PLEB_INPUT_CANCEL ||
+               action == PLEB_INPUT_USE ||
+               action == PLEB_INPUT_GIVE ||
+               action == PLEB_INPUT_DROP ||
+               action == PLEB_INPUT_HELP ||
+               action == PLEB_INPUT_ROLE ||
+               action == PLEB_INPUT_CHECK ||
+               action == PLEB_INPUT_STATUS;
     case GAME_MODE_SERVICE:
         return action == PLEB_INPUT_CONFIRM ||
                action == PLEB_INPUT_CANCEL ||
@@ -1386,8 +1396,13 @@ void pleb_input_prompt(const pleb_input_system *input,
             confirm, psi, item, talk, role, guard,
             auto_battle,
             cancel);
-    } else if (mode == GAME_MODE_INVENTORY ||
-               mode == GAME_MODE_SERVICE) {
+    } else if (mode == GAME_MODE_INVENTORY) {
+        (void)snprintf(
+            prompt, prompt_size,
+            "%s PICK %s/%s/%s/%s VERB %s ACT %s FILTER %s SORT %s SHARE %s BACK",
+            move, use, give, drop, help, confirm,
+            check, status, role, cancel);
+    } else if (mode == GAME_MODE_SERVICE) {
         (void)snprintf(
             prompt, prompt_size,
             "%s CHOOSE %s/%s/%s/%s VERB %s ACT %s BACK",
@@ -2065,6 +2080,7 @@ static bool replay_remapping(
     const uint8_t malformed = UINT8_C(0);
     uint32_t old_check;
     uint16_t old_power;
+    uint16_t old_status;
     input->overlay_page = PLEB_INPUT_OVERLAY_BINDINGS;
     input->binding_cursor = PLEB_INPUT_CONFIRM;
     input->binding_column = 0;
@@ -2086,6 +2102,7 @@ static bool replay_remapping(
         KITTYKB_KEY_ENTER)
         result->remap_mask |= INPUT_REPLAY_REMAP_CONFLICT;
     old_power = input->bindings[PLEB_INPUT_POWER].controller;
+    old_status = input->bindings[PLEB_INPUT_STATUS].controller;
     input->binding_cursor = PLEB_INPUT_STATUS;
     input->binding_column = 2;
     input->capture = true;
@@ -2093,7 +2110,7 @@ static bool replay_remapping(
         input, old_power, true, GAME_MODE_WORLD, false);
     if (input->capture ||
         input->bindings[PLEB_INPUT_STATUS].controller != old_power ||
-        input->bindings[PLEB_INPUT_POWER].controller != UINT16_C(4))
+        input->bindings[PLEB_INPUT_POWER].controller != old_status)
         return false;
     pleb_input_controller_physical(
         input, old_power, false, GAME_MODE_WORLD, false);
@@ -2332,6 +2349,136 @@ static bool replay_timing_input(
     return true;
 }
 
+static bool replay_inventory_action(
+    pleb_input_system *input, game_state *game,
+    pleb_input_device device, pleb_input_action action,
+    game_event expected, int *steps)
+{
+    pleb_input_event event;
+    bool translated;
+    if (!input || !game || !steps) return false;
+    if (device == PLEB_INPUT_KEYBOARD)
+        translated = keyboard_translate_action(
+            input, action, game->mode, false, &event);
+    else
+        translated = controller_translate_action(
+            input, action, game->mode, false, &event);
+    if (!translated ||
+        !route_expected(input, &event, PLEB_INPUT_ROUTE_GAME) ||
+        pleb_input_apply_game_action(game, event.action) != expected)
+        return false;
+    (*steps)++;
+    return true;
+}
+
+static bool replay_inventory_loadout_device(
+    pleb_input_system *input, pleb_input_device device,
+    pleb_input_replay_report *result)
+{
+    game_state game;
+    int loadout[PLEB_EQUIPMENT_SLOT_COUNT] = {
+        pleb_item_index("bent_bat"),
+        pleb_item_index("raincoat"),
+        pleb_item_index("courtesy_crown"),
+        pleb_item_index("friendship_pin")
+    };
+    int *steps;
+    int member;
+    int slot;
+    if (!input || !result ||
+        loadout[PLEB_EQUIPMENT_WEAPON] < 0 ||
+        loadout[PLEB_EQUIPMENT_BODY] < 0 ||
+        loadout[PLEB_EQUIPMENT_HEAD] < 0 ||
+        loadout[PLEB_EQUIPMENT_CHARM] < 0)
+        return false;
+    steps = device == PLEB_INPUT_KEYBOARD ?
+            &result->inventory_keyboard_steps :
+            &result->inventory_controller_steps;
+    game_init(&game);
+    if (!game_party_join(&game, PLEB_ROLE_INVENTOR))
+        return false;
+    (void)memset(
+        game.personal_inventory, 0,
+        sizeof game.personal_inventory);
+    (void)memset(
+        game.group_inventory, 0,
+        sizeof game.group_inventory);
+    (void)memset(game.item_age, 0, sizeof game.item_age);
+    (void)memset(
+        game.repair_progress, 0,
+        sizeof game.repair_progress);
+    for (slot = 0; slot < PLEB_EQUIPMENT_SLOT_COUNT; ++slot)
+        game.personal_inventory[PLEB_ROLE_KID][loadout[slot]] =
+            PLEB_PARTY_COUNT;
+    game.selected_item = loadout[PLEB_EQUIPMENT_WEAPON];
+    if (!replay_inventory_action(
+            input, &game, device, PLEB_INPUT_INVENTORY,
+            GAME_EVENT_CONFIRM, steps) ||
+        !replay_inventory_action(
+            input, &game, device, PLEB_INPUT_CHECK,
+            GAME_EVENT_CONFIRM, steps) ||
+        !replay_inventory_action(
+            input, &game, device, PLEB_INPUT_CHECK,
+            GAME_EVENT_CONFIRM, steps) ||
+        game.inventory_filter !=
+            PLEB_INVENTORY_FILTER_EQUIPMENT ||
+        !replay_inventory_action(
+            input, &game, device, PLEB_INPUT_STATUS,
+            GAME_EVENT_CONFIRM, steps) ||
+        game.inventory_sort != PLEB_INVENTORY_SORT_NAME)
+        return false;
+    for (slot = 0; slot < PLEB_EQUIPMENT_SLOT_COUNT; ++slot) {
+        if (!replay_inventory_action(
+                input, &game, device, PLEB_INPUT_ROLE,
+                GAME_EVENT_ITEM, steps))
+            return false;
+        if (slot + 1 < PLEB_EQUIPMENT_SLOT_COUNT &&
+            !replay_inventory_action(
+                input, &game, device, PLEB_INPUT_DOWN,
+                GAME_EVENT_CONFIRM, steps))
+            return false;
+    }
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+        for (slot = 0; slot < PLEB_EQUIPMENT_SLOT_COUNT; ++slot)
+            if (game.personal_inventory[member][loadout[slot]] != 1)
+                return false;
+    if (!replay_inventory_action(
+            input, &game, device, PLEB_INPUT_USE,
+            GAME_EVENT_CONFIRM, steps))
+        return false;
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member) {
+        for (slot = 0; slot < PLEB_EQUIPMENT_SLOT_COUNT; ++slot)
+            if (!replay_inventory_action(
+                    input, &game, device, PLEB_INPUT_CONFIRM,
+                    GAME_EVENT_EQUIP, steps))
+                return false;
+        if (game.party[member].weapon !=
+                loadout[PLEB_EQUIPMENT_WEAPON] ||
+            game.party[member].body !=
+                loadout[PLEB_EQUIPMENT_BODY] ||
+            game.party[member].head !=
+                loadout[PLEB_EQUIPMENT_HEAD] ||
+            game.party[member].charm !=
+                loadout[PLEB_EQUIPMENT_CHARM])
+            return false;
+        if (member + 1 < PLEB_PARTY_COUNT &&
+            !replay_inventory_action(
+                input, &game, device, PLEB_INPUT_RIGHT,
+                GAME_EVENT_CONFIRM, steps))
+            return false;
+    }
+    if (!game_validate(&game, NULL, 0u)) return false;
+    result->inventory_loadouts++;
+    result->hash = input_replay_hash_step(
+        result->hash,
+        (uint32_t)device << 28 |
+        (uint32_t)game.party[PLEB_ROLE_KID].weapon << 20 |
+        (uint32_t)game.party[PLEB_ROLE_PAL].body << 12 |
+        (uint32_t)game.party[PLEB_ROLE_ODDBALL].head << 4 |
+        (uint32_t)game.party[PLEB_ROLE_INVENTOR].charm);
+    return true;
+}
+
 bool pleb_input_replay_test(const char *base_directory,
                             pleb_input_replay_report *report,
                             char *error, size_t error_size)
@@ -2462,7 +2609,11 @@ bool pleb_input_replay_test(const char *base_directory,
         !replay_hotplug(&input, &result) ||
         !replay_remapping(
             &input, base_directory, &result) ||
-        !replay_timing_input(&input, &result)) {
+        !replay_timing_input(&input, &result) ||
+        !replay_inventory_loadout_device(
+            &input, PLEB_INPUT_KEYBOARD, &result) ||
+        !replay_inventory_loadout_device(
+            &input, PLEB_INPUT_CONTROLLER, &result)) {
         pleb_input_close(&input);
         return input_replay_fail(
             error, error_size,
@@ -2490,6 +2641,14 @@ bool pleb_input_replay_test(const char *base_directory,
         result.hash, (uint32_t)result.routed_actions);
     result.hash = input_replay_hash_step(
         result.hash, (uint32_t)result.timing_samples);
+    result.hash = input_replay_hash_step(
+        result.hash,
+        (uint32_t)result.inventory_keyboard_steps);
+    result.hash = input_replay_hash_step(
+        result.hash,
+        (uint32_t)result.inventory_controller_steps);
+    result.hash = input_replay_hash_step(
+        result.hash, (uint32_t)result.inventory_loadouts);
     pleb_input_close(&input);
     if (result.action_mask != UINT32_C(0x3fffffff) ||
         result.device_mask != UINT32_C(3) ||
@@ -2505,6 +2664,9 @@ bool pleb_input_replay_test(const char *base_directory,
         result.prompt_samples != 5 ||
         result.persistence_roundtrips != 1 ||
         result.timing_samples != 12 ||
+        result.inventory_keyboard_steps != 31 ||
+        result.inventory_controller_steps != 31 ||
+        result.inventory_loadouts != 2 ||
         result.hash != PLEB_INPUT_EXPECTED_REPLAY_CRC) {
         if (error && error_size)
             (void)snprintf(
@@ -2513,6 +2675,8 @@ bool pleb_input_replay_test(const char *base_directory,
                 "contexts=%08x repeat=%08x prompts=%08x hotplug=%08x "
                 "remap=%08x timing=%08x translations=%d routes=%d "
                 "repeats=%d prompts=%d persistence=%d timing-samples=%d "
+                "inventory-keyboard=%d inventory-controller=%d "
+                "inventory-loadouts=%d "
                 "hash=%08x",
                 result.action_mask, result.device_mask,
                 result.context_mask, result.repeat_mask,
@@ -2522,7 +2686,10 @@ bool pleb_input_replay_test(const char *base_directory,
                 result.routed_actions, result.repeat_events,
                 result.prompt_samples,
                 result.persistence_roundtrips,
-                result.timing_samples, result.hash);
+                result.timing_samples,
+                result.inventory_keyboard_steps,
+                result.inventory_controller_steps,
+                result.inventory_loadouts, result.hash);
         return false;
     }
     if (report) *report = result;

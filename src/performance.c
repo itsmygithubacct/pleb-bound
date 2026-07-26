@@ -630,6 +630,15 @@ static bool performance_interface_matrix(performance_context *context)
             context, &saves, &game, &context->graphics,
             &context->input))
         return false;
+    saves.screen = PLEB_SAVE_SCREEN_PERSONAL;
+    saves.personal_prompt = 1;
+    saves.keyboard_cursor = 19;
+    (void)game_set_personal_value(&game, 0, "Pudding");
+    (void)game_set_personal_value(&game, 1, "Hush");
+    if (!performance_render_save(
+            context, &saves, &game, &context->graphics,
+            &context->input))
+        return false;
     saves.screen = PLEB_SAVE_SCREEN_DELETE_CONFIRM;
     if (!performance_render_save(
             context, &saves, &game, &context->graphics,
@@ -828,7 +837,7 @@ static bool performance_finalize(performance_context *context,
     expected_frames =
         9u + PLEB_AREA_COUNT +
         PLEB_BATTLE_VISUAL_COUNT * 4u +
-        15u + (size_t)GAME_CINEMATIC_COUNT + 8u + 3u;
+        16u + (size_t)GAME_CINEMATIC_COUNT + 8u + 3u;
     expected_world_frames = PLEB_AREA_COUNT + 16u;
     expected_battle_frames = PLEB_BATTLE_VISUAL_COUNT * 4u + 5u;
     expected_cinematic_frames = (size_t)GAME_CINEMATIC_COUNT + 1u;
@@ -842,7 +851,7 @@ static bool performance_finalize(performance_context *context,
         (size_t)context->report->frames != expected_frames ||
         (size_t)context->report->world_frames != expected_world_frames ||
         (size_t)context->report->battle_frames != expected_battle_frames ||
-        context->report->interface_frames != 15 ||
+        context->report->interface_frames != 16 ||
         (size_t)context->report->cinematic_frames !=
             expected_cinematic_frames ||
         context->report->effect_frames != 8 ||

@@ -129,7 +129,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-environment test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -148,6 +148,12 @@ test-localization: $(BIN) | build
 		--output $(LOCALIZATION_HEADER)
 	$(PYTHON) -m unittest -v tests/test_localization.py
 	./$(BIN) --localization-replay-test
+
+test-environment: $(BIN) | build
+	$(RM) -r build/environment-test
+	mkdir -p build/environment-test
+	./$(BIN) --environment-replay-test \
+		"$(abspath build/environment-test)"
 
 $(RENDER_NOALLOC_BIN): tests/test_render_noalloc.c $(RENDER_NOALLOC_OBJ) \
 		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \

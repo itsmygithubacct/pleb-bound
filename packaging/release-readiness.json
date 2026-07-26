@@ -41,8 +41,8 @@
         ],
         "required_output": [
           "pleb-bound 0.3.0",
-          "content=01f910b6",
-          "save=20"
+          "content=b41c89b0",
+          "save=21"
         ]
       },
       {
@@ -51,7 +51,7 @@
         ],
         "required_output": [
           "PASS selftest",
-          "hash=11b2ed08"
+          "hash=44f6d1fe"
         ]
       },
       {
@@ -71,7 +71,7 @@
         "required_output": [
           "PASS localization-replay",
           "clipped=0",
-          "hash=873c5e8e"
+          "hash=c4629f3a"
         ]
       },
       {
@@ -82,7 +82,7 @@
           "PASS render-performance",
           "allocations=0",
           "timing=structural",
-          "hash=30689392"
+          "hash=c86fe9bc"
         ]
       },
       {
@@ -95,7 +95,7 @@
           "checks=0000007f",
           "updates=36000",
           "seconds=1200",
-          "hash=daf798b0"
+          "hash=cc908f16"
         ]
       }
     ]
