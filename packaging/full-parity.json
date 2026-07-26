@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "contract": "pleb-bound-full-parity-v1",
-  "implementation_phase": 6,
+  "implementation_phase": 7,
   "status_policy": {
     "DONE": "Acceptance evidence is implemented and checked.",
     "PARTIAL": "Some required behavior has checked evidence, but the row is not complete.",
