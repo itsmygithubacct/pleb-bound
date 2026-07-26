@@ -47,6 +47,8 @@
 #define PLEB_BATTLE_LOG_BYTES 72
 #define PLEB_ENEMY_ATTACK_TICKS 14
 #define PLEB_ROLLING_HP_TICKS_PER_POINT UINT32_C(2)
+#define PLEB_TIMING_OFFSET_MIN (-12)
+#define PLEB_TIMING_OFFSET_MAX 12
 
 #define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x11b2ed08)
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x475c9f33)
@@ -67,8 +69,8 @@
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0xb630aad8)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0x9ace1b4e)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x1c02c9e5)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x4bd35464)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xf6b86fc2)
 #define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0x30689392)
 
 typedef enum game_mode {
@@ -592,6 +594,7 @@ typedef struct game_state {
     bool reduced_motion;
     bool high_contrast;
     bool timing_assist;
+    int timing_offset_ticks;
     bool campaign_complete;
     bool quit;
     char message[128];
@@ -612,12 +615,14 @@ typedef struct pleb_battle_replay_report {
     uint32_t formula_mask;
     uint32_t resistance_mask;
     uint32_t interaction_mask;
+    uint32_t usability_mask;
     uint32_t hash;
     int actions;
     int rounds;
     int order_samples;
     int auto_actions;
     int auto_interrupts;
+    int usability_questions;
 } pleb_battle_replay_report;
 
 typedef struct pleb_rolling_hp_replay_report {
@@ -1102,6 +1107,7 @@ pleb_vital_state game_member_vital_state(const game_state *game,
 pleb_rolling_hp_phase game_rolling_hp_phase(const game_state *game);
 bool game_rolling_hp_phase_advances(pleb_rolling_hp_phase phase);
 int game_escape_chance(const game_state *game);
+int game_timing_phase(const game_state *game, int period);
 int game_timing_grade(const game_state *game);
 int game_standard_bash_damage(const game_state *game, int party_index,
                               int enemy_index, int timing_grade);

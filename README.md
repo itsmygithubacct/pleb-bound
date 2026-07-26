@@ -207,6 +207,13 @@ schema or scripting runtime.
   Bosses use authored Mood/sleep immunities rather than a blanket social lock:
   the Moon principal rejects Mood PSI but can still be reached through Talk or
   a member's non-PSI role technique.
+- Center, Bounce, and Double timing patterns are optional bonuses. Timing
+  assist widens both scoring bands, and a persisted `-12` through `+12`
+  fixed-update calibration shifts grading and the visible marker together.
+  Missing a window still performs a positive-damage ordinary Bash and advances
+  the turn. The newest three battle lines explain damage, resistance,
+  immunity, defenses, rolling danger, status, Mood thresholds, surrender, and
+  rewards; a ten-question runtime audit locks those causes at mask `000003ff`.
 - Twenty optional character and neighborhood stories span all twelve regions.
   First completion sets one bounded object flag, raises the focal member's Bond,
   and does not advance chapter, milestone, or campaign-variable state. A revisit
@@ -260,16 +267,17 @@ and postgame reminiscence states. Original code-native pixel shapes and a
 neutral cinematic panel remain deterministic per-asset fallbacks if an
 installed image is missing or invalid. The system menu's Accessibility page
 provides text and battle speed, rolling-HP rate or command-phase pause, timing
-assist, three UI scales, detailed or symbol-only encounter cues, reduced
-motion, three flash/shake levels, high contrast, and separate master, music,
-and effects levels. F2 toggles reduced motion, F3 toggles high contrast, and
-F4 widens timing windows without opening the page. Changes apply immediately
-and are shared by all campaign slots through a separate atomic settings store.
+assist, signed early/late timing calibration, three UI scales, detailed or
+symbol-only encounter cues, reduced motion, three flash/shake levels, high
+contrast, and separate master, music, and effects levels. F2 toggles reduced
+motion, F3 toggles high contrast, and F4 widens timing windows without opening
+the page. Changes apply immediately and are shared by all campaign slots
+through a separate atomic settings store.
 
 `content/locales/en-US.json` is the checked localization contract. It assigns
-stable IDs and bounded layout metadata to 3,224 strings—482 authored content
+stable IDs and bounded layout metadata to 3,271 strings—482 authored content
 labels and descriptions, 600 dialogue lines, 26 cinematic accessibility
-strings, and 2,116 runtime strings—plus three typed format records for text,
+strings, and 2,163 runtime strings—plus three typed format records for text,
 integer variables, and one/other plurals. The build validates the catalog
 against the campaign, cinematic index, and runtime text, then generates the C
 table under `build/`; missing, stale, reordered, unsupported-glyph, malformed
@@ -282,7 +290,7 @@ descriptions, status traits, cinematics, service counters, save summaries, and
 system tables use localization-aware wrapping. A release-blocking replay
 checks every catalog entry and renders all game modes, frontend states, and
 system overlays at three framebuffer sizes and all three UI scales: 162
-frames, 2,952 audited text draws, and zero canvas clips at hash `12618895`.
+frames, 2,952 audited text draws, and zero canvas clips at hash `873c5e8e`.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -392,7 +400,7 @@ every four updates, while commands remain one press per action.
   on the Controls page.
 - System: F1 or Start opens Resume, save, load, Controls, Accessibility,
   restore-control-defaults, and quit actions. The Accessibility page exposes
-  all twelve settings plus its own restore-defaults action; arrows select and
+  all thirteen settings plus its own restore-defaults action; arrows select and
   change values immediately. F2–F5 and F9 remain direct keyboard shortcuts.
   Escape withdraws from a menu; from the world it saves and opens the campaign
   selector. Q saves the active slot and quits. Authored phones also save the
@@ -434,12 +442,14 @@ a dedicated input replay covering all 30 semantic actions on keyboard and
 controller, twelve frontend/gameplay/overlay contexts, delayed directional
 repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
 conflict-safe keyboard/controller remapping, and one exact settings round trip
-plus malformed-settings recovery at golden hash `09feeb41`,
-a dedicated accessibility replay covering all twelve settings, four text
+plus malformed-settings recovery, with a twelve-vector keyboard/controller,
+latency, assist, and missed-window matrix at golden hash `b851de74`,
+a dedicated accessibility replay covering all thirteen settings, four text
 speeds and confirm-to-reveal, three battle speeds, four rolling-HP policies,
-three UI scales, three flash/shake levels, two color-independent encounter-cue
-styles, three audio buses, legacy import, exact persistence, malformed-store
-recovery, and atomic rewrite at golden hash `a80107ce`,
+seven signed timing offsets, three UI scales, three flash/shake levels, two
+color-independent encounter-cue styles, three audio buses, campaign-flag
+import, version-1 profile migration, exact persistence, malformed-store
+recovery, and atomic rewrite at golden hash `3526d564`,
 a dedicated audio replay covering all seven controller states, eight scenes,
 four environment ambiences, five buses, state/music/ambience transitions,
 loop continuity, one-shot ducking, fade-down and release behavior, and all
@@ -593,12 +603,14 @@ invalid. Changing controls never rewrites campaign progress.
 
 Accessibility preferences use a separate validated
 `accessibility-settings.save` store shared by all campaign slots. Its
-version-1 payload is fixed at 44 bytes: a 12-byte header, twelve one-byte
-values, and 20 required-zero reserved bytes. Missing settings begin with safe
-defaults and import reduced motion, high contrast, and timing assist from the
-first valid campaign opened; an invalid store is replaced with defaults.
-Every adjustment is written atomically, and changing access preferences never
-rewrites campaign progress.
+version-2 payload is fixed at 44 bytes: a 12-byte header, thirteen one-byte
+values, and 19 required-zero reserved bytes. The thirteenth value stores the
+signed timing offset in biased form. Version-1 profiles migrate atomically
+with a zero offset. Missing settings begin with safe defaults and import
+reduced motion, high contrast, and timing assist from the first valid campaign
+opened; an invalid store is replaced with defaults. Every adjustment is
+written atomically, and changing access preferences never rewrites campaign
+progress.
 
 Campaign saves use a fixed 2048-byte version-20 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,

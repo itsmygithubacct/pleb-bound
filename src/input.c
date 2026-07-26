@@ -1637,6 +1637,16 @@ void pleb_input_poll_controller(pleb_input_system *input,
 #define INPUT_REPLAY_REMAP_RECOVERY UINT32_C(0x20)
 #define INPUT_REPLAY_REMAP_ALL UINT32_C(0x3f)
 
+#define INPUT_REPLAY_TIMING_KEYBOARD UINT32_C(0x01)
+#define INPUT_REPLAY_TIMING_CONTROLLER UINT32_C(0x02)
+#define INPUT_REPLAY_TIMING_LATE UINT32_C(0x04)
+#define INPUT_REPLAY_TIMING_EARLY UINT32_C(0x08)
+#define INPUT_REPLAY_TIMING_ASSIST UINT32_C(0x10)
+#define INPUT_REPLAY_TIMING_MISSED UINT32_C(0x20)
+#define INPUT_REPLAY_TIMING_PATTERNS UINT32_C(0x40)
+#define INPUT_REPLAY_TIMING_WRAP UINT32_C(0x80)
+#define INPUT_REPLAY_TIMING_ALL UINT32_C(0xff)
+
 static bool input_replay_fail(char *error, size_t error_size,
                               const char *text)
 {
@@ -2185,6 +2195,143 @@ static bool replay_hotplug(pleb_input_system *input,
     return true;
 }
 
+static bool replay_timing_input(
+    pleb_input_system *input, pleb_input_replay_report *result)
+{
+    game_state base;
+    game_state keyboard_game;
+    game_state controller_game;
+    game_state sample;
+    game_state missed;
+    pleb_input_event keyboard;
+    pleb_input_event controller;
+    game_event keyboard_result;
+    game_event controller_result;
+    game_event missed_result;
+    int target;
+    int phase_low;
+    int phase_high;
+
+    game_init(&base);
+    if (game_begin_group(&base, 0, -1) != GAME_EVENT_ENCOUNTER)
+        return false;
+    base.transition_ticks = 0;
+    base.timing_pattern = PLEB_TIMING_CENTER;
+    base.tick = UINT32_C(38);
+    base.timing_offset_ticks = -8;
+    target = base.target_enemy;
+    if (target < 0 || target >= base.enemy_count) return false;
+    base.enemies[target].max_hp = 500;
+    base.enemies[target].hp = 500;
+    if (game_timing_grade(&base) != 2) return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_LATE;
+    result->timing_samples++;
+
+    keyboard_game = base;
+    controller_game = base;
+    if (!keyboard_translate_action(
+            input, PLEB_INPUT_CONFIRM, GAME_MODE_ENCOUNTER,
+            false, &keyboard))
+        return false;
+    keyboard_result = pleb_input_apply_game_action(
+        &keyboard_game, keyboard.action);
+    if (keyboard_result == GAME_EVENT_NONE ||
+        keyboard_result == GAME_EVENT_ERROR ||
+        keyboard_game.timing_grade != 2)
+        return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_KEYBOARD;
+    result->timing_samples++;
+
+    if (!controller_translate_action(
+            input, PLEB_INPUT_CONFIRM, GAME_MODE_ENCOUNTER,
+            false, &controller))
+        return false;
+    controller_result = pleb_input_apply_game_action(
+        &controller_game, controller.action);
+    if (controller_result != keyboard_result ||
+        controller_game.timing_grade != 2 ||
+        controller_game.enemies[target].hp !=
+            keyboard_game.enemies[target].hp ||
+        controller_game.rng != keyboard_game.rng)
+        return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_CONTROLLER;
+    result->timing_samples++;
+
+    game_init(&sample);
+    sample.timing_pattern = PLEB_TIMING_CENTER;
+    sample.tick = UINT32_C(22);
+    sample.timing_offset_ticks = 8;
+    if (game_timing_grade(&sample) != 2) return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_EARLY;
+    result->timing_samples++;
+
+    sample.tick = UINT32_C(35);
+    sample.timing_offset_ticks = 0;
+    sample.timing_assist = false;
+    if (game_timing_grade(&sample) != 1) return false;
+    result->timing_samples++;
+    sample.timing_assist = true;
+    if (game_timing_grade(&sample) != 2) return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_ASSIST;
+    result->timing_samples++;
+
+    missed = base;
+    missed.tick = 0u;
+    missed.timing_offset_ticks = 0;
+    missed.timing_assist = false;
+    missed_result = pleb_input_apply_game_action(
+        &missed, PLEB_INPUT_CONFIRM);
+    if (missed_result == GAME_EVENT_NONE ||
+        missed_result == GAME_EVENT_ERROR ||
+        missed.timing_grade != 0 ||
+        missed.standard_attack_ticks <= 0 ||
+        game_standard_bash_damage(
+            &missed, missed.standard_attack_actor,
+            missed.standard_attack_target, 0) <= 0)
+        return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_MISSED;
+    result->timing_samples++;
+
+    sample.timing_assist = false;
+    sample.timing_offset_ticks = 0;
+    sample.timing_pattern = PLEB_TIMING_CENTER;
+    sample.tick = UINT32_C(30);
+    if (game_timing_grade(&sample) != 2) return false;
+    result->timing_samples++;
+    sample.timing_pattern = PLEB_TIMING_BOUNCE;
+    sample.tick = UINT32_C(12);
+    if (game_timing_grade(&sample) != 2) return false;
+    result->timing_samples++;
+    sample.timing_pattern = PLEB_TIMING_DOUBLE;
+    sample.tick = UINT32_C(54);
+    if (game_timing_grade(&sample) != 2) return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_PATTERNS;
+    result->timing_samples++;
+
+    sample.timing_offset_ticks = -8;
+    sample.tick = UINT32_C(3);
+    phase_low = game_timing_phase(&sample, 60);
+    sample.timing_offset_ticks = 8;
+    sample.tick = UINT32_C(58);
+    phase_high = game_timing_phase(&sample, 60);
+    if (phase_low != 55 || phase_high != 6) return false;
+    result->timing_mask |= INPUT_REPLAY_TIMING_WRAP;
+    result->timing_samples += 2;
+
+    result->hash = input_replay_hash_step(
+        result->hash,
+        (uint32_t)keyboard_result |
+        (uint32_t)controller_result << 8 |
+        (uint32_t)missed_result << 16);
+    result->hash = input_replay_hash_step(
+        result->hash,
+        (uint32_t)keyboard_game.enemies[target].hp);
+    result->hash = input_replay_hash_step(
+        result->hash,
+        (uint32_t)phase_low | (uint32_t)phase_high << 8);
+    return true;
+}
+
 bool pleb_input_replay_test(const char *base_directory,
                             pleb_input_replay_report *report,
                             char *error, size_t error_size)
@@ -2314,7 +2461,8 @@ bool pleb_input_replay_test(const char *base_directory,
         !replay_prompts(&input, &result) ||
         !replay_hotplug(&input, &result) ||
         !replay_remapping(
-            &input, base_directory, &result)) {
+            &input, base_directory, &result) ||
+        !replay_timing_input(&input, &result)) {
         pleb_input_close(&input);
         return input_replay_fail(
             error, error_size,
@@ -2335,9 +2483,13 @@ bool pleb_input_replay_test(const char *base_directory,
     result.hash = input_replay_hash_step(
         result.hash, result.remap_mask);
     result.hash = input_replay_hash_step(
+        result.hash, result.timing_mask);
+    result.hash = input_replay_hash_step(
         result.hash, (uint32_t)result.translations);
     result.hash = input_replay_hash_step(
         result.hash, (uint32_t)result.routed_actions);
+    result.hash = input_replay_hash_step(
+        result.hash, (uint32_t)result.timing_samples);
     pleb_input_close(&input);
     if (result.action_mask != UINT32_C(0x3fffffff) ||
         result.device_mask != UINT32_C(3) ||
@@ -2346,26 +2498,31 @@ bool pleb_input_replay_test(const char *base_directory,
         result.prompt_mask != INPUT_REPLAY_PROMPT_ALL ||
         result.hotplug_mask != INPUT_REPLAY_HOTPLUG_ALL ||
         result.remap_mask != INPUT_REPLAY_REMAP_ALL ||
+        result.timing_mask != INPUT_REPLAY_TIMING_ALL ||
         result.routed_actions !=
             (int)PLEB_INPUT_ACTION_COUNT * 2 ||
         result.repeat_events != 2 ||
         result.prompt_samples != 5 ||
         result.persistence_roundtrips != 1 ||
+        result.timing_samples != 12 ||
         result.hash != PLEB_INPUT_EXPECTED_REPLAY_CRC) {
         if (error && error_size)
             (void)snprintf(
                 error, error_size,
                 "input replay mismatch actions=%08x devices=%08x "
                 "contexts=%08x repeat=%08x prompts=%08x hotplug=%08x "
-                "remap=%08x translations=%d routes=%d repeats=%d "
-                "prompts=%d persistence=%d hash=%08x",
+                "remap=%08x timing=%08x translations=%d routes=%d "
+                "repeats=%d prompts=%d persistence=%d timing-samples=%d "
+                "hash=%08x",
                 result.action_mask, result.device_mask,
                 result.context_mask, result.repeat_mask,
                 result.prompt_mask, result.hotplug_mask,
-                result.remap_mask, result.translations,
+                result.remap_mask, result.timing_mask,
+                result.translations,
                 result.routed_actions, result.repeat_events,
                 result.prompt_samples,
-                result.persistence_roundtrips, result.hash);
+                result.persistence_roundtrips,
+                result.timing_samples, result.hash);
         return false;
     }
     if (report) *report = result;

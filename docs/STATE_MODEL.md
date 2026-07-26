@@ -106,20 +106,25 @@ altering any campaign slot.
 The release-blocking input replay walks all 30 actions on both devices and all
 twelve contexts. It records action mask `3fffffff`, device mask `00000003`,
 context mask `00000fff`, repeat and prompt masks `0000003f`, hot-plug mask
-`0000001f`, remap/recovery mask `0000003f`, 54 direct translations, 60 routed
-actions, two synthetic repeats, five prompt samples, one exact settings round
-trip, one malformed-settings recovery, and golden hash `09feeb41`.
+`0000001f`, remap/recovery mask `0000003f`, and timing mask `000000ff`.
+Alongside 54 direct translations, 60 routed actions, two synthetic repeats,
+five prompt samples, one exact settings round trip, and one malformed-settings
+recovery, twelve timing samples cover keyboard/controller activation, early
+and late calibration, assist widening, an ordinary missed-window action, all
+three patterns, and signed wraparound. Its golden hash is `b851de74`.
 
 ## Global accessibility policy
 
 Accessibility preferences live outside campaign progress in the atomic
-`accessibility-settings.save` store and apply to all three slots. Version 1 is
+`accessibility-settings.save` store and apply to all three slots. Version 2 is
 a fixed 44-byte little-endian payload. Bytes 0–3 are `PBAC`; bytes 4–7 are
-version 1; bytes 8–11 declare twelve options. Bytes 12–23 store, in order,
+version 2; bytes 8–11 declare thirteen options. Bytes 12–23 store, in order,
 text speed, battle speed, rolling-HP policy, UI scale, flash reduction,
 encounter-cue style, reduced motion, high contrast, timing assist, master
-volume, music volume, and effects volume. Bytes 24–43 are reserved and must be
-zero.
+volume, music volume, and effects volume. Byte 24 stores the signed timing
+offset `[-12, 12]` biased by 12; bytes 25–43 are reserved and must be zero.
+The decoder accepts the former version-1/twelve-option layout, supplies a zero
+offset, and atomically rewrites it as version 2.
 
 Every enum, Boolean, volume range, header field, payload length, and reserved
 byte is validated before a profile is accepted. Missing settings start with
@@ -140,6 +145,11 @@ The runtime applies the options at their distinct boundaries:
 - Relaxed, Normal, and Fast battle timing advance presentation timers at
   half, normal, or double rate and schedule Auto decisions every 24, 12, or 6
   fixed updates.
+- Timing offset cycles through `-12`, `-8`, `-4`, `0`, `+4`, `+8`, and `+12`
+  fixed updates. Grading and the rendered marker both use
+  `floor_mod(tick + offset, period)`, so calibration changes behavior and its
+  feedback together. Timing assist widens perfect/good distances from `3/10`
+  to `6/15` updates.
 - Slow, Normal, and Fast rolling HP move one point every four, two, or one
   fixed updates. Command Pause uses the Normal rate outside command selection
   and freezes only the otherwise-uncovered command phase.
@@ -156,13 +166,14 @@ The runtime applies the options at their distinct boundaries:
 - Master, Music, and Effects range independently from 0 through 10. Effects
   controls the sound-effect, UI, and ambience buses together.
 
-The release-blocking accessibility replay adjusts all twelve options and
-records settings mask `00000fff`, text mask `0000001f`, battle mask
+The release-blocking accessibility replay adjusts all thirteen options and
+records settings mask `00001fff`, text mask `0000001f`, battle mask
 `00000007`, rolling mask `0000001f`, visual mask `000000ff`, audio mask
-`0000000f`, and persistence mask `0000000f`. It covers twelve adjustments,
+`0000000f`, and persistence mask `0000001f`. It covers thirteen adjustments,
 five reveal samples, eight timer samples, three scale samples, six audio
-samples, two exact round trips, legacy import, malformed recovery, and atomic
-rewrite at golden hash `a80107ce`.
+samples, three persistence round trips, campaign-flag import, version-1
+profile migration, malformed recovery, and atomic rewrite at golden hash
+`3526d564`.
 
 ## Audio state and asset policy
 
@@ -808,6 +819,15 @@ Speed, Accuracy, Evasion, Resistance, critical chance, and lethal hold chance;
 all four equipment slots; role command and practice state; field trait; and
 Front/Back row for the selected member.
 
+Timing input is an optional modifier rather than a progression gate. Center
+uses a 60-update cycle with its target at 30, Bounce folds a 48-update cycle
+onto a target at 12, and Double uses a 72-update cycle with targets at 18 and
+54. Standard perfect/good distances are 3/10 updates; assist widens them to
+6/15. The global signed calibration offset is applied before both grading and
+marker rendering. Grade zero remains a legal ordinary Bash with positive base
+damage and advances the actor token normally. The input replay's twelve-vector
+device/latency matrix locks those rules at mask `000000ff`.
+
 A basic Bash first calculates its base damage as Offense plus equipment
 attack and four per timing grade, minus enemy Defense. Inspired adds four. It
 clamps at one and then applies the Back-row three-quarter multiplier rounded
@@ -879,6 +899,13 @@ absorption, reflection, counters, and dispel. The log itself is presentation
 history rather than canonical game state, so loading an in-progress battle
 reconstructs a single deterministic resume entry.
 
+The battle replay also treats the visible log as a ten-question usability
+contract. Separate runtime vectors answer damage/accuracy, resistance,
+authored immunity, shield/counter, pending rolling-HP danger, status
+application, Mood before/after and threshold, surrender cause, XP/cash/Bond
+rewards, and newest-first history. The questionnaire mask is `000003ff`, all
+ten answers are required, and the complete battle replay hash is `bb412770`.
+
 Offensive PSI also uses authored reliability. Its technique bonus is one third
 Intellect, one quarter Luck, half Bond, equipped Accuracy, four per timing
 grade, and five while Inspired, with each division rounded down. Damage chance is
@@ -947,21 +974,21 @@ fallback.
 The render suite captures all 24 profiles in addition to every authored area,
 menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
-flash-off, symbol-cue encounter. Its 91-state suite hash is `1c02c9e5`; the
-representative encounter frame hash is `cedf300e`.
+flash-off, symbol-cue encounter. Its 91-state suite hash is `f6b86fc2`; the
+representative encounter frame hash is `4bd35464`.
 
 ## Localization and text-layout policy
 
-`content/locales/en-US.json` owns the stable English text catalog. Its 3,227
-records comprise three format templates and 3,224 strings across the content,
+`content/locales/en-US.json` owns the stable English text catalog. Its 3,274
+records comprise three format templates and 3,271 strings across the content,
 dialogue, cinematic-accessibility, and runtime domains. The deterministic
 compiler derives the expected records from `content/campaign.json`, the
 cinematic index, and the runtime text-bearing modules. It rejects a missing,
 stale, duplicate, reordered, or malformed ID; changed source text or layout
 metadata; non-ASCII glyphs; undeclared or wrongly typed placeholders; malformed
 one/other plural branches; and any pseudolocalized value that exceeds its
-declared line budget. The checked JSON hash is `b56d68ed`; the compiled-table
-CRC is `5f196b9a`.
+declared line budget. The checked JSON hash is `41277862`; the compiled-table
+CRC is `5836e294`.
 
 Runtime format values have explicit integer or text types. Plural templates
 choose `one` only for the integer value 1 and use `other` otherwise. Inventory
@@ -979,7 +1006,7 @@ frontend states, and all three system overlays at 640 × 400, 960 × 540, and
 domain `0000001f`, format `0000007f`, glyph `00000007`, layout `0000001f`,
 screen `0003ffff`, scale `00000007`, and size `00000007`. All 162 frames and
 2,952 text draws must complete with zero canvas clips; the replay hash is
-`12618895`.
+`873c5e8e`.
 
 ## Presentation performance policy
 

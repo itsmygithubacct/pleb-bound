@@ -1013,13 +1013,13 @@ static void draw_enemy_attack(ki_td_soft_renderer *renderer,
 static float timing_marker(const game_state *game)
 {
     if (game->timing_pattern == PLEB_TIMING_BOUNCE) {
-        int phase = (int)(game->tick % UINT32_C(48));
+        int phase = game_timing_phase(game, 48);
         if (phase > 24) phase = 48 - phase;
         return (float)phase / 24.0f;
     }
     if (game->timing_pattern == PLEB_TIMING_DOUBLE)
-        return (float)(game->tick % UINT32_C(72)) / 71.0f;
-    return (float)(game->tick % UINT32_C(60)) / 59.0f;
+        return (float)game_timing_phase(game, 72) / 71.0f;
+    return (float)game_timing_phase(game, 60) / 59.0f;
 }
 
 static void draw_timing_meter(ki_td_soft_renderer *renderer,
@@ -1027,6 +1027,7 @@ static void draw_timing_meter(ki_td_soft_renderer *renderer,
                               const game_state *game,
                               const render_palette *palette)
 {
+    char label[48];
     float x = 189.0f;
     float width = 102.0f;
     float marker = x + width * timing_marker(game);
@@ -1046,9 +1047,12 @@ static void draw_timing_meter(ki_td_soft_renderer *renderer,
     }
     ki_td_soft_line(renderer, view, marker, 134.0f, marker, 148.0f,
                     2.0f, palette->text, 1.0f);
+    (void)snprintf(
+        label, sizeof label, "TIMING%s %+dT",
+        game->timing_assist ? " [ASSIST]" : "",
+        game->timing_offset_ticks);
     text_at(canvas, view, 190.0f, 127.0f,
-            game->timing_assist ? "TIMING [ASSIST]" : "TIMING",
-            palette->text, 1);
+            label, palette->text, 1);
 }
 
 static void draw_battle_motif(

@@ -4,18 +4,19 @@
 #include <stdio.h>
 #include <string.h>
 
-#define ACCESSIBILITY_SETTINGS_VERSION UINT32_C(1)
+#define ACCESSIBILITY_SETTINGS_VERSION UINT32_C(2)
+#define ACCESSIBILITY_SETTINGS_LEGACY_VERSION UINT32_C(1)
 #define ACCESSIBILITY_SETTINGS_HEADER_BYTES 12u
-#define ACCESSIBILITY_SETTINGS_VALUE_BYTES 12u
-#define ACCESSIBILITY_SETTINGS_RESERVED_BYTES 20u
+#define ACCESSIBILITY_SETTINGS_VALUE_BYTES 13u
+#define ACCESSIBILITY_SETTINGS_RESERVED_BYTES 19u
 
-#define ACCESS_REPLAY_SETTINGS_ALL UINT32_C(0x0fff)
+#define ACCESS_REPLAY_SETTINGS_ALL UINT32_C(0x1fff)
 #define ACCESS_REPLAY_TEXT_ALL UINT32_C(0x001f)
 #define ACCESS_REPLAY_BATTLE_ALL UINT32_C(0x0007)
 #define ACCESS_REPLAY_ROLLING_ALL UINT32_C(0x001f)
 #define ACCESS_REPLAY_VISUAL_ALL UINT32_C(0x00ff)
 #define ACCESS_REPLAY_AUDIO_ALL UINT32_C(0x000f)
-#define ACCESS_REPLAY_PERSISTENCE_ALL UINT32_C(0x000f)
+#define ACCESS_REPLAY_PERSISTENCE_ALL UINT32_C(0x001f)
 
 _Static_assert(
     PLEB_ACCESSIBILITY_SETTINGS_BYTES ==
@@ -30,6 +31,7 @@ static const char *const ACCESSIBILITY_OPTION_NAMES[
     "Battle speed",
     "Rolling HP",
     "Timing assist",
+    "Timing offset",
     "UI scale",
     "Encounter cues",
     "Reduced motion",
@@ -89,6 +91,8 @@ bool pleb_accessibility_settings_valid(
            settings->encounter_cues >=
                PLEB_ENCOUNTER_CUES_DETAILED &&
            settings->encounter_cues < PLEB_ENCOUNTER_CUES_COUNT &&
+           settings->timing_offset_ticks >= PLEB_TIMING_OFFSET_MIN &&
+           settings->timing_offset_ticks <= PLEB_TIMING_OFFSET_MAX &&
            settings->master_volume >= 0 &&
            settings->master_volume <= PLEB_ACCESSIBILITY_VOLUME_MAX &&
            settings->music_volume >= 0 &&
@@ -118,6 +122,8 @@ static void encode_accessibility_settings(
     payload[21] = (uint8_t)settings->master_volume;
     payload[22] = (uint8_t)settings->music_volume;
     payload[23] = (uint8_t)settings->effects_volume;
+    payload[24] = (uint8_t)(
+        settings->timing_offset_ticks - PLEB_TIMING_OFFSET_MIN);
 }
 
 static bool decode_accessibility_settings(
@@ -125,14 +131,20 @@ static bool decode_accessibility_settings(
     const uint8_t *payload, size_t payload_size)
 {
     pleb_accessibility_settings restored;
+    uint32_t version;
+    uint32_t option_count;
+    size_t reserved_start;
     size_t index;
     if (!settings || !payload ||
         payload_size != PLEB_ACCESSIBILITY_SETTINGS_BYTES ||
-        memcmp(payload, "PBAC", 4u) != 0 ||
-        access_get_u32(payload, 4u) !=
-            ACCESSIBILITY_SETTINGS_VERSION ||
-        access_get_u32(payload, 8u) !=
-            (uint32_t)PLEB_ACCESSIBILITY_OPTION_COUNT)
+        memcmp(payload, "PBAC", 4u) != 0)
+        return false;
+    version = access_get_u32(payload, 4u);
+    option_count = access_get_u32(payload, 8u);
+    if ((version != ACCESSIBILITY_SETTINGS_VERSION ||
+         option_count != (uint32_t)PLEB_ACCESSIBILITY_OPTION_COUNT) &&
+        (version != ACCESSIBILITY_SETTINGS_LEGACY_VERSION ||
+         option_count != UINT32_C(12)))
         return false;
     (void)memset(&restored, 0, sizeof restored);
     restored.text_speed = (pleb_text_speed)payload[12];
@@ -153,7 +165,18 @@ static bool decode_accessibility_settings(
     restored.master_volume = (int)payload[21];
     restored.music_volume = (int)payload[22];
     restored.effects_volume = (int)payload[23];
-    for (index = 24u;
+    if (version == ACCESSIBILITY_SETTINGS_VERSION) {
+        if (payload[24] > (uint8_t)(
+                PLEB_TIMING_OFFSET_MAX - PLEB_TIMING_OFFSET_MIN))
+            return false;
+        restored.timing_offset_ticks =
+            (int)payload[24] + PLEB_TIMING_OFFSET_MIN;
+        reserved_start = 25u;
+    } else {
+        restored.timing_offset_ticks = 0;
+        reserved_start = 24u;
+    }
+    for (index = reserved_start;
          index < PLEB_ACCESSIBILITY_SETTINGS_BYTES; ++index)
         if (payload[index] != 0u) return false;
     if (!pleb_accessibility_settings_valid(&restored))
@@ -207,6 +230,12 @@ bool pleb_accessibility_init(
         decode_accessibility_settings(
             &restored, payload, payload_size)) {
         accessibility->settings = restored;
+        if (access_get_u32(payload, 4u) !=
+                ACCESSIBILITY_SETTINGS_VERSION &&
+            !pleb_accessibility_save(accessibility)) {
+            pleb_accessibility_close(accessibility);
+            return false;
+        }
     } else if (result == KILIXSTATE_NOT_FOUND) {
         accessibility->pending_legacy_import = true;
     } else {
@@ -256,6 +285,8 @@ static bool settings_equal(
            first->reduced_motion == second->reduced_motion &&
            first->high_contrast == second->high_contrast &&
            first->timing_assist == second->timing_assist &&
+           first->timing_offset_ticks ==
+               second->timing_offset_ticks &&
            first->master_volume == second->master_volume &&
            first->music_volume == second->music_volume &&
            first->effects_volume == second->effects_volume;
@@ -318,6 +349,19 @@ bool pleb_accessibility_adjust(
     case PLEB_ACCESS_TIMING:
         accessibility->settings.timing_assist =
             !accessibility->settings.timing_assist;
+        break;
+    case PLEB_ACCESS_TIMING_OFFSET:
+        {
+            static const int order[] = {
+                -12, -8, -4, 0, 4, 8, 12
+            };
+            accessibility->settings.timing_offset_ticks =
+                cycle_ordered_value(
+                    accessibility->settings.timing_offset_ticks,
+                    order,
+                    (int)(sizeof order / sizeof order[0]),
+                    direction);
+        }
         break;
     case PLEB_ACCESS_UI_SCALE:
         {
@@ -435,6 +479,8 @@ void pleb_accessibility_apply(
         game->reduced_motion = settings->reduced_motion;
         game->high_contrast = settings->high_contrast;
         game->timing_assist = settings->timing_assist;
+        game->timing_offset_ticks =
+            settings->timing_offset_ticks;
     }
     if (audio)
         game_audio_set_levels(
@@ -516,6 +562,11 @@ void pleb_accessibility_option_value(
         (void)snprintf(
             value, value_size, "%s",
             settings->timing_assist ? "WIDE" : "STANDARD");
+        break;
+    case PLEB_ACCESS_TIMING_OFFSET:
+        (void)snprintf(
+            value, value_size, "%+d TICKS",
+            settings->timing_offset_ticks);
         break;
     case PLEB_ACCESS_UI_SCALE:
         (void)snprintf(
@@ -1064,8 +1115,11 @@ bool pleb_accessibility_replay_test(
     pleb_accessibility restored;
     pleb_accessibility_settings customized;
     pleb_accessibility_settings defaults;
+    pleb_accessibility_settings legacy_expected;
     pleb_accessibility_replay_report result;
+    uint8_t legacy_payload[PLEB_ACCESSIBILITY_SETTINGS_BYTES];
     uint8_t malformed[PLEB_ACCESSIBILITY_SETTINGS_BYTES];
+    size_t migrated_size = 0u;
     game_state game;
     uint32_t hash = UINT32_C(2166136261);
     int option;
@@ -1172,6 +1226,7 @@ bool pleb_accessibility_replay_test(
     customized.reduced_motion = true;
     customized.high_contrast = true;
     customized.timing_assist = true;
+    customized.timing_offset_ticks = -8;
     customized.master_volume = 6;
     customized.music_volume = 4;
     customized.effects_volume = 8;
@@ -1194,16 +1249,67 @@ bool pleb_accessibility_replay_test(
     result.persistence_mask |= UINT32_C(0x02);
     result.persistence_roundtrips++;
 
+    (void)memset(legacy_payload, 0, sizeof legacy_payload);
+    (void)memcpy(legacy_payload, "PBAC", 4u);
+    access_put_u32(
+        legacy_payload, 4u, ACCESSIBILITY_SETTINGS_LEGACY_VERSION);
+    access_put_u32(legacy_payload, 8u, UINT32_C(12));
+    legacy_payload[12] = (uint8_t)customized.text_speed;
+    legacy_payload[13] = (uint8_t)customized.battle_speed;
+    legacy_payload[14] = (uint8_t)customized.rolling_hp_speed;
+    legacy_payload[15] = (uint8_t)customized.ui_scale;
+    legacy_payload[16] = (uint8_t)customized.flash_reduction;
+    legacy_payload[17] = (uint8_t)customized.encounter_cues;
+    legacy_payload[18] =
+        customized.reduced_motion ? UINT8_C(1) : UINT8_C(0);
+    legacy_payload[19] =
+        customized.high_contrast ? UINT8_C(1) : UINT8_C(0);
+    legacy_payload[20] =
+        customized.timing_assist ? UINT8_C(1) : UINT8_C(0);
+    legacy_payload[21] = (uint8_t)customized.master_volume;
+    legacy_payload[22] = (uint8_t)customized.music_volume;
+    legacy_payload[23] = (uint8_t)customized.effects_volume;
+    if (kilixstate_save(
+            &restored.store, legacy_payload,
+            sizeof legacy_payload) != KILIXSTATE_OK) {
+        pleb_accessibility_close(&restored);
+        return accessibility_fail(
+            error, error_size,
+            "legacy settings fixture could not be written");
+    }
+    pleb_accessibility_close(&restored);
+    legacy_expected = customized;
+    legacy_expected.timing_offset_ticks = 0;
+    if (!pleb_accessibility_init(&accessibility, base_directory) ||
+        !settings_equal(
+            &accessibility.settings, &legacy_expected) ||
+        accessibility.pending_legacy_import ||
+        kilixstate_load(
+            &accessibility.store, legacy_payload,
+            sizeof legacy_payload, &migrated_size) != KILIXSTATE_OK ||
+        migrated_size != sizeof legacy_payload ||
+        access_get_u32(legacy_payload, 4u) !=
+            ACCESSIBILITY_SETTINGS_VERSION ||
+        access_get_u32(legacy_payload, 8u) !=
+            (uint32_t)PLEB_ACCESSIBILITY_OPTION_COUNT) {
+        pleb_accessibility_close(&accessibility);
+        return accessibility_fail(
+            error, error_size,
+            "legacy settings did not migrate to the current format");
+    }
+    result.persistence_mask |= UINT32_C(0x10);
+    result.persistence_roundtrips++;
+
     (void)memset(malformed, UINT8_C(0xff), sizeof malformed);
     if (kilixstate_save(
-            &restored.store, malformed, sizeof malformed) !=
+            &accessibility.store, malformed, sizeof malformed) !=
         KILIXSTATE_OK) {
-        pleb_accessibility_close(&restored);
+        pleb_accessibility_close(&accessibility);
         return accessibility_fail(
             error, error_size,
             "malformed settings fixture could not be written");
     }
-    pleb_accessibility_close(&restored);
+    pleb_accessibility_close(&accessibility);
     if (!pleb_accessibility_init(&accessibility, base_directory)) {
         return accessibility_fail(
             error, error_size,
@@ -1253,10 +1359,15 @@ bool pleb_accessibility_replay_test(
         hash, (uint32_t)result.persistence_roundtrips);
     result.hash = hash;
     if (PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC != 0u &&
-        result.hash != PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC)
-        return accessibility_fail(
-            error, error_size,
-            "accessibility replay golden hash changed");
+        result.hash != PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "accessibility replay hash expected=%08x actual=%08x",
+                PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC,
+                result.hash);
+        return false;
+    }
     if (report) *report = result;
     if (error && error_size) error[0] = '\0';
     return true;

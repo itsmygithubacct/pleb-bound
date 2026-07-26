@@ -1478,15 +1478,16 @@ static int battle_replay_test(void)
         "PASS battle-replay commands=%08x roles=%08x targets=%08x "
         "outcomes=%08x advantage=%08x formation=%08x defense=%08x "
         "log=%08x tutorial=%08x formula=%08x resistance=%08x "
-        "interaction=%08x actions=%d rounds=%d orders=%d auto=%d/%d "
-        "hash=%08x\n",
+        "interaction=%08x usability=%08x actions=%d rounds=%d "
+        "orders=%d auto=%d/%d questions=%d hash=%08x\n",
         report.command_mask, report.role_mask, report.target_mode_mask,
         report.outcome_mask, report.advantage_mask, report.formation_mask,
         report.defense_mask, report.battle_log_mask, report.tutorial_mask,
         report.formula_mask, report.resistance_mask,
-        report.interaction_mask,
+        report.interaction_mask, report.usability_mask,
         report.actions, report.rounds, report.order_samples,
-        report.auto_actions, report.auto_interrupts, report.hash);
+        report.auto_actions, report.auto_interrupts,
+        report.usability_questions, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -1995,15 +1996,16 @@ static int input_replay_test(const char *base_directory)
     (void)printf(
         "PASS input-replay actions=%08x devices=%08x "
         "contexts=%08x repeat=%08x prompts=%08x hotplug=%08x "
-        "remap=%08x translations=%d routes=%d repeats=%d "
-        "prompt-samples=%d persistence=%d hash=%08x\n",
+        "remap=%08x timing=%08x translations=%d routes=%d repeats=%d "
+        "prompt-samples=%d persistence=%d timing-samples=%d hash=%08x\n",
         report.action_mask, report.device_mask,
         report.context_mask, report.repeat_mask,
         report.prompt_mask, report.hotplug_mask,
-        report.remap_mask, report.translations,
+        report.remap_mask, report.timing_mask,
+        report.translations,
         report.routed_actions, report.repeat_events,
         report.prompt_samples, report.persistence_roundtrips,
-        report.hash);
+        report.timing_samples, report.hash);
     return EXIT_SUCCESS;
 }
 

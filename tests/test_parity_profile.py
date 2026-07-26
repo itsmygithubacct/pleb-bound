@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 82, "PARTIAL": 2, "MISSING": 3},
+            {"DONE": 84, "PARTIAL": 0, "MISSING": 3},
         )
-        self.assertEqual(first["evidence_links"], 762)
+        self.assertEqual(first["evidence_links"], 778)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -141,6 +141,54 @@ class ParityProfileTests(unittest.TestCase):
             "Makefile",
         ):
             self.assertIn(path, requirement["evidence"])
+
+    def test_optional_timing_and_causal_logs_are_closed_with_replay_evidence(
+        self,
+    ) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        timing = requirements["PB-BATTLE-016"]
+        self.assertEqual(timing["status"], "DONE")
+        for path in (
+            "src/accessibility.c",
+            "src/accessibility.h",
+            "src/game.c",
+            "src/game.h",
+            "src/input.c",
+            "src/input.h",
+            "src/main.c",
+            "src/render.c",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, timing["evidence"])
+        causal_log = requirements["PB-BATTLE-017"]
+        self.assertEqual(causal_log["status"], "DONE")
+        for path in (
+            "src/game.c",
+            "src/game.h",
+            "src/main.c",
+            "src/render.c",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, causal_log["evidence"])
+        self.assertIn(
+            "#define INPUT_REPLAY_TIMING_ALL UINT32_C(0xff)",
+            (ROOT / "src" / "input.c").read_text(),
+        )
+        self.assertIn(
+            "#define GAME_REPLAY_USABILITY_ALL UINT32_C(1023)",
+            (ROOT / "src" / "game.c").read_text(),
+        )
+        self.assertIn(
+            "#define ACCESSIBILITY_SETTINGS_VERSION UINT32_C(2)",
+            (ROOT / "src" / "accessibility.c").read_text(),
+        )
 
     def test_field_actions_and_status_are_closed_with_blocking_evidence(
         self,

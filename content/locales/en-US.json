@@ -7795,6 +7795,13 @@
       "lines": 2
     },
     {
+      "id": "runtime.accessibility.00e793454f0b23b3",
+      "text": "accessibility replay hash expected=%08x actual=%08x",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.accessibility.01ec1cff41f66730",
       "text": "text-speed matrix failed",
       "domain": "runtime",
@@ -7907,13 +7914,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.accessibility.3f05b9f6504d35b0",
-      "text": "accessibility replay golden hash changed",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.accessibility.3f65664dc577b44d",
       "text": "OPENING",
       "domain": "runtime",
@@ -7956,6 +7956,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.accessibility.510c5e178a009a96",
+      "text": "legacy settings did not migrate to the current format",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.accessibility.60283285db38c2d4",
       "text": "RELAXED",
       "domain": "runtime",
@@ -7986,6 +7993,13 @@
     {
       "id": "runtime.accessibility.727d7161fccaf76c",
       "text": "AMBUSH",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.accessibility.80de4a775c40d5f6",
+      "text": "Timing offset",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -8145,6 +8159,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.accessibility.e7221b917355d00d",
+      "text": "legacy settings fixture could not be written",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.accessibility.e8a01133b1351e5f",
       "text": "ON",
       "domain": "runtime",
@@ -8210,6 +8231,13 @@
     {
       "id": "runtime.accessibility.fc1f39ae53c146a8",
       "text": "recovered defaults were not atomically writable",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.accessibility.ff0ec004f87e69a9",
+      "text": "%+d TICKS",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -8936,6 +8964,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.0a2ff335c0840a61",
+      "text": "Mood log did not show before, after, and threshold",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.0a3fdf5e22d57d54",
       "text": "battle log omitted reflection result",
       "domain": "runtime",
@@ -9148,6 +9183,13 @@
     {
       "id": "runtime.game.0f5230292817bcb7",
       "text": "authored progression policy drifted",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.0f8fd319991dc573",
+      "text": "Mood readability setup failed",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -9944,6 +9986,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.2261d332ab1706bf",
+      "text": "defense readability setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.22ac5a240cd80a44",
       "text": "field encounter link is invalid",
       "domain": "runtime",
@@ -10553,6 +10602,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.31965fcde79e5c05",
+      "text": "SURRENDER at",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.31ab52a7a15b9d6e",
       "text": "personal slot fill was rejected",
       "domain": "runtime",
@@ -10917,6 +10973,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.39f6610a8cfa8371",
+      "text": "reward summary did not answer XP, cash, and Bond",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.3a008c4b10c8e85f",
       "text": "cinematic state is inconsistent",
       "domain": "runtime",
@@ -11066,6 +11129,13 @@
     {
       "id": "runtime.game.3e1af33245003762",
       "text": "double timing pattern failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.3e2fb5d7b217e337",
+      "text": "BASH >",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11239,6 +11309,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.427090df6ba52cf8",
+      "text": "XP, $",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.42727d6f680c8ffe",
       "text": "side field contact did not produce even opening",
       "domain": "runtime",
@@ -11290,6 +11367,13 @@
     {
       "id": "runtime.game.441b47afc4220f64",
       "text": "no object within reach",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.441ff3d8410bfd4c",
+      "text": "HP; ACC",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11353,6 +11437,13 @@
     {
       "id": "runtime.game.466af0c18f506911",
       "text": "interrupted route setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4715e16ec8502dc4",
+      "text": "Mood explanation resolved before its threshold",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11477,6 +11568,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.497e22fe854a24bc",
+      "text": "threshold",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.49b0eb679448dca5",
       "text": "Nothing here is currently picking a fight.",
       "domain": "runtime",
@@ -11542,13 +11640,6 @@
     {
       "id": "runtime.game.4b12243643dc3c74",
       "text": "unterminated party name was accepted",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.game.4b4b7afa4d91aba6",
-      "text": "%s tries basic manners. Mood -%d.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11703,6 +11794,13 @@
     {
       "id": "runtime.game.4e22976598a0898f",
       "text": "version-9 field-enemy migration failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4e2fc5c3d1d848c6",
+      "text": "immunity readability setup failed",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11960,6 +12058,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.536e31f79adcdb6d",
+      "text": "immunity readability PSI is unavailable",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.538b0248763c6663",
       "text": "stored goods did not survive party leave/rejoin",
       "domain": "runtime",
@@ -12156,6 +12261,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.57ec7a93ac8fdd63",
+      "text": "surrender log did not expose the Mood threshold",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.5829443ec41b162c",
       "text": "WITHDREW",
       "domain": "runtime",
@@ -12207,6 +12319,13 @@
     {
       "id": "runtime.game.5a4db584cc3e495b",
       "text": "campaign prerequisite merge did not unlock open route",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.5a7551e2ded26ada",
+      "text": "battle usability report is required",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -12347,6 +12466,13 @@
     {
       "id": "runtime.game.5f607fef505b1f8f",
       "text": "scooter collision did not stop and dismount safely",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.5f63ecf379cdc1ff",
+      "text": "resistance log did not expose its causal roll",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -12772,6 +12898,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.670c2c14f8719c3d",
+      "text": "resistance readability enemy is unavailable",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.671a7febe7c47cb9",
       "text": "enemy presentation did not win rolling-HP phase precedence",
       "domain": "runtime",
@@ -12802,6 +12935,13 @@
     {
       "id": "runtime.game.68694197e1b6d354",
       "text": "That good does not fit an equipment slot.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.687b8cb210aa2ba1",
+      "text": "damage log did not answer amount and accuracy",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13061,6 +13201,13 @@
     {
       "id": "runtime.game.6f402532b20476ba",
       "text": "condition rescue setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.6f4a12fdc58f75e9",
+      "text": "BACK DOWN: base",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13334,6 +13481,13 @@
     {
       "id": "runtime.game.76157734c016f6ca",
       "text": "Equip-now rolled back: eligibility or return-space check failed.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.761eb0aee453ff40",
+      "text": "RESIST; roll",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14048,6 +14202,13 @@
     {
       "id": "runtime.game.844ecc08164e2eab",
       "text": "x2",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.849bb0c2f59bc3ed",
+      "text": "TALK>",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14886,6 +15047,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.99afdb2c34f0fd9a",
+      "text": "resistance readability setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.99b96d3aef66edd9",
       "text": "defeat recovery policy drifted across story phases",
       "domain": "runtime",
@@ -14951,6 +15119,13 @@
     {
       "id": "runtime.game.9b63cc5e929c4fec",
       "text": " levels=%d stats=%d derived=%d rewards=%d ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.9b670a20cebfd431",
+      "text": "battle history did not retain newest-first causal lines",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15049,6 +15224,13 @@
     {
       "id": "runtime.game.9d723a52c441466a",
       "text": "travel selection state is invalid",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.9d79f6cf99b9d08d",
+      "text": "%d>%d",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15271,6 +15453,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.a323dfe9521a13ec",
+      "text": "defense log did not quantify shield and counter",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.a32af7de5c0a7130",
       "text": "%s remains in %s.",
       "domain": "runtime",
@@ -15341,6 +15530,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.a4db85de9a0b6b39",
+      "text": "status log did not expose application and resistance",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.a5025095316c9e16",
       "text": "neighborhood_atm",
       "domain": "runtime",
@@ -15397,6 +15593,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.a6048d9bcba403a2",
+      "text": "%s TALK>%.12s: Mood %d>%d; %s at %d.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.a6542962824efe51",
       "text": "> %s     %s",
       "domain": "runtime",
@@ -15446,6 +15649,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.a8b0be20fd8ee253",
+      "text": "threshold at",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.a8e7710f8da66714",
       "text": "blocked transformation lost goods or deadline",
       "domain": "runtime",
@@ -15490,6 +15700,13 @@
     {
       "id": "runtime.game.aa71d4e4c245a5f8",
       "text": "That route is blocked by extremely normal architecture.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.aa9ca8ea197d6933",
+      "text": "battle history contains an unreadable line",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15770,6 +15987,13 @@
     {
       "id": "runtime.game.b028d016f2fac62d",
       "text": "field actor %s pool slot %d is invalid",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.b0398cdfc1c0635e",
+      "text": "VAR",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16071,6 +16295,13 @@
     {
       "id": "runtime.game.b8658e155ef6e401",
       "text": "The campaign wait resumes.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.b8d67c3c8e8cb374",
+      "text": "authored immunity",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16566,6 +16797,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.c28302dec4871976",
+      "text": "damage readability setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.c2d82fe630160f36",
       "text": "side-story catalog has invalid callback metadata",
       "domain": "runtime",
@@ -16645,6 +16883,13 @@
     {
       "id": "runtime.game.c4512052d6bc7b5c",
       "text": "field enemy occupied a transition or object cell",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.c452b08d50e28d40",
+      "text": "surrender readability setup failed",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17105,6 +17350,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.cee91c75f548fe7d",
+      "text": "immunity log did not identify its authored cause",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.ceee86976a1ecb7b",
       "text": "courtesy_crown",
       "domain": "runtime",
@@ -17310,6 +17562,13 @@
     {
       "id": "runtime.game.d30ff206ac8ad22b",
       "text": "DAMAGE+MOOD",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.d31760478a356f56",
+      "text": "surrender readability group is unavailable",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17527,6 +17786,13 @@
     {
       "id": "runtime.game.d8a7e0547f429e29",
       "text": "Remote call limit reached. Lodging refreshes the service allowance.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.d940c28a6396cfe0",
+      "text": "Mood readability enemy is unavailable",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17896,6 +18162,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.e172d4334560597b",
+      "text": "DEFENSE: SHIELD",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.e174845cb8f182cf",
       "text": "Reality folds the receipt and puts it in its pocket.",
       "domain": "runtime",
@@ -17975,6 +18248,13 @@
     {
       "id": "runtime.game.e2dfb036f2410512",
       "text": "XP growth curve endpoint or monotonicity failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.e30747ddc9962eee",
+      "text": "APPLIED; roll",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -18239,6 +18519,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.ea0d71fad6b63d86",
+      "text": "base-",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.ea3cbbb9fd44d64b",
       "text": "defense interaction setup failed",
       "domain": "runtime",
@@ -18498,6 +18785,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.f0a88f56e131a8d9",
+      "text": "reward readability setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.f0aa0024fe96663b",
       "text": "listening_crown",
       "domain": "runtime",
@@ -18561,6 +18855,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.f1837dc95841814a",
+      "text": "battle usability questionnaire is incomplete",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.f200880340a95413",
       "text": "decoder accepted a sparse inventory gap",
       "domain": "runtime",
@@ -18603,6 +18904,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.f2982b944790ca33",
+      "text": "defense readability enemy is unavailable",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.f2b36d45aaf6149d",
       "text": "costs=%d saves=%d hash=%08",
       "domain": "runtime",
@@ -18633,6 +18941,13 @@
     {
       "id": "runtime.game.f3062ed5516c2552",
       "text": "DROP",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.f31718e3ef632b91",
+      "text": "RES=",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -18864,6 +19179,13 @@
     {
       "id": "runtime.game.f80d0e385ddba273",
       "text": "transform counter did not survive save/load",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.f814949b8aaeb87d",
+      "text": "rolling-HP log did not expose pending danger",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -19534,13 +19856,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.input.43c56a3f702967bc",
-      "text": "prompts=%d persistence=%d hash=%08x",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.input.44f85e1ac667ea2f",
       "text": "Choose a setting; Left/Right changes it immediately.",
       "domain": "runtime",
@@ -19905,6 +20220,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.aa146c8145a616d2",
+      "text": "repeats=%d prompts=%d persistence=%d timing-samples=%d ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.ab1c1dd9b7ee553d",
       "text": "PAD UP",
       "domain": "runtime",
@@ -20012,13 +20334,6 @@
     {
       "id": "runtime.input.be9392c46fd418f4",
       "text": "controller action did not reach its semantic route",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.input.c24c4d4d4f16f744",
-      "text": "remap=%08x translations=%d routes=%d repeats=%d ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20255,6 +20570,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.ed832c925ae4b741",
+      "text": "hash=%08x",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.ee4974f57be9edc0",
       "text": "Start encounter",
       "domain": "runtime",
@@ -20278,6 +20600,13 @@
     {
       "id": "runtime.input.fa3352011405f92b",
       "text": "Accessibility defaults restored.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.fa3e15b743ccb0f9",
+      "text": "remap=%08x timing=%08x translations=%d routes=%d ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20731,13 +21060,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.render.2b43838b89d0f756",
-      "text": "TIMING",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.render.2cc1c25c36e3ef9a",
       "text": "CORNER MART COUNTER",
       "domain": "runtime",
@@ -20878,6 +21200,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.44e11050157cf350",
+      "text": "TIMING%s %+dT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.452cae99d1e263cd",
       "text": "MISSING RECOLLECTION",
       "domain": "runtime",
@@ -20978,6 +21307,13 @@
     {
       "id": "runtime.render.574b5330ce8a53cc",
       "text": "PIP:",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.589f7446a97488c4",
+      "text": " [ASSIST]",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21391,13 +21727,6 @@
     {
       "id": "runtime.render.a5fe5098d6745e87",
       "text": "1 STORE  2 RETRIEVE  3 POLICY  4 INFO",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.render.a693ab827954d6ae",
-      "text": "TIMING [ASSIST]",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

@@ -143,6 +143,17 @@
 #define GAME_REPLAY_INTERACTION_DISPEL UINT32_C(2)
 #define GAME_REPLAY_INTERACTION_COUNTER UINT32_C(4)
 #define GAME_REPLAY_INTERACTION_STATUS UINT32_C(8)
+#define GAME_REPLAY_USABILITY_DAMAGE UINT32_C(1)
+#define GAME_REPLAY_USABILITY_RESISTANCE UINT32_C(2)
+#define GAME_REPLAY_USABILITY_IMMUNITY UINT32_C(4)
+#define GAME_REPLAY_USABILITY_DEFENSE UINT32_C(8)
+#define GAME_REPLAY_USABILITY_ROLLING_HP UINT32_C(16)
+#define GAME_REPLAY_USABILITY_STATUS UINT32_C(32)
+#define GAME_REPLAY_USABILITY_MOOD UINT32_C(64)
+#define GAME_REPLAY_USABILITY_SURRENDER UINT32_C(128)
+#define GAME_REPLAY_USABILITY_REWARDS UINT32_C(256)
+#define GAME_REPLAY_USABILITY_HISTORY UINT32_C(512)
+#define GAME_REPLAY_USABILITY_ALL UINT32_C(1023)
 #define GAME_REPLAY_JOIN_RANGE UINT32_C(1)
 #define GAME_REPLAY_JOIN_WALL UINT32_C(2)
 #define GAME_REPLAY_JOIN_CAP UINT32_C(4)
@@ -2908,6 +2919,18 @@ static void update_timing_pattern(game_state *game)
     if (definition) game->timing_pattern = definition->timing;
 }
 
+int game_timing_phase(const game_state *game, int period)
+{
+    int phase;
+    if (!game || period <= 0) return 0;
+    phase =
+        (int)(game->tick % (uint32_t)period) +
+        game->timing_offset_ticks;
+    phase %= period;
+    if (phase < 0) phase += period;
+    return phase;
+}
+
 int game_timing_grade(const game_state *game)
 {
     int phase;
@@ -2918,18 +2941,18 @@ int game_timing_grade(const game_state *game)
     perfect = game->timing_assist ? 6 : 3;
     good = game->timing_assist ? 15 : 10;
     if (game->timing_pattern == PLEB_TIMING_BOUNCE) {
-        phase = (int)(game->tick % UINT32_C(48));
+        phase = game_timing_phase(game, 48);
         if (phase > 24) phase = 48 - phase;
         distance = phase > 12 ? phase - 12 : 12 - phase;
     } else if (game->timing_pattern == PLEB_TIMING_DOUBLE) {
         int first;
         int second;
-        phase = (int)(game->tick % UINT32_C(72));
+        phase = game_timing_phase(game, 72);
         first = phase > 18 ? phase - 18 : 18 - phase;
         second = phase > 54 ? phase - 54 : 54 - phase;
         distance = minimum_int(first, second);
     } else {
-        phase = (int)(game->tick % UINT32_C(60));
+        phase = game_timing_phase(game, 60);
         distance = phase > 30 ? phase - 30 : 30 - phase;
     }
     if (distance <= perfect) return 2;
@@ -7345,11 +7368,17 @@ static game_event battle_command(game_state *game, pleb_command command,
         return GAME_EVENT_ERROR;
     } else if (command == PLEB_COMMAND_TALK) {
         int calm = 12 + actor->bond + grade * 5;
+        int mood_before = target->mood;
         target->mood = maximum_int(0, target->mood - calm);
         maybe_surrender(game, game->target_enemy);
-        (void)snprintf(game->message, sizeof game->message,
-                       "%s tries basic manners. Mood -%d.",
-                       game_custom_party_name(game, actor_index), calm);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s TALK>%.12s: Mood %d>%d; %s at %d.",
+            game_custom_party_name(game, actor_index),
+            enemy_definition->name, mood_before, target->mood,
+            target->condition == PLEB_ENEMY_SURRENDERED ?
+                "SURRENDER" : "threshold",
+            enemy_definition->surrender_threshold);
         event = GAME_EVENT_DIALOGUE;
     } else if (command == PLEB_COMMAND_GUARD) {
         actor->guarding = true;
@@ -10623,6 +10652,10 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
                      game->timing_pattern > PLEB_TIMING_DOUBLE ||
                      game->timing_grade < 0 ||
                      game->timing_grade > 2 ||
+                     game->timing_offset_ticks <
+                         PLEB_TIMING_OFFSET_MIN ||
+                     game->timing_offset_ticks >
+                         PLEB_TIMING_OFFSET_MAX ||
                      game->flash_ticks < 0 ||
                      game->flash_ticks > 7 ||
                      game->transition_ticks < 0 ||
@@ -20908,6 +20941,294 @@ static bool defense_log_replay_test(pleb_battle_replay_report *report,
     return true;
 }
 
+static bool battle_usability_replay_test(
+    pleb_battle_replay_report *report,
+    char *error, size_t error_size)
+{
+    game_state game;
+    enemy_attack_result attack;
+    const pleb_enemy_def *definition;
+    pleb_party_member *pip;
+    int sleep_psi;
+    int target;
+    int mood_before;
+    int cash_before;
+    int cash_reward;
+    int index;
+    char mood_flow[32];
+    game_event event;
+
+    if (!report)
+        return fail_test(
+            error, error_size,
+            "battle usability report is required");
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "damage readability setup failed");
+    game.active_member = PLEB_ROLE_KID;
+    game.target_enemy = 0;
+    game.timing_pattern = PLEB_TIMING_CENTER;
+    game.tick = UINT32_C(30);
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_NONE;
+    for (index = 0; index < game.enemy_count; ++index) {
+        game.enemies[index].max_hp = 500;
+        game.enemies[index].hp = 500;
+    }
+    event = battle_command(&game, PLEB_COMMAND_BASH, false);
+    if ((event != GAME_EVENT_HIT &&
+         event != GAME_EVENT_CRITICAL) ||
+        !battle_log_contains(&game, "BASH >") ||
+        !battle_log_contains(&game, "VAR") ||
+        !battle_log_contains(&game, "HP; ACC"))
+        return fail_test(
+            error, error_size,
+            "damage log did not answer amount and accuracy");
+    report->usability_mask |= GAME_REPLAY_USABILITY_DAMAGE;
+    report->usability_questions++;
+    report->hash = replay_hash_step(
+        report->hash,
+        kilixstate_crc32(
+            game.battle_log[0], strlen(game.battle_log[0])));
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "resistance readability setup failed");
+    pip = &game.party[PLEB_ROLE_KID];
+    clear_member_defenses(pip);
+    pip->condition = PLEB_CONDITION_NONE;
+    definition = pleb_enemy(game.enemies[1].kind);
+    if (!definition)
+        return fail_test(
+            error, error_size,
+            "resistance readability enemy is unavailable");
+    attack = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(99), UINT32_C(99));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &attack);
+    if (!attack.status_resisted ||
+        !battle_log_contains(&game, "RESIST; roll") ||
+        !battle_log_contains(&game, "base-") ||
+        !battle_log_contains(&game, "RES="))
+        return fail_test(
+            error, error_size,
+            "resistance log did not expose its causal roll");
+    report->usability_mask |= GAME_REPLAY_USABILITY_RESISTANCE;
+    report->usability_questions++;
+
+    if (!replay_prepare_four(&game, 0))
+        return fail_test(
+            error, error_size,
+            "immunity readability setup failed");
+    sleep_psi = replay_psi_with_effect(
+        PLEB_ROLE_ODDBALL, PLEB_PSI_SLEEP);
+    if (sleep_psi < 0)
+        return fail_test(
+            error, error_size,
+            "immunity readability PSI is unavailable");
+    game.active_member = PLEB_ROLE_ODDBALL;
+    game.target_enemy = 0;
+    game.selected_psi[PLEB_ROLE_ODDBALL] = sleep_psi;
+    game.party[PLEB_ROLE_ODDBALL].learned_psi |=
+        UINT32_C(1) << (unsigned int)sleep_psi;
+    game.party[PLEB_ROLE_ODDBALL].pp =
+        game.party[PLEB_ROLE_ODDBALL].max_pp;
+    if (battle_command(&game, PLEB_COMMAND_PSI, false) !=
+            GAME_EVENT_PSI ||
+        !battle_log_contains(&game, "IMMUNE") ||
+        !battle_log_contains(&game, "authored immunity"))
+        return fail_test(
+            error, error_size,
+            "immunity log did not identify its authored cause");
+    report->usability_mask |= GAME_REPLAY_USABILITY_IMMUNITY;
+    report->usability_questions++;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "defense readability setup failed");
+    pip = &game.party[PLEB_ROLE_KID];
+    pip->physical_shield = 7;
+    pip->physical_shield_hits = 1;
+    pip->counter_power = 5;
+    pip->counter_hits = 1;
+    game.enemies[1].max_hp = 500;
+    game.enemies[1].hp = 500;
+    definition = pleb_enemy(game.enemies[1].kind);
+    if (!definition)
+        return fail_test(
+            error, error_size,
+            "defense readability enemy is unavailable");
+    attack = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(99), UINT32_C(99));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &attack);
+    if (attack.absorbed <= 0 || attack.countered <= 0 ||
+        !battle_log_contains(&game, "DEFENSE: SHIELD") ||
+        !battle_log_contains(&game, "COUNTER"))
+        return fail_test(
+            error, error_size,
+            "defense log did not quantify shield and counter");
+    report->usability_mask |= GAME_REPLAY_USABILITY_DEFENSE;
+    report->usability_questions++;
+
+    if (attack.damage <= 0 ||
+        pip->hp <= pip->target_hp ||
+        !battle_log_contains(&game, "rolling HP"))
+        return fail_test(
+            error, error_size,
+            "rolling-HP log did not expose pending danger");
+    report->usability_mask |= GAME_REPLAY_USABILITY_ROLLING_HP;
+    report->usability_questions++;
+
+    clear_member_defenses(pip);
+    pip->condition = PLEB_CONDITION_NONE;
+    pip->target_hp = pip->max_hp;
+    attack = resolve_enemy_hit(
+        &game, 1, PLEB_ROLE_KID,
+        UINT32_C(0), UINT32_C(1), UINT32_C(0), UINT32_C(99));
+    push_enemy_attack_log(
+        &game, definition, PLEB_ROLE_KID, &attack);
+    if (!attack.status_applied ||
+        !battle_log_contains(&game, "APPLIED; roll") ||
+        !battle_log_contains(&game, "base-") ||
+        !battle_log_contains(&game, "RES="))
+        return fail_test(
+            error, error_size,
+            "status log did not expose application and resistance");
+    report->usability_mask |= GAME_REPLAY_USABILITY_STATUS;
+    report->usability_questions++;
+
+    if (game.battle_log_count != PLEB_BATTLE_LOG_LINES ||
+        strstr(game.battle_log[0], "APPLIED") == NULL ||
+        strstr(game.battle_log[1], "rolling HP") == NULL ||
+        strstr(game.battle_log[2], "RESIST") == NULL ||
+        strcmp(game.battle_log[0], game.battle_log[1]) == 0 ||
+        strcmp(game.battle_log[1], game.battle_log[2]) == 0)
+        return fail_test(
+            error, error_size,
+            "battle history did not retain newest-first causal lines");
+    for (index = 0; index < game.battle_log_count; ++index)
+        if (game.battle_log[index][0] == '\0' ||
+            memchr(
+                game.battle_log[index], '\0',
+                sizeof game.battle_log[index]) == NULL)
+            return fail_test(
+                error, error_size,
+                "battle history contains an unreadable line");
+    report->usability_mask |= GAME_REPLAY_USABILITY_HISTORY;
+    report->usability_questions++;
+    for (index = 0; index < game.battle_log_count; ++index)
+        report->hash = replay_hash_step(
+            report->hash,
+            kilixstate_crc32(
+                game.battle_log[index],
+                strlen(game.battle_log[index])));
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "Mood readability setup failed");
+    target = 0;
+    game.target_enemy = target;
+    definition = pleb_enemy(game.enemies[target].kind);
+    if (!definition)
+        return fail_test(
+            error, error_size,
+            "Mood readability enemy is unavailable");
+    game.active_member = PLEB_ROLE_KID;
+    game.party[PLEB_ROLE_KID].bond = 0;
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_NONE;
+    game.timing_pattern = PLEB_TIMING_CENTER;
+    game.tick = 0u;
+    game.enemies[target].max_hp = 500;
+    game.enemies[target].hp = 500;
+    game.enemies[target].mood =
+        definition->surrender_threshold + 30;
+    mood_before = game.enemies[target].mood;
+    if (battle_command(&game, PLEB_COMMAND_TALK, false) !=
+            GAME_EVENT_DIALOGUE ||
+        game.enemies[target].condition != PLEB_ENEMY_NORMAL)
+        return fail_test(
+            error, error_size,
+            "Mood explanation resolved before its threshold");
+    (void)snprintf(
+        mood_flow, sizeof mood_flow, "%d>%d",
+        mood_before, game.enemies[target].mood);
+    if (!battle_log_contains(&game, "TALK>") ||
+        !battle_log_contains(&game, mood_flow) ||
+        !battle_log_contains(&game, "threshold at"))
+        return fail_test(
+            error, error_size,
+            "Mood log did not show before, after, and threshold");
+    report->usability_mask |= GAME_REPLAY_USABILITY_MOOD;
+    report->usability_questions++;
+
+    if (!replay_prepare_four(&game, 3))
+        return fail_test(
+            error, error_size,
+            "surrender readability setup failed");
+    target = 0;
+    game.target_enemy = target;
+    definition = pleb_enemy(game.enemies[target].kind);
+    if (!definition || game.enemy_count < 2)
+        return fail_test(
+            error, error_size,
+            "surrender readability group is unavailable");
+    game.active_member = PLEB_ROLE_KID;
+    game.party[PLEB_ROLE_KID].condition = PLEB_CONDITION_NONE;
+    game.enemies[target].mood =
+        definition->surrender_threshold;
+    game.enemies[target].max_hp = 500;
+    game.enemies[target].hp = 500;
+    if (battle_command(&game, PLEB_COMMAND_TALK, false) !=
+            GAME_EVENT_DIALOGUE ||
+        game.enemies[target].condition != PLEB_ENEMY_SURRENDERED ||
+        !battle_log_contains(&game, "SURRENDER at"))
+        return fail_test(
+            error, error_size,
+            "surrender log did not expose the Mood threshold");
+    report->usability_mask |= GAME_REPLAY_USABILITY_SURRENDER;
+    report->usability_questions++;
+
+    if (!replay_prepare_four(&game, 0))
+        return fail_test(
+            error, error_size,
+            "reward readability setup failed");
+    for (index = 0; index < game.enemy_count; ++index)
+        game.enemies[index].condition = PLEB_ENEMY_SURRENDERED;
+    for (index = 0; index < PLEB_PARTY_COUNT; ++index)
+        game.party[index].bond = 0;
+    cash_before = game.cash;
+    cash_reward = game.encounter_cash_reward;
+    if (complete_battle(&game) != GAME_EVENT_VICTORY ||
+        game.last_battle_outcome != PLEB_BATTLE_OUTCOME_SURRENDER ||
+        game.cash != cash_before + cash_reward ||
+        game.party[PLEB_ROLE_KID].bond != 1 ||
+        strstr(game.message, "BACK DOWN: base") == NULL ||
+        strstr(game.message, "XP, $") == NULL ||
+        strstr(game.message, "+1 Bond") == NULL)
+        return fail_test(
+            error, error_size,
+            "reward summary did not answer XP, cash, and Bond");
+    report->usability_mask |= GAME_REPLAY_USABILITY_REWARDS;
+    report->usability_questions++;
+    report->hash = replay_hash_step(
+        report->hash,
+        kilixstate_crc32(game.message, strlen(game.message)));
+
+    if (report->usability_mask != GAME_REPLAY_USABILITY_ALL ||
+        report->usability_questions != 10)
+        return fail_test(
+            error, error_size,
+            "battle usability questionnaire is incomplete");
+    return true;
+}
+
 static bool formation_auto_replay_test(pleb_battle_replay_report *report,
                                        char *error, size_t error_size)
 {
@@ -21210,6 +21531,8 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         !resistance_replay_test(&result, error, error_size) ||
         !combat_interaction_replay_test(&result, error, error_size) ||
         !defense_log_replay_test(&result, error, error_size) ||
+        !battle_usability_replay_test(
+            &result, error, error_size) ||
         !formation_auto_replay_test(&result, error, error_size))
         return false;
 
@@ -21391,12 +21714,15 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
     result.hash = replay_hash_step(result.hash, result.formula_mask);
     result.hash = replay_hash_step(result.hash, result.resistance_mask);
     result.hash = replay_hash_step(result.hash, result.interaction_mask);
+    result.hash = replay_hash_step(result.hash, result.usability_mask);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.order_samples);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.auto_actions);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.auto_interrupts);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.usability_questions);
     if (result.command_mask != expected_commands ||
         result.role_mask != expected_roles ||
         result.target_mode_mask != expected_targets ||
@@ -21409,9 +21735,11 @@ bool game_battle_replay_test(pleb_battle_replay_report *report,
         result.formula_mask != expected_formulas ||
         result.resistance_mask != expected_resistance ||
         result.interaction_mask != expected_interactions ||
+        result.usability_mask != GAME_REPLAY_USABILITY_ALL ||
         result.order_samples != 100000 ||
         result.auto_actions != 3 ||
-        result.auto_interrupts != 2)
+        result.auto_interrupts != 2 ||
+        result.usability_questions != 10)
         return fail_test(error, error_size,
                          "battle replay coverage is incomplete");
     if (report) *report = result;

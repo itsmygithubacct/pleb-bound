@@ -3,11 +3,11 @@
 
 #include "game.h"
 
-#define PLEB_ACCESSIBILITY_OPTION_COUNT 12
+#define PLEB_ACCESSIBILITY_OPTION_COUNT 13
 #define PLEB_ACCESSIBILITY_VOLUME_MAX 10
 #define PLEB_ACCESSIBILITY_SETTINGS_BYTES 44u
 #define PLEB_ACCESSIBILITY_REVEAL_BYTES 128
-#define PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC UINT32_C(0xa80107ce)
+#define PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC UINT32_C(0x3526d564)
 
 typedef enum pleb_text_speed {
     PLEB_TEXT_SPEED_NORMAL = 0,
@@ -42,6 +42,7 @@ typedef enum pleb_accessibility_option {
     PLEB_ACCESS_BATTLE_SPEED,
     PLEB_ACCESS_ROLLING_HP,
     PLEB_ACCESS_TIMING,
+    PLEB_ACCESS_TIMING_OFFSET,
     PLEB_ACCESS_UI_SCALE,
     PLEB_ACCESS_ENCOUNTER_CUES,
     PLEB_ACCESS_REDUCED_MOTION,
@@ -62,6 +63,7 @@ typedef struct pleb_accessibility_settings {
     bool reduced_motion;
     bool high_contrast;
     bool timing_assist;
+    int timing_offset_ticks;
     int master_volume;
     int music_volume;
     int effects_volume;
