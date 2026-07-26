@@ -200,15 +200,41 @@ int pleb_object_index(const char *id)
     return -1;
 }
 
-int pleb_object_near(int area, int x, int y)
+bool pleb_object_position(
+    const pleb_object_def *object, uint64_t object_flags,
+    int *x, int *y)
+{
+    bool moved;
+    if (!object || !x || !y) return false;
+    moved = (object->roles & PLEB_OBJECT_ROLE_MOVEMENT) != UINT32_C(0) &&
+            object->flag >= 0 && object->flag < 64 &&
+            (object_flags &
+             (UINT64_C(1) << (unsigned int)object->flag)) != UINT64_C(0);
+    *x = moved ? object->move_x : object->x;
+    *y = moved ? object->move_y : object->y;
+    return true;
+}
+
+int pleb_object_near_state(
+    int area, int x, int y, uint64_t object_flags)
 {
     size_t index;
     for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
-        if (object->area == area && close_to(x, y, object->x, object->y))
+        int object_x;
+        int object_y;
+        if (object->area == area &&
+            pleb_object_position(
+                object, object_flags, &object_x, &object_y) &&
+            close_to(x, y, object_x, object_y))
             return (int)index;
     }
     return -1;
+}
+
+int pleb_object_near(int area, int x, int y)
+{
+    return pleb_object_near_state(area, x, y, UINT64_C(0));
 }
 
 const pleb_campaign_milestone_def *pleb_campaign_milestone(int index)
@@ -309,6 +335,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     uint32_t used_battle_visuals = UINT32_C(0);
     uint32_t arc_region_mask = UINT32_C(0);
     uint32_t major_region_mask = UINT32_C(0);
+    uint32_t represented_object_roles = UINT32_C(0);
     size_t major_region_count = 0u;
     size_t public_interior_count = 0u;
     int arc_count = 0;
@@ -1338,6 +1365,24 @@ bool pleb_content_validate(char *error, size_t error_size)
         int stock_index;
         int hint_index;
         int callback_index;
+        bool has_talk =
+            (object->roles & PLEB_OBJECT_ROLE_TALK) != UINT32_C(0);
+        bool has_check =
+            (object->roles & PLEB_OBJECT_ROLE_CHECK) != UINT32_C(0);
+        bool has_item =
+            (object->roles & PLEB_OBJECT_ROLE_ITEM_USE) != UINT32_C(0);
+        bool has_condition =
+            (object->roles & PLEB_OBJECT_ROLE_CONDITIONAL) != UINT32_C(0);
+        bool has_movement =
+            (object->roles & PLEB_OBJECT_ROLE_MOVEMENT) != UINT32_C(0);
+        bool has_container =
+            (object->roles & PLEB_OBJECT_ROLE_CONTAINER) != UINT32_C(0);
+        bool has_door =
+            (object->roles & PLEB_OBJECT_ROLE_DOOR) != UINT32_C(0);
+        bool has_switch =
+            (object->roles & PLEB_OBJECT_ROLE_SWITCH) != UINT32_C(0);
+        bool has_sequence =
+            (object->roles & PLEB_OBJECT_ROLE_SEQUENCE) != UINT32_C(0);
         if (!pleb_area(object->area) || object->x < 0 ||
             object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
             object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
@@ -1358,8 +1403,85 @@ bool pleb_content_validate(char *error, size_t error_size)
             object->join_actor >= PLEB_PARTY_COUNT ||
             object->leave_actor < -1 ||
             object->leave_actor >= PLEB_PARTY_COUNT ||
+            (object->roles &
+             ~(uint32_t)PLEB_OBJECT_ROLE_ALL) != UINT32_C(0) ||
             (object->join_actor >= 0 && object->leave_actor >= 0))
             message = "compiled object is invalid";
+        if (!message &&
+            ((has_talk && object->kind != PLEB_OBJECT_NPC) ||
+             (has_check ?
+                  (!object->check_text ||
+                   object->check_text[0] == '\0') :
+                  object->check_text != NULL) ||
+             (has_item ?
+                  !pleb_item(object->use_item) :
+                  (object->use_item != -1 ||
+                   object->consume_item)) ||
+             (has_condition ?
+                  (object->condition_flag < 0 ||
+                   object->condition_flag >= 64 ||
+                   !object->blocked_text ||
+                   object->blocked_text[0] == '\0') :
+                  (object->condition_flag != -1 ||
+                   object->blocked_text != NULL ||
+                   !object->condition_set)) ||
+             (has_movement ?
+                  (object->flag < 0 || object->flag >= 64 ||
+                   object->once || object->move_x < 0 ||
+                   object->move_x >= GAME_WORLD_COLUMNS ||
+                   object->move_y < 0 ||
+                   object->move_y >= GAME_WORLD_ROWS ||
+                   PLEB_AREAS[object->area]
+                       .tiles[object->move_y][object->move_x] != '.') :
+                  (object->move_x != -1 ||
+                   object->move_y != -1)) ||
+             (has_container &&
+                  (object->flag < 0 || !object->once ||
+                   (object->reward_item < 0 &&
+                    object->reward_cash <= 0))) ||
+             (has_door &&
+                  (object->kind != PLEB_OBJECT_DOOR ||
+                   object->script != PLEB_SCRIPT_DOOR)) ||
+             (has_switch &&
+                  (object->flag < 0 || !object->once ||
+                   object->reward_item >= 0 ||
+                   object->reward_cash != 0)) ||
+             (has_sequence &&
+                  object->script != PLEB_SCRIPT_ENDING)))
+            message = "compiled object role metadata is invalid";
+        if (!message && has_condition) {
+            bool found = false;
+            size_t other;
+            for (other = 0u; other < PLEB_OBJECT_COUNT; ++other)
+                if (PLEB_OBJECTS[other].flag ==
+                    object->condition_flag) {
+                    found = true;
+                    break;
+                }
+            if (!found)
+                message =
+                    "compiled object condition references no state";
+        }
+        if (!message && has_movement) {
+            size_t other;
+            for (other = 0u; other < PLEB_OBJECT_COUNT; ++other) {
+                const pleb_object_def *candidate =
+                    &PLEB_OBJECTS[other];
+                if (other != index &&
+                    candidate->area == object->area &&
+                    ((candidate->x == object->move_x &&
+                      candidate->y == object->move_y) ||
+                     ((candidate->roles &
+                       PLEB_OBJECT_ROLE_MOVEMENT) != UINT32_C(0) &&
+                      candidate->move_x == object->move_x &&
+                      candidate->move_y == object->move_y))) {
+                    message =
+                        "compiled object movement destination is occupied";
+                    break;
+                }
+            }
+        }
+        represented_object_roles |= object->roles;
         for (stock_index = 0;
              !message && stock_index < PLEB_MAX_STORE_STOCK;
              ++stock_index) {
@@ -1487,6 +1609,10 @@ bool pleb_content_validate(char *error, size_t error_size)
             message = "non-service object has service metadata";
         }
     }
+    if (!message &&
+        represented_object_roles !=
+            (uint32_t)PLEB_OBJECT_ROLE_ALL)
+        message = "compiled object role coverage is incomplete";
     if (!message &&
         (arc_count != 20 ||
          arc_region_mask != major_region_mask))

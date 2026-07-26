@@ -35,7 +35,7 @@ class LocalizationTests(unittest.TestCase):
             LOCALIZATION.expected_catalog(),
         )
         self.assertEqual(len(self.catalog["formats"]), 3)
-        self.assertEqual(len(self.catalog["strings"]), 3187)
+        self.assertEqual(len(self.catalog["strings"]), 3224)
         domains: dict[str, int] = {}
         for entry in self.catalog["strings"]:
             domains[entry["domain"]] = (
@@ -46,8 +46,8 @@ class LocalizationTests(unittest.TestCase):
             {
                 "accessibility": 26,
                 "content": 482,
-                "dialogue": 598,
-                "runtime": 2081,
+                "dialogue": 600,
+                "runtime": 2116,
             },
         )
         header = LOCALIZATION.emit_header(self.catalog)

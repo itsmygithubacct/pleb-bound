@@ -72,6 +72,15 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn("PLEB_ITEM_DELIVERY_RESTRICTED", first)
         self.assertIn("const size_t PLEB_ITEM_COUNT = 80u", first)
         self.assertIn("const size_t PLEB_OBJECT_COUNT = 300u", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_TALK", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_CHECK", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_ITEM_USE", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_CONDITIONAL", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_MOVEMENT", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_CONTAINER", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_DOOR", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_SWITCH", first)
+        self.assertIn(".roles = PLEB_OBJECT_ROLE_SEQUENCE", first)
         self.assertIn(".transform_steps = 6", first)
         self.assertIn(".repair_threshold = 12", first)
         self.assertIn(".script = PLEB_SCRIPT_REST", first)
@@ -123,6 +132,66 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn(".opcode = PLEB_CAMPAIGN_BATTLE", first)
         self.assertIn("const size_t PLEB_CAMPAIGN_MILESTONE_COUNT = 8u", first)
+
+    def test_rejects_missing_object_role_fixture(self) -> None:
+        data = deepcopy(self.data)
+        sequence = next(
+            obj for obj in data["objects"]
+            if obj.get("roles") == ["sequence"]
+        )
+        del sequence["roles"]
+        with self.assertRaisesRegex(
+            ValueError, "fixture for every object role"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_object_role(self) -> None:
+        data = deepcopy(self.data)
+        talk = next(
+            obj for obj in data["objects"]
+            if obj.get("roles") == ["talk"]
+        )
+        talk["roles"] = ["monologue"]
+        with self.assertRaisesRegex(ValueError, "invalid object role"):
+            COMPILER.validate(data)
+
+    def test_rejects_dangling_object_condition(self) -> None:
+        data = deepcopy(self.data)
+        conditional = next(
+            obj for obj in data["objects"]
+            if obj.get("roles") == ["conditional"]
+        )
+        conditional["condition_flag"] = 63
+        with self.assertRaisesRegex(
+            ValueError, "does not reference an authored object state"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_shared_object_movement_destination(self) -> None:
+        data = deepcopy(self.data)
+        second = next(
+            obj for obj in data["objects"]
+            if obj["id"] == "moon_boiler_office_gauge"
+        )
+        second["roles"] = ["movement"]
+        second["flag"] = 47
+        second["move_position"] = [6, 5]
+        with self.assertRaisesRegex(
+            ValueError, "move_position is already occupied"
+        ):
+            COMPILER.validate(data)
+
+    def test_rejects_unknown_object_use_item(self) -> None:
+        data = deepcopy(self.data)
+        item_object = next(
+            obj for obj in data["objects"]
+            if obj.get("roles") == ["item_use"]
+        )
+        item_object["use_item"] = "missing_token"
+        with self.assertRaisesRegex(
+            ValueError, "item_use role needs a known item"
+        ):
+            COMPILER.validate(data)
 
     def test_rejects_fast_travel_interior_instance(self) -> None:
         data = deepcopy(self.data)

@@ -26,6 +26,8 @@ _Static_assert(GAME_EXPECTED_ROLLING_HP_REPLAY_CRC != 0u,
                "rolling-HP replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC != 0u,
                "field-action replay golden must be nonzero");
+_Static_assert(GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC != 0u,
+               "object-role replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_FIELD_REPLAY_CRC != 0u,
                "field-replay golden must be nonzero");
 _Static_assert(GAME_EXPECTED_INVENTORY_REPLAY_CRC != 0u,
@@ -1526,6 +1528,26 @@ static int field_action_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int object_role_replay_test(void)
+{
+    pleb_object_role_replay_report report;
+    char error[256];
+    if (!game_object_role_replay_test(
+            &report, error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL object-role-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS object-role-replay fixtures=%08x behavior=%08x "
+        "counts=%d/%d blocked=%d roundtrips=%d hash=%08x\n",
+        report.fixture_mask, report.behavior_mask,
+        report.fixtures, report.interactions,
+        report.blocked_interactions, report.roundtrips,
+        report.hash);
+    return EXIT_SUCCESS;
+}
+
 static int field_replay_test(void)
 {
     pleb_field_replay_report report;
@@ -2441,6 +2463,7 @@ static void usage(const char *program)
         "--fixture-test DIR | --audio-test | --audio-replay-test | "
         "--graphics-test | --rolling-hp-replay-test | "
         "--battle-replay-test | --field-action-replay-test | "
+        "--object-role-replay-test | "
         "--field-replay-test | "
         "--inventory-replay-test | --service-replay-test | "
         "--progression-replay-test | "
@@ -2509,6 +2532,8 @@ int main(int argc, char **argv)
         return battle_replay_test();
     if (argc == 2 && strcmp(argv[1], "--field-action-replay-test") == 0)
         return field_action_replay_test();
+    if (argc == 2 && strcmp(argv[1], "--object-role-replay-test") == 0)
+        return object_role_replay_test();
     if (argc == 2 && strcmp(argv[1], "--field-replay-test") == 0)
         return field_replay_test();
     if (argc == 2 && strcmp(argv[1], "--inventory-replay-test") == 0)

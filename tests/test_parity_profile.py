@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 81, "PARTIAL": 3, "MISSING": 3},
+            {"DONE": 82, "PARTIAL": 2, "MISSING": 3},
         )
-        self.assertEqual(first["evidence_links"], 750)
+        self.assertEqual(first["evidence_links"], 762)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -162,6 +162,28 @@ class ParityProfileTests(unittest.TestCase):
                 "Makefile",
             ):
                 self.assertIn(path, requirement["evidence"])
+
+    def test_object_roles_are_closed_with_blocking_evidence(self) -> None:
+        requirement = next(
+            item
+            for item in self.profile["requirements"]
+            if item["id"] == "PB-WORLD-007"
+        )
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "Makefile",
+            "content/campaign.json",
+            "tools/compile_content.py",
+            "tests/test_content_compiler.py",
+            "src/content.c",
+            "src/content.h",
+            "src/game.c",
+            "src/game.h",
+            "src/main.c",
+            "src/render.c",
+            "docs/STATE_MODEL.md",
+        ):
+            self.assertIn(path, requirement["evidence"])
 
     def test_destination_ui_is_closed_with_localization_evidence(
         self,

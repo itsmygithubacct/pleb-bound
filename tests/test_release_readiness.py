@@ -107,9 +107,9 @@ class ReleaseReadinessValidatorTests(unittest.TestCase):
     def test_runtime_log_requires_exact_ascii_records(self) -> None:
         valid = (
             b"PLEB1 seq=1 event=start result=ok code=0 "
-            b"content=27556b27 save=20\n"
+            b"content=01f910b6 save=20\n"
             b"PLEB1 seq=2 event=stop result=ok code=36000 "
-            b"content=27556b27 save=20\n"
+            b"content=01f910b6 save=20\n"
         )
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "runtime.log"

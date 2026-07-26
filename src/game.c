@@ -919,6 +919,29 @@ static bool inventory_remove(
     return true;
 }
 
+static int object_item_owner(
+    const game_state *game, const pleb_object_def *object)
+{
+    int member;
+    if (!game || !object || object->use_item < 0)
+        return -1;
+    if (inventory_item_group_owned(object->use_item))
+        return game->group_inventory[object->use_item] > 0 ?
+               PLEB_ROLE_KID : -1;
+    if (game->selected_party >= 0 &&
+        game->selected_party < PLEB_PARTY_COUNT &&
+        game_inventory_quantity(
+            game, game->selected_party, object->use_item) > 0)
+        return game->selected_party;
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)member)) != UINT32_C(0) &&
+            game_inventory_quantity(
+                game, member, object->use_item) > 0)
+            return member;
+    return -1;
+}
+
 static bool transform_inventory_item(
     game_state *game, int owner, int item)
 {
@@ -1625,6 +1648,19 @@ char game_world_tile(const game_state *game, int area_index, int x, int y)
             (game->milestone_flags & overlay->forbids) == UINT32_C(0))
             tile = overlay->tile;
     }
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        if (object->area != area_index ||
+            (object->roles & PLEB_OBJECT_ROLE_MOVEMENT) == UINT32_C(0) ||
+            object->flag < 0 || object->flag >= 64 ||
+            (game->object_flags &
+             (UINT64_C(1) << (unsigned int)object->flag)) == UINT64_C(0))
+            continue;
+        if (object->x == x && object->y == y)
+            tile = '.';
+        else if (object->move_x == x && object->move_y == y)
+            tile = PLEB_AREAS[area_index].tiles[object->y][object->x];
+    }
     return tile;
 }
 
@@ -1926,6 +1962,10 @@ static bool field_cell_reserved(int area_index, int x, int y)
         const pleb_object_def *object = &PLEB_OBJECTS[index];
         if (object->area == area_index &&
             object->x == x && object->y == y)
+            return true;
+        if (object->area == area_index &&
+            (object->roles & PLEB_OBJECT_ROLE_MOVEMENT) != UINT32_C(0) &&
+            object->move_x == x && object->move_y == y)
             return true;
         if (object->script == PLEB_SCRIPT_DOOR &&
             object->target_area == area_index &&
@@ -3110,6 +3150,17 @@ static bool story_flag_is_set(const game_state *game, int flag)
         return false;
     return kilix_story_flag_get(&story, (uint32_t)flag, &value) ==
                KILIX_STORY_OK && value;
+}
+
+static bool object_condition_met(
+    const game_state *game, const pleb_object_def *object)
+{
+    if (!game || !object) return false;
+    if ((object->roles &
+         PLEB_OBJECT_ROLE_CONDITIONAL) == UINT32_C(0))
+        return true;
+    return story_flag_is_set(game, object->condition_flag) ==
+           object->condition_set;
 }
 
 static bool apply_story_progress(game_state *game,
@@ -8159,11 +8210,12 @@ static game_event resolve_object(game_state *game, int object_index)
 {
     const pleb_object_def *object = pleb_object(object_index);
     const pleb_item_def *reward;
+    const pleb_item_def *used_item;
+    game_state previous_state;
     bool party_changed = false;
-    uint64_t previous_object_flags;
     int bond_gain = 0;
-    int previous_story_stage;
     int reward_owner = -1;
+    int use_owner;
     if (!object) return GAME_EVENT_NONE;
     game->mode = GAME_MODE_WORLD;
     game->dialogue_object = -1;
@@ -8207,6 +8259,16 @@ static game_event resolve_object(game_state *game, int object_index)
     if (object->script == PLEB_SCRIPT_BOSS) {
         return game_begin_group(game, object->encounter_group, object_index);
     }
+    used_item = pleb_item(object->use_item);
+    use_owner = object_item_owner(game, object);
+    if ((object->roles & PLEB_OBJECT_ROLE_ITEM_USE) != UINT32_C(0) &&
+        (!used_item || use_owner < 0)) {
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s is needed for this object.",
+            used_item ? used_item->name : "The authored item");
+        return GAME_EVENT_ERROR;
+    }
     reward = pleb_item(object->reward_item);
     if (reward) {
         if (object->join_actor >= 0 &&
@@ -8233,29 +8295,34 @@ static game_event resolve_object(game_state *game, int object_index)
             return GAME_EVENT_ERROR;
         }
     }
-    previous_object_flags = game->object_flags;
-    previous_story_stage = game->story_stage;
+    previous_state = *game;
     if (!apply_story_progress(game, object)) {
+        *game = previous_state;
         set_message(game, "The story state rejected an invalid transition.");
         return GAME_EVENT_ERROR;
     }
     discover_current_destination(game);
     if (object->join_actor >= 0) {
         if (!game_party_join(game, object->join_actor)) {
-            game->object_flags = previous_object_flags;
-            game->story_stage = previous_story_stage;
+            *game = previous_state;
             set_message(game, "The party could not form safely.");
             return GAME_EVENT_ERROR;
         }
         party_changed = true;
     } else if (object->leave_actor >= 0) {
         if (!game_party_leave(game, object->leave_actor)) {
-            game->object_flags = previous_object_flags;
-            game->story_stage = previous_story_stage;
+            *game = previous_state;
             set_message(game, "That party member cannot leave right now.");
             return GAME_EVENT_ERROR;
         }
         party_changed = true;
+    }
+    if (used_item && object->consume_item &&
+        !inventory_remove(game, use_owner, object->use_item, 1)) {
+        *game = previous_state;
+        set_message(
+            game, "The required item could not be used safely.");
+        return GAME_EVENT_ERROR;
     }
     if (object->reward_cash > 0)
         game->cash = capped_add(game->cash, object->reward_cash,
@@ -8282,6 +8349,7 @@ static game_event resolve_object(game_state *game, int object_index)
         int milestone = game_campaign_next_milestone(game);
         if (milestone >= 0 && game_campaign_start(game, milestone))
             return GAME_EVENT_DIALOGUE;
+        *game = previous_state;
         set_message(
             game,
             "The finale remains gated until every reachable milestone closes.");
@@ -8316,6 +8384,12 @@ static game_event resolve_object(game_state *game, int object_index)
     else if (reward)
         (void)snprintf(game->message, sizeof game->message,
                        "Received %s. The plot thickens responsibly.", reward->name);
+    else if (used_item)
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s %s the object safely.",
+            used_item->name,
+            object->consume_item ? "operates" : "unlocks");
     else
         set_message(game, "The conversation changes something small but important.");
     return party_changed || object->script == PLEB_SCRIPT_ARC ?
@@ -8603,8 +8677,9 @@ game_event game_check(game_state *game)
         game->standard_attack_ticks > 0)
         return GAME_EVENT_NONE;
     ensure_follower_leader_synced(game);
-    object_index = pleb_object_near(
-        game->area, game->player_x, game->player_y);
+    object_index = pleb_object_near_state(
+        game->area, game->player_x, game->player_y,
+        game->object_flags);
     object = pleb_object(object_index);
     if (object) {
         if (game->story_stage < object->required_stage) {
@@ -8612,15 +8687,27 @@ game_event game_check(game_state *game)
                 game->message, sizeof game->message,
                 "CHECK // Visible now; usable from chapter %d.",
                 object->required_stage);
+        } else if (!object_condition_met(game, object)) {
+            (void)snprintf(
+                game->message, sizeof game->message,
+                "CHECK // %s",
+                object->blocked_text ?
+                    object->blocked_text :
+                    "Its current state prevents interaction.");
         } else if (object_already_done(game, object)) {
             (void)snprintf(
                 game->message, sizeof game->message,
                 "CHECK // %.70s Its earlier result is already recorded.",
-                field_check_object_text(object->kind));
+                object->check_text ?
+                    object->check_text :
+                    field_check_object_text(object->kind));
         } else {
             (void)snprintf(
                 game->message, sizeof game->message,
-                "CHECK // %s", field_check_object_text(object->kind));
+                "CHECK // %s",
+                object->check_text ?
+                    object->check_text :
+                    field_check_object_text(object->kind));
         }
         return GAME_EVENT_NOTICE;
     }
@@ -8720,8 +8807,9 @@ game_event game_action(game_state *game)
         }
         return resolve_object(game, game->dialogue_object);
     }
-    object_index = pleb_object_near(game->area, game->player_x,
-                                    game->player_y);
+    object_index = pleb_object_near_state(
+        game->area, game->player_x, game->player_y,
+        game->object_flags);
     object = pleb_object(object_index);
     if (!object) {
         set_message(game, "Nobody nearby has useful gossip.");
@@ -8731,6 +8819,23 @@ game_event game_action(game_state *game)
         (void)snprintf(game->message, sizeof game->message,
                        "The plot requests chapter %d before proceeding.",
                        object->required_stage);
+        return GAME_EVENT_ERROR;
+    }
+    if (!object_condition_met(game, object)) {
+        set_message(
+            game,
+            object->blocked_text ?
+                object->blocked_text :
+                "That object is waiting for another state.");
+        return GAME_EVENT_ERROR;
+    }
+    if ((object->roles & PLEB_OBJECT_ROLE_ITEM_USE) != UINT32_C(0) &&
+        object_item_owner(game, object) < 0) {
+        const pleb_item_def *required = pleb_item(object->use_item);
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "%s is needed before this object will respond.",
+            required ? required->name : "The authored item");
         return GAME_EVENT_ERROR;
     }
     if (object->script == PLEB_SCRIPT_ARC &&
@@ -19232,6 +19337,332 @@ bool game_field_action_replay_test(
                 result.conversations, result.checks,
                 result.abilities, result.goods, result.equipment,
                 result.status_views, result.hash);
+        return false;
+    }
+    if (report) *report = result;
+    if (error && error_size) error[0] = '\0';
+    return true;
+}
+
+static int object_role_fixture(uint32_t role)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index)
+        if ((PLEB_OBJECTS[index].roles & role) != UINT32_C(0))
+            return (int)index;
+    return -1;
+}
+
+static bool stage_object_role_fixture(
+    game_state *game, int object_index)
+{
+    const pleb_object_def *object = pleb_object(object_index);
+    int x;
+    int y;
+    if (!game || !object ||
+        !pleb_object_position(
+            object, game->object_flags, &x, &y))
+        return false;
+    game->story_stage = 20;
+    return relocate_party(game, object->area, x, y);
+}
+
+static void record_object_role_behavior(
+    pleb_object_role_replay_report *report,
+    uint32_t role, int object_index, const game_state *game)
+{
+    uint32_t message_hash = game ?
+        kilixstate_crc32(
+            (const uint8_t *)game->message,
+            strlen(game->message)) : UINT32_C(0);
+    report->behavior_mask |= role;
+    report->interactions++;
+    report->hash = replay_hash_step(
+        report->hash,
+        role |
+        (uint32_t)(unsigned int)object_index << 12);
+    report->hash = replay_hash_step(report->hash, message_hash);
+}
+
+bool game_object_role_replay_test(
+    pleb_object_role_replay_report *report,
+    char *error, size_t error_size)
+{
+    pleb_object_role_replay_report result = {0};
+    uint8_t payload[GAME_SAVE_BYTES];
+    game_state game;
+    game_state restored;
+    const pleb_object_def *object;
+    uint32_t role;
+    int fixture[9];
+    int fixture_count = 0;
+    int index;
+    int before;
+    int after;
+    int x;
+    int y;
+    result.hash = UINT32_C(2166136261);
+
+    for (role = GAME_REPLAY_OBJECT_TALK;
+         role <= GAME_REPLAY_OBJECT_SEQUENCE;
+         role <<= 1) {
+        index = object_role_fixture(role);
+        if (index < 0 || fixture_count >= 9)
+            return fail_test(
+                error, error_size,
+                "object-role catalog is missing a fixture");
+        fixture[fixture_count++] = index;
+        result.fixture_mask |= role;
+        result.hash = replay_hash_step(
+            result.hash,
+            role | (uint32_t)(unsigned int)index << 12);
+    }
+    result.fixtures = fixture_count;
+
+    index = fixture[0];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_DIALOGUE ||
+        game.mode != GAME_MODE_DIALOGUE ||
+        strcmp(game.message, object->dialogue[0]) != 0 ||
+        game_back(&game) != GAME_EVENT_CANCEL ||
+        game.mode != GAME_MODE_WORLD)
+        return fail_test(
+            error, error_size,
+            "object talk role did not converse and cancel safely");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_TALK, index, &game);
+
+    index = fixture[1];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !object->check_text ||
+        !stage_object_role_fixture(&game, index) ||
+        game_check(&game) != GAME_EVENT_NOTICE ||
+        game.mode != GAME_MODE_WORLD ||
+        strstr(game.message, object->check_text) == NULL)
+        return fail_test(
+            error, error_size,
+            "object check role did not expose authored inspection text");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_CHECK, index, &game);
+
+    index = fixture[2];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_ERROR ||
+        strstr(game.message, pleb_item(object->use_item)->name) == NULL)
+        return fail_test(
+            error, error_size,
+            "object item-use role did not reject a missing item");
+    result.blocked_interactions++;
+    if (!inventory_add(
+            &game, PLEB_ROLE_KID, object->use_item, 1))
+        return fail_test(
+            error, error_size,
+            "object item-use fixture could not receive its item");
+    before = game_inventory_quantity(
+        &game, PLEB_ROLE_KID, object->use_item);
+    if (game_action(&game) != GAME_EVENT_DIALOGUE) {
+        return fail_test(
+            error, error_size,
+            "object item-use role did not accept its authored item");
+    }
+    finish_dialogue(&game);
+    after = game_inventory_quantity(
+        &game, PLEB_ROLE_KID, object->use_item);
+    if (game.mode != GAME_MODE_WORLD ||
+        after != before - (object->consume_item ? 1 : 0) ||
+        (object->flag >= 0 &&
+         !story_flag_is_set(&game, object->flag)))
+        return fail_test(
+            error, error_size,
+            "object item-use role resolved the wrong state");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_ITEM_USE, index, &game);
+
+    index = fixture[3];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_ERROR ||
+        strcmp(game.message, object->blocked_text) != 0)
+        return fail_test(
+            error, error_size,
+            "conditional object did not enforce its authored state");
+    result.blocked_interactions++;
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_CONDITIONAL, index, &game);
+
+    index = fixture[7];
+    object = pleb_object(index);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "object switch role did not begin");
+    finish_dialogue(&game);
+    if (!story_flag_is_set(&game, object->flag))
+        return fail_test(
+            error, error_size,
+            "object switch role did not set its authored state");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_SWITCH, index, &game);
+
+    index = fixture[3];
+    object = pleb_object(index);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "conditional object did not open after its switch");
+    finish_dialogue(&game);
+    if (game.mode != GAME_MODE_WORLD)
+        return fail_test(
+            error, error_size,
+            "conditional object did not finish safely");
+
+    index = fixture[4];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        !pleb_object_position(
+            object, game.object_flags, &x, &y) ||
+        x != object->x || y != object->y ||
+        game_world_tile(
+            &game, object->area, object->move_x,
+            object->move_y) != '.' ||
+        game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "object movement role did not begin at its base position");
+    finish_dialogue(&game);
+    if (!pleb_object_position(
+            object, game.object_flags, &x, &y) ||
+        x != object->move_x || y != object->move_y ||
+        game_world_tile(
+            &game, object->area, object->x, object->y) != '.' ||
+        game_world_tile(
+            &game, object->area, object->move_x,
+            object->move_y) !=
+            PLEB_AREAS[object->area].tiles[object->y][object->x] ||
+        pleb_object_near_state(
+            object->area, x, y, game.object_flags) != index)
+        return fail_test(
+            error, error_size,
+            "object movement role did not move through state");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        !pleb_object_position(
+            object, restored.object_flags, &x, &y) ||
+        x != object->move_x || y != object->move_y ||
+        !game_validate(&restored, error, error_size))
+        return fail_test(
+            error, error_size,
+            "object movement state did not round-trip");
+    result.roundtrips++;
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_MOVEMENT, index, &restored);
+
+    index = fixture[5];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index))
+        return fail_test(
+            error, error_size,
+            "object container fixture could not be staged");
+    before = game_inventory_quantity(
+        &game, PLEB_ROLE_KID, object->reward_item);
+    if (game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "object container did not open");
+    finish_dialogue(&game);
+    after = game_inventory_quantity(
+        &game, PLEB_ROLE_KID, object->reward_item);
+    if (after != before + 1 ||
+        !story_flag_is_set(&game, object->flag) ||
+        game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "object container did not grant one bounded reward");
+    finish_dialogue(&game);
+    if (game_inventory_quantity(
+            &game, PLEB_ROLE_KID, object->reward_item) != after)
+        return fail_test(
+            error, error_size,
+            "object container duplicated its one-shot reward");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_CONTAINER, index, &game);
+
+    index = fixture[6];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "object door role did not begin");
+    finish_dialogue(&game);
+    if (game.area != object->target_area ||
+        game.player_x != object->target_x ||
+        game.player_y != object->target_y)
+        return fail_test(
+            error, error_size,
+            "object door role did not use its authored target");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_DOOR, index, &game);
+
+    index = fixture[8];
+    object = pleb_object(index);
+    game_init(&game);
+    if (!object || !stage_object_role_fixture(&game, index) ||
+        game_action(&game) != GAME_EVENT_DIALOGUE)
+        return fail_test(
+            error, error_size,
+            "object sequence role did not begin");
+    for (x = 0; x < object->dialogue_count; ++x)
+        (void)game_action(&game);
+    if (game.campaign_program < 0 ||
+        game.mode == GAME_MODE_WORLD ||
+        !story_flag_is_set(&game, object->flag))
+        return fail_test(
+            error, error_size,
+            "object sequence role did not start authored campaign data");
+    record_object_role_behavior(
+        &result, GAME_REPLAY_OBJECT_SEQUENCE, index, &game);
+
+    result.hash = replay_hash_step(
+        result.hash, result.fixture_mask);
+    result.hash = replay_hash_step(
+        result.hash, result.behavior_mask);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.fixtures);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.interactions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.blocked_interactions);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.roundtrips);
+    if (result.fixture_mask != GAME_REPLAY_OBJECT_ALL ||
+        result.behavior_mask != GAME_REPLAY_OBJECT_ALL ||
+        result.fixtures != 9 ||
+        result.interactions != 9 ||
+        result.blocked_interactions != 2 ||
+        result.roundtrips != 1 ||
+        result.hash != GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC) {
+        if (error && error_size)
+            (void)snprintf(
+                error, error_size,
+                "object-role replay mismatch fixtures=%08" PRIx32
+                " behavior=%08" PRIx32
+                " counts=%d/%d/%d/%d hash=%08" PRIx32,
+                result.fixture_mask, result.behavior_mask,
+                result.fixtures, result.interactions,
+                result.blocked_interactions, result.roundtrips,
+                result.hash);
         return false;
     }
     if (report) *report = result;

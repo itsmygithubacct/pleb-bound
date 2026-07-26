@@ -202,6 +202,19 @@ typedef enum pleb_object_kind {
     PLEB_OBJECT_ENDING
 } pleb_object_kind;
 
+typedef enum pleb_object_role {
+    PLEB_OBJECT_ROLE_TALK = 1 << 0,
+    PLEB_OBJECT_ROLE_CHECK = 1 << 1,
+    PLEB_OBJECT_ROLE_ITEM_USE = 1 << 2,
+    PLEB_OBJECT_ROLE_CONDITIONAL = 1 << 3,
+    PLEB_OBJECT_ROLE_MOVEMENT = 1 << 4,
+    PLEB_OBJECT_ROLE_CONTAINER = 1 << 5,
+    PLEB_OBJECT_ROLE_DOOR = 1 << 6,
+    PLEB_OBJECT_ROLE_SWITCH = 1 << 7,
+    PLEB_OBJECT_ROLE_SEQUENCE = 1 << 8,
+    PLEB_OBJECT_ROLE_ALL = (1 << 9) - 1
+} pleb_object_role;
+
 typedef enum pleb_script_kind {
     PLEB_SCRIPT_DIALOGUE = 0,
     PLEB_SCRIPT_GIFT,
@@ -499,6 +512,15 @@ typedef struct pleb_object_def {
     int y;
     pleb_object_kind kind;
     pleb_script_kind script;
+    uint32_t roles;
+    const char *check_text;
+    int use_item;
+    bool consume_item;
+    int condition_flag;
+    bool condition_set;
+    const char *blocked_text;
+    int move_x;
+    int move_y;
     int required_stage;
     int set_stage;
     int flag;
@@ -662,6 +684,11 @@ const pleb_hazard_def *pleb_hazard_for_tile(char tile);
 const pleb_object_def *pleb_object(int index);
 int pleb_object_index(const char *id);
 int pleb_object_near(int area, int x, int y);
+int pleb_object_near_state(
+    int area, int x, int y, uint64_t object_flags);
+bool pleb_object_position(
+    const pleb_object_def *object, uint64_t object_flags,
+    int *x, int *y);
 const pleb_campaign_milestone_def *pleb_campaign_milestone(int index);
 int pleb_campaign_milestone_index(const char *id);
 const pleb_campaign_program_def *pleb_campaign_program(int index);

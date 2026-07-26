@@ -19,6 +19,11 @@ groups, 24 battle-visual profiles,
 300 dialogue/NPC/object interactions, doors, phone/checkpoints, stores,
 banking, storage, clinics,
 hints, companion scenes, surreal props, bosses, and the ending.
+Nine explicit object roles cover talk, authored check text, item-gated use,
+conditional state, state-derived movement, one-shot containers, doors,
+switches, and campaign sequences. Role fixtures live entirely in campaign
+data; the generic runtime derives moved positions from the existing bounded
+object flags, so they persist without another save field.
 Its campaign section also authors nine stable flags, four named variables,
 eight prerequisite-linked milestones, eight bounded event programs, and eight
 world-overlay records. The programs currently execute 80 instructions across
@@ -262,9 +267,9 @@ F4 widens timing windows without opening the page. Changes apply immediately
 and are shared by all campaign slots through a separate atomic settings store.
 
 `content/locales/en-US.json` is the checked localization contract. It assigns
-stable IDs and bounded layout metadata to 3,187 strings—482 authored content
-labels and descriptions, 598 dialogue lines, 26 cinematic accessibility
-strings, and 2,081 runtime strings—plus three typed format records for text,
+stable IDs and bounded layout metadata to 3,224 strings—482 authored content
+labels and descriptions, 600 dialogue lines, 26 cinematic accessibility
+strings, and 2,116 runtime strings—plus three typed format records for text,
 integer variables, and one/other plurals. The build validates the catalog
 against the campaign, cinematic index, and runtime text, then generates the C
 table under `build/`; missing, stale, reordered, unsupported-glyph, malformed
@@ -277,7 +282,7 @@ descriptions, status traits, cinematics, service counters, save summaries, and
 system tables use localization-aware wrapping. A release-blocking replay
 checks every catalog entry and renders all game modes, frontend states, and
 system overlays at three framebuffer sizes and all three UI scales: 162
-frames, 2,952 audited text draws, and zero canvas clips at hash `f8b31d5d`.
+frames, 2,952 audited text draws, and zero canvas clips at hash `12618895`.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -420,6 +425,11 @@ zero-allocation replay of the same hot frames, version-20 save storage,
 a dedicated 39-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
 ten-part status-information audit,
+a dedicated object-role replay discovering all nine fixtures from compiled
+metadata, exercising two safe rejection paths, switch-to-condition flow,
+item retention policy, nonduplicating container rewards, a moved-object save
+round trip, a door landing, and a campaign-sequence launch at golden hash
+`7f79e585`,
 a dedicated input replay covering all 30 semantic actions on keyboard and
 controller, twelve frontend/gameplay/overlay contexts, delayed directional
 repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
@@ -701,7 +711,8 @@ optional stories, callbacks in every region, 60 enemies across 15 role
 families, 100 encounter groups, twelve boss/set pieces, and 24 battle-visual
 profiles. This scale dashboard is a content-capacity gate; the separate
 87-requirement parity profile continues to report the remaining optional-start,
-world-inspection, item-description, and battle-usability work.
+environmental-presentation, inventory-friction, timing-accessibility, and
+battle-usability work.
 
 ## Shared stack
 

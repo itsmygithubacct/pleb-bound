@@ -188,6 +188,22 @@ def campaign_entries(campaign: dict[str, Any]) -> list[dict[str, Any]]:
                     5,
                 )
             )
+        for field in ("check_text", "blocked_text"):
+            value = record.get(field)
+            if value is None:
+                continue
+            if not isinstance(value, str) or not value:
+                fail(f"object {record_id} has invalid {field}")
+            entries.append(
+                text_entry(
+                    "content.object."
+                    f"{record_id}.{field.replace('_', '-')}",
+                    value,
+                    "dialogue",
+                    40,
+                    5,
+                )
+            )
         callbacks = record.get("callbacks", {})
         if not isinstance(callbacks, dict):
             fail(f"object {record_id} callbacks must be an object")

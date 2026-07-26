@@ -3477,7 +3477,7 @@
     },
     {
       "id": "content.object.civic_lost_and_found_bin.dialogue.02",
-      "text": "Every glove has room for a return address.",
+      "text": "A Farebox Fizz waits beside its clearly labeled return address.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -4309,6 +4309,13 @@
       "lines": 5
     },
     {
+      "id": "content.object.escalator_office_inspector.blocked-text",
+      "text": "INSPECTOR: The switchboard must record a stable direction first.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
       "id": "content.object.escalator_office_inspector.dialogue.01",
       "text": "INSPECTOR: The sideways setting is outside our current vocabulary.",
       "domain": "dialogue",
@@ -4346,6 +4353,13 @@
     {
       "id": "content.object.escalator_office_switchboard.dialogue.02",
       "text": "A handwritten switch says STAY PUT.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.escalator_office_toolbox.check-text",
+      "text": "Two municipal wrenches are nested in apology-shaped foam.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -5276,7 +5290,7 @@
     },
     {
       "id": "content.object.lunar_washroom_machine.dialogue.02",
-      "text": "The ORBIT light blinks with one missing sock.",
+      "text": "The Moon Laundry Token restores ORBIT without leaving the party's pocket.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -5535,7 +5549,7 @@
     },
     {
       "id": "content.object.moon_boiler_office_valve.dialogue.02",
-      "text": "Someone has underlined BEFORE.",
+      "text": "The loosened valve rolls one tile right and exhales literally.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -9209,6 +9223,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.1111b121e3cd7ea5",
+      "text": "That object is waiting for another state.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.112689dbf3a86a36",
       "text": "decoder accepted duplicate lifecycle records",
       "domain": "runtime",
@@ -9440,6 +9461,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.16e44be1c0208b05",
+      "text": "object movement state did not round-trip",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.171f195e4368647c",
       "text": "player movement presentation is invalid",
       "domain": "runtime",
@@ -9601,6 +9629,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.1b711ff79caea47e",
+      "text": "object sequence role did not start authored campaign data",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.1c0f2aed1bd65b50",
       "text": "battle replay coverage is incomplete",
       "domain": "runtime",
@@ -9638,6 +9673,13 @@
     {
       "id": "runtime.game.1cde6c3937c442dd",
       "text": "followers failed an exterior transition",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.1ce4185683d76d14",
+      "text": "conditional object did not finish safely",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -9818,6 +9860,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.20f7923afcb188ee",
+      "text": "object movement role did not move through state",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.21106870eae26dea",
       "text": "store=%d bank=%d storage=%d care=%d ",
       "domain": "runtime",
@@ -9876,6 +9925,13 @@
     {
       "id": "runtime.game.21b069937b834cb6",
       "text": "The route is complete. The neighborhood remains explorable.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.21f2f26426e08cea",
+      "text": "object door role did not begin",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -10980,6 +11036,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.3d91bdf329eb1146",
+      "text": "object check role did not expose authored inspection text",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.3d9555f55ce8f4ba",
       "text": "field cure left a joined condition",
       "domain": "runtime",
@@ -11108,6 +11171,13 @@
     {
       "id": "runtime.game.40b800f043b572e7",
       "text": "multi-hit authored vector drifted",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.410820c0f236b58a",
+      "text": "object item-use role did not reject a missing item",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11617,6 +11687,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.4dbfc4d8a9350c88",
+      "text": "object container fixture could not be staged",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.4e0508710445abb8",
       "text": "reduced modifier did not apply 75 percent",
       "domain": "runtime",
@@ -11668,6 +11745,13 @@
     {
       "id": "runtime.game.4f234c758a2259d4",
       "text": "middle objective hint failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4f3787bd84ba9d44",
+      "text": "object-role replay mismatch fixtures=%08",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11778,6 +11862,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.511eac6f5077500e",
+      "text": "%s is needed for this object.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.51658cb1c97571af",
       "text": "field replay mismatch hash=%08",
       "domain": "runtime",
@@ -11787,6 +11878,13 @@
     {
       "id": "runtime.game.51845fed3e8efd3c",
       "text": "victory replay failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.519b7e2dccc43b4b",
+      "text": "%s is needed before this object will respond.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -11878,6 +11976,13 @@
     {
       "id": "runtime.game.53d5ef98f7876cf7",
       "text": "group inventory exceeds its save slot capacity",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.541acf5ce939a7c3",
+      "text": "object switch role did not begin",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -12849,6 +12954,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.6bc2876613dc4e07",
+      "text": "unlocks",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.6c5b7b700e9a31d8",
       "text": "battle-income routing toggle failed",
       "domain": "runtime",
@@ -13451,6 +13563,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.7a865ee6729b7e46",
+      "text": "object container did not open",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.7ace6a739eb13566",
       "text": "on-effect battle cost setup failed",
       "domain": "runtime",
@@ -13579,6 +13698,13 @@
     {
       "id": "runtime.game.7dd4d50805c21b1d",
       "text": "side-story completion state did not round-trip exactly",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.7dea423a1f854cfd",
+      "text": "object switch role did not set its authored state",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13731,6 +13857,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.80632e8fa1e87d87",
+      "text": "Its current state prevents interaction.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.807677b83c903aa7",
       "text": "PARTY OPENING! %s is caught reorganizing its complaint.",
       "domain": "runtime",
@@ -13815,6 +13948,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.82919a7ab47684e2",
+      "text": "operates",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.82daa85515f3df8d",
       "text": "multi-level XP rollover failed",
       "domain": "runtime",
@@ -13838,6 +13978,13 @@
     {
       "id": "runtime.game.8312c95b022f95a8",
       "text": "hazards=%d travel=%d respawns=%d fuzz=%d/%d/%d ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.832bb52df6d55811",
+      "text": " behavior=%08",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14153,6 +14300,13 @@
     {
       "id": "runtime.game.8aa3172d65554c30",
       "text": "rolling HP did not enter MORTAL",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.8af0c1c9de39b090",
+      "text": "object container did not grant one bounded reward",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14571,6 +14725,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.96dcfb5e2f9db2a2",
+      "text": "The authored item",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.970d5ebc5024a893",
       "text": "transition follower train could not form",
       "domain": "runtime",
@@ -14923,6 +15084,13 @@
     {
       "id": "runtime.game.9e07052de2b3b4ea",
       "text": "%s selected for %s.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.9e4a13dd4a6cb96a",
+      "text": "object item-use role did not accept its authored item",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15425,6 +15593,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.ac789c5a74e2d70a",
+      "text": "%s %s the object safely.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.ace1be1f2eae38d1",
       "text": "unsteady rider mounted the scooter",
       "domain": "runtime",
@@ -15917,6 +16092,13 @@
     {
       "id": "runtime.game.b99520f7c4ef95a8",
       "text": "not known",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.b998cf3a241a0916",
+      "text": "object item-use fixture could not receive its item",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16615,8 +16797,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.c73014f30aa65f4c",
+      "text": "object container duplicated its one-shot reward",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.c7690548b6ee97fa",
       "text": "multi-hit PSI setup failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.c801a854bdbc43d0",
+      "text": " counts=%d/%d/%d/%d hash=%08",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16729,6 +16925,13 @@
     {
       "id": "runtime.game.ca2a6d49f905640c",
       "text": "REROUTED failed its hostile-control effect",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.ca5d17c41e612e36",
+      "text": "The required item could not be used safely.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17189,6 +17392,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.d4c43747c04244ca",
+      "text": "object door role did not use its authored target",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.d517563e53b7dec5",
       "text": "That PSI is unavailable or needs more PP.",
       "domain": "runtime",
@@ -17413,6 +17623,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.db38b6b7de294b50",
+      "text": "conditional object did not enforce its authored state",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.db3a383ad9e48b9e",
       "text": "multi-hit interaction setup failed",
       "domain": "runtime",
@@ -17422,6 +17639,13 @@
     {
       "id": "runtime.game.db4548c9e4599e1d",
       "text": "power ignored its Bond prerequisite",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.db4b88f10cc5bd2b",
+      "text": "object sequence role did not begin",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17770,6 +17994,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.e3f05745530781c7",
+      "text": "conditional object did not open after its switch",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.e412fb5ed524c167",
       "text": "%s in %s // %s",
       "domain": "runtime",
@@ -18057,6 +18288,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.ebaaca1ead20fe08",
+      "text": "object talk role did not converse and cancel safely",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.ebbaa5eb1e8db0d3",
       "text": "unconscious leader retained field movement",
       "domain": "runtime",
@@ -18178,6 +18416,13 @@
     {
       "id": "runtime.game.ee6ab767f2d06179",
       "text": "multi-stock purchase path failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.ef64adafa12b658b",
+      "text": "object movement role did not begin at its base position",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -18442,6 +18687,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.f484a473f22ba867",
+      "text": "object item-use role resolved the wrong state",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.f4b3d188394b0a77",
       "text": "The campaign event resumes.",
       "domain": "runtime",
@@ -18479,6 +18731,13 @@
     {
       "id": "runtime.game.f4fbba133bb66682",
       "text": "%s // sidewalk step %u",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.f5173c84da1c005e",
+      "text": "object-role catalog is missing a fixture",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

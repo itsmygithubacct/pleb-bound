@@ -323,13 +323,21 @@ static void draw_rolling_bar(ki_td_soft_renderer *renderer,
                          2.0f, palette->player, 1.0f);
 }
 
-static int object_at(int area, int x, int y)
+static int object_at(
+    const game_state *game, int area, int x, int y)
 {
     size_t index;
-    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index)
+    if (!game) return -1;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        int object_x;
+        int object_y;
         if (PLEB_OBJECTS[index].area == area &&
-            PLEB_OBJECTS[index].x == x && PLEB_OBJECTS[index].y == y)
+            pleb_object_position(
+                &PLEB_OBJECTS[index], game->object_flags,
+                &object_x, &object_y) &&
+            object_x == x && object_y == y)
             return (int)index;
+    }
     return -1;
 }
 
@@ -467,7 +475,7 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
         ki_td_soft_fill_rect(renderer, view, px + 2.5f, py + 4.5f,
                              8.0f, 2.0f, palette->text, 0.92f);
     }
-    object = object_at(game->area, x, y);
+    object = object_at(game, game->area, x, y);
     if (object >= 0 &&
         draw_world_object_asset(renderer, view, game, graphics,
                                 object, px, py))

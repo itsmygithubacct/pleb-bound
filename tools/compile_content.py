@@ -353,6 +353,17 @@ OBJECT_KINDS = {
     "boss": "PLEB_OBJECT_BOSS",
     "ending": "PLEB_OBJECT_ENDING",
 }
+OBJECT_ROLES = {
+    "talk": "PLEB_OBJECT_ROLE_TALK",
+    "check": "PLEB_OBJECT_ROLE_CHECK",
+    "item_use": "PLEB_OBJECT_ROLE_ITEM_USE",
+    "conditional": "PLEB_OBJECT_ROLE_CONDITIONAL",
+    "movement": "PLEB_OBJECT_ROLE_MOVEMENT",
+    "container": "PLEB_OBJECT_ROLE_CONTAINER",
+    "door": "PLEB_OBJECT_ROLE_DOOR",
+    "switch": "PLEB_OBJECT_ROLE_SWITCH",
+    "sequence": "PLEB_OBJECT_ROLE_SEQUENCE",
+}
 SCRIPTS = {
     "dialogue": "PLEB_SCRIPT_DIALOGUE",
     "gift": "PLEB_SCRIPT_GIFT",
@@ -2089,6 +2100,9 @@ def validate(data: object) -> dict:
     objects = data["objects"]
     flags: set[int] = set()
     positions: set[tuple[int, int, int]] = set()
+    moved_positions: list[tuple[str, tuple[int, int, int]]] = []
+    condition_references: list[tuple[str, int]] = []
+    represented_object_roles: set[str] = set()
     arc_regions: set[int] = set()
     stocked_item_ids: set[str] = set()
     arc_count = 0
@@ -2114,6 +2128,20 @@ def validate(data: object) -> dict:
         script = obj.get("script")
         if kind not in OBJECT_KINDS or script not in SCRIPTS:
             fail(f"{context} kind or script is invalid")
+        roles = obj.get("roles", [])
+        if (
+            not isinstance(roles, list)
+            or not roles
+            or len(roles) != len(set(roles))
+            or any(
+                not isinstance(role, str) or role not in OBJECT_ROLES
+                for role in roles
+            )
+        ):
+            if roles:
+                fail(f"{context}.roles contains an invalid object role")
+            roles = []
+        represented_object_roles.update(roles)
         dialogue = obj.get("dialogue", [])
         if not isinstance(dialogue, list) or not 1 <= len(dialogue) <= MAX_DIALOGUE or not all(isinstance(v, str) and v for v in dialogue):
             fail(f"{context}.dialogue must contain one to {MAX_DIALOGUE} lines")
@@ -2126,6 +2154,81 @@ def validate(data: object) -> dict:
             flags.add(flag)
         if not isinstance(obj.get("once", False), bool):
             fail(f"{context}.once must be boolean")
+        check_text = obj.get("check_text")
+        if "check" in roles:
+            if not isinstance(check_text, str) or not check_text:
+                fail(f"{context} check role needs authored check_text")
+        elif check_text is not None:
+            fail(f"{context}.check_text requires the check role")
+        blocked_text = obj.get("blocked_text")
+        condition_flag = bounded_integer(
+            obj, "condition_flag", -1, 63, -1
+        )
+        condition_set = obj.get("condition_set", True)
+        if "conditional" in roles:
+            if (
+                condition_flag < 0
+                or not isinstance(condition_set, bool)
+                or not isinstance(blocked_text, str)
+                or not blocked_text
+            ):
+                fail(
+                    f"{context} conditional role needs a flag, "
+                    "boolean state, and blocked_text"
+                )
+            condition_references.append((context, condition_flag))
+        elif (
+            condition_flag != -1
+            or "condition_set" in obj
+            or blocked_text is not None
+        ):
+            fail(
+                f"{context} conditional metadata requires the "
+                "conditional role"
+            )
+        use_item_id = obj.get("use_item")
+        consume_item = obj.get("consume_item", False)
+        if "item_use" in roles:
+            if (
+                not isinstance(use_item_id, str)
+                or use_item_id not in item_ids
+                or not isinstance(consume_item, bool)
+            ):
+                fail(
+                    f"{context} item_use role needs a known item "
+                    "and boolean consumption policy"
+                )
+        elif use_item_id is not None or "consume_item" in obj:
+            fail(
+                f"{context} item metadata requires the item_use role"
+            )
+        move_position = obj.get("move_position", [-1, -1])
+        if (
+            not isinstance(move_position, list)
+            or len(move_position) != 2
+            or not all(is_integer(value) for value in move_position)
+        ):
+            fail(f"{context}.move_position must contain two integers")
+        if "movement" in roles:
+            move_x, move_y = move_position
+            if (
+                flag < 0
+                or obj.get("once", False)
+                or not (0 <= move_x < COLUMNS and 0 <= move_y < ROWS)
+                or areas[area_index]["map"][move_y][move_x] != "."
+                or move_position == position
+            ):
+                fail(
+                    f"{context} movement role needs a reusable flag "
+                    "and distinct open-floor destination"
+                )
+            moved_positions.append(
+                (context, (area_index, move_x, move_y))
+            )
+        elif move_position != [-1, -1]:
+            fail(
+                f"{context}.move_position requires the movement role"
+            )
         target = obj.get("target", [-1, 0, 0])
         if not isinstance(target, list) or len(target) != 3 or not all(is_integer(v) for v in target):
             fail(f"{context}.target must contain area, x, y")
@@ -2142,6 +2245,35 @@ def validate(data: object) -> dict:
             obj, "encounter_group", -1, len(groups) - 1, -1
         )
         bounded_integer(obj, "reward_cash", 0, MAX_CASH)
+        if "talk" in roles and kind != "npc":
+            fail(f"{context} talk role needs an NPC fixture")
+        if "container" in roles and (
+            flag < 0
+            or obj.get("once") is not True
+            or (reward_item < 0 and integer(obj, "reward_cash") == 0)
+        ):
+            fail(
+                f"{context} container role needs a one-shot flag "
+                "and an authored reward"
+            )
+        if "door" in roles and (
+            kind != "door" or script != "door"
+        ):
+            fail(f"{context} door role needs door kind and script")
+        if "switch" in roles and (
+            flag < 0
+            or obj.get("once") is not True
+            or reward_item >= 0
+            or integer(obj, "reward_cash") != 0
+        ):
+            fail(
+                f"{context} switch role needs a one-shot state flag "
+                "without a reward"
+            )
+        if "sequence" in roles and script != "ending":
+            fail(
+                f"{context} sequence role needs a campaign ending script"
+            )
         actor = integer(obj, "actor", -1)
         if actor not in (-1, 0, 1, 2, 3):
             fail(f"{context}.actor is invalid")
@@ -2283,6 +2415,25 @@ def validate(data: object) -> dict:
             fail(f"{context}.hints is only valid for hint services")
         if obj.get("script") == "boss" and encounter_group < 0:
             fail(f"{context} boss encounter is missing")
+    if represented_object_roles != set(OBJECT_ROLES):
+        missing = sorted(
+            set(OBJECT_ROLES) - represented_object_roles
+        )
+        fail(
+            "campaign needs one fixture for every object role: "
+            + ", ".join(missing)
+        )
+    for context, condition_flag in condition_references:
+        if condition_flag not in flags:
+            fail(
+                f"{context}.condition_flag does not reference "
+                "an authored object state"
+            )
+    moved_locations: set[tuple[int, int, int]] = set()
+    for context, location in moved_positions:
+        if location in positions or location in moved_locations:
+            fail(f"{context}.move_position is already occupied")
+        moved_locations.add(location)
     referenced_boss_groups = {
         obj["encounter_group"]
         for obj in objects
@@ -2383,6 +2534,7 @@ def validate(data: object) -> dict:
     field_positions: set[tuple[int, int, int]] = set()
     field_group_indices: set[int] = set()
     reserved_positions = set(positions)
+    reserved_positions.update(moved_locations)
     reserved_positions.update(
         (area_index, area["start"][0], area["start"][1])
         for area_index, area in enumerate(areas)
@@ -2479,6 +2631,15 @@ def validate(data: object) -> dict:
         for obj in objects:
             if obj["area"] == area_index and tuple(obj["position"]) not in reachable:
                 fail(f"object {obj['id']} is unreachable from {area['id']}.start")
+            if (
+                obj["area"] == area_index
+                and "movement" in obj.get("roles", [])
+                and tuple(obj["move_position"]) not in reachable
+            ):
+                fail(
+                    f"object {obj['id']} movement destination is "
+                    f"unreachable from {area['id']}.start"
+                )
         for field_enemy in field_enemies:
             if (
                 field_enemy["area"] == area_index
@@ -3009,6 +3170,15 @@ def emit(data: dict, source_bytes: bytes) -> str:
     lines.append("const pleb_object_def PLEB_OBJECTS[] = {")
     for obj in data["objects"]:
         target = obj.get("target", [-1, 0, 0])
+        move_position = obj.get("move_position", [-1, -1])
+        roles = obj.get("roles", [])
+        roles_c = " | ".join(
+            OBJECT_ROLES[role] for role in roles
+        ) if roles else "UINT32_C(0)"
+        use_item = obj.get("use_item")
+        use_item_index = (
+            item_ids[use_item] if use_item is not None else -1
+        )
         dialogue = list(obj["dialogue"]) + [None] * (MAX_DIALOGUE - len(obj["dialogue"]))
         dialogue_c = ", ".join("NULL" if line is None else c_string(line) for line in dialogue)
         stock = list(obj.get("stock", []))
@@ -3038,6 +3208,28 @@ def emit(data: dict, source_bytes: bytes) -> str:
         lines.append(f"        .id = {c_string(obj['id'])}, .area = {obj['area']},")
         lines.append(f"        .x = {obj['position'][0]}, .y = {obj['position'][1]},")
         lines.append(f"        .kind = {OBJECT_KINDS[obj['kind']]}, .script = {SCRIPTS[obj['script']]},")
+        lines.append(
+            f"        .roles = {roles_c}, "
+            f".check_text = "
+            f"{c_string(obj['check_text']) if obj.get('check_text') else 'NULL'},"
+        )
+        lines.append(
+            f"        .use_item = {use_item_index}, "
+            f".consume_item = "
+            f"{'true' if obj.get('consume_item', False) else 'false'},"
+        )
+        lines.append(
+            f"        .condition_flag = "
+            f"{integer(obj, 'condition_flag', -1)}, "
+            f".condition_set = "
+            f"{'true' if obj.get('condition_set', True) else 'false'},"
+        )
+        lines.append(
+            f"        .blocked_text = "
+            f"{c_string(obj['blocked_text']) if obj.get('blocked_text') else 'NULL'}, "
+            f".move_x = {move_position[0]}, "
+            f".move_y = {move_position[1]},"
+        )
         lines.append(f"        .required_stage = {integer(obj, 'required_stage')}, .set_stage = {integer(obj, 'set_stage')},")
         lines.append(f"        .flag = {integer(obj, 'flag', -1)}, .once = {'true' if obj.get('once', False) else 'false'},")
         lines.append(f"        .target_area = {target[0]}, .target_x = {target[1]}, .target_y = {target[2]},")

@@ -52,18 +52,19 @@
 #define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x475c9f33)
 #define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
 #define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0x7c8aed6b)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x2afdf104)
+#define GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC UINT32_C(0x7f79e585)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x955f3878)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0x26c17609)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xc09516f9)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0xb866f82d)
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x9926ab03)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x758c76b9)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xf0285040)
-#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0xce1b6dfe)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x95836b94)
-#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0xedd7232e)
-#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x323b5e6b)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xc9229fc0)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x5582c5c3)
+#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x0f5da70d)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xabc2a567)
+#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x045d6b23)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0xb630aad8)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x8f323e90)
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0x9ace1b4e)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0xcedf300e)
@@ -642,6 +643,16 @@ typedef struct pleb_field_action_replay_report {
     int status_views;
 } pleb_field_action_replay_report;
 
+typedef struct pleb_object_role_replay_report {
+    uint32_t fixture_mask;
+    uint32_t behavior_mask;
+    uint32_t hash;
+    int fixtures;
+    int interactions;
+    int blocked_interactions;
+    int roundtrips;
+} pleb_object_role_replay_report;
+
 typedef struct pleb_field_replay_report {
     uint32_t behavior_mask;
     uint32_t advantage_mask;
@@ -920,6 +931,17 @@ typedef struct pleb_enemy_ai_replay_report {
 #define GAME_REPLAY_FIELD_ACTION_ALL UINT32_C(63)
 #define GAME_REPLAY_FIELD_ACTION_RANGE_ALL UINT32_C(4095)
 
+#define GAME_REPLAY_OBJECT_TALK UINT32_C(1)
+#define GAME_REPLAY_OBJECT_CHECK UINT32_C(2)
+#define GAME_REPLAY_OBJECT_ITEM_USE UINT32_C(4)
+#define GAME_REPLAY_OBJECT_CONDITIONAL UINT32_C(8)
+#define GAME_REPLAY_OBJECT_MOVEMENT UINT32_C(16)
+#define GAME_REPLAY_OBJECT_CONTAINER UINT32_C(32)
+#define GAME_REPLAY_OBJECT_DOOR UINT32_C(64)
+#define GAME_REPLAY_OBJECT_SWITCH UINT32_C(128)
+#define GAME_REPLAY_OBJECT_SEQUENCE UINT32_C(256)
+#define GAME_REPLAY_OBJECT_ALL UINT32_C(511)
+
 #define GAME_REPLAY_STATUS_LEVEL UINT32_C(1)
 #define GAME_REPLAY_STATUS_CONDITION UINT32_C(2)
 #define GAME_REPLAY_STATUS_HP UINT32_C(4)
@@ -1166,6 +1188,9 @@ bool game_rolling_hp_replay_test(
     char *error, size_t error_size);
 bool game_field_action_replay_test(
     pleb_field_action_replay_report *report,
+    char *error, size_t error_size);
+bool game_object_role_replay_test(
+    pleb_object_role_replay_report *report,
     char *error, size_t error_size);
 bool game_field_replay_test(pleb_field_replay_report *report,
                             char *error, size_t error_size);

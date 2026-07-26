@@ -507,7 +507,7 @@ set-piece battles. Its regional actor mask is `00ffff00`; together with the
 original prefix, this proves runtime contact and persistence for all 24 stable
 actors. Return pathfinding is bounded by the same authored leash as chase and
 patrol movement, so routing around an obstacle cannot produce an invalid
-off-leash step. The complete field replay hash is `2afdf104`.
+off-leash step. The complete field replay hash is `955f3878`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -675,6 +675,39 @@ navigates status, and closes every transient menu. It records action mask
 `7c8aed6b`. The render suite separately captures nonmatching displayed and
 target HP, partial PP/XP, a condition, four equipped goods, totals, role, and
 the wrapped field trait. No new persisted field is required.
+
+## Data-driven object-role policy
+
+An object may carry any validated combination of nine role bits: Talk, Check,
+Item Use, Conditional, Movement, Container, Door, Switch, and Sequence. The
+compiler requires at least one production fixture for every role and rejects
+unknown or duplicate roles. It also validates each role's operands:
+
+- Talk uses an NPC and authored dialogue; Check adds localized observational
+  text without running the action.
+- Item Use names one catalog good and whether it is consumed. Resolution finds
+  a group-owned key or a joined member's personal good, rejects a missing good
+  before dialogue, and applies the declared consumption policy atomically.
+- Conditional compares one authored object flag with a Boolean state and
+  provides localized blocked text. A Switch is a one-shot, reward-free object
+  that sets such a flag.
+- Movement names a distinct open cell and a reusable state flag. Before the
+  flag the object occupies its base marker; afterward lookup, interaction,
+  tile presentation, and rendering use the moved cell. The base cell becomes
+  ordinary floor. Because position is derived from the existing 64-bit object
+  state, save compatibility does not change.
+- A Container has one one-shot state flag and a bounded goods/cash reward.
+  Reopening it cannot duplicate the reward. A Door uses its authored safe
+  landing, while a Sequence hands control to the bounded campaign VM.
+
+The deterministic object-role replay discovers fixtures by role bits rather
+than stable object names. It compiles and executes all nine roles, covers the
+missing-item and false-condition rejection paths, activates a switch before
+its dependent object, preserves an unconsumed key, checks a one-shot container,
+round-trips a moved object through v20, follows a door, and launches a campaign
+program. Fixture and behavior masks are both `000001ff`; it records nine
+fixtures, nine successful role interactions, two blocked interactions, one
+exact round trip, and golden hash `7f79e585`.
 
 ## Ability catalog and field-use policy
 
@@ -919,16 +952,16 @@ representative encounter frame hash is `cedf300e`.
 
 ## Localization and text-layout policy
 
-`content/locales/en-US.json` owns the stable English text catalog. Its 3,190
-records comprise three format templates and 3,187 strings across the content,
+`content/locales/en-US.json` owns the stable English text catalog. Its 3,227
+records comprise three format templates and 3,224 strings across the content,
 dialogue, cinematic-accessibility, and runtime domains. The deterministic
 compiler derives the expected records from `content/campaign.json`, the
 cinematic index, and the runtime text-bearing modules. It rejects a missing,
 stale, duplicate, reordered, or malformed ID; changed source text or layout
 metadata; non-ASCII glyphs; undeclared or wrongly typed placeholders; malformed
 one/other plural branches; and any pseudolocalized value that exceeds its
-declared line budget. The checked JSON hash is `ae8f1174`; the compiled-table
-CRC is `685e89f7`.
+declared line budget. The checked JSON hash is `b56d68ed`; the compiled-table
+CRC is `5f196b9a`.
 
 Runtime format values have explicit integer or text types. Plural templates
 choose `one` only for the integer value 1 and use `other` otherwise. Inventory
@@ -946,7 +979,7 @@ frontend states, and all three system overlays at 640 × 400, 960 × 540, and
 domain `0000001f`, format `0000007f`, glyph `00000007`, layout `0000001f`,
 screen `0003ffff`, scale `00000007`, and size `00000007`. All 162 frames and
 2,952 text draws must complete with zero canvas clips; the replay hash is
-`f8b31d5d`.
+`12618895`.
 
 ## Presentation performance policy
 
@@ -1069,7 +1102,7 @@ serialized flag.
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
 bits, all 60 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `323b5e6b`. The condition
+reinforced-battle round trip. Its golden hash is `b630aad8`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -1116,7 +1149,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `758c76b9`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `c9229fc0`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -1185,7 +1218,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `f0285040`. These rules derive from existing campaign
+Its checked hash is `5582c5c3`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -1433,7 +1466,7 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`95836b94`.
+`abc2a567`.
 
 ## Optional arc and callback policy
 
@@ -1464,7 +1497,7 @@ The deterministic side-story replay completes all 20 arcs, covers region mask
 `00000fff` and callback mask `0000001f`, routes all five contexts through 100
 field-input repeat interactions, and performs one byte-exact v20
 save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
-is `edd7232e`.
+is `045d6b23`.
 
 ## Save policy
 

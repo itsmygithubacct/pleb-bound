@@ -129,7 +129,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -203,6 +203,9 @@ test-battle: $(BIN)
 
 test-field-actions: $(BIN)
 	./$(BIN) --field-action-replay-test
+
+test-object-roles: $(BIN)
+	./$(BIN) --object-role-replay-test
 
 test-field: $(BIN)
 	./$(BIN) --field-replay-test
@@ -524,7 +527,7 @@ clean:
 	$(RM) -r build $(BIN)
 
 .PHONY: all test test-headless test-render-performance test-render-noalloc \
-	test-localization test-input test-accessibility test-release-readiness-quick test-release-readiness test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+	test-localization test-input test-accessibility test-release-readiness-quick test-release-readiness test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts test-platform-package \

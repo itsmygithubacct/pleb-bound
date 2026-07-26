@@ -41,7 +41,7 @@
         ],
         "required_output": [
           "pleb-bound 0.3.0",
-          "content=27556b27",
+          "content=01f910b6",
           "save=20"
         ]
       },
@@ -71,7 +71,7 @@
         "required_output": [
           "PASS localization-replay",
           "clipped=0",
-          "hash=f8b31d5d"
+          "hash=12618895"
         ]
       },
       {

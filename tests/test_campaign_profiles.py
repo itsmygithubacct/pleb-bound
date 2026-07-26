@@ -34,7 +34,7 @@ class CampaignProfileTests(unittest.TestCase):
         self.assertEqual(first["schema_version"], 1)
         self.assertEqual(first["category_count"], 7)
         self.assertEqual(first["profile_count"], 4)
-        self.assertEqual(first["report_hash"], "ce1b6dfe")
+        self.assertEqual(first["report_hash"], "0f5da70d")
         self.assertEqual(first["totals"]["encounters"], 26)
         self.assertEqual(first["totals"]["rolling_rescues"], 2)
         self.assertEqual(first["totals"]["pp_spent"], 10)
