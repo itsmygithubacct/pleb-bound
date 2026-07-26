@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "contract": "pleb-bound-release-readiness-v1",
+  "platform": {
+    "operating_system": "linux",
+    "architecture": "x86_64",
+    "executable_format": "ELF64",
+    "byte_order": "little",
+    "abi": "System V",
+    "object_type": "DYN",
+    "interpreter": "/lib64/ld-linux-x86-64.so.2",
+    "dynamic_dependencies": [
+      "libc.so.6",
+      "libm.so.6",
+      "libz.so.1"
+    ],
+    "forbidden_dynamic_tags": [
+      "RPATH",
+      "RUNPATH"
+    ],
+    "require_pie": true,
+    "require_relro": true,
+    "require_non_executable_stack": true
+  },
+  "runtime": {
+    "update_hz": 30,
+    "soak_hours": 24,
+    "soak_updates": 2592000,
+    "quick_updates": 36000,
+    "state_directory_mode": "0700",
+    "state_file_mode": "0600",
+    "runtime_log_max_bytes": 16384,
+    "state_files": [
+      "release-recovery.save",
+      "runtime.log"
+    ],
+    "clean_install_commands": [
+      {
+        "arguments": [
+          "--version"
+        ],
+        "required_output": [
+          "pleb-bound 0.3.0",
+          "content=27556b27",
+          "save=20"
+        ]
+      },
+      {
+        "arguments": [
+          "--selftest"
+        ],
+        "required_output": [
+          "PASS selftest",
+          "hash=11b2ed08"
+        ]
+      },
+      {
+        "arguments": [
+          "--graphics-test"
+        ],
+        "required_output": [
+          "PASS graphics-runtime",
+          "images=23",
+          "atlas-cells=yes"
+        ]
+      },
+      {
+        "arguments": [
+          "--localization-replay-test"
+        ],
+        "required_output": [
+          "PASS localization-replay",
+          "clipped=0",
+          "hash=f8b31d5d"
+        ]
+      },
+      {
+        "arguments": [
+          "--render-performance-structure-test"
+        ],
+        "required_output": [
+          "PASS render-performance",
+          "allocations=0",
+          "timing=structural",
+          "hash=30689392"
+        ]
+      },
+      {
+        "arguments": [
+          "--release-readiness-quick-test",
+          "{state}"
+        ],
+        "required_output": [
+          "PASS release-readiness",
+          "checks=0000007f",
+          "updates=36000",
+          "seconds=1200",
+          "hash=daf798b0"
+        ]
+      }
+    ]
+  }
+}

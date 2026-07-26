@@ -51,7 +51,7 @@ BIN := pleb-bound
 SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
 	src/performance.c src/audio.c src/graphics.c src/profile.c \
 	src/save_slots.c src/input.c src/accessibility.c src/localization.c \
-	src/localization_replay.c
+	src/localization_replay.c src/release.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
 DEP := $(OBJ:.o=.d)
 RENDER_NOALLOC_BIN := build/test-render-noalloc
@@ -66,6 +66,8 @@ CAMPAIGN_PROFILE_VALIDATOR := tools/validate_campaign_profiles.py
 RELEASE_ARTIFACTS := packaging/release-artifacts.json
 RELEASE_ARTIFACT_VALIDATOR := tools/validate_release_artifacts.py
 RELEASE_ARCHIVE := build/dist/pleb-bound-0.3.0.tar.gz
+RELEASE_READINESS := packaging/release-readiness.json
+RELEASE_READINESS_VALIDATOR := tools/validate_release_readiness.py
 CAMPAIGN_COMPILER := tools/compile_content.py
 CAMPAIGN_HEADER := build/generated_campaign.h
 LOCALE_SOURCE := content/locales/en-US.json
@@ -99,6 +101,7 @@ $(BIN): $(OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
 		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
 build/%.o: src/%.c src/game.h src/cinematics.h src/save_slots.h src/input.h \
+	src/release.h \
 	src/accessibility.h \
 	$(KILIX_TD_PUBLIC_HEADERS) \
 	$(KILIX_ASSETS_ROOT)/include/kilix_assets.h \
@@ -126,7 +129,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-slots test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-link
 
 test-headless: $(BIN) | build
@@ -187,6 +190,13 @@ test-rolling: $(BIN)
 
 test-long: $(BIN)
 	./$(BIN) --long-test 12000
+
+test-release-readiness-quick: $(BIN) | build
+	$(RM) -r build/release-readiness-quick
+	mkdir -p build/release-readiness-quick
+	./$(BIN) --release-readiness-quick-test \
+		"$(abspath build/release-readiness-quick)"
+	$(PYTHON) -m unittest -v tests/test_release_readiness.py
 
 test-battle: $(BIN)
 	./$(BIN) --battle-replay-test
@@ -317,6 +327,13 @@ release-gate:
 	$(MAKE) all
 	$(MAKE) release-smoke
 	$(MAKE) test-package
+	$(MAKE) test-release-readiness
+
+test-release-readiness: $(BIN) | build
+	$(RM) -r build/release-readiness-full
+	mkdir -p build/release-readiness-full
+	./$(BIN) --release-readiness-test \
+		"$(abspath build/release-readiness-full)"
 
 authoring-gate: audio-check
 
@@ -337,7 +354,8 @@ install: $(BIN)
 	install -m 0644 $(LOCALE_SOURCE) \
 		"$(DESTDIR)$(DATADIR)/content/locales/en-US.json"
 	install -m 0644 README.md LICENSE docs/STATE_MODEL.md \
-		$(PARITY_PROFILE) "$(DESTDIR)$(DOCDIR)/"
+		$(PARITY_PROFILE) $(RELEASE_READINESS) \
+		"$(DESTDIR)$(DOCDIR)/"
 	cp -R assets/audio/core assets/audio/runtime \
 		assets/audio/source-provenance.json \
 		"$(DESTDIR)$(DATADIR)/audio/"
@@ -429,6 +447,8 @@ test-package: package
 		rg '^\./usr/share/doc/pleb-bound/STATE_MODEL.md$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/full-parity.json$$'
+	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
+		rg '^\./usr/share/doc/pleb-bound/release-readiness.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/licenses/.+\.txt$$' | wc -l)" -eq 13
 	! strings build/package-root/usr/bin/$(BIN) | \
@@ -448,6 +468,7 @@ test-package: package
 		build/package-root/usr/bin/$(BIN) --localization-replay-test | \
 		rg 'clipped=0'
 	$(MAKE) test-release-artifacts
+	$(MAKE) test-platform-package
 
 test-release-artifacts:
 	test -f "$(RELEASE_ARCHIVE)"
@@ -462,6 +483,13 @@ test-release-artifacts:
 	cmp build/release-artifact-report.json \
 		build/release-artifact-report.repeat.json
 	$(PYTHON) -m unittest -v tests/test_release_artifacts.py
+
+test-platform-package:
+	test -f "$(RELEASE_ARCHIVE)"
+	$(PYTHON) $(RELEASE_READINESS_VALIDATOR) \
+		--contract $(RELEASE_READINESS) \
+		--archive $(RELEASE_ARCHIVE) \
+		--report build/release-readiness-report.json
 
 release-smoke: $(BIN)
 	$(RM) -r build/install-smoke build/smoke-cwd
@@ -496,8 +524,8 @@ clean:
 	$(RM) -r build $(BIN)
 
 .PHONY: all test test-headless test-render-performance test-render-noalloc \
-	test-localization test-input test-accessibility test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
+	test-localization test-input test-accessibility test-release-readiness-quick test-release-readiness test-audio-replay test-rolling test-battle test-field-actions test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
-	authoring-gate install package test-package test-release-artifacts \
+	authoring-gate install package test-package test-release-artifacts test-platform-package \
 	release-smoke clean

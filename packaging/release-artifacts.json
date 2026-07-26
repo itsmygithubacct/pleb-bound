@@ -5,7 +5,7 @@
     "executable": "usr/bin/pleb-bound",
     "executable_format": "elf",
     "fixed_mtime": 1767225600,
-    "regular_files": 148,
+    "regular_files": 149,
     "directories": 36
   },
   "media": {
@@ -31,6 +31,10 @@
     {
       "source": "packaging/full-parity.json",
       "installed": "usr/share/doc/pleb-bound/full-parity.json"
+    },
+    {
+      "source": "packaging/release-readiness.json",
+      "installed": "usr/share/doc/pleb-bound/release-readiness.json"
     },
     {
       "source": "content/campaign.json",

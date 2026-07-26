@@ -2047,6 +2047,11 @@ static bool field_navigation_walkable(void *context, kilix_world_cell cell)
             navigation->game, definition->area,
             (int)cell.x, (int)cell.y))
         return false;
+    if (field_distance(
+            (int)cell.x, (int)cell.y,
+            definition->x, definition->y) >
+        definition->leash_radius)
+        return false;
     if (field_hazard_at(
             definition->area, (int)cell.x, (int)cell.y))
         return false;
@@ -9957,6 +9962,17 @@ static bool encounter_metadata_valid(const game_state *game)
     return true;
 }
 
+static bool compiled_content_valid(void)
+{
+    static bool checked;
+    static bool valid;
+    if (!checked) {
+        valid = pleb_content_validate(NULL, 0u);
+        checked = true;
+    }
+    return valid;
+}
+
 bool game_validate(const game_state *game, char *error, size_t error_size)
 {
     const char *message = NULL;
@@ -9965,7 +9981,7 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     int storage_stack_count = 0;
     int index;
     if (!game) message = "state pointer is null";
-    if (!message && !pleb_content_validate(NULL, 0u))
+    if (!message && !compiled_content_valid())
         message = "compiled campaign data is invalid";
     if (!message && !pleb_area(game->area)) message = "area is invalid";
     if (!message && !tile_walkable_for_game(

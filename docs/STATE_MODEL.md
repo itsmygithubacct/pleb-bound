@@ -505,7 +505,9 @@ encode/decode/re-encode. It separately selects every one of the 92 pool slots,
 proves all 89 ordinary groups reachable, and resolves eight optional interior
 set-piece battles. Its regional actor mask is `00ffff00`; together with the
 original prefix, this proves runtime contact and persistence for all 24 stable
-actors. The complete field replay hash is `e8e20ab2`.
+actors. Return pathfinding is bounded by the same authored leash as chase and
+patrol movement, so routing around an obstacle cannot produce an invalid
+off-leash step. The complete field replay hash is `2afdf104`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -983,6 +985,53 @@ The pinned top-down renderer accelerates nearest-neighbor image resizing when
 the fitted view scale is integral. It writes the same fixed-point blended
 pixels directly into the clipped canvas, preserving the renderer-library
 golden and Pleb-Bound's 91-state render hash while reducing hot-frame cost.
+
+## Release storage, diagnostics, and soak policy
+
+All mutable runtime stores resolve beneath `$XDG_DATA_HOME/pleb-bound`, or
+`$HOME/.local/share/pleb-bound` when XDG data storage is unset. Each directory
+component is opened without following symbolic links. The application
+directory is normalized to mode `0700`; every save, settings file, and runtime
+log is mode `0600`. Writes use a unique same-directory temporary file followed
+by `fsync`, rename, and directory `fsync`, so an interruption can leave at
+most an ignored temporary entry beside the previous canonical state.
+
+`runtime.log` is a raw, bounded ASCII diagnostic stream. Each record has the
+fixed schema
+`PLEB1 seq=N event=E result=R code=N content=XXXXXXXX save=N`.
+Events and results come from closed enums. Records carry no timestamp, host or
+filesystem path, player-authored name, dialogue, or arbitrary text. The stream
+is capped at 16 KiB; a complete `rotate` record begins a new stream before the
+next event. Every update is itself committed through the atomic state writer.
+Malformed or oversized prior logs are replaced by a recovery record.
+
+Interactive startup records graphics, save, input, audio, terminal, renderer,
+and fixed-step clock status. SIGINT, SIGTERM, SIGHUP, and SIGQUIT only set an
+orderly-stop request. The main loop then saves an active slot, restores the
+terminal and signal scope, shuts down subsystems, and records the stop result.
+Unexpected storage failure degrades diagnostics without exposing a path or
+preventing an otherwise playable session.
+
+The quick readiness replay performs 36,000 updates and is part of every GCC,
+strict-Clang, and sanitizer test run. It checks the `0700`/`0600` modes,
+structured-log grammar and bound, canonical loading in the presence of an
+incomplete atomic-write temporary, a delivered SIGTERM followed by an exact
+durable save, mixed world/battle coverage, and four codec round-trips. Its
+golden hash is `daf798b0`.
+
+The full release soak performs exactly 2,592,000 fixed updates: 24 simulated
+hours at 30 Hz. The pinned route contains 2,080,794 world and 511,206 battle
+updates across 18,335 encounters. It completes 48 exact
+encode/decode/re-encode boundaries and four atomic save/load boundaries, with
+all game invariants checked after every update. Its golden hash is `d7219e07`.
+
+The package contract fixes Linux x86-64, little-endian ELF64, the System V ABI,
+PIE, GNU_RELRO, a non-executable stack, the glibc x86-64 interpreter, no RPATH
+or RUNPATH, and the exact three-library dependency allowlist. Package
+validation extracts only regular files and directories, makes the installation
+and working directory read-only, runs six commands under a minimal
+environment, compares every installed byte and mode before and after, and
+accepts writes only in the private XDG state directory.
 
 ## Enemy behavior policy
 

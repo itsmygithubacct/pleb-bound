@@ -42,9 +42,9 @@ class ParityProfileTests(unittest.TestCase):
         self.assertEqual(first["implementation_phase"], 6)
         self.assertEqual(
             first["status_counts"],
-            {"DONE": 80, "PARTIAL": 3, "MISSING": 4},
+            {"DONE": 81, "PARTIAL": 3, "MISSING": 3},
         )
-        self.assertEqual(first["evidence_links"], 738)
+        self.assertEqual(first["evidence_links"], 750)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -292,6 +292,28 @@ class ParityProfileTests(unittest.TestCase):
             "src/localization.h",
             "src/localization_replay.c",
             "src/render.c",
+            "src/main.c",
+            "docs/STATE_MODEL.md",
+            "README.md",
+            "Makefile",
+        ):
+            self.assertIn(path, requirement["evidence"])
+
+    def test_release_readiness_is_closed_with_blocking_evidence(self) -> None:
+        requirements = {
+            requirement["id"]: requirement
+            for requirement in self.profile["requirements"]
+        }
+        requirement = requirements["PB-PROD-012"]
+        self.assertEqual(requirement["status"], "DONE")
+        for path in (
+            "src/release.c",
+            "src/release.h",
+            "packaging/release-readiness.json",
+            "packaging/release-artifacts.json",
+            "tools/validate_release_readiness.py",
+            "tests/test_release_readiness.py",
+            "src/game.c",
             "src/main.c",
             "docs/STATE_MODEL.md",
             "README.md",

@@ -5,9 +5,11 @@
 #include "graphics.h"
 #include "input.h"
 #include "localization.h"
+#include "release.h"
 #include "save_slots.h"
 
 #include <errno.h>
+#include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,6 +64,10 @@ _Static_assert(PLEB_INPUT_EXPECTED_REPLAY_CRC != 0u,
                "input-replay golden must be nonzero");
 _Static_assert(PLEB_ACCESSIBILITY_EXPECTED_REPLAY_CRC != 0u,
                "accessibility-replay golden must be nonzero");
+_Static_assert(PLEB_RELEASE_QUICK_EXPECTED_CRC != 0u,
+               "quick release-readiness golden must be nonzero");
+_Static_assert(PLEB_RELEASE_FULL_EXPECTED_CRC != 0u,
+               "full release-readiness golden must be nonzero");
 
 static void play_event(game_audio *audio, const game_state *game,
                        game_event event)
@@ -141,6 +147,34 @@ static int long_test(const char *tick_argument)
         return EXIT_FAILURE;
     }
     (void)printf("PASS long-campaign ticks=%lu hash=%08x\n", parsed, hash);
+    return EXIT_SUCCESS;
+}
+
+static int release_readiness_test(const char *base_directory, bool full)
+{
+    pleb_release_readiness_report report;
+    char error[160];
+    uint32_t updates =
+        full ? PLEB_RELEASE_FULL_UPDATES :
+               PLEB_RELEASE_QUICK_UPDATES;
+    if (!pleb_release_readiness_test(
+            base_directory, updates, &report,
+            error, sizeof error)) {
+        (void)fprintf(
+            stderr, "FAIL release-readiness: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS release-readiness checks=%08" PRIx32
+        " updates=%" PRIu32 " seconds=%" PRIu32
+        " world=%" PRIu32 " battle=%" PRIu32
+        " encounters=%" PRIu32 " roundtrips=%" PRIu32
+        " durable=%" PRIu32 " logs=%" PRIu32
+        " hash=%08" PRIx32 "\n",
+        report.checks, report.updates, report.simulated_seconds,
+        report.world_updates, report.battle_updates,
+        report.encounters, report.save_roundtrips,
+        report.durable_saves, report.log_records, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -2127,18 +2161,59 @@ static int run_interactive(void)
     ki_td_soft_renderer renderer = {0};
     game_audio audio;
     game_graphics graphics = {0};
+    pleb_runtime_log runtime_log;
     game_state game;
+    bool log_ready;
     bool saves_ready;
+    bool input_ready;
+    bool audio_ready;
+    bool graphics_ready;
     bool failed = false;
     int width;
     int height;
     int64_t next_frame;
 
+    (void)memset(&input, 0, sizeof input);
+    (void)memset(&audio, 0, sizeof audio);
+    (void)memset(&runtime_log, 0, sizeof runtime_log);
+    log_ready = pleb_runtime_log_init(&runtime_log, NULL);
+    if (!log_ready)
+        (void)fprintf(
+            stderr, "%s: runtime diagnostics unavailable\n",
+            GAME_PROFILE.id);
+    else
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_START,
+            PLEB_RUNTIME_RESULT_OK, 0u);
     game_init(&game);
-    (void)game_graphics_init(&graphics);
+    graphics_ready = game_graphics_init(&graphics);
+    if (log_ready)
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_GRAPHICS,
+            graphics_ready ? PLEB_RUNTIME_RESULT_OK :
+                             PLEB_RUNTIME_RESULT_DEGRADED,
+            graphics_ready ? 0u : 1u);
     saves_ready = game_save_system_init(&saves, NULL);
-    (void)pleb_input_init(&input, NULL, true);
-    (void)game_audio_init(&audio, true);
+    if (log_ready)
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_SAVE,
+            saves_ready ? PLEB_RUNTIME_RESULT_OK :
+                          PLEB_RUNTIME_RESULT_DEGRADED,
+            saves_ready ? 0u : 1u);
+    input_ready = pleb_input_init(&input, NULL, true);
+    if (log_ready)
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_INPUT,
+            input_ready ? PLEB_RUNTIME_RESULT_OK :
+                          PLEB_RUNTIME_RESULT_DEGRADED,
+            input_ready ? 0u : 1u);
+    audio_ready = game_audio_init(&audio, true);
+    if (log_ready)
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_AUDIO,
+            audio_ready ? PLEB_RUNTIME_RESULT_OK :
+                          PLEB_RUNTIME_RESULT_DEGRADED,
+            audio_ready ? 0u : 1u);
     pleb_accessibility_apply(
         &input.accessibility, &game, &audio);
     game_audio_sync(
@@ -2154,14 +2229,36 @@ static int run_interactive(void)
                       &terminal_options) != 0) {
         (void)fprintf(stderr, "%s: terminal start failed: %s\n",
                       GAME_PROFILE.id, strerror(errno));
+        if (log_ready) {
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_TERMINAL,
+                PLEB_RUNTIME_RESULT_FAILURE, (uint32_t)errno);
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_STOP,
+                PLEB_RUNTIME_RESULT_FAILURE, 1u);
+            pleb_runtime_log_close(&runtime_log);
+        }
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
         if (saves_ready) game_save_system_close(&saves);
         pleb_input_close(&input);
         return EXIT_FAILURE;
     }
+    if (log_ready)
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_TERMINAL,
+            PLEB_RUNTIME_RESULT_OK, 0u);
     if (!kilix_game_signals_install(&signals)) {
         (void)fprintf(stderr, "%s: signal scope failed\n", GAME_PROFILE.id);
+        if (log_ready) {
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_SIGNAL,
+                PLEB_RUNTIME_RESULT_FAILURE, (uint32_t)errno);
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_STOP,
+                PLEB_RUNTIME_RESULT_FAILURE, 2u);
+            pleb_runtime_log_close(&runtime_log);
+        }
         kittyts_stop(&terminal_session);
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
@@ -2174,10 +2271,26 @@ static int run_interactive(void)
     if (!ki_td_soft_renderer_init(&renderer, width, height)) {
         failed = true;
         game.quit = true;
+        if (log_ready)
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_RENDERER,
+                PLEB_RUNTIME_RESULT_FAILURE, 1u);
+    } else if (log_ready) {
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_RENDERER,
+            PLEB_RUNTIME_RESULT_OK, 0u);
     }
     if (!failed && !kilix_game_clock_init(&clock, NULL)) {
         failed = true;
         game.quit = true;
+        if (log_ready)
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_CLOCK,
+                PLEB_RUNTIME_RESULT_FAILURE, 1u);
+    } else if (!failed && log_ready) {
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_CLOCK,
+            PLEB_RUNTIME_RESULT_OK, 0u);
     }
     next_frame = kilix_game_monotonic_ns();
     if (!failed) kilix_game_clock_reset(&clock, next_frame);
@@ -2194,12 +2307,20 @@ static int run_interactive(void)
             !ki_td_soft_renderer_resize(&renderer, resized_width,
                                         resized_height)) {
             failed = true;
+            if (log_ready)
+                (void)pleb_runtime_log_write(
+                    &runtime_log, PLEB_RUNTIME_EVENT_RENDERER,
+                    PLEB_RUNTIME_RESULT_FAILURE, 2u);
             break;
         }
         if (kittyts_read_input(&terminal_session) < 0) {
             if (errno == EINTR &&
                 kilix_game_signals_requested(&signals)) break;
             failed = true;
+            if (log_ready)
+                (void)pleb_runtime_log_write(
+                    &runtime_log, PLEB_RUNTIME_EVENT_INPUT,
+                    PLEB_RUNTIME_RESULT_FAILURE, (uint32_t)errno);
             break;
         }
         while (kittyts_next_key_event(&terminal_session, &event))
@@ -2257,6 +2378,10 @@ static int run_interactive(void)
                 !kittyts_present(&terminal_session, renderer.rgba,
                                  renderer.width, renderer.height)) {
                 failed = true;
+                if (log_ready)
+                    (void)pleb_runtime_log_write(
+                        &runtime_log, PLEB_RUNTIME_EVENT_RENDERER,
+                        PLEB_RUNTIME_RESULT_FAILURE, 3u);
                 break;
             }
             next_frame += KILIX_GAME_NANOSECONDS_PER_SECOND / INT64_C(30);
@@ -2267,9 +2392,22 @@ static int run_interactive(void)
         (void)kilix_game_sleep_until_ns(
             kilix_game_monotonic_ns() + INT64_C(2000000));
     }
+    if (kilix_game_signals_requested(&signals) && log_ready)
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_SIGNAL,
+            PLEB_RUNTIME_RESULT_OK,
+            (uint32_t)kilix_game_signals_number(&signals));
     if (saves_ready && game_save_system_is_playing(&saves) &&
-        saves.active_slot >= 0)
-        (void)game_save_system_save_active(&saves, &game);
+        saves.active_slot >= 0) {
+        bool saved = game_save_system_save_active(&saves, &game);
+        if (log_ready)
+            (void)pleb_runtime_log_write(
+                &runtime_log, PLEB_RUNTIME_EVENT_SAVE,
+                saved ? PLEB_RUNTIME_RESULT_OK :
+                        PLEB_RUNTIME_RESULT_FAILURE,
+                saved ? 0u : 2u);
+        if (!saved) failed = true;
+    }
     kittyts_stop(&terminal_session);
     kilix_game_signals_restore(&signals);
     ki_td_soft_renderer_destroy(&renderer);
@@ -2277,6 +2415,14 @@ static int run_interactive(void)
     game_audio_shutdown(&audio);
     if (saves_ready) game_save_system_close(&saves);
     pleb_input_close(&input);
+    if (log_ready) {
+        (void)pleb_runtime_log_write(
+            &runtime_log, PLEB_RUNTIME_EVENT_STOP,
+            failed ? PLEB_RUNTIME_RESULT_FAILURE :
+                     PLEB_RUNTIME_RESULT_OK,
+            failed ? 1u : 0u);
+        pleb_runtime_log_close(&runtime_log);
+    }
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
 
@@ -2287,6 +2433,8 @@ static void usage(const char *program)
         "--save-test DIR | --slot-replay-test DIR | "
         "--input-replay-test DIR | "
         "--accessibility-replay-test DIR | "
+        "--release-readiness-quick-test DIR | "
+        "--release-readiness-test DIR | "
         "--render-performance-test | "
         "--render-performance-structure-test | "
         "--localization-replay-test | "
@@ -2341,6 +2489,12 @@ int main(int argc, char **argv)
     if (argc == 3 &&
         strcmp(argv[1], "--accessibility-replay-test") == 0)
         return accessibility_replay_test(argv[2]);
+    if (argc == 3 &&
+        strcmp(argv[1], "--release-readiness-quick-test") == 0)
+        return release_readiness_test(argv[2], false);
+    if (argc == 3 &&
+        strcmp(argv[1], "--release-readiness-test") == 0)
+        return release_readiness_test(argv[2], true);
     if (argc == 3 && strcmp(argv[1], "--fixture-test") == 0)
         return fixture_test(argv[2]);
     if (argc == 2 && strcmp(argv[1], "--audio-test") == 0)

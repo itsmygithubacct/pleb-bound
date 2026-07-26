@@ -401,6 +401,7 @@ make
 make test
 make test-campaign-profiles
 make release-gate
+make test-release-readiness
 ./pleb-bound
 ```
 
@@ -501,29 +502,68 @@ calls, six campaign-phase defeats, three service-state codec boundaries, and
 three slots, create, continue, rename, delete confirmation and cancellation,
 corruption isolation, legacy import, customized dialogue, and exact v20
 round-trips across 323 inputs; runtime
-graphics and audio loading, campaign/parity-schema tests,
+graphics and audio loading; a 36,000-update release-readiness replay covering
+private writable paths, bounded structured logging, an interrupted atomic
+write, orderly signal shutdown, mixed world/battle play, and exact
+memory/disk save round-trips; campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
 version-1 through version-19 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
-testing, and a reproducible checked release archive. `make authoring-gate`
+testing, a reproducible checked release archive, a read-only clean-install
+package check, and the fixed 2,592,000-update release soak. `make authoring-gate`
 separately verifies the external pinned sound generator; portable source and CI
 builds do not require that sibling checkout.
 
 `make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
 file. The archive installs the binary, authoritative campaign, stable-ID, and
-English-locale JSON, parity profile and state policy, all runtime WAV files, cleaned graphics
-atlases and bitmaps, their provenance manifests, and the license notices for
-every statically linked Kilix component.
+English-locale JSON, parity profile, state policy, release-readiness contract,
+all runtime WAV files, cleaned graphics atlases and bitmaps, their provenance
+manifests, and the license notices for every statically linked Kilix component.
 `make test-package`, and therefore `make release-gate`, also applies the exact
-contract in `packaging/release-artifacts.json`. The check verifies all 137
+contracts in `packaging/release-artifacts.json` and
+`packaging/release-readiness.json`. The checks verify all 137
 tracked source-media files, all 117 installed media files, core audio recipes
 and CC0 source records, runtime music and ambience recipes, loop seam limits,
 original graphics provenance, all fourteen installed license mappings, and
-the complete 148-file/36-directory archive path, type, ownership, mode,
+the complete 149-file/36-directory archive path, type, ownership, mode,
 timestamp, and byte allowlist. It rejects undeclared media, hash or
 packaged-byte drift, incomplete provenance or licenses, broken loop metadata,
 extra files, links, and unsafe archive paths. Two independent runs must
 produce the same report under `build/`.
+
+## Release readiness and diagnostics
+
+Interactive runs keep `runtime.log` beside the save and settings stores under
+`$XDG_DATA_HOME/pleb-bound`, falling back to
+`$HOME/.local/share/pleb-bound`. The application directory is mode `0700`;
+the log and state files are mode `0600` and use same-directory atomic
+replacement. The ASCII log is capped at 16 KiB and rotates as complete
+records. Its fixed fields record startup subsystem status, terminal or
+renderer failures, handled signals, final saves, and shutdown results. It
+contains no timestamps, filesystem paths, player names, dialogue, or other
+free text.
+
+SIGINT, SIGTERM, SIGHUP, and SIGQUIT request an orderly stop. If a campaign
+slot is active, shutdown writes it before restoring the terminal and signal
+handlers. The readiness replay leaves an incomplete same-directory temporary
+write beside a valid save, proves that the canonical state still loads, then
+checks the signal path and another exact save/reload.
+
+The packaged-runtime check extracts the archive to a read-only installation,
+runs from an unrelated read-only working directory with a minimal environment,
+and proves that only the private XDG state directory changes. It runs version,
+selftest, graphics, localization, structural performance, and quick-readiness
+commands against the stripped executable. The supported package is
+little-endian ELF64 for Linux x86-64 using the System V ABI and the glibc
+x86-64 loader. It must be PIE with GNU_RELRO and a non-executable stack, have
+no RPATH or RUNPATH, and depend only on `libc.so.6`, `libm.so.6`, and
+`libz.so.1`.
+
+`make test-release-readiness` simulates exactly 24 hours at 30 updates per
+second. Its checked run covers 2,080,794 world updates, 511,206 battle updates,
+18,335 encounters, 48 canonical codec round-trips, and four durable
+save/reloads at golden hash `d7219e07`. The shorter blocking replay uses
+36,000 updates and hash `daf798b0`.
 
 ## Save compatibility
 
@@ -641,7 +681,7 @@ calls, battle-income routing off, and their restored position as the recovery
 checkpoint. They also begin with no milestone, variable, viewed-program, or
 campaign-presentation state. A golden fixture for every legacy version lives in
 `tests/fixtures/`.
-The precise rolling-HP and migration policy is documented in
+The precise rolling-HP, release-storage, and migration policy is documented in
 `docs/STATE_MODEL.md`.
 
 ## Parity evidence
@@ -660,8 +700,8 @@ equipment records, 32 abilities, 25 service points, 300 interactions, 20
 optional stories, callbacks in every region, 60 enemies across 15 role
 families, 100 encounter groups, twelve boss/set pieces, and 24 battle-visual
 profiles. This scale dashboard is a content-capacity gate; the separate
-87-requirement parity profile continues to report unfinished usability,
-localization, and release-soak work.
+87-requirement parity profile continues to report the remaining optional-start,
+world-inspection, item-description, and battle-usability work.
 
 ## Shared stack
 
