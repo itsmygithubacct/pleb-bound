@@ -71,6 +71,7 @@ MEDIA_KEYS = {
     "runtime_ambience_mercantile",
     "runtime_ambience_civic",
     "runtime_ambience_uncanny",
+    "runtime_ambience_maple",
     "graphics_manifest",
     "cinematic_index",
 }
@@ -98,6 +99,7 @@ AUDIO_ARTIFACT_KEYS = {
     "variation",
     "options",
     "sources",
+    "procedural_sources",
     "duration_seconds",
     "peak_dbfs",
     "rms_dbfs",
@@ -188,10 +190,10 @@ def validate_contract(document: object, root: Path) -> dict:
     if archive["executable_format"] != "elf":
         fail("archive executable format is invalid")
     positive_int(archive["fixed_mtime"], "archive fixed_mtime")
-    if positive_int(archive["regular_files"], "archive regular_files") != 149:
-        fail("archive regular-file count must remain 149")
-    if positive_int(archive["directories"], "archive directories") != 36:
-        fail("archive directory count must remain 36")
+    if positive_int(archive["regular_files"], "archive regular_files") != 155:
+        fail("archive regular-file count must remain 155")
+    if positive_int(archive["directories"], "archive directories") != 38:
+        fail("archive directory count must remain 38")
     media = exact_object(contract["media"], MEDIA_KEYS, "media")
     for key, value in media.items():
         path_text = safe_path(value, f"media {key}")
@@ -199,8 +201,8 @@ def validate_contract(document: object, root: Path) -> dict:
             fail(f"media contract path is missing: {path_text}")
 
     fixed_files = contract["fixed_files"]
-    if not isinstance(fixed_files, list) or len(fixed_files) != 17:
-        fail("release contract must contain seventeen fixed-file mappings")
+    if not isinstance(fixed_files, list) or len(fixed_files) != 18:
+        fail("release contract must contain eighteen fixed-file mappings")
     fixed_sources: set[str] = set()
     fixed_installed: set[str] = set()
     for index, record in enumerate(fixed_files):
@@ -298,8 +300,8 @@ def validate_audio(
     } or manifest.get("format") != "mono 44100 Hz signed 16-bit PCM WAV":
         fail("audio output format is invalid")
     artifacts = manifest.get("artifacts")
-    if not isinstance(artifacts, list) or len(artifacts) != 64:
-        fail("audio manifest must declare exactly 64 artifacts")
+    if not isinstance(artifacts, list) or len(artifacts) != 65:
+        fail("audio manifest must declare exactly 65 artifacts")
     if manifest.get("source_licensing") != "CC0 1.0":
         fail("audio manifest source license is invalid")
     manifest_provenance = manifest.get("provenance")
@@ -328,10 +330,10 @@ def validate_audio(
     collections = provenance.get("collections")
     if (
         not isinstance(inventory, list)
-        or len(inventory) != 13
+        or len(inventory) != 24
         or len(set(inventory)) != len(inventory)
         or not isinstance(collections, list)
-        or len(collections) != 4
+        or len(collections) != 5
     ):
         fail("audio provenance inventory is incomplete")
     inventory_set = {
@@ -402,7 +404,7 @@ def validate_audio(
             != {
                 "style": "suburban",
                 "intensity": 0.85,
-                "foley_mix": 0.35,
+                "foley_mix": 0.90,
             }
             or not isinstance(artifact.get("loop"), bool)
         ):
@@ -446,7 +448,17 @@ def validate_audio(
             if source_text not in inventory_set:
                 fail(f"audio artifact {index} uses an undeclared source")
             used_sources.add(source_text)
-    if len(used_sources) != 6:
+        procedural_sources = artifact.get("procedural_sources")
+        if (
+            not isinstance(procedural_sources, list)
+            or any(not isinstance(source, str) or not source
+                   for source in procedural_sources)
+            or len(procedural_sources) != len(set(procedural_sources))
+        ):
+            fail(
+                f"audio artifact {index} procedural sources must be an array"
+            )
+    if len(used_sources) != 12:
         fail("audio artifact source coverage drifted")
     return declared, installed, {
         "artifacts": len(artifacts),
@@ -479,9 +491,9 @@ def validate_graphics(
     bitmaps = manifest.get("bitmaps")
     if (
         not isinstance(atlases, list)
-        or len(atlases) != 7
+        or len(atlases) != 8
         or not isinstance(bitmaps, list)
-        or len(bitmaps) != 17
+        or len(bitmaps) != 18
     ):
         fail("graphics catalog size is invalid")
     declared: set[str] = set()
@@ -561,7 +573,7 @@ def validate_graphics(
                 png.removeprefix("assets/graphics/"),
                 hash_text(bitmap.get("sha256_png"), "cinematic bitmap hash"),
             )
-    if len(declared) != 61 or len(installed) != 41:
+    if len(declared) != 65 or len(installed) != 44:
         fail("graphics source or runtime media coverage drifted")
 
     if (
@@ -870,6 +882,7 @@ def validate_all(
         Path(media["runtime_ambience_mercantile"]),
         Path(media["runtime_ambience_civic"]),
         Path(media["runtime_ambience_uncanny"]),
+        Path(media["runtime_ambience_maple"]),
     )
     runtime_declared, runtime_installed, runtime_summary = (
         validate_runtime_audio(
@@ -882,7 +895,7 @@ def validate_all(
         root, graphics_manifest, cinematic_index
     )
     declared_media = audio_declared | runtime_declared | graphics_declared
-    if len(declared_media) != 137:
+    if len(declared_media) != 143:
         fail("declared source media count drifted")
     source_summary = validate_tracked_paths(
         root,
@@ -898,7 +911,7 @@ def validate_all(
     installed_media = dict(audio_installed)
     installed_media.update(runtime_installed)
     installed_media.update(graphics_installed)
-    if len(installed_media) != 117:
+    if len(installed_media) != 122:
         fail("installed media allowlist count drifted")
     archive_summary = validate_archive(
         root, archive_path, contract, installed_media
@@ -941,6 +954,9 @@ def validate_all(
             ),
             "runtime_ambience_uncanny": sha256_file(
                 root / media["runtime_ambience_uncanny"]
+            ),
+            "runtime_ambience_maple": sha256_file(
+                root / media["runtime_ambience_maple"]
             ),
             "graphics": sha256_file(root / media["graphics_manifest"]),
             "cinematics": sha256_file(root / media["cinematic_index"]),

@@ -134,6 +134,11 @@ bool pleb_accessibility_fit_view(
     const pleb_accessibility_settings *settings,
     int framebuffer_width, int framebuffer_height,
     ki_td_view *view);
+/* Magnification applied to the centred panel layer.  The full frame
+ * cannot grow past its own layout at a 16:9 window, so LARGE spends the
+ * panel layer's margin instead of clipping the readable HUD. */
+float pleb_accessibility_panel_scale(
+    const pleb_accessibility_settings *settings);
 bool pleb_accessibility_allows_shake(
     const pleb_accessibility_settings *settings);
 float pleb_accessibility_effect_alpha(

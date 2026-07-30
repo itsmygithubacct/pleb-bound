@@ -38,6 +38,7 @@ typedef struct game_graphics_impl {
     const kilix_asset_image *atlas_images[GAME_GRAPHICS_ATLAS_COUNT];
     kilix_asset_atlas atlases[GAME_GRAPHICS_ATLAS_COUNT];
     const kilix_asset_image *backdrops[GRAPHICS_BACKDROP_COUNT];
+    const kilix_asset_image *maple_loop_world;
     const kilix_asset_image *cinematics[GAME_CINEMATIC_COUNT];
     uint8_t *hero_motion_pixels;
     ki_td_rgba8 hero_motion_cells[
@@ -50,6 +51,7 @@ typedef struct game_graphics_impl {
 static const atlas_expectation ATLAS_EXPECTATIONS[
     GAME_GRAPHICS_ATLAS_COUNT] = {
     {"characters", 8u, 4u},
+    {"maple-loop-npcs-v1", 4u, 2u},
     {"enemies", 4u, 8u},
     {"environment", 8u, 4u},
     {"interface", 8u, 4u},
@@ -419,13 +421,28 @@ bool game_graphics_init(game_graphics *graphics)
         implementation->backdrops[index] = image;
         ++implementation->loaded_images;
     }
+    {
+        const kilix_asset_manifest_bitmap *record =
+            kilix_asset_manifest_find_bitmap(
+                &implementation->manifest, "maple-loop-world-v1");
+        const kilix_asset_image *image = NULL;
+        if (record && record->width == 1920u &&
+            record->height == 1152u &&
+            resolve_png(&locator, &implementation->cache, &limits,
+                        record->path, &image) &&
+            image->width == record->width &&
+            image->height == record->height) {
+            implementation->maple_loop_world = image;
+            ++implementation->loaded_images;
+        }
+    }
     for (index = 0; index < GAME_CINEMATIC_COUNT; ++index) {
         const game_cinematic_def *cinematic = game_cinematic(index);
         const kilix_asset_manifest_bitmap *record = cinematic ?
             kilix_asset_manifest_find_bitmap(&implementation->manifest,
                                              cinematic->asset_id) : NULL;
         const kilix_asset_image *image = NULL;
-        if (!record || record->width != 320u || record->height != 180u ||
+        if (!record || record->width != 480u || record->height != 270u ||
             !resolve_png(&locator, &implementation->cache, &limits,
                          record->path, &image) ||
             image->width != record->width || image->height != record->height)
@@ -524,6 +541,15 @@ ki_td_rgba8 game_graphics_backdrop(const game_graphics *graphics, int area)
     return image_descriptor(implementation->backdrops[area]);
 }
 
+ki_td_rgba8 game_graphics_world_map(const game_graphics *graphics, int area)
+{
+    const game_graphics_impl *implementation =
+        graphics ? graphics->implementation : NULL;
+    if (!implementation || area != 0)
+        return (ki_td_rgba8){0};
+    return image_descriptor(implementation->maple_loop_world);
+}
+
 ki_td_rgba8 game_graphics_cinematic(const game_graphics *graphics, int index)
 {
     const game_graphics_impl *implementation =
@@ -565,10 +591,16 @@ bool game_graphics_assets_selftest(size_t *loaded_images)
             backdrop.height != 180)
             success = false;
     }
+    if (success) {
+        ki_td_rgba8 world = game_graphics_world_map(&graphics, 0);
+        if (!ki_td_rgba8_is_valid(&world) || world.width != 1920 ||
+            world.height != 1152)
+            success = false;
+    }
     for (atlas = 0; success && atlas < GAME_CINEMATIC_COUNT; ++atlas) {
         ki_td_rgba8 cinematic = game_graphics_cinematic(&graphics, atlas);
-        if (!ki_td_rgba8_is_valid(&cinematic) || cinematic.width != 320 ||
-            cinematic.height != 180)
+        if (!ki_td_rgba8_is_valid(&cinematic) || cinematic.width != 480 ||
+            cinematic.height != 270)
             success = false;
     }
     game_graphics_destroy(&graphics);

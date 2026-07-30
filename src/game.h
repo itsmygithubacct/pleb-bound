@@ -11,14 +11,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAME_LOGICAL_WIDTH 320
-#define GAME_LOGICAL_HEIGHT 240
-#define GAME_WORLD_COLUMNS 20
-#define GAME_WORLD_ROWS 12
+#define GAME_LOGICAL_WIDTH 480
+#define GAME_LOGICAL_HEIGHT 270
+#define GAME_FIELD_TILE_PIXELS 48
+#define GAME_FIELD_CAMERA_DEAD_ZONE_X 28
+#define GAME_FIELD_CAMERA_DEAD_ZONE_Y 20
+#define GAME_WORLD_COLUMNS 40
+#define GAME_WORLD_ROWS 24
 #define GAME_SAVE_VERSION 21u
 #define GAME_SAVE_BYTES 2048u
-#define GAME_AUDIO_CUE_COUNT 37u
+#define GAME_AUDIO_CUE_COUNT 47u
 #define GAME_CAMPAIGN_VARIABLE_SLOTS 8
+#define GAME_NOTICE_TICKS 150
+#define GAME_NOTICE_FADE_TICKS 20
 #define PLEB_PARTY_COUNT 4
 #define PLEB_PARTY_NAME_MAX 12
 #define PLEB_PARTY_NAME_BYTES (PLEB_PARTY_NAME_MAX + 1)
@@ -53,33 +58,33 @@
 #define PLEB_TIMING_OFFSET_MIN (-12)
 #define PLEB_TIMING_OFFSET_MAX 12
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x44f6d1fe)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd73dcbb1)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x28901317)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xa417d008)
 #define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
-#define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0x7e84a351)
+#define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0xb20fb16f)
 #define GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC UINT32_C(0x58d0c18a)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x40d68a32)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0xc315261a)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xfd800115)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
-#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x2390b8eb)
-#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0x2c991497)
-#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x45c02f51)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x3b921632)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xc99b8341)
-#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x0cfceb33)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x238634bf)
-#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x8534e834)
-#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x8181b628)
-#define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x0173adf3)
-#define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0x9ace1b4e)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xbbe9ecce)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x1407e8fa)
-#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0xc86fe9bc)
-#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0xdc6693b0)
-#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0x86d7ee15)
-#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0xfd7b887e)
-#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0x783082be)
-#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0xbf5ddc5f)
+#define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0x08e0b22f)
+#define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0xab24ec2b)
+#define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x90789e3d)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x6dbb6c78)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x0114fdcb)
+#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x8074ffe5)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x931a65f5)
+#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0xd954328e)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x0a88465e)
+#define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0x33bd9c56)
+#define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0xc89e5951)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe1e378b1)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xa93e80a5)
+#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0x91de2a5d)
+#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0x00189bba)
+#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0x1e6d41e7)
+#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0xeedc4ccf)
+#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0x4a28822a)
+#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0x60391130)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -143,7 +148,12 @@ typedef enum game_event {
     GAME_EVENT_PARTY_ADVANTAGE,
     GAME_EVENT_ENEMY_ADVANTAGE,
     GAME_EVENT_ENEMY_JOIN,
-    GAME_EVENT_INSTANT_VICTORY
+    GAME_EVENT_INSTANT_VICTORY,
+    GAME_EVENT_STEP,
+    GAME_EVENT_CURSOR,
+    GAME_EVENT_CHECK,
+    GAME_EVENT_CASH,
+    GAME_EVENT_TEXT
 } game_event;
 
 typedef enum game_audio_cue {
@@ -172,6 +182,15 @@ typedef enum game_audio_cue {
     GAME_AUDIO_ENEMY_ADVANTAGE,
     GAME_AUDIO_ENEMY_JOIN,
     GAME_AUDIO_INSTANT_VICTORY,
+    GAME_AUDIO_ENEMY_ATTACK,
+    GAME_AUDIO_STEP,
+    GAME_AUDIO_CURSOR,
+    GAME_AUDIO_CHECK,
+    GAME_AUDIO_CASH,
+    GAME_AUDIO_TEXT,
+    GAME_AUDIO_ROLLING_DANGER,
+    GAME_AUDIO_SURRENDER,
+    GAME_AUDIO_DEFEAT,
     GAME_AUDIO_MUSIC_WORLD,
     GAME_AUDIO_MUSIC_BATTLE,
     GAME_AUDIO_MUSIC_BOSS,
@@ -183,7 +202,8 @@ typedef enum game_audio_cue {
     GAME_AUDIO_AMBIENCE_NEIGHBORHOOD,
     GAME_AUDIO_AMBIENCE_MERCANTILE,
     GAME_AUDIO_AMBIENCE_CIVIC,
-    GAME_AUDIO_AMBIENCE_UNCANNY
+    GAME_AUDIO_AMBIENCE_UNCANNY,
+    GAME_AUDIO_AMBIENCE_MAPLE
 } game_audio_cue;
 
 typedef enum pleb_audio_state {
@@ -194,6 +214,7 @@ typedef enum pleb_audio_state {
     PLEB_AUDIO_STATE_UI,
     PLEB_AUDIO_STATE_RECOVERY,
     PLEB_AUDIO_STATE_MILESTONE,
+    PLEB_AUDIO_STATE_DEFEAT,
     PLEB_AUDIO_STATE_COUNT
 } pleb_audio_state;
 
@@ -206,6 +227,7 @@ typedef enum pleb_audio_scene {
     PLEB_AUDIO_SCENE_RECOVERY,
     PLEB_AUDIO_SCENE_MILESTONE,
     PLEB_AUDIO_SCENE_FINALE,
+    PLEB_AUDIO_SCENE_DEFEAT,
     PLEB_AUDIO_SCENE_COUNT
 } pleb_audio_scene;
 
@@ -215,6 +237,7 @@ typedef enum pleb_audio_ambience {
     PLEB_AUDIO_AMBIENCE_MERCANTILE,
     PLEB_AUDIO_AMBIENCE_CIVIC,
     PLEB_AUDIO_AMBIENCE_UNCANNY,
+    PLEB_AUDIO_AMBIENCE_MAPLE,
     PLEB_AUDIO_AMBIENCE_COUNT
 } pleb_audio_ambience;
 
@@ -629,6 +652,15 @@ typedef struct game_state {
     char message[128];
     char battle_log[PLEB_BATTLE_LOG_LINES][PLEB_BATTLE_LOG_BYTES];
     int battle_log_count;
+    /* Runtime presentation state; deliberately excluded from save codecs. */
+    char notice[128];
+    char message_detail[160];
+    int notice_ticks;
+    bool notice_alert;
+    float field_camera_x;
+    float field_camera_y;
+    int field_camera_area;
+    bool field_camera_ready;
 } game_state;
 
 typedef struct pleb_battle_replay_report {
@@ -720,6 +752,7 @@ typedef struct pleb_field_replay_report {
     int interior_roundtrips;
     int interior_interactions;
     int interior_battles;
+    int plate_collision_samples;
 } pleb_field_replay_report;
 
 typedef struct pleb_inventory_replay_report {
@@ -1093,9 +1126,14 @@ typedef struct game_audio {
     uint32_t state_transitions;
     uint32_t scene_transitions;
     uint32_t ambience_transitions;
+    int observed_enemy_attack_ticks;
+    uint32_t observed_defeat_count;
+    uint32_t observed_surrender_mask;
     game_audio_cue last_cue;
     kilix_game_audio_bus last_bus;
     bool observed_complete;
+    bool observed_rolling_danger;
+    bool area_strange_music;
     bool ambience_fading_out;
     bool synced;
 } game_audio;
@@ -1186,6 +1224,10 @@ bool game_equipment_preview(const game_state *game, int owner, int item,
 
 void game_init(game_state *game);
 void game_update(game_state *game);
+/* Raise a transient, contextual notice for the ordinary field presentation.
+ * Alert notices report a failure the player must act on; the rest confirm
+ * that something succeeded. */
+void game_post_notice(game_state *game, const char *text, bool alert);
 game_event game_move(game_state *game, int dx, int dy);
 game_event game_action(game_state *game);
 game_event game_check(game_state *game);

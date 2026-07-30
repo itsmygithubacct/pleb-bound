@@ -774,6 +774,24 @@ bool pleb_accessibility_fit_view(
     return ki_td_view_fit(view, &spec);
 }
 
+/*
+ * The design frame is 480x270 and the default window is 960x540, so the
+ * fractional and the integer fit both land on 2.0 and LARGE stopped being
+ * larger than STANDARD.  The full frame cannot simply be magnified: the
+ * battle command column sits at logical x=8 and the party cards end at
+ * y=264, so anything past ~2.08 pushes readable panels off the screen.
+ * The panelled layer is centred inside a 320x240 box with 80 logical
+ * columns and 15 logical rows of margin, so LARGE magnifies that layer
+ * instead - 1.125 fills the margin exactly and clips nothing.
+ */
+float pleb_accessibility_panel_scale(
+    const pleb_accessibility_settings *settings)
+{
+    if (!settings || !pleb_accessibility_settings_valid(settings))
+        return 1.0f;
+    return settings->ui_scale == PLEB_UI_SCALE_LARGE ? 1.125f : 1.0f;
+}
+
 bool pleb_accessibility_allows_shake(
     const pleb_accessibility_settings *settings)
 {
@@ -998,11 +1016,30 @@ static bool replay_visual_matrix(
     report->visual_mask |= UINT32_C(0x02);
     report->scale_samples++;
     settings.ui_scale = PLEB_UI_SCALE_LARGE;
+    /* The three steps have to stay separable at the default window: the
+     * frame fit ranks compact below standard, and the panel layer ranks
+     * standard below large where the frame itself has no room to grow. */
     if (!pleb_accessibility_fit_view(
             &settings, 960, 540, &large) ||
         !(compact.scale < standard.scale &&
-          standard.scale < large.scale))
+          standard.scale <= large.scale))
         return false;
+    {
+        pleb_accessibility_settings step = settings;
+        float compact_panel;
+        float standard_panel;
+        float large_panel =
+            pleb_accessibility_panel_scale(&settings) * large.scale;
+        step.ui_scale = PLEB_UI_SCALE_COMPACT;
+        compact_panel =
+            pleb_accessibility_panel_scale(&step) * compact.scale;
+        step.ui_scale = PLEB_UI_SCALE_STANDARD;
+        standard_panel =
+            pleb_accessibility_panel_scale(&step) * standard.scale;
+        if (!(compact_panel < standard_panel &&
+              standard_panel < large_panel))
+            return false;
+    }
     report->visual_mask |= UINT32_C(0x04);
     report->scale_samples++;
 

@@ -1392,16 +1392,15 @@ void pleb_input_prompt(const pleb_input_system *input,
     } else if (mode == GAME_MODE_ENCOUNTER) {
         (void)snprintf(
             prompt, prompt_size,
-            "AIM %s BASH %s PSI %s ITEM %s TALK %s ROLE %s GUARD %s AUTO %s RUN",
-            confirm, psi, item, talk, role, guard,
+            "AIM %s BASH %s PSI %s ITEM %s TALK %s ROLE %s GUARD %s AUTO %s RUN %s",
+            confirm, use, psi, item, talk, role, guard,
             auto_battle,
             cancel);
     } else if (mode == GAME_MODE_INVENTORY) {
         (void)snprintf(
             prompt, prompt_size,
-            "%s PICK %s/%s/%s/%s VERB %s ACT %s FILTER %s SORT %s SHARE %s BACK",
-            move, use, give, drop, help, confirm,
-            check, status, role, cancel);
+            "%s PICK  %s ACT  %s/%s/%s/%s VERB  %s BACK",
+            move, confirm, use, give, drop, help, cancel);
     } else if (mode == GAME_MODE_SERVICE) {
         (void)snprintf(
             prompt, prompt_size,
@@ -2054,8 +2053,10 @@ static bool replay_prompts(pleb_input_system *input,
     pleb_input_prompt(
         input, GAME_MODE_ENCOUNTER, false,
         battle, sizeof battle);
-    if (strstr(battle, "X PSI") != NULL &&
-        strstr(battle, "RB GUARD") != NULL)
+    if (strstr(battle, "BASH B15") != NULL &&
+        strstr(battle, "PSI X") != NULL &&
+        strstr(battle, "GUARD RB") != NULL &&
+        strstr(battle, "RUN B") != NULL)
         result->prompt_mask |= INPUT_REPLAY_PROMPT_BATTLE;
     result->prompt_samples++;
     result->hash = input_replay_hash_step(
@@ -2435,7 +2436,7 @@ static bool replay_inventory_loadout_device(
         if (slot + 1 < PLEB_EQUIPMENT_SLOT_COUNT &&
             !replay_inventory_action(
                 input, &game, device, PLEB_INPUT_DOWN,
-                GAME_EVENT_CONFIRM, steps))
+                GAME_EVENT_CURSOR, steps))
             return false;
     }
     for (member = 0; member < PLEB_PARTY_COUNT; ++member)
@@ -2464,7 +2465,7 @@ static bool replay_inventory_loadout_device(
         if (member + 1 < PLEB_PARTY_COUNT &&
             !replay_inventory_action(
                 input, &game, device, PLEB_INPUT_RIGHT,
-                GAME_EVENT_CONFIRM, steps))
+                GAME_EVENT_CURSOR, steps))
             return false;
     }
     if (!game_validate(&game, NULL, 0u)) return false;

@@ -10,16 +10,16 @@
     "encoding": "signed PCM WAV"
   },
   "seed_scheme": "stable-v2",
-  "source_audio": "optional CC0 cloth, gear, body, panel, and latch recordings reused by logical path and reduced to a cartridge-like texture",
+  "source_audio": "optional CC0 cloth, body, wooden-bat, creature, panel, and latch recordings reused by logical path and cartridge-treated",
   "source_licensing": "CC0 1.0",
   "source_provenance": "generators/quirky_rpg_sound_generator/sources/provenance.json",
-  "synthesis": "deterministic original reduced-resolution synthesis; optional cartridge-treated Foley; no copied game assets",
+  "synthesis": "deterministic original reduced-resolution identity layers plus physical blunt-weapon movement and cartridge-treated Foley",
   "pack": "core",
   "provenance": {
-    "source_audio": "optional CC0 cloth, gear, body, panel, and latch recordings reused by logical path and reduced to a cartridge-like texture",
+    "source_audio": "optional CC0 cloth, body, wooden-bat, creature, panel, and latch recordings reused by logical path and cartridge-treated",
     "source_licensing": "CC0 1.0",
     "source_provenance": "generators/quirky_rpg_sound_generator/sources/provenance.json",
-    "synthesis": "deterministic original reduced-resolution synthesis; optional cartridge-treated Foley; no copied game assets"
+    "synthesis": "deterministic original reduced-resolution identity layers plus physical blunt-weapon movement and cartridge-treated Foley"
   },
   "artifacts": [
     {
@@ -31,9 +31,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.08,
       "peak_dbfs": -10.0,
       "rms_dbfs": -22.162,
@@ -49,9 +50,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.24,
       "peak_dbfs": -7.0,
       "rms_dbfs": -14.577,
@@ -67,9 +69,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.24,
       "peak_dbfs": -8.0,
       "rms_dbfs": -15.943,
@@ -85,9 +88,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.32,
       "peak_dbfs": -6.0,
       "rms_dbfs": -16.925,
@@ -103,9 +107,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.09,
       "peak_dbfs": -12.0,
       "rms_dbfs": -23.757,
@@ -121,9 +126,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.38,
       "peak_dbfs": -8.0,
       "rms_dbfs": -19.614,
@@ -139,9 +145,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.3,
       "peak_dbfs": -4.5,
       "rms_dbfs": -11.109,
@@ -157,9 +164,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.58,
       "peak_dbfs": -5.5,
       "rms_dbfs": -15.252,
@@ -175,9 +183,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.62,
       "peak_dbfs": -5.0,
       "rms_dbfs": -14.078,
@@ -193,15 +202,16 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [
         "creature_foley_generator/sources/artisticdude_armor_light.wav"
       ],
+      "procedural_sources": [],
       "duration_seconds": 0.42,
       "peak_dbfs": -4.5,
-      "rms_dbfs": -16.033,
-      "sha256": "7669a0bbe5ee2247d60555e8ae6861ae1607c1197181682a1ac99008086a5064",
+      "rms_dbfs": -16.127,
+      "sha256": "7d13ba3bd8d5202119da6dbd6c838a479595acfb8f5ca585c7413f5274a86c4a",
       "loop": false
     },
     {
@@ -213,9 +223,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.78,
       "peak_dbfs": -5.0,
       "rms_dbfs": -14.384,
@@ -231,9 +242,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.64,
       "peak_dbfs": -4.0,
       "rms_dbfs": -9.621,
@@ -249,9 +261,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 1.05,
       "peak_dbfs": -3.5,
       "rms_dbfs": -12.921,
@@ -267,9 +280,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.88,
       "peak_dbfs": -4.0,
       "rms_dbfs": -13.45,
@@ -285,9 +299,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.64,
       "peak_dbfs": -2.5,
       "rms_dbfs": -8.669,
@@ -303,9 +318,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.72,
       "peak_dbfs": -1.5,
       "rms_dbfs": -13.951,
@@ -321,9 +337,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.76,
       "peak_dbfs": -4.0,
       "rms_dbfs": -13.073,
@@ -339,9 +356,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.98,
       "peak_dbfs": -2.5,
       "rms_dbfs": -12.809,
@@ -357,9 +375,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.92,
       "peak_dbfs": -2.5,
       "rms_dbfs": -12.995,
@@ -375,15 +394,16 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [
         "unarmed_foley_generator/sources/independent_nu_hit_20.wav"
       ],
+      "procedural_sources": [],
       "duration_seconds": 0.34,
       "peak_dbfs": -2.5,
-      "rms_dbfs": -16.041,
-      "sha256": "866d41a4b653bb04eda5722aa577607ba94b583d1d978d11f8062c8df20d3168",
+      "rms_dbfs": -16.896,
+      "sha256": "334893a2f2e3a1478d905d99f78fa3b132729ec0a427170a05b0ea10cf4b9f01",
       "loop": false
     },
     {
@@ -395,15 +415,17 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [
-        "unarmed_foley_generator/sources/independent_nu_hit_08.wav"
+        "unarmed_foley_generator/sources/independent_nu_hit_08.wav",
+        "wood_noise_generator/sources/rubberduck_wood_hit_04.wav"
       ],
+      "procedural_sources": [],
       "duration_seconds": 0.38,
       "peak_dbfs": -3.0,
-      "rms_dbfs": -15.924,
-      "sha256": "0449447cc1c2e65695ad3b4e257f2bce34502f63260a657950cd0d908f55b167",
+      "rms_dbfs": -19.903,
+      "sha256": "61204de2e9aaa8d07818145e35e55ad4be447e9a75e6c489735329d91a6e5def",
       "loop": false
     },
     {
@@ -415,15 +437,17 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [
-        "unarmed_foley_generator/sources/independent_nu_hit_34.wav"
+        "unarmed_foley_generator/sources/independent_nu_hit_34.wav",
+        "wood_noise_generator/sources/rubberduck_wood_hit_01.wav"
       ],
+      "procedural_sources": [],
       "duration_seconds": 0.68,
       "peak_dbfs": -1.0,
-      "rms_dbfs": -12.526,
-      "sha256": "1cdd4acc130c71a2c798271b5f9b0f41704da9d8f83bfc4944be4bd45988231c",
+      "rms_dbfs": -18.332,
+      "sha256": "1feae393ad112ff28b87a6ebee7c60ab67876178b30dca2c9144610cc29f4405",
       "loop": false
     },
     {
@@ -435,9 +459,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 1.18,
       "peak_dbfs": -2.5,
       "rms_dbfs": -12.195,
@@ -453,16 +478,17 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [
         "wood_noise_generator/sources/rutgermuller_wood_plank_scraping.wav",
         "door_sound_generator/sources/laleksic_lock.wav"
       ],
+      "procedural_sources": [],
       "duration_seconds": 0.48,
       "peak_dbfs": -6.0,
-      "rms_dbfs": -13.739,
-      "sha256": "74eb4bc44ac54db02c694f149a9afcb07ebb1a80ac6b7698f5daa51c7a55e8b4",
+      "rms_dbfs": -13.974,
+      "sha256": "7799db4ec84cc4e4cf7b7d8120a0e825d9832ccdac00aedd00b1f54173e26a62",
       "loop": false
     },
     {
@@ -474,9 +500,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.92,
       "peak_dbfs": -6.0,
       "rms_dbfs": -16.702,
@@ -492,9 +519,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.84,
       "peak_dbfs": -7.0,
       "rms_dbfs": -16.902,
@@ -510,9 +538,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 1.1,
       "peak_dbfs": -4.0,
       "rms_dbfs": -13.976,
@@ -528,9 +557,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.88,
       "peak_dbfs": -4.0,
       "rms_dbfs": -13.357,
@@ -546,13 +576,18 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
-      "sources": [],
-      "duration_seconds": 0.34,
+      "sources": [
+        "creature_foley_generator/sources/artisticdude_chainmail.wav"
+      ],
+      "procedural_sources": [
+        "generator:combat_generators/swing"
+      ],
+      "duration_seconds": 0.48,
       "peak_dbfs": -4.0,
-      "rms_dbfs": -10.093,
-      "sha256": "e83626a3f9eac0d18523b5f14b7497dec6dc934b9268d9326bb57dc4c89f5d67",
+      "rms_dbfs": -16.734,
+      "sha256": "546222f0a2332f0de0e71fd2c3c650780dcd33c3c0fad1aabe1acf498e846248",
       "loop": false
     },
     {
@@ -564,13 +599,39 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
-      "sources": [],
-      "duration_seconds": 0.42,
+      "sources": [
+        "creature_foley_generator/sources/artisticdude_cloth_heavy.wav"
+      ],
+      "procedural_sources": [
+        "generator:combat_generators/swing"
+      ],
+      "duration_seconds": 0.48,
       "peak_dbfs": -5.0,
-      "rms_dbfs": -11.368,
-      "sha256": "f8b7c6e65e1e16f5864ce8baa61e3f8e008a14d63eaa1f4cfb91ae9ff1838078",
+      "rms_dbfs": -17.55,
+      "sha256": "42054e7bcff8e4f5f190b93b56d882bd82495ea77765b0200f1cc05d9c7c35a0",
+      "loop": false
+    },
+    {
+      "file": "battle/enemy_attack.wav",
+      "cue": "enemy_attack",
+      "group": "battle",
+      "seed": 2028851350155806011,
+      "variation": 1,
+      "options": {
+        "style": "suburban",
+        "intensity": 0.85,
+        "foley_mix": 0.9
+      },
+      "sources": [
+        "creature_foley_generator/sources/rubberduck_creature_attack_03.wav"
+      ],
+      "procedural_sources": [],
+      "duration_seconds": 0.6,
+      "peak_dbfs": -3.5,
+      "rms_dbfs": -21.22,
+      "sha256": "8d097a8f0e309b27a91d387a3e9b13aef56023c304ce9a9756932025ec6e791b",
       "loop": false
     },
     {
@@ -582,9 +643,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.48,
       "peak_dbfs": -6.0,
       "rms_dbfs": -15.004,
@@ -600,9 +662,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.68,
       "peak_dbfs": -4.5,
       "rms_dbfs": -13.628,
@@ -618,9 +681,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.54,
       "peak_dbfs": -4.0,
       "rms_dbfs": -10.023,
@@ -636,9 +700,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.76,
       "peak_dbfs": -2.0,
       "rms_dbfs": -14.265,
@@ -654,9 +719,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.64,
       "peak_dbfs": -2.5,
       "rms_dbfs": -18.517,
@@ -672,9 +738,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.62,
       "peak_dbfs": -5.0,
       "rms_dbfs": -14.363,
@@ -690,9 +757,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.96,
       "peak_dbfs": -3.0,
       "rms_dbfs": -13.075,
@@ -708,13 +776,16 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
-      "sources": [],
-      "duration_seconds": 0.58,
+      "sources": [
+        "creature_foley_generator/sources/rubberduck_creature_die_01.wav"
+      ],
+      "procedural_sources": [],
+      "duration_seconds": 0.72,
       "peak_dbfs": -3.0,
-      "rms_dbfs": -18.098,
-      "sha256": "a9f7b4537bb18b80b4af0a4c1af9c44b26202ffe62cd18099f949ca90b59285a",
+      "rms_dbfs": -22.031,
+      "sha256": "2a1581788c1663defd710d38304b7300ccf0caef4573a73add69153a01f8851b",
       "loop": false
     },
     {
@@ -726,13 +797,18 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
-      "sources": [],
+      "sources": [
+        "unarmed_foley_generator/sources/independent_nu_hit_34.wav"
+      ],
+      "procedural_sources": [
+        "generator:combat_generators/body_fall"
+      ],
       "duration_seconds": 1.06,
       "peak_dbfs": -2.0,
-      "rms_dbfs": -10.243,
-      "sha256": "b94cc9ad2c57a320c5591ac65905dbe1c5ecbe2fd79e49555654c3b1a380f33b",
+      "rms_dbfs": -15.991,
+      "sha256": "1d549e304d8a0a8c35c2198474faf0dd07c676b2ba3b5e7011e9aceacf4607f6",
       "loop": false
     },
     {
@@ -744,9 +820,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 1.02,
       "peak_dbfs": -1.5,
       "rms_dbfs": -15.945,
@@ -762,9 +839,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.56,
       "peak_dbfs": -5.0,
       "rms_dbfs": -15.237,
@@ -780,9 +858,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.86,
       "peak_dbfs": -3.5,
       "rms_dbfs": -13.421,
@@ -798,9 +877,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.46,
       "peak_dbfs": -4.0,
       "rms_dbfs": -14.592,
@@ -816,9 +896,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.72,
       "peak_dbfs": -3.5,
       "rms_dbfs": -13.131,
@@ -834,9 +915,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.72,
       "peak_dbfs": -2.5,
       "rms_dbfs": -9.186,
@@ -852,9 +934,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.82,
       "peak_dbfs": -3.0,
       "rms_dbfs": -12.497,
@@ -870,9 +953,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.54,
       "peak_dbfs": -3.0,
       "rms_dbfs": -15.526,
@@ -888,9 +972,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.2,
       "peak_dbfs": -10.0,
       "rms_dbfs": -21.77,
@@ -906,9 +991,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.62,
       "peak_dbfs": -7.0,
       "rms_dbfs": -13.824,
@@ -924,9 +1010,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.92,
       "peak_dbfs": -3.5,
       "rms_dbfs": -13.608,
@@ -942,9 +1029,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.88,
       "peak_dbfs": -4.0,
       "rms_dbfs": -15.764,
@@ -960,9 +1048,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.64,
       "peak_dbfs": -5.0,
       "rms_dbfs": -14.585,
@@ -978,9 +1067,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.66,
       "peak_dbfs": -4.0,
       "rms_dbfs": -14.615,
@@ -996,9 +1086,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.62,
       "peak_dbfs": -3.0,
       "rms_dbfs": -9.705,
@@ -1014,9 +1105,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.84,
       "peak_dbfs": -5.0,
       "rms_dbfs": -16.572,
@@ -1032,9 +1124,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.72,
       "peak_dbfs": -4.0,
       "rms_dbfs": -15.542,
@@ -1050,9 +1143,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.58,
       "peak_dbfs": -6.0,
       "rms_dbfs": -15.674,
@@ -1068,9 +1162,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.62,
       "peak_dbfs": -5.5,
       "rms_dbfs": -15.432,
@@ -1086,9 +1181,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.92,
       "peak_dbfs": -6.0,
       "rms_dbfs": -17.46,
@@ -1104,9 +1200,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 1.02,
       "peak_dbfs": -8.0,
       "rms_dbfs": -20.029,
@@ -1122,9 +1219,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.74,
       "peak_dbfs": -5.0,
       "rms_dbfs": -15.57,
@@ -1140,9 +1238,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.46,
       "peak_dbfs": -5.0,
       "rms_dbfs": -11.681,
@@ -1158,9 +1257,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.68,
       "peak_dbfs": -4.5,
       "rms_dbfs": -11.974,
@@ -1176,9 +1276,10 @@
       "options": {
         "style": "suburban",
         "intensity": 0.85,
-        "foley_mix": 0.35
+        "foley_mix": 0.9
       },
       "sources": [],
+      "procedural_sources": [],
       "duration_seconds": 0.86,
       "peak_dbfs": -6.0,
       "rms_dbfs": -14.511,

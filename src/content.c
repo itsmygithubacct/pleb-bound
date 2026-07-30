@@ -510,9 +510,16 @@ bool pleb_content_validate(char *error, size_t error_size)
             area->region >= 0 &&
             (size_t)area->region < PLEB_AREA_COUNT ?
             &PLEB_AREAS[area->region] : NULL;
-        for (row = 0; row < GAME_WORLD_ROWS; ++row)
+        if (area->width < 1 || area->width > GAME_WORLD_COLUMNS ||
+            area->height < 1 || area->height > GAME_WORLD_ROWS)
+            message = "compiled area dimensions are invalid";
+        for (row = 0; !message && row < area->height; ++row)
             if (!area->tiles[row] ||
-                strlen(area->tiles[row]) != GAME_WORLD_COLUMNS)
+                strlen(area->tiles[row]) != (size_t)area->width)
+                message = "compiled area dimensions are invalid";
+        for (row = area->height;
+             !message && row < GAME_WORLD_ROWS; ++row)
+            if (area->tiles[row])
                 message = "compiled area dimensions are invalid";
         if (!message &&
             (area->kind < PLEB_AREA_TOWN ||
@@ -550,10 +557,13 @@ bool pleb_content_validate(char *error, size_t error_size)
                          area->encounter_group_count > PLEB_MAX_AREA_GROUPS))
             message = "compiled encounter table is invalid";
         if (!message &&
-            (area->destination_x < 0 ||
-             area->destination_x >= GAME_WORLD_COLUMNS ||
+            (area->start_x < 0 || area->start_x >= area->width ||
+             area->start_y < 0 || area->start_y >= area->height ||
+             area->tiles[area->start_y][area->start_x] != '.' ||
+             area->destination_x < 0 ||
+             area->destination_x >= area->width ||
              area->destination_y < 0 ||
-             area->destination_y >= GAME_WORLD_ROWS ||
+             area->destination_y >= area->height ||
              area->tiles[area->destination_y][area->destination_x] != '.' ||
              area->destination_unlock_stage < 0 ||
              area->destination_unlock_stage > 20))
@@ -928,7 +938,8 @@ bool pleb_content_validate(char *error, size_t error_size)
              ++area_index) {
             int hazard_row;
             for (hazard_row = 0;
-                 !used && hazard_row < GAME_WORLD_ROWS;
+                 !used &&
+                 hazard_row < PLEB_AREAS[area_index].height;
                  ++hazard_row)
                 if (strchr(PLEB_AREAS[area_index].tiles[hazard_row],
                            hazard->tile))
@@ -1316,13 +1327,13 @@ bool pleb_content_validate(char *error, size_t error_size)
         if (!area || field->group_count < 1 ||
             field->group_count > PLEB_FIELD_GROUP_POOL_LIMIT ||
             field->x < 0 ||
-            field->x >= GAME_WORLD_COLUMNS || field->y < 0 ||
-            field->y >= GAME_WORLD_ROWS ||
+            field->x >= area->width || field->y < 0 ||
+            field->y >= area->height ||
             area->tiles[field->y][field->x] != '.' ||
             field->patrol_radius < 1 ||
             field->notice_radius < field->patrol_radius ||
             field->leash_radius < field->notice_radius ||
-            field->leash_radius > GAME_WORLD_COLUMNS + GAME_WORLD_ROWS ||
+            field->leash_radius > area->width + area->height ||
             field->pace < 1 || field->pace > 8 ||
             field->flee_level < 1 || field->flee_level > PLEB_MAX_LEVEL ||
             field->respawn_steps < 1 || field->respawn_steps > 99)
@@ -1362,6 +1373,7 @@ bool pleb_content_validate(char *error, size_t error_size)
     }
     for (index = 0u; !message && index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
+        const pleb_area_def *object_area = pleb_area(object->area);
         int stock_index;
         int hint_index;
         int callback_index;
@@ -1383,9 +1395,10 @@ bool pleb_content_validate(char *error, size_t error_size)
             (object->roles & PLEB_OBJECT_ROLE_SWITCH) != UINT32_C(0);
         bool has_sequence =
             (object->roles & PLEB_OBJECT_ROLE_SEQUENCE) != UINT32_C(0);
-        if (!pleb_area(object->area) || object->x < 0 ||
-            object->x >= GAME_WORLD_COLUMNS || object->y < 0 ||
-            object->y >= GAME_WORLD_ROWS || object->dialogue_count < 0 ||
+        if (!object_area || object->x < 0 ||
+            object->x >= object_area->width || object->y < 0 ||
+            object->y >= object_area->height ||
+            object->dialogue_count < 0 ||
             object->dialogue_count > PLEB_MAX_DIALOGUE_LINES ||
             object->kind < PLEB_OBJECT_NPC ||
             object->kind > PLEB_OBJECT_ENDING ||
@@ -1428,11 +1441,11 @@ bool pleb_content_validate(char *error, size_t error_size)
              (has_movement ?
                   (object->flag < 0 || object->flag >= 64 ||
                    object->once || object->move_x < 0 ||
-                   object->move_x >= GAME_WORLD_COLUMNS ||
+                   object->move_x >= object_area->width ||
                    object->move_y < 0 ||
-                   object->move_y >= GAME_WORLD_ROWS ||
-                   PLEB_AREAS[object->area]
-                       .tiles[object->move_y][object->move_x] != '.') :
+                   object->move_y >= object_area->height ||
+                   object_area->tiles[object->move_y][object->move_x] !=
+                       '.') :
                   (object->move_x != -1 ||
                    object->move_y != -1)) ||
              (has_container &&
@@ -1795,9 +1808,11 @@ bool pleb_content_validate(char *error, size_t error_size)
             case PLEB_CAMPAIGN_TRANSITION:
                 if (!pleb_area(instruction->a) ||
                     instruction->b < 0 ||
-                    instruction->b >= GAME_WORLD_COLUMNS ||
+                    instruction->b >=
+                        PLEB_AREAS[instruction->a].width ||
                     instruction->c < 0 ||
-                    instruction->c >= GAME_WORLD_ROWS ||
+                    instruction->c >=
+                        PLEB_AREAS[instruction->a].height ||
                     PLEB_AREAS[instruction->a]
                         .tiles[instruction->c][instruction->b] != '.')
                     message = "compiled campaign transition is invalid";
@@ -1834,8 +1849,8 @@ bool pleb_content_validate(char *error, size_t error_size)
              (unsigned int)PLEB_CAMPAIGN_MILESTONE_COUNT) -
             UINT32_C(1);
         if (!overlay->id || !area ||
-            overlay->x < 0 || overlay->x >= GAME_WORLD_COLUMNS ||
-            overlay->y < 0 || overlay->y >= GAME_WORLD_ROWS ||
+            overlay->x < 0 || overlay->x >= area->width ||
+            overlay->y < 0 || overlay->y >= area->height ||
             area->tiles[overlay->y][overlay->x] !=
                 overlay->base_tile ||
             (overlay->tile != 'X' && overlay->tile != '=') ||

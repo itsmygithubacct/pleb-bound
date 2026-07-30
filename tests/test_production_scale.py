@@ -50,7 +50,7 @@ class ProductionScaleTests(unittest.TestCase):
             first["counts"]["stores_service_inventories"], 25
         )
         self.assertEqual(
-            first["counts"]["npc_object_interactions"], 300
+            first["counts"]["npc_object_interactions"], 331
         )
         self.assertEqual(first["counts"]["optional_side_stories"], 20)
         self.assertEqual(first["counts"]["regional_callbacks"], 12)

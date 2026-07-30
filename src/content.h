@@ -322,6 +322,21 @@ typedef enum pleb_environment_profile {
     PLEB_ENVIRONMENT_PROFILE_COUNT
 } pleb_environment_profile;
 
+typedef enum pleb_area_ambience {
+    PLEB_AREA_AMBIENCE_NEIGHBORHOOD = 0,
+    PLEB_AREA_AMBIENCE_MERCANTILE,
+    PLEB_AREA_AMBIENCE_CIVIC,
+    PLEB_AREA_AMBIENCE_UNCANNY,
+    PLEB_AREA_AMBIENCE_MAPLE,
+    PLEB_AREA_AMBIENCE_COUNT
+} pleb_area_ambience;
+
+typedef enum pleb_area_music {
+    PLEB_AREA_MUSIC_TOWN = 0,
+    PLEB_AREA_MUSIC_STRANGE,
+    PLEB_AREA_MUSIC_COUNT
+} pleb_area_music;
+
 typedef enum pleb_battle_motif {
     PLEB_BATTLE_MOTIF_RINGS = 0,
     PLEB_BATTLE_MOTIF_RAILS,
@@ -345,10 +360,14 @@ typedef struct pleb_area_def {
     const char *location;
     pleb_area_kind kind;
     pleb_environment_profile environment;
+    pleb_area_ambience ambience;
+    pleb_area_music music;
     int region;
     bool major_region;
     bool public_interior;
     bool fast_travel;
+    int width;
+    int height;
     const char *tiles[GAME_WORLD_ROWS];
     int start_x;
     int start_y;

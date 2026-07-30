@@ -127,6 +127,7 @@ typedef struct pleb_input_system {
     bool controller_connected;
     bool settings_ready;
     bool live_controller;
+    bool debug_overlay;
     char controller_name[PLEB_INPUT_CONTROLLER_NAME_BYTES];
     char status[PLEB_INPUT_STATUS_BYTES];
 } pleb_input_system;

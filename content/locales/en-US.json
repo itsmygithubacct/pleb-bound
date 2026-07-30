@@ -5345,6 +5345,279 @@
       "lines": 5
     },
     {
+      "id": "content.object.maple_bike_rack.check-text",
+      "text": "One bicycle, one lock, and no agreement about which owns which.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_bike_rack.dialogue.01",
+      "text": "A note on the rack reads TAKE THE HELMET IF YOU NEED IT.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_bike_rack.dialogue.02",
+      "text": "PIP: Somebody meant that.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_call_box.check-text",
+      "text": "A red call box promises help in the event of a general emergency.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_call_box.dialogue.01",
+      "text": "The box lists three emergencies and ranks them by inconvenience.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_call_box.dialogue.02",
+      "text": "MO: Ours is currently ranked second.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_collection_box.check-text",
+      "text": "The blue collection box lists a pickup time that already happened.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_collection_box.dialogue.01",
+      "text": "LAST COLLECTION: 4:00. The box declines to say which four.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_collection_box.dialogue.02",
+      "text": "DOT: Both of them, it thinks.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_crossing_button.check-text",
+      "text": "The crossing button has been pressed enough times to have a preference.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_crossing_button.dialogue.01",
+      "text": "PRESS ONCE. A SECOND PRESS IS NOT COUNTED, BUT IT IS NOTED.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_crossing_button.dialogue.02",
+      "text": "DOT: It is noting us right now.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_duck_census.dialogue.01",
+      "text": "VOLUNTEER: I count the ducks so the pond has an official number.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_duck_census.dialogue.02",
+      "text": "VOLUNTEER: The number keeps leaving. I file it anyway.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_fence_painter.dialogue.01",
+      "text": "PAINTER: Two coats on a fence nobody looks at, and I will know.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_fence_painter.dialogue.02",
+      "text": "PAINTER: That is the whole job. Knowing counts.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_front_lawn.check-text",
+      "text": "Every blade is cut to one length and none of them agreed to it.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_front_lawn.dialogue.01",
+      "text": "The lawn is watching the sidewalk on behalf of the neighborhood.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_front_lawn.dialogue.02",
+      "text": "PIP: Tell the neighborhood we're looking back.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_garden_gnome.check-text",
+      "text": "A garden gnome faces the street instead of the garden.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_garden_gnome.dialogue.01",
+      "text": "The gnome holds a tiny lantern and an even tinier clipboard.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_garden_gnome.dialogue.02",
+      "text": "DOT: It is taking attendance.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hall_bin.check-text",
+      "text": "A civic bin stamped PROPERTY OF THE NEIGHBORHOOD, WHOEVER THAT IS.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hall_bin.dialogue.01",
+      "text": "Inside: flyers for a meeting that was held, moved, and held again.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hall_bin.dialogue.02",
+      "text": "MO: All three versions are in here.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hedge_row.check-text",
+      "text": "The hedge is trimmed flat enough to file a report on.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hedge_row.dialogue.01",
+      "text": "Somebody cut this hedge to exactly the height of a permit.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hedge_row.dialogue.02",
+      "text": "PIP: That is a lot of confidence in a shrub.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hose_neighbor.dialogue.01",
+      "text": "NEIGHBOR: This strip of grass belongs to the city and drinks on my schedule.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hose_neighbor.dialogue.02",
+      "text": "NEIGHBOR: The city has never thanked me. The grass has.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hydrant_plaque.check-text",
+      "text": "A plaque explains why the hydrant is the centre of the plaza.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hydrant_plaque.dialogue.01",
+      "text": "DEDICATED TO PUBLIC WATER PRESSURE AND THE PEOPLE WHO MAINTAIN IT.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_hydrant_plaque.dialogue.02",
+      "text": "MO: The hydrant has read this many times.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_leaf_pile.check-text",
+      "text": "A leaf pile raked into a shape that suggests an interruption.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_leaf_pile.dialogue.01",
+      "text": "Half the pile is bagged. The other half has been reconsidered.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_leaf_pile.dialogue.02",
+      "text": "MO: I respect the reconsidering.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_lost_pet_flyer.check-text",
+      "text": "The lamp post carries four notices and one strip of tape holding them together.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_lost_pet_flyer.dialogue.01",
+      "text": "LOST: ONE CAT. FOUND: SEVERAL OPINIONS ABOUT THE CAT.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_lost_pet_flyer.dialogue.02",
+      "text": "PIP: We should tell somebody when we find her.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
       "id": "content.object.maple_mailroom_carrier.dialogue.01",
       "text": "CARRIER: The shortest route is not always the kindest one.",
       "domain": "dialogue",
@@ -5443,8 +5716,337 @@
       "lines": 5
     },
     {
+      "id": "content.object.maple_mart_customer.dialogue.01",
+      "text": "CUSTOMER: I came out for milk and left with a receipt that argues.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_mart_customer.dialogue.02",
+      "text": "CUSTOMER: The Cashier says that is normal. I believe the Cashier.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_mart_flowerbed.check-text",
+      "text": "The flowerbed is planted in rows tidy enough to be a filing cabinet.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_mart_flowerbed.dialogue.01",
+      "text": "A sign reads PLANTED BY VOLUNTEERS, WATERED BY WHOEVER REMEMBERS.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_mart_flowerbed.dialogue.02",
+      "text": "MO: Today that is nobody.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_park_bench.check-text",
+      "text": "The bench has a small plaque and a smaller amount of shade.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_park_bench.dialogue.01",
+      "text": "IN MEMORY OF EVERYONE WHO SAT HERE FIRST.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_park_bench.dialogue.02",
+      "text": "DOT: That is most of the town, eventually.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_parked_car.check-text",
+      "text": "A parked car has collected one ticket and two apologetic notes.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_parked_car.dialogue.01",
+      "text": "The windshield holds a citation and a note: SORRY, I PARK HERE TOO.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_parked_car.dialogue.02",
+      "text": "DOT: The car has forgiven one of them.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
       "id": "content.object.maple_phone.dialogue.01",
       "text": "DAD: Save your progress before the phone starts charging rent.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pip_mailbox.check-text",
+      "text": "The red flag is up and the box is empty. It calls this a technicality.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pip_mailbox.dialogue.01",
+      "text": "This mailbox has endorsed the concept of Tuesdays.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pip_mailbox.dialogue.02",
+      "text": "MO: It doesn't know what happens on Tuesdays.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pip_mailbox.dialogue.03",
+      "text": "DOT: Strong platform.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_plaza_grate.check-text",
+      "text": "A plaza grate has been swept clean by somebody who was not paid to.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_plaza_grate.dialogue.01",
+      "text": "Under the grate: coins, a key, and a patient amount of rainwater.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_plaza_grate.dialogue.02",
+      "text": "PIP: The key belongs to somebody who kept walking.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_plaza_sitter.dialogue.01",
+      "text": "RETIREE: I sit here so the hydrant has somebody to be loud at.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_plaza_sitter.dialogue.02",
+      "text": "RETIREE: Today it is loud about the moon. That is new.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pond_edge.check-text",
+      "text": "The pond holds one sky, several lilies, and somebody's dropped hat.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pond_edge.dialogue.01",
+      "text": "The water reports the weather about four seconds late.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pond_edge.dialogue.02",
+      "text": "DOT: I will allow it.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pond_post.check-text",
+      "text": "A fence post by the pond wears a ring of very confident moss.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pond_post.dialogue.01",
+      "text": "A carved arrow points at the water and says YES, THAT IS THE POND.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_pond_post.dialogue.02",
+      "text": "PIP: Good. I was going to ask.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_reading_bench.check-text",
+      "text": "Somebody left a paperback face-down to keep its place.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_reading_bench.dialogue.01",
+      "text": "The book is open to a chapter about a town that fixed its road.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_reading_bench.dialogue.02",
+      "text": "DOT: It is a short chapter.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_recycling_bins.check-text",
+      "text": "Two bins, one lid, and a long disagreement about glass.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_recycling_bins.dialogue.01",
+      "text": "PAPER ONLY is written on the bin currently full of forks.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_recycling_bins.dialogue.02",
+      "text": "DOT: The forks are paper about it.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_recycling_corner.check-text",
+      "text": "A green bin sorted by a person with strong feelings about cardboard.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_recycling_corner.dialogue.01",
+      "text": "CARDBOARD LEFT. EVERYTHING ELSE RIGHT. QUESTIONS: ALSO RIGHT.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_recycling_corner.dialogue.02",
+      "text": "MO: I have questions.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_relay_box.check-text",
+      "text": "A grey utility box hums in a key Beryl would call optimistic.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_relay_box.dialogue.01",
+      "text": "POTHOLE RELAY 4 // REPORTING NORMALLY // OPINIONS: 61.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_relay_box.dialogue.02",
+      "text": "BERYL: Sixty-one is not normal. Sixty-one is a campaign.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_south_bench.check-text",
+      "text": "Somebody left a folded jacket on the bench with a note on top.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_south_bench.dialogue.01",
+      "text": "BACK IN TEN MINUTES, dated the day before yesterday.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_south_bench.dialogue.02",
+      "text": "PIP: We should leave it exactly where it is.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_sprinkler.check-text",
+      "text": "A sprinkler head waters the lawn, the path, and one exact bench.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_sprinkler.dialogue.01",
+      "text": "The timer offers MORNING, EVENING, and REGARDLESS.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_sprinkler.dialogue.02",
+      "text": "PIP: It is set to REGARDLESS.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_storm_drain.check-text",
+      "text": "Three leaves, a bottle cap, and an unresolved infrastructure request.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_storm_drain.dialogue.01",
+      "text": "The drain has been accepting comments since the last big rain.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.maple_storm_drain.dialogue.02",
+      "text": "MO: The request is the wettest thing in there.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -5466,6 +6068,27 @@
     {
       "id": "content.object.mart_phone.dialogue.01",
       "text": "DAD: Shopping is just combat where everybody keeps receipts.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.mart_returns_bin.check-text",
+      "text": "The returns bin is labeled ITEMS THAT CHANGED THEIR MINDS.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.mart_returns_bin.dialogue.01",
+      "text": "A raincoat, a beeper, and one folded receipt wait in the bin.",
+      "domain": "dialogue",
+      "columns": 40,
+      "lines": 5
+    },
+    {
+      "id": "content.object.mart_returns_bin.dialogue.02",
+      "text": "MO: Everything here left the store and came back with a story.",
       "domain": "dialogue",
       "columns": 40,
       "lines": 5
@@ -9713,6 +10336,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.1c096e91ea6717ba",
+      "text": "The way clears. %d XP and $%d.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.1c0f2aed1bd65b50",
       "text": "battle replay coverage is incomplete",
       "domain": "runtime",
@@ -9904,6 +10534,13 @@
     {
       "id": "runtime.game.1f9e3cfd64ff15f0",
       "text": "voting_hydrant",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.1fb712b34d734384",
+      "text": "opening field is smaller than four viewports",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -10128,6 +10765,13 @@
     {
       "id": "runtime.game.2428331a1ae10db1",
       "text": "economy simulation violated a state invariant",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.246c489dc1b0498b",
+      "text": "reduced-motion camera did not reach field origin",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -13038,6 +13682,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.66fcbccbf7f4a108",
+      "text": "The way clears. LEVEL UP! %d XP and $%d.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.670c2c14f8719c3d",
       "text": "resistance readability enemy is unavailable",
       "domain": "runtime",
@@ -13460,6 +14111,13 @@
     {
       "id": "runtime.game.71746e1bd1a05c14",
       "text": " targets=%08",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.7176450452bc5376",
+      "text": "painted Maple Loop obstacle did not block movement",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15572,6 +16230,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.9ff56ee4035ef1ca",
+      "text": "field camera did not ease after the dead zone",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.a01ec3bf5de8779e",
       "text": "enemy-attack pose did not advance",
       "domain": "runtime",
@@ -15588,6 +16253,13 @@
     {
       "id": "runtime.game.a05b6e37b202c222",
       "text": "Beryl could not join repair test",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a0a034abbcfe5b05",
+      "text": "reduced-motion camera did not reach field extent",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -15763,6 +16435,20 @@
     {
       "id": "runtime.game.a5025095316c9e16",
       "text": "neighborhood_atm",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a503b398b64ede9d",
+      "text": "field camera ignored its horizontal dead zone",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.a5179e3125fb9533",
+      "text": "field camera did not reset across an area landing",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -16538,8 +17224,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.b7996facc41a2cfe",
+      "text": "transient field camera leaked into a save",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.b7c7bbffc351964d",
       "text": "MORTAL rescue boundary failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.b7e6a46944a77ba5",
+      "text": "field camera did not initialize at its focus",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -18729,6 +19429,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.e7d4c2aac49fd012",
+      "text": "transition follower doors are incomplete",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.e8112eaf52cef04d",
       "text": "Bank transfer rejected: insufficient funds or destination cap.",
       "domain": "runtime",
@@ -19130,6 +19837,13 @@
     {
       "id": "runtime.game.f0c9ce823dcabf92",
       "text": "party changes broke follower ordering",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.f0d82fa51053c996",
+      "text": "field camera landing fixture was invalid",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20045,8 +20759,8 @@
       "lines": 4
     },
     {
-      "id": "runtime.input.2a00a4bc769298f4",
-      "text": "X PSI",
+      "id": "runtime.input.24c90806d5410bbf",
+      "text": "AIM %s BASH %s PSI %s ITEM %s TALK %s ROLE %s GUARD %s AUTO %s RUN %s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20374,13 +21088,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.input.70bf94210842ef8e",
-      "text": "%s PICK %s/%s/%s/%s VERB %s ACT %s FILTER %s SORT %s SHARE %s BACK",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.input.719387197bc9c9c0",
       "text": "PAD DOWN",
       "domain": "runtime",
@@ -20493,6 +21200,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.8d00275fca811c82",
+      "text": "GUARD RB",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.8d60decd44f3c39e",
       "text": "Move right",
       "domain": "runtime",
@@ -20535,6 +21249,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.a1ba9079ed30e342",
+      "text": "BASH B15",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.a36cd9446ecd40ee",
       "text": "Accessibility defaults could not be saved.",
       "domain": "runtime",
@@ -20563,8 +21284,8 @@
       "lines": 4
     },
     {
-      "id": "runtime.input.a557885f51f44e4e",
-      "text": "AIM %s BASH %s PSI %s ITEM %s TALK %s ROLE %s GUARD %s AUTO %s RUN",
+      "id": "runtime.input.a54e0674cebae993",
+      "text": "PSI X",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20572,13 +21293,6 @@
     {
       "id": "runtime.input.a5a5f4fba0711683",
       "text": "Default controls ready.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.input.a6320467862cc611",
-      "text": "RB GUARD",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20677,6 +21391,13 @@
     {
       "id": "runtime.input.b9d6239abbd352f7",
       "text": "Press a controller input, or Esc.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.bab7f999a28494a1",
+      "text": "RUN B",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -20803,6 +21524,13 @@
     {
       "id": "runtime.input.c9ffcc3278787bd6",
       "text": "Battle PSI",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.input.cb07b0ca9578659b",
+      "text": "%s PICK  %s ACT  %s/%s/%s/%s VERB  %s BACK",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21004,6 +21732,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.profile.015c41bb0f5d1af6",
+      "text": "audio/core/suburban/battle/surrender.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.profile.0ab363285e8348cf",
       "text": "audio/core/suburban/field/enemy_advantage.wav",
       "domain": "runtime",
@@ -21074,6 +21809,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.profile.549c7e12f67d0c8e",
+      "text": "audio/core/suburban/field/footstep.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.profile.55dea8b69ae454d0",
+      "text": "audio/core/suburban/battle/enemy_attack.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.profile.570422f16a2810a3",
       "text": "audio/core/suburban/field/enemy_notice.wav",
       "domain": "runtime",
@@ -21088,6 +21837,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.profile.5ba310b5ccda21e9",
+      "text": "audio/core/suburban/dialogue/text_blip.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.profile.5eaee9a6b88a26dc",
       "text": "audio/core/suburban/world/phone_ring.wav",
       "domain": "runtime",
@@ -21095,8 +21851,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.profile.65bbb5aca1d4f7fa",
+      "text": "audio/core/suburban/battle/party_down.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.profile.667eb07ff5cdbd9f",
       "text": "audio/core/suburban/items/equip.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.profile.671f18a84c785862",
+      "text": "audio/core/suburban/services/shop.wav",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21172,6 +21942,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.profile.93d0c12bb4639f5e",
+      "text": "audio/core/suburban/roles/scan_enemy.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.profile.a5f613bac03e8981",
       "text": "audio/core/suburban/items/heal.wav",
       "domain": "runtime",
@@ -21181,6 +21958,13 @@
     {
       "id": "runtime.profile.a7f738b95f350e58",
       "text": "audio/core/suburban/items/status_inflicted.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.profile.aacf800b6ec08e24",
+      "text": "audio/core/suburban/interface/cursor_move.wav",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21223,6 +22007,13 @@
     {
       "id": "runtime.profile.c5ecf4c9affafaa9",
       "text": "audio/runtime/showcase/menu_theme.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.profile.c5ffda083ac9688b",
+      "text": "audio/core/suburban/battle/mortal_warning.wav",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21277,8 +22068,36 @@
       "lines": 4
     },
     {
+      "id": "runtime.profile.e41d91c82a3ca434",
+      "text": "audio/runtime/ambience/maple/maple.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.profile.fd09d3245f218bb1",
       "text": "audio/runtime/ambience/mercantile/mercantile.wav",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.0021d5fe20a08754",
+      "text": "Enemy",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.01a2940375282c40",
+      "text": "%.10s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.02a8e194ead9b48f",
+      "text": "%-4s %.5s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21312,6 +22131,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.04c7a1d7285866b7",
+      "text": "%c%.9s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.052e649f1af9b0a8",
+      "text": "ROUND %d  //  %.18s  //  %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.0615f31a7ed7f866",
       "text": "NOW>",
       "domain": "runtime",
@@ -21319,8 +22152,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.065bfee3ef924d28",
+      "text": "HEAL",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.083dbd7cd0954af6",
       "text": " I~",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.089a3b4108af235e",
+      "text": "%s took effect.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21335,6 +22182,13 @@
     {
       "id": "runtime.render.0a226c956b2bc48e",
       "text": "format.inventory.transform-steps",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.0ffd43f5886b9b10",
+      "text": "DEBUG",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21361,6 +22215,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.1514c8dd693ffb4f",
+      "text": "BACKSPACE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.1665258ad21957e8",
       "text": "The recollection has temporarily misplaced its picture.",
       "domain": "runtime",
@@ -21368,8 +22229,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.17402f130ed5df95",
+      "text": "%.12s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.17a203c8f163b886",
       "text": "Stored lifecycles pause until retrieval.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.18c4964e3683852c",
+      "text": "BSP",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.1a037031deb17c4b",
+      "text": "%.*s blocks the way!",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21389,6 +22271,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.1de280684d494d30",
+      "text": "REFLECT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.1ed8f0748b4186f6",
+      "text": "SHOP",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.1ef2487e75d17b3c",
       "text": "CASH $%d       BANK $%d",
       "domain": "runtime",
@@ -21396,8 +22292,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.1f635e128bede643",
+      "text": "ENT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.215db504e513fdef",
+      "text": "FACE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.2181d031d5bf8a26",
       "text": "MO:",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.2366dff8a68dce18",
+      "text": "DEFENSE",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21459,6 +22376,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.2b43838b89d0f756",
+      "text": "TIMING",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.2c12824b5f626268",
+      "text": "CHECK",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.2cc1c25c36e3ef9a",
       "text": "CORNER MART COUNTER",
       "domain": "runtime",
@@ -21475,6 +22406,13 @@
     {
       "id": "runtime.render.2d8a8a85472f969e",
       "text": "  %-12.12s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.2e15110ae91f74fb",
+      "text": "SHIELD",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21557,8 +22495,36 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.3c8b8c45cf1f19ba",
+      "text": "the enemy",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.3c97c7ebc779c81f",
+      "text": "%s attacks %s!",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.3d068a95eed09eba",
+      "text": " arrives with ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.3d69e24de98a5636",
       "text": " GUARD",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.3d9a24b7558b52dc",
+      "text": "TALK",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21578,6 +22544,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.414a70680bbdcec9",
+      "text": "BASH",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.41ec29afb39c43c8",
       "text": "SYSTEM // %.38s",
       "domain": "runtime",
@@ -21587,6 +22560,13 @@
     {
       "id": "runtime.render.41fb818dfec56286",
       "text": "%c %s // %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.42b4cd60e1d90d6a",
+      "text": "ESCAPE",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21615,6 +22595,13 @@
     {
       "id": "runtime.render.452cae99d1e263cd",
       "text": "MISSING RECOLLECTION",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4533cd03a2045f98",
+      "text": "PSI",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21662,8 +22649,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.50174ed81b919076",
+      "text": "ASSIST",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.5103b9df5af788b3",
       "text": "THE MAILBOXES DEMAND A RECOUNT.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.52d5e72d08fd23a7",
+      "text": "HIT",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21774,6 +22775,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.5efe24a067a0872f",
+      "text": "A-SHIELD",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.603bd3e1ccb6ba9e",
+      "text": "%.72s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.6058f12d8d51aa9c",
       "text": "%.78s",
       "domain": "runtime",
@@ -21781,8 +22796,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.6075e2f903ff62b7",
+      "text": "COUNTER",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.60c4ce3f61e14f2c",
       "text": "%c T%d %s // %s // L%d B%d CH%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.618db70ad2585937",
+      "text": "ROUND %d // %.18s // %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.61b1f48d7faa784f",
+      "text": "GOODS",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21809,8 +22845,36 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.668f12504b9ede40",
+      "text": "%s connected.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.66b43f45f9ab7074",
+      "text": "DEBUG  AREA %d  CELL %d,%d  CAMERA %.0f,%.0f",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.67b543fa954a5459",
+      "text": "DISPEL",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.683b531f41ec88a2",
       "text": "price",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.688783f5f0940e2a",
+      "text": "ROLE",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21844,6 +22908,34 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.6d6125cc4538aaec",
+      "text": "ASK",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.6dba766f5717037f",
+      "text": "roll ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.6ea56fae9eacbb0e",
+      "text": "AUTO",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.6ead873f1ab1b572",
+      "text": "DEFENSE:",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.6eaf4518f8d2ed5f",
       "text": "%c %-27.27s %-11.11s %-11.11s %-11.11s",
       "domain": "runtime",
@@ -21865,8 +22957,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.710debf4e985473b",
+      "text": "%.14s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.71a246217cfa8308",
       "text": "AUTO ON // X STOP",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.71c3b318e6d8ca04",
+      "text": "%.16s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21900,8 +23006,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.749be38fc0350fea",
+      "text": "%s!",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.766a58b824e579b1",
       "text": "FIELD LINK x%d // +JOIN",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.7710fc8d4249a5ad",
+      "text": "%.4s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21916,6 +23036,20 @@
     {
       "id": "runtime.render.79cc1e9de0e6a09d",
       "text": "1 DEPOSIT  2 WITHDRAW  3 AUTO  4 INFO",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.79dc55496d1bb599",
+      "text": "The enemy",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.79dfd370bb43b580",
+      "text": "APPLIED",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -21942,6 +23076,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.7be5e8a76562689c",
+      "text": "The party's defenses respond.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.7c256f7d07bdc314",
       "text": "UP/DOWN  ENTER SELECT  ESC/F1 CLOSE",
       "domain": "runtime",
@@ -21963,6 +23104,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.7ed62da858e13cb3",
+      "text": "SPACE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.7f0f76c2b26100bf",
       "text": "ENTER HINT  4 INFO  ESC CLOSE",
       "domain": "runtime",
@@ -21972,6 +23120,27 @@
     {
       "id": "runtime.render.8025879de41156e4",
       "text": "REMAP CONTROLS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.8264fdca54065d8a",
+      "text": "%.17s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.82ac5d1785f6257f",
+      "text": "PAD ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.83078903071a4064",
+      "text": "%s missed.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22019,8 +23188,8 @@
       "lines": 4
     },
     {
-      "id": "runtime.render.8b076bed512fbb90",
-      "text": "ACTION < %s > // UP/DOWN SLOT // ENTER APPLY",
+      "id": "runtime.render.86c4446cd3075629",
+      "text": "CALL",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22047,8 +23216,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.8e7296dc8f3c7db6",
+      "text": "ABIL",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.906f91c721d9a497",
       "text": "PARCEL STORAGE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.912fad7363d82ec5",
+      "text": "%s  %s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22063,6 +23246,13 @@
     {
       "id": "runtime.render.917fff958cfb5dab",
       "text": "  GUEST %d/%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.9449a7aaa80c99ea",
+      "text": "HP",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22096,8 +23286,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.99ff162e881e1920",
+      "text": "%s was resisted.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.9bbcac281d6b9ac1",
       "text": "REPAIR %u/%d // %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.9c23b337a5a67c11",
+      "text": "Choose an action.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22145,6 +23349,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.a45754d7a05d3852",
+      "text": "%.*s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.a56bd06336d21474",
       "text": "Back to system menu",
       "domain": "runtime",
@@ -22159,8 +23370,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.a71626e2a9a8970f",
+      "text": "RESIST",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.a76cda53a790c85e",
+      "text": "ACTION < %s > // UP/DOWN SLOT // %s APPLY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.ab4650be2fa3379c",
       "text": "BONDS%s%s%s%s%s  %s%s%s  MODE %.24s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ada93cde8c4463c5",
+      "text": "%.18s // %s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22222,8 +23454,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.b4d43da68c5ae727",
+      "text": "LISTEN",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.b5c7aed7cd2a3085",
       "text": "ALL",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.b63d07308aac23a2",
+      "text": "SPC",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22264,8 +23510,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.bbbcbcae9432bece",
+      "text": "DEBUG  G%d  TARGET %d  HP %d/%d  MOOD %d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.bbc7fdab4628ac3e",
       "text": "KEYBOARD",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.bbe96fde150fdd33",
+      "text": "The action resolves.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22285,8 +23545,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.bf68b1d14eb63c72",
+      "text": "PHYS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.bfc160483cb0e2c3",
       "text": "LOCKED",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.c1971aeaec5da577",
+      "text": "INSTANT WIN",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22306,8 +23580,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.c3172d0be78cf7a4",
+      "text": "RETURN",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.c34d53c4fab21ba5",
       "text": "PAD LIVE // LAST INPUT CHOOSES PROMPTS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.c5b7d0ec4f697629",
+      "text": "ESC",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22404,8 +23692,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.d2ea921e1c90d509",
+      "text": "%s helped the party.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.d42ac39ff96d3a78",
       "text": "Unknown item.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d50187dd170f377f",
+      "text": "ENTER",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d5e11f353b4f561b",
+      "text": "MOOD",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22446,6 +23755,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.ddeaded8ad8e4493",
+      "text": "RUN",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.de0b3f3f349d1d2c",
       "text": "%c SLOT %d // EMPTY",
       "domain": "runtime",
@@ -22453,8 +23769,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.e0a896a852991733",
+      "text": "MISS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.e1b949e7b8e98769",
       "text": "TARGET %s // %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.e34355505a4f0a3a",
+      "text": "ORDER %d/%d  FIELD %08x  %.48s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22469,6 +23799,13 @@
     {
       "id": "runtime.render.e40da4497c0a47a1",
       "text": "PAD WAITING // HOT-PLUG IS AUTOMATIC",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.e4205bf85b820e39",
+      "text": "HP %03d>%03d",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22544,6 +23881,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.ee634779d982b1fa",
+      "text": "PP %02d/%02d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ee71241ebf18aa7e",
+      "text": "ACT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.f0ee0330923a4d54",
       "text": "1 PRIMARY  2 SECONDARY  3 TERTIARY  4 HELP",
       "domain": "runtime",
@@ -22567,6 +23918,27 @@
     {
       "id": "runtime.render.f3062ed5516c2552",
       "text": "DROP",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.f31718e3ef632b91",
+      "text": "RES=",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.f5f16db93ff17caa",
+      "text": "REVIV",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.f61b206ce78afa7b",
+      "text": "GUARD",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22607,6 +23979,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.f9b5b9db79dec543",
+      "text": "RECOVER",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.fbb07374f28cb7f9",
       "text": "DELETE SLOT %d?",
       "domain": "runtime",
@@ -22616,6 +23995,20 @@
     {
       "id": "runtime.render.fc60ac0316b6a6b1",
       "text": "ENTER REMINISCES // Q QUITS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.fccd94f85a13714a",
+      "text": "CRIT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.fd8d9ac1036f141c",
+      "text": "PATROL",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22698,6 +24091,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.146c3ee6974f3064",
+      "text": "could not be saved",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.18f5384d58bcb1bb",
       "text": "Y",
       "domain": "runtime",
@@ -22726,13 +24126,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.1e64f473bb7e8652",
-      "text": "Slot 1 progress save failed",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.save_slots.23fd2dacbd9749f0",
       "text": "{SIGNAL}",
       "domain": "runtime",
@@ -22749,6 +24142,13 @@
     {
       "id": "runtime.save_slots.283e91eb85d58ffc",
       "text": "DONE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.2851787a5007ca26",
+      "text": "Slot 1 save-and-open failed",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22873,13 +24273,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.save_slots.4af4b52a20543b44",
-      "text": "personal prompt replay counts are incomplete",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.save_slots.4b68ab3847feda7d",
       "text": "X",
       "domain": "runtime",
@@ -22992,6 +24385,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.6aba801d480d89f6",
+      "text": "failed save opened a selector or hid its error",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.6b23c0d5f35d1b11",
       "text": "C",
       "domain": "runtime",
@@ -23015,6 +24415,13 @@
     {
       "id": "runtime.save_slots.6e3af616463dc9cd",
       "text": "Name accepted; continue to the next role.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.7033c16d277a1f9f",
+      "text": "No active campaign is available to save.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23048,6 +24455,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.7b2a71964e8c968a",
+      "text": "Slot 2 save-and-open failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.7df3b1acdab089a4",
       "text": "controller-only slot deletion failed",
       "domain": "runtime",
@@ -23057,13 +24471,6 @@
     {
       "id": "runtime.save_slots.7fc23cf2417cbd10",
       "text": "controller-only Slot 2 creation failed",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.save_slots.83017d9ce7ebab8e",
-      "text": "Slot 2 progress save failed",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23440,6 +24847,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.save_slots.ec8591200d7c1215",
+      "text": "active slot was unavailable before failure test",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.save_slots.ee127f46da9c6053",
       "text": "Soup",
       "domain": "runtime",
@@ -23498,6 +24912,13 @@
     {
       "id": "runtime.save_slots.fc0510589f8e26ed",
       "text": "ERASE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.save_slots.fc1dec7ca3144f9a",
+      "text": "slot replay completion counts are incomplete",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

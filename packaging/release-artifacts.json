@@ -5,8 +5,8 @@
     "executable": "usr/bin/pleb-bound",
     "executable_format": "elf",
     "fixed_mtime": 1767225600,
-    "regular_files": 149,
-    "directories": 36
+    "regular_files": 155,
+    "directories": 38
   },
   "media": {
     "audio_manifest": "assets/audio/core/suburban/manifest.json",
@@ -16,6 +16,7 @@
     "runtime_ambience_mercantile": "assets/audio/runtime/ambience/mercantile/manifest.json",
     "runtime_ambience_civic": "assets/audio/runtime/ambience/civic/manifest.json",
     "runtime_ambience_uncanny": "assets/audio/runtime/ambience/uncanny/manifest.json",
+    "runtime_ambience_maple": "assets/audio/runtime/ambience/maple/manifest.json",
     "graphics_manifest": "assets/graphics/manifest.json",
     "cinematic_index": "assets/graphics/cinematics/index.json"
   },
@@ -75,6 +76,10 @@
     {
       "source": "assets/audio/runtime/ambience/uncanny/manifest.json",
       "installed": "usr/share/pleb-bound/audio/runtime/ambience/uncanny/manifest.json"
+    },
+    {
+      "source": "assets/audio/runtime/ambience/maple/manifest.json",
+      "installed": "usr/share/pleb-bound/audio/runtime/ambience/maple/manifest.json"
     },
     {
       "source": "assets/graphics/README.md",

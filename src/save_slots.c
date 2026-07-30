@@ -15,7 +15,8 @@
 #define SLOT_REPLAY_LEGACY UINT32_C(0x00000080)
 #define SLOT_REPLAY_ROUNDTRIP UINT32_C(0x00000100)
 #define SLOT_REPLAY_PERSONAL UINT32_C(0x00000200)
-#define SLOT_REPLAY_ALL UINT32_C(0x000003ff)
+#define SLOT_REPLAY_SAVE_FAILURE UINT32_C(0x00000400)
+#define SLOT_REPLAY_ALL UINT32_C(0x000007ff)
 
 static const char *const SLOT_FILENAMES[PLEB_SAVE_SLOT_COUNT] = {
     "campaign-1.save",
@@ -223,10 +224,14 @@ game_event game_save_system_save_active(pleb_save_system *system,
                                         const game_state *game)
 {
     kilixstate_result result;
-    if (!system || !system->initialized || !game ||
+    if (!system || !game) return GAME_EVENT_ERROR;
+    if (!system->initialized ||
         system->active_slot < 0 ||
-        system->active_slot >= PLEB_SAVE_SLOT_COUNT)
+        system->active_slot >= PLEB_SAVE_SLOT_COUNT ||
+        !system->store_ready[system->active_slot]) {
+        slot_status(system, "The active slot could not be saved.");
         return GAME_EVENT_ERROR;
+    }
     result = game_save_store(
         &system->stores[system->active_slot], game);
     if (result != KILIXSTATE_OK) {
@@ -236,6 +241,23 @@ game_event game_save_system_save_active(pleb_save_system *system,
     (void)game_save_system_refresh(system);
     slot_status(system, "Active slot saved.");
     return GAME_EVENT_SAVE;
+}
+
+game_event game_save_system_save_and_open(pleb_save_system *system,
+                                          const game_state *game)
+{
+    game_event result;
+    if (!system || !game ||
+        !game_save_system_is_playing(system)) {
+        if (system)
+            slot_status(system, "No active campaign is available to save.");
+        return GAME_EVENT_ERROR;
+    }
+    result = game_save_system_save_active(system, game);
+    if (result != GAME_EVENT_SAVE)
+        return GAME_EVENT_ERROR;
+    game_save_system_open(system);
+    return GAME_EVENT_CANCEL;
 }
 
 game_event game_save_system_load_active(pleb_save_system *system,
@@ -935,15 +957,15 @@ bool game_save_slot_replay_test(const char *base_directory,
     game.story_stage = 5;
     game.steps = UINT32_C(111);
     game.cash = 71;
-    if (game_save_system_save_active(&system, &game) !=
-        GAME_EVENT_SAVE) {
+    if (game_save_system_save_and_open(&system, &game) !=
+            GAME_EVENT_CANCEL ||
+        system.screen != PLEB_SAVE_SCREEN_SELECT) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
-                           "Slot 1 progress save failed");
+                           "Slot 1 save-and-open failed");
     }
     result.saves++;
 
-    game_save_system_open(&system);
     (void)replay_control(
         &system, &game, PLEB_CONTROL_DOWN, &result);
     if (system.selected_slot != 1 ||
@@ -962,15 +984,15 @@ bool game_save_slot_replay_test(const char *base_directory,
     game.story_stage = 3;
     game.steps = UINT32_C(222);
     game.cash = 29;
-    if (game_save_system_save_active(&system, &game) !=
-        GAME_EVENT_SAVE) {
+    if (game_save_system_save_and_open(&system, &game) !=
+            GAME_EVENT_CANCEL ||
+        system.screen != PLEB_SAVE_SCREEN_SELECT) {
         game_save_system_close(&system);
         return replay_fail(error, error_size,
-                           "Slot 2 progress save failed");
+                           "Slot 2 save-and-open failed");
     }
     result.saves++;
 
-    game_save_system_open(&system);
     (void)replay_control(
         &system, &game, PLEB_CONTROL_UP, &result);
     if (system.selected_slot != 0 ||
@@ -1093,6 +1115,28 @@ bool game_save_slot_replay_test(const char *base_directory,
     }
     result.deletes++;
 
+    system.screen = PLEB_SAVE_SCREEN_PLAYING;
+    if (!system.store_ready[system.active_slot]) {
+        game_save_system_close(&system);
+        return replay_fail(error, error_size,
+                           "active slot was unavailable before failure test");
+    }
+    kilixstate_store_close(&system.stores[system.active_slot]);
+    system.store_ready[system.active_slot] = false;
+    game.story_stage = 9;
+    if (game_save_system_save_and_open(&system, &game) !=
+            GAME_EVENT_ERROR ||
+        system.screen != PLEB_SAVE_SCREEN_PLAYING ||
+        system.active_slot != 0 ||
+        strstr(system.status, "could not be saved") == NULL) {
+        game_save_system_close(&system);
+        return replay_fail(
+            error, error_size,
+            "failed save opened a selector or hid its error");
+    }
+    result.rejected_failures++;
+    result.coverage_mask |= SLOT_REPLAY_SAVE_FAILURE;
+
     game_save_system_close(&system);
     if (!clear_test_entries(base_directory) ||
         !init_store(&legacy, base_directory, "campaign.save")) {
@@ -1140,7 +1184,7 @@ bool game_save_slot_replay_test(const char *base_directory,
             result.renames + result.deletes +
             result.corruptions + result.migrations +
             result.roundtrips + result.personal_prompts +
-            result.personal_callbacks));
+            result.personal_callbacks + result.rejected_failures));
     result.hash = replay_hash(
         result.hash,
         (uint32_t)(unsigned int)result.personal_prompts);
@@ -1149,11 +1193,12 @@ bool game_save_slot_replay_test(const char *base_directory,
         (uint32_t)(unsigned int)result.personal_callbacks);
     if (result.personal_prompts !=
             3 * PLEB_PERSONAL_PROMPT_COUNT ||
-        result.personal_callbacks != 4) {
+        result.personal_callbacks != 4 ||
+        result.rejected_failures != 1) {
         game_save_system_close(&system);
         return replay_fail(
             error, error_size,
-            "personal prompt replay counts are incomplete");
+            "slot replay completion counts are incomplete");
     }
     if (result.coverage_mask != SLOT_REPLAY_ALL) {
         game_save_system_close(&system);

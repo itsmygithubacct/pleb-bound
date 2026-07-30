@@ -192,6 +192,7 @@
 #define GAME_REPLAY_MOVEMENT_TRAVEL UINT32_C(32)
 #define GAME_REPLAY_MOVEMENT_INTERRUPT UINT32_C(64)
 #define GAME_REPLAY_MOVEMENT_SAVE UINT32_C(128)
+#define GAME_REPLAY_MOVEMENT_CAMERA UINT32_C(256)
 #define GAME_REPLAY_INVENTORY_CAPACITY UINT32_C(1)
 #define GAME_REPLAY_INVENTORY_GIVE UINT32_C(2)
 #define GAME_REPLAY_INVENTORY_DROP UINT32_C(4)
@@ -1877,7 +1878,7 @@ static bool area_world_grid_init(int area_index, kilix_world_grid *grid)
     const pleb_area_def *area = pleb_area(area_index);
     return area && grid &&
            kilix_world_grid_init(
-               grid, GAME_WORLD_COLUMNS, GAME_WORLD_ROWS, (void *)area,
+               grid, area->width, area->height, (void *)area,
                area_cell_walkable, NULL, NULL) == KILIX_WORLD_OK;
 }
 
@@ -1886,8 +1887,8 @@ char game_world_tile(const game_state *game, int area_index, int x, int y)
     const pleb_area_def *area = pleb_area(area_index);
     char tile;
     size_t index;
-    if (!area || x < 0 || x >= GAME_WORLD_COLUMNS ||
-        y < 0 || y >= GAME_WORLD_ROWS)
+    if (!area || x < 0 || x >= area->width ||
+        y < 0 || y >= area->height)
         return '\0';
     tile = area->tiles[y][x];
     if (!game) return tile;
@@ -1928,8 +1929,8 @@ static const pleb_hazard_def *field_hazard_at(
     int area_index, int x, int y)
 {
     const pleb_area_def *area = pleb_area(area_index);
-    if (!area || x < 0 || x >= GAME_WORLD_COLUMNS ||
-        y < 0 || y >= GAME_WORLD_ROWS)
+    if (!area || x < 0 || x >= area->width ||
+        y < 0 || y >= area->height)
         return NULL;
     return pleb_hazard_for_tile(area->tiles[y][x]);
 }
@@ -2061,7 +2062,10 @@ static bool relocate_party(game_state *game, int area_index, int x, int y)
 static bool transition_party(game_state *game, int area_index, int x, int y)
 {
     if (!relocate_party(game, area_index, x, y)) return false;
-    game->transition_ticks = game->reduced_motion ? 0 : 12;
+    /* Reduced motion replaces the wipe with a still card in the renderer;
+     * the dwell itself is kept so the destination still announces itself
+     * instead of the whole reveal disappearing. */
+    game->transition_ticks = 12;
     game->event_serial++;
     return true;
 }
@@ -2370,6 +2374,7 @@ static bool field_path_step(const game_state *game, int field_index,
         game, field_index, goal_x, goal_y, allow_goal
     };
     const pleb_field_enemy_state *field;
+    const pleb_area_def *area;
     kilix_world_grid grid;
     kilix_world_search search;
     uint32_t heap[GAME_FIELD_CELL_COUNT];
@@ -2384,8 +2389,10 @@ static bool field_path_step(const game_state *game, int field_index,
         (size_t)field_index >= PLEB_FIELD_ENEMY_COUNT)
         return false;
     field = &game->field_enemies[field_index];
+    area = pleb_area(PLEB_FIELD_ENEMIES[field_index].area);
+    if (!area) return false;
     if (kilix_world_grid_init(
-            &grid, GAME_WORLD_COLUMNS, GAME_WORLD_ROWS, &context,
+            &grid, area->width, area->height, &context,
             field_navigation_walkable, NULL, NULL) != KILIX_WORLD_OK ||
         kilix_world_search_bind(
             &search, heap, positions, distance, previous, closed,
@@ -2607,6 +2614,171 @@ static void defer_legacy_field_spawn_conflicts(game_state *game)
         pleb_field_enemy_state *field = &game->field_enemies[index];
         if (definition->area != game->area ||
             field->x != game->player_x || field->y != game->player_y)
+            continue;
+        field->mode = PLEB_FIELD_DESPAWN;
+        field->wait_steps = 0;
+        field->respawn_steps = 1;
+    }
+}
+
+static void migrate_pre_expansion_maple_field_enemies(game_state *game)
+{
+    static const int old_home_x[2] = {17, 12};
+    static const int old_home_y[2] = {3, 3};
+    int index;
+    if (!game) return;
+    for (index = 0; index < 2; ++index) {
+        const pleb_field_enemy_def *definition =
+            &PLEB_FIELD_ENEMIES[index];
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        int candidate_x =
+            definition->x + field->x - old_home_x[index];
+        int candidate_y =
+            definition->y + field->y - old_home_y[index];
+        bool candidate_valid =
+            field_distance(
+                candidate_x, candidate_y,
+                definition->x, definition->y) <=
+                definition->leash_radius &&
+            tile_walkable_for_game(
+                game, definition->area, candidate_x, candidate_y) &&
+            (field->mode == PLEB_FIELD_DESPAWN ||
+             (!field_hazard_at(
+                  definition->area, candidate_x, candidate_y) &&
+              !field_cell_reserved(
+                  definition->area, candidate_x, candidate_y)));
+        field->x = candidate_valid ? candidate_x : definition->x;
+        field->y = candidate_valid ? candidate_y : definition->y;
+    }
+}
+
+static bool maple_collision_revision_cell(int x, int y)
+{
+    return
+        (x >= 5 && x <= 14 && y >= 1 && y <= 6) ||
+        (x >= 21 && x <= 31 && y >= 1 && y <= 6) ||
+        (x >= 4 && x <= 10 && y >= 10 && y <= 15) ||
+        (x >= 27 && x <= 37 && y >= 9 && y <= 15) ||
+        (y == 18 && x >= 12 && x <= 24) ||
+        ((y == 19 || y == 20) && x >= 11 && x <= 24) ||
+        (y == 21 && x >= 12 && x <= 23);
+}
+
+static bool maple_migration_destination(
+    const game_state *game, int origin_x, int origin_y,
+    int *destination_x, int *destination_y)
+{
+    const pleb_area_def *area = pleb_area(0);
+    int distance;
+    if (!game || !area || !destination_x || !destination_y)
+        return false;
+    for (distance = 1;
+         distance < area->width + area->height;
+         ++distance) {
+        int vertical;
+        for (vertical = -distance;
+             vertical <= distance;
+             ++vertical) {
+            int horizontal =
+                distance - (vertical < 0 ? -vertical : vertical);
+            int side;
+            for (side = 0; side < (horizontal == 0 ? 1 : 2); ++side) {
+                int candidate_x =
+                    origin_x + (side == 0 ? -horizontal : horizontal);
+                int candidate_y = origin_y + vertical;
+                if (candidate_x < 0 || candidate_x >= area->width ||
+                    candidate_y < 0 || candidate_y >= area->height ||
+                    !tile_walkable_for_game(
+                        game, 0, candidate_x, candidate_y) ||
+                    field_hazard_at(0, candidate_x, candidate_y) ||
+                    field_cell_reserved(0, candidate_x, candidate_y))
+                    continue;
+                *destination_x = candidate_x;
+                *destination_y = candidate_y;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void migrate_maple_collision_revision(game_state *game)
+{
+    bool regroup = false;
+    size_t index;
+    int migrated_x;
+    int migrated_y;
+    if (!game) return;
+    if (game->area == 0 &&
+        !tile_walkable_for_game(
+            game, 0, game->player_x, game->player_y) &&
+        maple_collision_revision_cell(
+            game->player_x, game->player_y) &&
+        maple_migration_destination(
+            game, game->player_x, game->player_y,
+            &migrated_x, &migrated_y)) {
+        game->player_x = migrated_x;
+        game->player_y = migrated_y;
+        regroup = true;
+    }
+    if (game->area == 0)
+        for (index = 0u;
+             index < PLEB_FOLLOWER_SLOTS;
+             ++index)
+            if (!tile_walkable_for_game(
+                    game, 0,
+                    game->followers[index].x,
+                    game->followers[index].y) &&
+                maple_collision_revision_cell(
+                    game->followers[index].x,
+                    game->followers[index].y))
+                regroup = true;
+    if (regroup) rejoin_followers(game);
+    if (game->checkpoint_area == 0 &&
+        !tile_walkable_for_game(
+            game, 0, game->checkpoint_x, game->checkpoint_y) &&
+        maple_collision_revision_cell(
+            game->checkpoint_x, game->checkpoint_y) &&
+        maple_migration_destination(
+            game, game->checkpoint_x, game->checkpoint_y,
+            &migrated_x, &migrated_y)) {
+        game->checkpoint_x = migrated_x;
+        game->checkpoint_y = migrated_y;
+    }
+    for (index = 0u;
+         index < PLEB_FIELD_ENEMY_COUNT;
+         ++index) {
+        const pleb_field_enemy_def *definition =
+            &PLEB_FIELD_ENEMIES[index];
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        if (definition->area != 0 ||
+            tile_walkable_for_game(
+                game, 0, field->x, field->y) ||
+            !maple_collision_revision_cell(field->x, field->y))
+            continue;
+        field->x = definition->x;
+        field->y = definition->y;
+        if (field->mode == PLEB_FIELD_DESPAWN) {
+            field->wait_steps = 0;
+            if (field->respawn_steps < 1 ||
+                field->respawn_steps > definition->respawn_steps)
+                field->respawn_steps = 1;
+        } else {
+            field->respawn_steps = 0;
+        }
+    }
+    for (index = 0u;
+         index < PLEB_FIELD_ENEMY_COUNT;
+         ++index) {
+        const pleb_field_enemy_def *definition =
+            &PLEB_FIELD_ENEMIES[index];
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        if (definition->area != game->area ||
+            field->mode == PLEB_FIELD_DESPAWN ||
+            ((field->x != game->player_x ||
+              field->y != game->player_y) &&
+             !follower_at(
+                 game, game->area, field->x, field->y)))
             continue;
         field->mode = PLEB_FIELD_DESPAWN;
         field->wait_steps = 0;
@@ -3558,18 +3730,30 @@ static game_event complete_instant_field_encounter(
     clear_field_encounter(game);
     game->last_battle_outcome = PLEB_BATTLE_OUTCOME_VICTORY;
     game->flash_ticks = game->reduced_motion ? 0 : 7;
-    game->transition_ticks = game->reduced_motion ? 0 : 5;
+    /* The instant-win card is the only report of the reward, so reduced
+     * motion keeps its dwell and drops the burst behind it instead. */
+    game->transition_ticks = 5;
     game->event_serial++;
+    /* Ordinary play reads a plain result line; the progression arithmetic
+     * stays available for the debug overlay instead of being deleted. */
     if (leveled)
         (void)snprintf(
             game->message, sizeof game->message,
+            "The way clears. LEVEL UP! %d XP and $%d.", xp, cash);
+    else
+        (void)snprintf(
+            game->message, sizeof game->message,
+            "The way clears. %d XP and $%d.", xp, cash);
+    if (leveled)
+        (void)snprintf(
+            game->message_detail, sizeof game->message_detail,
             "INSTANT WIN! LEVEL UP; base %d XP, $%d. Down %d%%; %d-level catch-up %d%%.",
             xp, cash, PLEB_PROGRESSION.unconscious_xp_percent,
             PLEB_PROGRESSION.catch_up_level_gap,
             PLEB_PROGRESSION.catch_up_xp_percent);
     else
         (void)snprintf(
-            game->message, sizeof game->message,
+            game->message_detail, sizeof game->message_detail,
             "INSTANT WIN! Base %d XP, $%d. Down %d%%; %d-level catch-up %d%%.",
             xp, cash, PLEB_PROGRESSION.unconscious_xp_percent,
             PLEB_PROGRESSION.catch_up_level_gap,
@@ -5076,6 +5260,8 @@ void game_init(game_state *game)
     if (!game) return;
     (void)memset(game, 0, sizeof *game);
     game->area = 0;
+    game->field_camera_area = game->area;
+    game->field_camera_ready = false;
     area = pleb_area(game->area);
     if (area) {
         game->player_x = area->start_x;
@@ -5208,6 +5394,123 @@ static uint32_t auto_step_interval(const game_state *game)
     return GAME_AUTO_STEP_TICKS;
 }
 
+static float clamp_camera_axis(float value, float maximum)
+{
+    if (value < 0.0f) return 0.0f;
+    if (value > maximum) return maximum;
+    return value;
+}
+
+static float approach_camera_axis(
+    float current, float target, float maximum_step)
+{
+    if (target > current + maximum_step)
+        return current + maximum_step;
+    if (target < current - maximum_step)
+        return current - maximum_step;
+    return target;
+}
+
+static void update_field_camera(game_state *game)
+{
+    const pleb_area_def *area;
+    float player_x;
+    float player_y;
+    float remaining;
+    float focus_x;
+    float focus_y;
+    float desired_x;
+    float desired_y;
+    float maximum_x;
+    float maximum_y;
+    float center_x = (float)GAME_LOGICAL_WIDTH * 0.5f;
+    float center_y = (float)GAME_LOGICAL_HEIGHT * 0.5f;
+    float step;
+    if (!game) return;
+    area = pleb_area(game->area);
+    if (!area) return;
+    maximum_x =
+        (float)(area->width * GAME_FIELD_TILE_PIXELS -
+                GAME_LOGICAL_WIDTH);
+    maximum_y =
+        (float)(area->height * GAME_FIELD_TILE_PIXELS -
+                GAME_LOGICAL_HEIGHT);
+    step = game->reduced_motion ? 10000.0f : 6.0f;
+    player_x = (float)game->player_x;
+    player_y = (float)game->player_y;
+    if (game->walk_ticks > 0u && game->walk_ticks <= UINT32_C(12)) {
+        remaining = (float)game->walk_ticks / 12.0f;
+        if (game->player_facing == GAME_PLAYER_LEFT)
+            player_x += remaining;
+        else if (game->player_facing == GAME_PLAYER_RIGHT)
+            player_x -= remaining;
+        else if (game->player_facing == GAME_PLAYER_UP)
+            player_y += remaining;
+        else if (game->player_facing == GAME_PLAYER_DOWN)
+            player_y -= remaining;
+    }
+    focus_x = (player_x + 0.5f) * (float)GAME_FIELD_TILE_PIXELS;
+    focus_y = (player_y + 0.78f) * (float)GAME_FIELD_TILE_PIXELS;
+    if (maximum_x < 0.0f) maximum_x = 0.0f;
+    if (maximum_y < 0.0f) maximum_y = 0.0f;
+    if (!game->field_camera_ready ||
+        game->field_camera_area != game->area) {
+        game->field_camera_x = clamp_camera_axis(
+            focus_x - center_x, maximum_x);
+        game->field_camera_y = clamp_camera_axis(
+            focus_y - center_y, maximum_y);
+        game->field_camera_area = game->area;
+        game->field_camera_ready = true;
+        return;
+    }
+    desired_x = game->field_camera_x;
+    desired_y = game->field_camera_y;
+    if (focus_x - desired_x <
+        center_x - (float)GAME_FIELD_CAMERA_DEAD_ZONE_X)
+        desired_x =
+            focus_x - center_x +
+            (float)GAME_FIELD_CAMERA_DEAD_ZONE_X;
+    else if (focus_x - desired_x >
+             center_x + (float)GAME_FIELD_CAMERA_DEAD_ZONE_X)
+        desired_x =
+            focus_x - center_x -
+            (float)GAME_FIELD_CAMERA_DEAD_ZONE_X;
+    if (focus_y - desired_y <
+        center_y - (float)GAME_FIELD_CAMERA_DEAD_ZONE_Y)
+        desired_y =
+            focus_y - center_y +
+            (float)GAME_FIELD_CAMERA_DEAD_ZONE_Y;
+    else if (focus_y - desired_y >
+             center_y + (float)GAME_FIELD_CAMERA_DEAD_ZONE_Y)
+        desired_y =
+            focus_y - center_y -
+            (float)GAME_FIELD_CAMERA_DEAD_ZONE_Y;
+    desired_x = clamp_camera_axis(desired_x, maximum_x);
+    desired_y = clamp_camera_axis(desired_y, maximum_y);
+    game->field_camera_x = clamp_camera_axis(
+        approach_camera_axis(
+            game->field_camera_x, desired_x, step),
+        maximum_x);
+    game->field_camera_y = clamp_camera_axis(
+        approach_camera_axis(
+            game->field_camera_y, desired_y, step),
+        maximum_y);
+}
+
+void game_post_notice(game_state *game, const char *text, bool alert)
+{
+    if (!game) return;
+    if (!text || text[0] == '\0') {
+        game->notice[0] = '\0';
+        game->notice_ticks = 0;
+        game->notice_alert = false;
+        return;
+    }
+    (void)snprintf(game->notice, sizeof game->notice, "%s", text);
+    game->notice_ticks = GAME_NOTICE_TICKS;
+    game->notice_alert = alert;
+}
+
 void game_update(game_state *game)
 {
     pleb_rolling_hp_phase rolling_phase;
@@ -5215,6 +5518,13 @@ void game_update(game_state *game)
     if (!game) return;
     rolling_phase = game_rolling_hp_phase(game);
     game->tick++;
+    if (game->notice_ticks > 0) {
+        game->notice_ticks--;
+        if (game->notice_ticks == 0) {
+            game->notice[0] = '\0';
+            game->notice_alert = false;
+        }
+    }
     timer_step = battle_timer_step(game);
     advance_timer(&game->flash_ticks, timer_step);
     if (game->standard_attack_ticks > 0) {
@@ -5250,6 +5560,7 @@ void game_update(game_state *game)
         game->walk_ticks--;
         game->walk_phase++;
     }
+    update_field_camera(game);
     advance_rolling_hp(game, rolling_phase);
     if (!party_conscious(game)) {
         recover_party(game);
@@ -5335,7 +5646,10 @@ static game_event begin_composite_group(
     game->last_battle_outcome = PLEB_BATTLE_OUTCOME_NONE;
     clear_standard_attack(game);
     game->return_mode = GAME_MODE_WORLD;
-    game->transition_ticks = game->reduced_motion ? 3 : 12;
+    /* The advantage card is the only place the player learns why the
+     * battle opened favoured or ambushed; reduced motion holds it for the
+     * same readable dwell and drops the sweep instead. */
+    game->transition_ticks = 12;
     game->flash_ticks = game->reduced_motion ? 0 : 6;
     update_timing_pattern(game);
     if (advantage == PLEB_ADVANTAGE_PARTY)
@@ -5545,7 +5859,7 @@ static game_event apply_field_hazard(
             "%s leaves %d traveler%s %s; %d protected.",
             hazard->name, affected, affected == 1 ? "" : "s",
             game_condition_name(hazard->condition), protected_count);
-        return affected > 0 ? GAME_EVENT_STATUS : GAME_EVENT_CONFIRM;
+        return affected > 0 ? GAME_EVENT_STATUS : GAME_EVENT_STEP;
     }
     if (hazard->effect == PLEB_HAZARD_CURE) {
         for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
@@ -5563,7 +5877,7 @@ static game_event apply_field_hazard(
             game->message, sizeof game->message,
             "%s clears %d troublesome condition%s.",
             hazard->name, affected, affected == 1 ? "" : "s");
-        return affected > 0 ? GAME_EVENT_HEAL : GAME_EVENT_CONFIRM;
+        return affected > 0 ? GAME_EVENT_HEAL : GAME_EVENT_STEP;
     }
     return GAME_EVENT_NONE;
 }
@@ -5644,7 +5958,10 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     game->player_x = next_x;
     game->player_y = next_y;
     game->steps++;
-    game->walk_ticks = game->reduced_motion ? 0u : 12u;
+    /* Reduced motion halves the stride rather than removing it: zero ticks
+     * turned every step into a whole-tile jump, which is a larger visual
+     * displacement than the interpolation it was meant to spare. */
+    game->walk_ticks = game->reduced_motion ? 6u : 12u;
     field_index = field_enemy_at(
         game, game->area, game->player_x, game->player_y, -1);
     if (field_index >= 0) {
@@ -5697,7 +6014,7 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     return hazard_event != GAME_EVENT_NONE ?
            hazard_event :
            condition_event != GAME_EVENT_NONE ?
-           condition_event : GAME_EVENT_CONFIRM;
+           condition_event : GAME_EVENT_STEP;
 }
 
 game_event game_move(game_state *game, int dx, int dy)
@@ -5731,7 +6048,7 @@ game_event game_move(game_state *game, int dx, int dy)
             (game->mode != GAME_MODE_WORLD ||
              field_hazard_at(
                  game->area, game->player_x, game->player_y) ||
-             result != GAME_EVENT_CONFIRM)) {
+             result != GAME_EVENT_STEP)) {
             dismount_party(game);
             return result;
         }
@@ -8107,7 +8424,7 @@ static game_event service_store(game_state *game)
             "Sold %s from %s for the posted $%d refund.",
             item->name, game_custom_party_name(game, owner),
             entry->sell_price);
-        return GAME_EVENT_ITEM;
+        return GAME_EVENT_CASH;
     }
     if (game->service_action != PLEB_SERVICE_PRIMARY &&
         game->service_action != PLEB_SERVICE_TERTIARY)
@@ -8155,7 +8472,7 @@ static game_event service_store(game_state *game)
             item->name, entry->buy_price,
             game_custom_party_name(game, owner));
     return game->service_action == PLEB_SERVICE_TERTIARY ?
-           GAME_EVENT_EQUIP : GAME_EVENT_ITEM;
+           GAME_EVENT_EQUIP : GAME_EVENT_CASH;
 }
 
 static int service_bank_amount(const game_state *game, bool withdraw)
@@ -8560,7 +8877,7 @@ static game_event service_menu_move(
             game, game->service_owner, dy > 0 ? 1 : -1);
         game->selected_party = game->service_owner;
     }
-    return GAME_EVENT_CONFIRM;
+    return GAME_EVENT_CURSOR;
 }
 
 static game_event resolve_object(game_state *game, int object_index)
@@ -9066,7 +9383,7 @@ game_event game_check(game_state *game)
                     object->check_text :
                     field_check_object_text(object->kind));
         }
-        return GAME_EVENT_NOTICE;
+        return GAME_EVENT_CHECK;
     }
     hazard = field_hazard_at(
         game->area, game->player_x, game->player_y);
@@ -9081,7 +9398,7 @@ game_event game_check(game_state *game)
             field_check_tile_text(game_world_tile(
                 game, game->area, game->player_x, game->player_y)));
     }
-    return GAME_EVENT_NOTICE;
+    return GAME_EVENT_CHECK;
 }
 
 game_event game_action(game_state *game)
@@ -9160,7 +9477,7 @@ game_event game_action(game_state *game)
         game->dialogue_line++;
         if (game->dialogue_line < object->dialogue_count) {
             set_message(game, object->dialogue[game->dialogue_line]);
-            return GAME_EVENT_DIALOGUE;
+            return GAME_EVENT_TEXT;
         }
         return resolve_object(game, game->dialogue_object);
     }
@@ -9918,7 +10235,7 @@ game_event game_menu_move(game_state *game, int dx, int dy)
             game->selected_item = visible[position];
         }
     }
-    return GAME_EVENT_CONFIRM;
+    return GAME_EVENT_CURSOR;
 }
 
 game_event game_inventory_cycle_sort(game_state *game, int direction)
@@ -11754,6 +12071,9 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
     migrate_campaign_defaults(&restored);
+    restored.checkpoint_area = restored.area;
+    restored.checkpoint_x = restored.player_x;
+    restored.checkpoint_y = restored.player_y;
     defer_legacy_field_spawn_conflicts(&restored);
     set_message(&restored, "Version-1 save migrated into campaign version 21.");
     if (!game_validate(&restored, NULL, 0u)) return false;
@@ -11850,6 +12170,9 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
     migrate_campaign_defaults(&restored);
+    restored.checkpoint_area = restored.area;
+    restored.checkpoint_x = restored.player_x;
+    restored.checkpoint_y = restored.player_y;
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
@@ -11986,6 +12309,9 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     rejoin_followers(&restored);
     migrate_movement_defaults(&restored);
     migrate_campaign_defaults(&restored);
+    restored.checkpoint_area = restored.area;
+    restored.checkpoint_x = restored.player_x;
+    restored.checkpoint_y = restored.player_y;
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
@@ -12647,6 +12973,10 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         }
     }
     restored.quit = false;
+    if (has_field_metadata &&
+        expected_version <= GAME_V20_VERSION)
+        migrate_pre_expansion_maple_field_enemies(&restored);
+    migrate_maple_collision_revision(&restored);
     if (!has_field_metadata) {
         defer_legacy_field_spawn_conflicts(&restored);
     } else if (!has_extended_field_metadata) {
@@ -13270,6 +13600,7 @@ static bool settle_campaign_event_for_test(
 static bool walk_to_cell_for_test(
     game_state *game, int x, int y, int *steps)
 {
+    const pleb_area_def *area;
     static const int dx[4] = {1, 0, -1, 0};
     static const int dy[4] = {0, 1, 0, -1};
     int parent[GAME_WORLD_ROWS][GAME_WORLD_COLUMNS];
@@ -13283,13 +13614,16 @@ static bool walk_to_cell_for_test(
     int current_y;
     int row;
     int column;
-    if (!game || game->mode != GAME_MODE_WORLD ||
-        x < 0 || x >= GAME_WORLD_COLUMNS ||
-        y < 0 || y >= GAME_WORLD_ROWS ||
+    if (!game || game->mode != GAME_MODE_WORLD)
+        return false;
+    area = pleb_area(game->area);
+    if (!area ||
+        x < 0 || x >= area->width ||
+        y < 0 || y >= area->height ||
         !tile_walkable_for_game(game, game->area, x, y))
         return false;
-    for (row = 0; row < GAME_WORLD_ROWS; ++row)
-        for (column = 0; column < GAME_WORLD_COLUMNS; ++column)
+    for (row = 0; row < area->height; ++row)
+        for (column = 0; column < area->width; ++column)
             parent[row][column] = -2;
     current_x = game->player_x;
     current_y = game->player_y;
@@ -13303,8 +13637,8 @@ static bool walk_to_cell_for_test(
         for (direction = 0; direction < 4; ++direction) {
             int next_x = current_x + dx[direction];
             int next_y = current_y + dy[direction];
-            if (next_x < 0 || next_x >= GAME_WORLD_COLUMNS ||
-                next_y < 0 || next_y >= GAME_WORLD_ROWS ||
+            if (next_x < 0 || next_x >= area->width ||
+                next_y < 0 || next_y >= area->height ||
                 parent[next_y][next_x] != -2 ||
                 !tile_walkable_for_game(
                     game, game->area, next_x, next_y))
@@ -13319,7 +13653,7 @@ static bool walk_to_cell_for_test(
     current_y = y;
     while (parent[current_y][current_x] >= 0) {
         int direction = parent[current_y][current_x];
-        if (length >= GAME_WORLD_ROWS * GAME_WORLD_COLUMNS)
+        if (length >= area->height * area->width)
             return false;
         path[length++] = direction;
         current_x -= dx[direction];
@@ -13945,7 +14279,7 @@ static bool field_transition_fuzz(
             game.player_x != expected_x || game.player_y != expected_y ||
             game.movement_mode != PLEB_MOVEMENT_WALK ||
             game.event_serial != previous_serial + UINT32_C(1) ||
-            game.transition_ticks != (game.reduced_motion ? 0 : 12) ||
+            game.transition_ticks != 12 ||
             !followers_regrouped(&game) ||
             !game_validate(&game, error, error_size))
             return fail_test(
@@ -14179,11 +14513,20 @@ static bool follower_replay_test(
     game_state game;
     game_state restored;
     uint8_t payload[GAME_SAVE_BYTES];
+    const pleb_object_def *mart_door =
+        pleb_object(pleb_object_index("mart_door"));
+    const pleb_object_def *mart_exit =
+        pleb_object(pleb_object_index("mart_exit"));
     int cycle;
     int slot;
     size_t waypoint;
     if (!report) return false;
 
+    if (!mart_door || !mart_exit ||
+        mart_door->target_area != mart_exit->area ||
+        mart_exit->target_area != mart_door->area)
+        return fail_test(error, error_size,
+                         "transition follower doors are incomplete");
     game_init(&game);
     game.area = 1;
     game.player_x = 2;
@@ -14273,14 +14616,17 @@ static bool follower_replay_test(
             &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
         return fail_test(error, error_size,
                          "transition follower train could not form");
-    game.player_x = 4;
-    game.player_y = 4;
+    game.area = mart_door->area;
+    game.player_x = mart_door->x - 1;
+    game.player_y = mart_door->y;
     rejoin_followers(&game);
     for (cycle = 0; cycle < 32; ++cycle) {
-        if (game_move(&game, -1, 0) == GAME_EVENT_ERROR ||
+        if (game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
             game_action(&game) != GAME_EVENT_DIALOGUE ||
             game_action(&game) != GAME_EVENT_DOOR ||
-            game.area != 1 || game.player_x != 2 || game.player_y != 9 ||
+            game.area != mart_door->target_area ||
+            game.player_x != mart_door->target_x ||
+            game.player_y != mart_door->target_y ||
             game.joined_mask != PLEB_PARTY_MASK || !game.guest.active ||
             !followers_regrouped(&game) ||
             !game_validate(&game, NULL, 0u))
@@ -14288,10 +14634,15 @@ static bool follower_replay_test(
                              "followers failed an interior transition");
         report->follower_steps++;
         report->follower_transitions++;
-        if (game_move(&game, 0, 1) == GAME_EVENT_ERROR ||
+        if (game_move(
+                &game,
+                mart_exit->x - game.player_x,
+                mart_exit->y - game.player_y) == GAME_EVENT_ERROR ||
             game_action(&game) != GAME_EVENT_DIALOGUE ||
             game_action(&game) != GAME_EVENT_DOOR ||
-            game.area != 0 || game.player_x != 4 || game.player_y != 4 ||
+            game.area != mart_exit->target_area ||
+            game.player_x != mart_exit->target_x ||
+            game.player_y != mart_exit->target_y ||
             game.joined_mask != PLEB_PARTY_MASK || !game.guest.active ||
             !followers_regrouped(&game) ||
             !game_validate(&game, NULL, 0u))
@@ -14309,8 +14660,8 @@ static bool follower_replay_test(
     game_init(&game);
     isolate_field_enemy(&game, -1);
     game.field_enemies[0].respawn_steps = 2;
-    game.player_x = 18;
-    game.player_y = 3;
+    game.player_x = PLEB_FIELD_ENEMIES[0].x + 1;
+    game.player_y = PLEB_FIELD_ENEMIES[0].y;
     rejoin_followers(&game);
     if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
         !game_guest_join(
@@ -14456,14 +14807,14 @@ static bool field_hazard_replay_test(
 
     clear = restored;
     clear.area = 0;
-    clear.player_x = 15;
-    clear.player_y = 3;
+    clear.player_x = PLEB_FIELD_ENEMIES[0].x - 2;
+    clear.player_y = PLEB_FIELD_ENEMIES[0].y;
     for (index = 0; index < PLEB_PARTY_COUNT; ++index)
         clear.party[index].condition = PLEB_CONDITION_NONE;
     rejoin_followers(&clear);
     isolate_field_enemy(&clear, 0);
-    clear.field_enemies[0].x = 16;
-    clear.field_enemies[0].y = 3;
+    clear.field_enemies[0].x = PLEB_FIELD_ENEMIES[0].x - 1;
+    clear.field_enemies[0].y = PLEB_FIELD_ENEMIES[0].y;
     clear.field_enemies[0].facing = GAME_PLAYER_RIGHT;
     set_field_replay_level(
         &clear,
@@ -14523,7 +14874,7 @@ static bool field_hazard_replay_test(
     game.group_inventory[condition->protection_item] = 1;
     rejoin_followers(&game);
     if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
-        game_move(&game, 1, 0) != GAME_EVENT_CONFIRM)
+        game_move(&game, 1, 0) != GAME_EVENT_STEP)
         return fail_test(error, error_size,
                          "carried hazard protection did not activate");
     report->hazard_activations++;
@@ -14542,6 +14893,19 @@ static bool field_hazard_replay_test(
 static bool field_movement_replay_test(
     pleb_field_replay_report *report, char *error, size_t error_size)
 {
+    static const struct {
+        int player_x;
+        int player_y;
+        int dx;
+        int dy;
+        char blocked_tile;
+    } plate_collision_cases[] = {
+        {5, 7, 0, -1, '#'},
+        {20, 6, 1, 0, '#'},
+        {11, 15, -1, 0, '#'},
+        {26, 15, 1, 0, '#'},
+        {12, 17, 0, 1, '~'}
+    };
     const pleb_movement_mode_def *walk =
         pleb_movement_mode_definition(PLEB_MOVEMENT_WALK);
     const pleb_movement_mode_def *mount =
@@ -14556,6 +14920,7 @@ static bool field_movement_replay_test(
     int old_area;
     int old_x;
     int old_y;
+    size_t collision_index;
     if (!report || !walk || !mount || !travel ||
         walk->kind != PLEB_MOVEMENT_KIND_WALK ||
         walk->steps_per_input != 1 ||
@@ -14567,6 +14932,42 @@ static bool field_movement_replay_test(
         travel->required_item < 0)
         return fail_test(error, error_size,
                          "authored movement modes are incomplete");
+
+    for (collision_index = 0u;
+         collision_index <
+             sizeof plate_collision_cases /
+             sizeof plate_collision_cases[0];
+         ++collision_index) {
+        const int player_x =
+            plate_collision_cases[collision_index].player_x;
+        const int player_y =
+            plate_collision_cases[collision_index].player_y;
+        const int dx = plate_collision_cases[collision_index].dx;
+        const int dy = plate_collision_cases[collision_index].dy;
+        game_init(&game);
+        isolate_field_enemy(&game, -1);
+        game.player_x = player_x;
+        game.player_y = player_y;
+        rejoin_followers(&game);
+        old_steps = game.steps;
+        if (game_world_tile(
+                &game, 0, player_x + dx, player_y + dy) !=
+                plate_collision_cases[collision_index].blocked_tile ||
+            game_move(&game, dx, dy) != GAME_EVENT_ERROR ||
+            game.player_x != player_x ||
+            game.player_y != player_y ||
+            game.steps != old_steps ||
+            !follower_train_valid(&game))
+            return fail_test(
+                error, error_size,
+                "painted Maple Loop obstacle did not block movement");
+        report->plate_collision_samples++;
+        report->hash = replay_hash_step(
+            report->hash,
+            UINT32_C(0xf5000000) |
+            (uint32_t)(unsigned int)(player_x & 0xff) << 8 |
+            (uint32_t)(unsigned int)(player_y & 0xff));
+    }
 
     game_init(&game);
     isolate_field_enemy(&game, -1);
@@ -14601,8 +15002,9 @@ static bool field_movement_replay_test(
     report->movement_mask |= GAME_REPLAY_MOVEMENT_ELIGIBILITY;
 
     old_steps = game.steps;
-    if (game_move(&game, 1, 0) != GAME_EVENT_CONFIRM ||
-        game.player_x != 4 || game.player_y != 3 ||
+    if (game_move(&game, 1, 0) != GAME_EVENT_STEP ||
+        game.player_x != PLEB_AREAS[0].destination_x + 2 ||
+        game.player_y != PLEB_AREAS[0].destination_y ||
         game.steps != old_steps + 2u ||
         game.movement_mode != PLEB_MOVEMENT_PARCEL_SCOOTER ||
         !follower_train_valid(&game))
@@ -14616,12 +15018,13 @@ static bool field_movement_replay_test(
         return fail_test(error, error_size,
                          "manual scooter dismount was not reversible");
     report->movement_mask |= GAME_REPLAY_MOVEMENT_DISMOUNT;
-    game.player_x = 17;
-    game.player_y = 3;
+    game.player_x = PLEB_AREAS[0].width - 3;
+    game.player_y = PLEB_AREAS[0].height - 2;
     rejoin_followers(&game);
     old_steps = game.steps;
     if (game_move(&game, 1, 0) != GAME_EVENT_ERROR ||
-        game.player_x != 18 || game.player_y != 3 ||
+        game.player_x != PLEB_AREAS[0].width - 2 ||
+        game.player_y != PLEB_AREAS[0].height - 2 ||
         game.steps != old_steps + 1u ||
         game.movement_mode != PLEB_MOVEMENT_WALK ||
         !follower_train_valid(&game))
@@ -14745,6 +15148,94 @@ static bool field_movement_replay_test(
         return fail_test(error, error_size,
                          "unknown selected destination was accepted");
     report->movement_mask |= GAME_REPLAY_MOVEMENT_SAVE;
+
+    game_init(&game);
+    isolate_field_enemy(&game, -1);
+    if (PLEB_AREAS[game.area].width * GAME_FIELD_TILE_PIXELS <
+            GAME_LOGICAL_WIDTH * 4 ||
+        PLEB_AREAS[game.area].height * GAME_FIELD_TILE_PIXELS <
+            GAME_LOGICAL_HEIGHT * 4)
+        return fail_test(error, error_size,
+                         "opening field is smaller than four viewports");
+    game.player_x = 10;
+    game.player_y = 6;
+    rejoin_followers(&game);
+    game_update(&game);
+    if (!game.field_camera_ready ||
+        game.field_camera_area != game.area ||
+        game.field_camera_x < 263.5f ||
+        game.field_camera_x > 264.5f ||
+        game.field_camera_y < 189.5f ||
+        game.field_camera_y > 191.5f)
+        return fail_test(error, error_size,
+                         "field camera did not initialize at its focus");
+    {
+        float initial_camera_x = game.field_camera_x;
+        int tick;
+        game.player_x = 11;
+        game.player_facing = GAME_PLAYER_RIGHT;
+        game.walk_ticks = UINT32_C(12);
+        for (tick = 0; tick < 4; ++tick)
+            game_update(&game);
+        if (game.field_camera_x != initial_camera_x)
+            return fail_test(error, error_size,
+                             "field camera ignored its horizontal dead zone");
+        for (; tick < 12; ++tick)
+            game_update(&game);
+        if (game.field_camera_x <= initial_camera_x ||
+            game.field_camera_x > initial_camera_x + 24.0f)
+            return fail_test(error, error_size,
+                             "field camera did not ease after the dead zone");
+    }
+    game.reduced_motion = true;
+    game.player_x = PLEB_AREAS[game.area].width - 2;
+    game.player_y = PLEB_AREAS[game.area].height - 2;
+    game.walk_ticks = UINT32_C(0);
+    game_update(&game);
+    if (game.field_camera_x !=
+        (float)(PLEB_AREAS[game.area].width *
+                GAME_FIELD_TILE_PIXELS -
+                GAME_LOGICAL_WIDTH) ||
+        game.field_camera_y !=
+        (float)(PLEB_AREAS[game.area].height *
+                GAME_FIELD_TILE_PIXELS -
+                GAME_LOGICAL_HEIGHT))
+        return fail_test(error, error_size,
+                         "reduced-motion camera did not reach field extent");
+    report->hash = replay_hash_step(
+        report->hash,
+        (uint32_t)(unsigned int)PLEB_AREAS[game.area].width << 16 |
+        (uint32_t)(unsigned int)PLEB_AREAS[game.area].height);
+    game.player_x = 1;
+    game.player_y = 1;
+    game_update(&game);
+    if (game.field_camera_x != 0.0f ||
+        game.field_camera_y != 0.0f)
+        return fail_test(error, error_size,
+                         "reduced-motion camera did not reach field origin");
+    if (!relocate_party(
+            &game, 1,
+            PLEB_AREAS[1].start_x,
+            PLEB_AREAS[1].start_y))
+        return fail_test(error, error_size,
+                         "field camera landing fixture was invalid");
+    game_update(&game);
+    if (!game.field_camera_ready ||
+        game.field_camera_area != 1 ||
+        game.field_camera_x != 0.0f)
+        return fail_test(error, error_size,
+                         "field camera did not reset across an area landing");
+    if (game_save_encode(&game, payload) != GAME_SAVE_BYTES ||
+        !game_save_decode(&restored, payload, sizeof payload) ||
+        restored.field_camera_ready)
+        return fail_test(error, error_size,
+                         "transient field camera leaked into a save");
+    report->movement_mask |= GAME_REPLAY_MOVEMENT_CAMERA;
+    report->hash = replay_hash_step(
+        report->hash,
+        UINT32_C(0xca000000) |
+        (uint32_t)(unsigned int)
+            ((int)game.field_camera_y & 0xffff));
 
     report->hash = replay_hash_step(
         report->hash,
@@ -15097,7 +15588,18 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         GAME_REPLAY_MOVEMENT_DISCOVERY |
         GAME_REPLAY_MOVEMENT_TRAVEL |
         GAME_REPLAY_MOVEMENT_INTERRUPT |
-        GAME_REPLAY_MOVEMENT_SAVE;
+        GAME_REPLAY_MOVEMENT_SAVE |
+        GAME_REPLAY_MOVEMENT_CAMERA;
+    const int field_home_x = PLEB_FIELD_ENEMIES[0].x;
+    const int field_home_y = PLEB_FIELD_ENEMIES[0].y;
+    const int notice_x = field_home_x - 3;
+    const int approach_x = field_home_x - 2;
+    const int contact_x = field_home_x - 1;
+    const int join_contact_x =
+        field_home_x - PLEB_FIELD_ENEMIES[0].leash_radius;
+    const int join_approach_x = join_contact_x - 1;
+    const int join_candidate_x = join_contact_x + 2;
+    const int join_candidate_y = field_home_y + 1;
     pleb_field_replay_report result = {0};
     game_state game;
     game_state legacy;
@@ -15133,8 +15635,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     game_init(&game);
     isolate_field_enemy(&game, 0);
-    game.player_x = 14;
-    game.player_y = 3;
+    game.player_x = notice_x;
+    game.player_y = field_home_y;
     event = advance_field_enemies(&game);
     if (event != GAME_EVENT_NOTICE ||
         game.field_enemies[0].mode != PLEB_FIELD_NOTICE)
@@ -15159,8 +15661,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     game_init(&game);
     isolate_field_enemy(&game, 0);
     set_field_replay_level(&game, PLEB_FIELD_ENEMIES[0].flee_level);
-    game.player_x = 14;
-    game.player_y = 3;
+    game.player_x = notice_x;
+    game.player_y = field_home_y;
     if (advance_field_enemies(&game) != GAME_EVENT_NOTICE ||
         game.field_enemies[0].mode != PLEB_FIELD_FLEE)
         return fail_test(error, error_size,
@@ -15175,8 +15677,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
             game.player_x, game.player_y) <= old_distance)
         return fail_test(error, error_size,
                          "fleeing field enemy did not increase distance");
-    game.player_x = 2;
-    game.player_y = 3;
+    game.player_x = PLEB_AREAS[0].start_x;
+    game.player_y = PLEB_AREAS[0].start_y;
     (void)advance_field_enemies(&game);
     if (game.field_enemies[0].mode != PLEB_FIELD_RETURN)
         return fail_test(error, error_size,
@@ -15193,10 +15695,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     game_init(&game);
     isolate_field_enemy(&game, 0);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
+    game.player_x = approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = contact_x;
+    game.field_enemies[0].y = field_home_y;
     game.field_enemies[0].facing = GAME_PLAYER_RIGHT;
     event = game_move(&game, 1, 0);
     if (event != GAME_EVENT_PARTY_ADVANTAGE ||
@@ -15220,8 +15722,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         return fail_test(error, error_size,
                          "field encounter did not round-trip atomically");
     (void)escape_battle(&restored);
-    restored.player_x = 2;
-    restored.player_y = 3;
+    restored.player_x = PLEB_AREAS[0].start_x;
+    restored.player_y = PLEB_AREAS[0].start_y;
     restored.field_enemies[0].respawn_steps = 1;
     (void)advance_field_enemies(&restored);
     if (restored.field_enemies[0].mode != PLEB_FIELD_IDLE ||
@@ -15237,10 +15739,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     game_init(&game);
     isolate_field_enemy(&game, 0);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
+    game.player_x = approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = contact_x;
+    game.field_enemies[0].y = field_home_y;
     game.field_enemies[0].facing = GAME_PLAYER_LEFT;
     if (game_move(&game, 1, 0) != GAME_EVENT_ENCOUNTER ||
         game.encounter_advantage != PLEB_ADVANTAGE_NORMAL)
@@ -15250,10 +15752,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     game_init(&game);
     isolate_field_enemy(&game, 0);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
+    game.player_x = approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = contact_x;
+    game.field_enemies[0].y = field_home_y;
     game.field_enemies[0].facing = GAME_PLAYER_UP;
     if (game_move(&game, 1, 0) != GAME_EVENT_ENCOUNTER ||
         game.encounter_advantage != PLEB_ADVANTAGE_NORMAL)
@@ -15263,11 +15765,11 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     game_init(&game);
     isolate_field_enemy(&game, 0);
-    game.player_x = 17;
-    game.player_y = 3;
+    game.player_x = field_home_x;
+    game.player_y = field_home_y;
     game.player_facing = GAME_PLAYER_RIGHT;
-    game.field_enemies[0].x = 15;
-    game.field_enemies[0].y = 3;
+    game.field_enemies[0].x = approach_x;
+    game.field_enemies[0].y = field_home_y;
     game.field_enemies[0].facing = GAME_PLAYER_RIGHT;
     game.field_enemies[0].mode = PLEB_FIELD_CHASE;
     if (advance_field_enemies(&game) != GAME_EVENT_ENEMY_ADVANTAGE ||
@@ -15281,12 +15783,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     isolate_field_enemy(&game, 0);
     reset_field_enemy(&game, 1);
     set_field_replay_level(&game, 2);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
-    game.field_enemies[1].x = 13;
-    game.field_enemies[1].y = 3;
+    game.player_x = join_approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = join_contact_x;
+    game.field_enemies[0].y = field_home_y;
+    game.field_enemies[1].x = join_candidate_x;
+    game.field_enemies[1].y = join_candidate_y;
     if (!game_field_enemies_can_join(&game, 0, 1) ||
         game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN ||
         game.mode != GAME_MODE_ENCOUNTER ||
@@ -15357,10 +15859,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.join_mask |= GAME_REPLAY_JOIN_CLEANUP;
 
     game_init(&game);
-    game.field_enemies[0].x = 17;
-    game.field_enemies[0].y = 3;
-    game.field_enemies[1].x = 11;
-    game.field_enemies[1].y = 3;
+    game.field_enemies[0].x = field_home_x;
+    game.field_enemies[0].y = field_home_y - 1;
+    game.field_enemies[1].x = field_home_x - 7;
+    game.field_enemies[1].y = field_home_y - 1;
     if (field_distance(
             game.field_enemies[0].x, game.field_enemies[0].y,
             game.field_enemies[1].x, game.field_enemies[1].y) <=
@@ -15374,10 +15876,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.join_mask |= GAME_REPLAY_JOIN_RANGE;
 
     game_init(&game);
-    game.field_enemies[0].x = 4;
-    game.field_enemies[0].y = 1;
-    game.field_enemies[1].x = 4;
-    game.field_enemies[1].y = 3;
+    game.field_enemies[0].x = 20;
+    game.field_enemies[0].y = 8;
+    game.field_enemies[1].x = 20;
+    game.field_enemies[1].y = 10;
     if (field_distance(
             game.field_enemies[0].x, game.field_enemies[0].y,
             game.field_enemies[1].x, game.field_enemies[1].y) >
@@ -15443,10 +15945,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     result.instant_mask |=
         GAME_REPLAY_INSTANT_ELIGIBLE |
         GAME_REPLAY_INSTANT_AMBUSH;
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
+    game.player_x = approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = contact_x;
+    game.field_enemies[0].y = field_home_y;
     old_cash = game.cash;
     old_xp = game.party[PLEB_ROLE_KID].xp;
     old_item = game_inventory_quantity(
@@ -15454,7 +15956,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     if (game_move(&game, 1, 0) !=
             GAME_EVENT_INSTANT_VICTORY ||
         game.mode != GAME_MODE_WORLD ||
-        game.player_x != 16 || game.player_y != 3 ||
+        game.player_x != contact_x ||
+        game.player_y != field_home_y ||
         game.steps != 1u ||
         game.cash != old_cash + PLEB_GROUPS[0].cash ||
         game.party[PLEB_ROLE_KID].xp !=
@@ -15493,12 +15996,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     isolate_field_enemy(&game, 0);
     reset_field_enemy(&game, 1);
     set_field_replay_level(&game, PLEB_MAX_LEVEL);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
-    game.field_enemies[1].x = 13;
-    game.field_enemies[1].y = 3;
+    game.player_x = join_approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = join_contact_x;
+    game.field_enemies[0].y = field_home_y;
+    game.field_enemies[1].x = join_candidate_x;
+    game.field_enemies[1].y = join_candidate_y;
     if (game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN ||
         game.mode != GAME_MODE_ENCOUNTER ||
         game.field_encounter_mask != UINT32_C(3))
@@ -15514,12 +16017,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         return fail_test(error, error_size,
                          "reserved transition accepted a field enemy");
     game_init(&game);
-    game.player_x = 2;
-    game.player_y = 3;
-    game.field_enemies[0].x = 10;
-    game.field_enemies[0].y = 3;
-    game.field_enemies[1].x = 10;
-    game.field_enemies[1].y = 3;
+    game.player_x = PLEB_AREAS[0].start_x;
+    game.player_y = PLEB_AREAS[0].start_y;
+    game.field_enemies[0].x = field_home_x - 5;
+    game.field_enemies[0].y = field_home_y;
+    game.field_enemies[1].x = field_home_x - 5;
+    game.field_enemies[1].y = field_home_y;
     if (game_validate(&game, NULL, 0u))
         return fail_test(error, error_size,
                          "overlapping field enemies were accepted");
@@ -15531,12 +16034,12 @@ bool game_field_replay_test(pleb_field_replay_report *report,
     game_init(&game);
     isolate_field_enemy(&game, 0);
     reset_field_enemy(&game, 1);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
-    game.field_enemies[1].x = 13;
-    game.field_enemies[1].y = 3;
+    game.player_x = join_approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = join_contact_x;
+    game.field_enemies[0].y = field_home_y;
+    game.field_enemies[1].x = join_candidate_x;
+    game.field_enemies[1].y = join_candidate_y;
     if (game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN)
         return fail_test(error, error_size,
                          "joined-link corruption setup failed");
@@ -15553,10 +16056,10 @@ bool game_field_replay_test(pleb_field_replay_report *report,
 
     game_init(&game);
     isolate_field_enemy(&game, 0);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
+    game.player_x = approach_x;
+    game.player_y = field_home_y;
+    game.field_enemies[0].x = contact_x;
+    game.field_enemies[0].y = field_home_y;
     old_x = game.player_x;
     old_y = game.player_y;
     for (guard = 0; guard < PLEB_PARTY_COUNT; ++guard)
@@ -15694,6 +16197,8 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.hash, (uint32_t)result.interior_interactions);
     result.hash = replay_hash_step(
         result.hash, (uint32_t)result.interior_battles);
+    result.hash = replay_hash_step(
+        result.hash, (uint32_t)result.plate_collision_samples);
     if (result.behavior_mask != expected_behaviors ||
         result.advantage_mask != expected_advantages ||
         result.join_mask != expected_joins ||
@@ -15733,6 +16238,7 @@ bool game_field_replay_test(pleb_field_replay_report *report,
         result.interior_roundtrips != 27 ||
         result.interior_interactions != 201 ||
         result.interior_battles != 8 ||
+        result.plate_collision_samples != 5 ||
         result.trap_checks !=
             FIELD_FUZZ_SEED_COUNT *
                 ((FIELD_FUZZ_ACTIONS_PER_SEED +
@@ -15859,9 +16365,9 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
             &game, PLEB_INVENTORY_GIVE) != GAME_EVENT_CONFIRM)
         return fail_test(error, error_size,
                          "GIVE verb could not select a recipient");
-    if (game_menu_move(&game, 1, 0) != GAME_EVENT_CONFIRM ||
+    if (game_menu_move(&game, 1, 0) != GAME_EVENT_CURSOR ||
         game.inventory_target != PLEB_ROLE_ODDBALL ||
-        game_menu_move(&game, -1, 0) != GAME_EVENT_CONFIRM ||
+        game_menu_move(&game, -1, 0) != GAME_EVENT_CURSOR ||
         game.inventory_target != PLEB_ROLE_PAL ||
         game_action(&game) != GAME_EVENT_ITEM ||
         game.personal_inventory[PLEB_ROLE_KID][0] != 1 ||
@@ -15975,7 +16481,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
          game.selected_item != 6; ++item) {
         if (game_apply_control(
                 &game, PLEB_CONTROL_DOWN) !=
-                GAME_EVENT_CONFIRM)
+                GAME_EVENT_CURSOR)
             return fail_test(error, error_size,
                              "controller could not reach protected goods");
         result.controller_steps++;
@@ -16517,7 +17023,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
     result.controller_steps += 3;
     for (item = mustard; item < PLEB_INVENTORY_COUNT; ++item) {
         if (game_apply_control(
-                &game, PLEB_CONTROL_DOWN) != GAME_EVENT_CONFIRM)
+                &game, PLEB_CONTROL_DOWN) != GAME_EVENT_CURSOR)
             return fail_test(error, error_size,
                              "controller could not reach modified food");
         result.controller_steps++;
@@ -17137,7 +17643,7 @@ bool game_inventory_replay_test(pleb_inventory_replay_report *report,
             if (member + 1 < PLEB_PARTY_COUNT) {
                 if (game_apply_control(
                         &game, PLEB_CONTROL_RIGHT) !=
-                        GAME_EVENT_CONFIRM)
+                        GAME_EVENT_CURSOR)
                     return fail_test(
                         error, error_size,
                         "loadout usability could not advance party owner");
@@ -17341,7 +17847,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
             game.service_cursor = index;
             game.service_action = PLEB_SERVICE_PRIMARY;
             before = game.cash;
-            if (service_store(&game) != GAME_EVENT_ITEM ||
+            if (service_store(&game) != GAME_EVENT_CASH ||
                 game.personal_inventory[
                     PLEB_ROLE_KID][entry->item] != 1 ||
                 game.cash != before - entry->buy_price)
@@ -17349,7 +17855,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
                     error, error_size,
                     "regional stock purchase did not reach inventory");
             game.service_action = PLEB_SERVICE_SECONDARY;
-            if (service_store(&game) != GAME_EVENT_ITEM ||
+            if (service_store(&game) != GAME_EVENT_CASH ||
                 game.personal_inventory[
                     PLEB_ROLE_KID][entry->item] != 0 ||
                 game.cash != before - entry->buy_price +
@@ -17401,7 +17907,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
         game.mode != GAME_MODE_SERVICE ||
         game.service_object != cashier ||
         game_apply_control(
-            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_ITEM ||
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_CASH ||
         game.personal_inventory[PLEB_ROLE_KID][hero] != 1 ||
         game.cash != 92)
         return fail_test(
@@ -17412,7 +17918,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
     if (game_apply_control(
             &game, PLEB_CONTROL_GIVE) != GAME_EVENT_CONFIRM ||
         game_apply_control(
-            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_ITEM ||
+            &game, PLEB_CONTROL_CONFIRM) != GAME_EVENT_CASH ||
         game.personal_inventory[PLEB_ROLE_KID][hero] != 0 ||
         game.cash != 96)
         return fail_test(
@@ -17423,7 +17929,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
     for (index = 0; index < 3; ++index)
         if (game_apply_control(
                 &game, PLEB_CONTROL_DOWN) !=
-            GAME_EVENT_CONFIRM)
+            GAME_EVENT_CURSOR)
             return fail_test(
                 error, error_size,
                 "store controller could not reach equipment");
@@ -17971,7 +18477,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
         game.service_cursor =
             service_stock_index(pleb_object(cashier), hero);
         game.service_action = PLEB_SERVICE_PRIMARY;
-        if (service_store(&game) != GAME_EVENT_ITEM)
+        if (service_store(&game) != GAME_EVENT_CASH)
             return fail_test(
                 error, error_size,
                 "economy simulation purchase failed");
@@ -17998,7 +18504,7 @@ bool game_service_replay_test(pleb_service_replay_report *report,
         game.service_cursor =
             service_stock_index(pleb_object(cashier), hero);
         game.service_action = PLEB_SERVICE_SECONDARY;
-        if (service_store(&game) != GAME_EVENT_ITEM)
+        if (service_store(&game) != GAME_EVENT_CASH)
             return fail_test(
                 error, error_size,
                 "economy simulation refund failed");
@@ -19763,14 +20269,17 @@ static bool field_action_place(
     game_state *game, bool in_range, int object_index)
 {
     const pleb_object_def *object = pleb_object(object_index);
+    const pleb_area_def *area;
     int x;
     int y;
     if (!game || !object) return false;
+    area = pleb_area(object->area);
+    if (!area) return false;
     if (in_range)
         return relocate_party(
             game, object->area, object->x, object->y);
-    for (y = 0; y < GAME_WORLD_ROWS; ++y)
-        for (x = 0; x < GAME_WORLD_COLUMNS; ++x)
+    for (y = 0; y < area->height; ++y)
+        for (x = 0; x < area->width; ++x)
             if (tile_walkable_for_game(
                     game, object->area, x, y) &&
                 pleb_object_near(object->area, x, y) < 0)
@@ -19889,7 +20398,7 @@ static bool field_action_walk(
             "controller converse action could not return to the field");
 
     if (field_action_control(
-            report, &game, PLEB_CONTROL_CHECK) != GAME_EVENT_NOTICE ||
+            report, &game, PLEB_CONTROL_CHECK) != GAME_EVENT_CHECK ||
         game.mode != GAME_MODE_WORLD ||
         game.dialogue_object != -1 ||
         (in_range &&
@@ -19986,7 +20495,7 @@ static bool field_action_walk(
          game.selected_item != equipment_item; ++step)
         if (field_action_control(
                 report, &game, PLEB_CONTROL_DOWN) !=
-                GAME_EVENT_CONFIRM)
+                GAME_EVENT_CURSOR)
             return fail_test(
                 error, error_size,
                 "controller equipment action could not reach its good");
@@ -20185,7 +20694,7 @@ bool game_object_role_replay_test(
     game_init(&game);
     if (!object || !object->check_text ||
         !stage_object_role_fixture(&game, index) ||
-        game_check(&game) != GAME_EVENT_NOTICE ||
+        game_check(&game) != GAME_EVENT_CHECK ||
         game.mode != GAME_MODE_WORLD ||
         strstr(game.message, object->check_text) == NULL)
         return fail_test(
@@ -25945,7 +26454,10 @@ bool game_campaign_replay_test(
             game_campaign_objective(&game),
             PLEB_CAMPAIGN_MILESTONES[0].objective) != 0 ||
         game_campaign_start(&game, 1) ||
-        game_world_tile(&game, 0, 6, 6) != '#')
+        game_world_tile(
+            &game, PLEB_CAMPAIGN_OVERLAYS[0].area,
+            PLEB_CAMPAIGN_OVERLAYS[0].x,
+            PLEB_CAMPAIGN_OVERLAYS[0].y) != '#')
         return fail_test(
             error, error_size,
             "campaign root gate, objective, or base overlay is invalid");
@@ -25983,7 +26495,10 @@ bool game_campaign_replay_test(
         game_action(&game) == GAME_EVENT_ERROR ||
         game.campaign_program != -1 ||
         (game.milestone_flags & UINT32_C(1)) == UINT32_C(0) ||
-        game_world_tile(&game, 0, 6, 6) != 'X')
+        game_world_tile(
+            &game, PLEB_CAMPAIGN_OVERLAYS[0].area,
+            PLEB_CAMPAIGN_OVERLAYS[0].x,
+            PLEB_CAMPAIGN_OVERLAYS[0].y) != 'X')
         return fail_test(
             error, error_size,
             "dusk milestone did not produce its closed route variant");
@@ -26111,7 +26626,10 @@ bool game_campaign_replay_test(
             GAME_REPLAY_CAMPAIGN_BOUNDARY_CINEMATIC,
             error, error_size) ||
         !settle_campaign_event_for_test(&game, true) ||
-        game_world_tile(&game, 0, 6, 6) != '=')
+        game_world_tile(
+            &game, PLEB_CAMPAIGN_OVERLAYS[0].area,
+            PLEB_CAMPAIGN_OVERLAYS[0].x,
+            PLEB_CAMPAIGN_OVERLAYS[0].y) != '=')
         return fail_test(
             error, error_size,
             "scripted travel or open route overlay failed");
@@ -27130,8 +27648,8 @@ bool game_genre_selftest(char *error, size_t error_size)
     if (!interact_object_for_test(&game, 7) ||
         game.mode != GAME_MODE_SERVICE ||
         game_apply_control(&game, PLEB_CONTROL_DOWN) !=
-            GAME_EVENT_CONFIRM ||
-        game_action(&game) != GAME_EVENT_ITEM ||
+            GAME_EVENT_CURSOR ||
+        game_action(&game) != GAME_EVENT_CASH ||
         game_inventory_quantity(&game, PLEB_ROLE_KID, 1) != 2 ||
         game.cash != old_value - 7)
         return fail_test(error, error_size, "authored shop script failed");

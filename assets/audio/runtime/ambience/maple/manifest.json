@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "generator": "environment_ambience_generator",
+  "command": "render",
+  "format": "mono 44100 Hz signed 16-bit PCM WAV",
+  "audio": {
+    "sample_rate": 44100,
+    "channels": 1,
+    "sample_width": 2,
+    "encoding": "signed PCM WAV"
+  },
+  "seed_scheme": "stable-v2",
+  "artifacts": [
+    {
+      "file": "maple.wav",
+      "cue": "forest",
+      "seed": 7582397931659452176,
+      "variation": 1,
+      "options": {
+        "seconds": 20.0,
+        "intensity": 0.3,
+        "foliage": 0.8
+      },
+      "loop": true,
+      "duration_seconds": 20.0,
+      "peak_dbfs": -12.0,
+      "rms_dbfs": -21.317,
+      "sha256": "453cfd3ac0afa1448e5ed8cb5ccfe3f8230dc6fdf5655a3be059fb432de50d94",
+      "seam": {
+        "step_ratio": 0.137944,
+        "level_ratio": 1.080944,
+        "seamless": true
+      },
+      "sources": []
+    }
+  ]
+}

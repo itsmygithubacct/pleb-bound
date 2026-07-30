@@ -19,6 +19,7 @@ AMBIENCE_MANIFESTS = (
     Path("assets/audio/runtime/ambience/mercantile/manifest.json"),
     Path("assets/audio/runtime/ambience/civic/manifest.json"),
     Path("assets/audio/runtime/ambience/uncanny/manifest.json"),
+    Path("assets/audio/runtime/ambience/maple/manifest.json"),
 )
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 FORMAT = "mono 44100 Hz signed 16-bit PCM WAV"
@@ -43,6 +44,7 @@ AMBIENCE_ARTIFACTS = {
     "mercantile": ("mercantile.wav", "crowd"),
     "civic": ("civic.wav", "mechanical"),
     "uncanny": ("uncanny.wav", "space"),
+    "maple": ("maple.wav", "forest"),
 }
 
 
@@ -234,8 +236,8 @@ def validate_music(
 def validate_ambience(
     root: Path, relative_manifests: tuple[Path, ...]
 ) -> tuple[set[str], dict[str, str], dict[str, int]]:
-    if len(relative_manifests) != 4:
-        fail("four ambience manifests are required")
+    if len(relative_manifests) != 5:
+        fail("five ambience manifests are required")
     declared: set[str] = set()
     installed: dict[str, str] = {}
     seen: set[str] = set()
@@ -302,7 +304,7 @@ def validate_runtime_audio(
     declared = music_declared | ambience_declared
     installed = dict(music_installed)
     installed.update(ambience_installed)
-    if len(declared) != 12 or len(installed) != 12:
+    if len(declared) != 13 or len(installed) != 13:
         fail("runtime audio artifact coverage drifted")
     return declared, installed, {
         **music_summary,

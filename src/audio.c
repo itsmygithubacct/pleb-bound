@@ -17,9 +17,11 @@
 #define AUDIO_MILESTONE_SECONDS 2.7f
 #define AUDIO_FINALE_SECONDS 7.0f
 
-#define AUDIO_REPLAY_STATE_ALL UINT32_C(0x0000007f)
-#define AUDIO_REPLAY_SCENE_ALL UINT32_C(0x000000ff)
-#define AUDIO_REPLAY_AMBIENCE_ALL UINT32_C(0x0000000f)
+#define AUDIO_DEFEAT_SECONDS 6.1f
+
+#define AUDIO_REPLAY_STATE_ALL UINT32_C(0x000000ff)
+#define AUDIO_REPLAY_SCENE_ALL UINT32_C(0x000001ff)
+#define AUDIO_REPLAY_AMBIENCE_ALL UINT32_C(0x0000001f)
 #define AUDIO_REPLAY_BUS_ALL UINT32_C(0x0000001f)
 #define AUDIO_REPLAY_TRANSITION_ALL UINT32_C(0x000000ff)
 #define AUDIO_REPLAY_LOOP_ALL UINT32_C(0x0000003f)
@@ -31,18 +33,19 @@ static const kilix_game_music_scene_spec AUDIO_SCENES[] = {
     {PLEB_AUDIO_SCENE_WORLD, GAME_AUDIO_MUSIC_WORLD, 0u, 0.65f, true},
     {PLEB_AUDIO_SCENE_BATTLE, GAME_AUDIO_MUSIC_BATTLE, 0u, 0.78f, true},
     {PLEB_AUDIO_SCENE_BOSS, GAME_AUDIO_MUSIC_BOSS, 0u, 0.85f, true},
-    {PLEB_AUDIO_SCENE_STRANGE, GAME_AUDIO_MUSIC_UI, 0u, 0.52f, true},
+    {PLEB_AUDIO_SCENE_STRANGE, GAME_AUDIO_MUSIC_BOSS, 0u, 0.52f, true},
     {PLEB_AUDIO_SCENE_UI, GAME_AUDIO_MUSIC_UI, 0u, 0.42f, true},
     {PLEB_AUDIO_SCENE_RECOVERY, GAME_AUDIO_RECOVERY_STING, 0u, 0.62f,
      false},
     {PLEB_AUDIO_SCENE_MILESTONE, GAME_AUDIO_MILESTONE_STING, 0u, 0.72f,
      false},
-    {PLEB_AUDIO_SCENE_FINALE, GAME_AUDIO_FINALE_STING, 0u, 0.76f, false}
+    {PLEB_AUDIO_SCENE_FINALE, GAME_AUDIO_FINALE_STING, 0u, 0.76f, false},
+    {PLEB_AUDIO_SCENE_DEFEAT, GAME_AUDIO_DEFEAT_STING, 0u, 0.70f, false}
 };
 
 _Static_assert(
     GAME_AUDIO_CUE_COUNT ==
-        (uint32_t)GAME_AUDIO_AMBIENCE_UNCANNY + UINT32_C(1),
+        (uint32_t)GAME_AUDIO_AMBIENCE_MAPLE + UINT32_C(1),
     "audio cue count must match the stable cue registry");
 _Static_assert(
     sizeof AUDIO_SCENES / sizeof AUDIO_SCENES[0] ==
@@ -66,13 +69,14 @@ static bool fail_audio(char *error, size_t error_size, const char *message)
 static kilix_game_audio_bus cue_bus(game_audio_cue cue)
 {
     if (cue == GAME_AUDIO_CONFIRM || cue == GAME_AUDIO_CANCEL ||
-        cue == GAME_AUDIO_ERROR || cue == GAME_AUDIO_DIALOGUE)
+        cue == GAME_AUDIO_ERROR || cue == GAME_AUDIO_DIALOGUE ||
+        cue == GAME_AUDIO_CURSOR || cue == GAME_AUDIO_TEXT)
         return KILIX_GAME_AUDIO_BUS_UI;
     if (cue >= GAME_AUDIO_MUSIC_WORLD &&
         cue <= GAME_AUDIO_DEFEAT_STING)
         return KILIX_GAME_AUDIO_BUS_MUSIC;
     if (cue >= GAME_AUDIO_AMBIENCE_NEIGHBORHOOD &&
-        cue <= GAME_AUDIO_AMBIENCE_UNCANNY)
+        cue <= GAME_AUDIO_AMBIENCE_MAPLE)
         return KILIX_GAME_AUDIO_BUS_AMBIENCE;
     return KILIX_GAME_AUDIO_BUS_SFX;
 }
@@ -105,6 +109,11 @@ static game_audio_cue event_cue(game_event event)
     case GAME_EVENT_ENEMY_JOIN: return GAME_AUDIO_ENEMY_JOIN;
     case GAME_EVENT_INSTANT_VICTORY:
         return GAME_AUDIO_INSTANT_VICTORY;
+    case GAME_EVENT_STEP: return GAME_AUDIO_STEP;
+    case GAME_EVENT_CURSOR: return GAME_AUDIO_CURSOR;
+    case GAME_EVENT_CHECK: return GAME_AUDIO_CHECK;
+    case GAME_EVENT_CASH: return GAME_AUDIO_CASH;
+    case GAME_EVENT_TEXT: return GAME_AUDIO_TEXT;
     case GAME_EVENT_NONE:
     case GAME_EVENT_CONFIRM:
         return GAME_AUDIO_CONFIRM;
@@ -130,6 +139,8 @@ static game_audio_cue ambience_cue(pleb_audio_ambience ambience)
         return GAME_AUDIO_AMBIENCE_CIVIC;
     case PLEB_AUDIO_AMBIENCE_UNCANNY:
         return GAME_AUDIO_AMBIENCE_UNCANNY;
+    case PLEB_AUDIO_AMBIENCE_MAPLE:
+        return GAME_AUDIO_AMBIENCE_MAPLE;
     case PLEB_AUDIO_AMBIENCE_NONE:
     case PLEB_AUDIO_AMBIENCE_COUNT:
         return GAME_AUDIO_AMBIENCE_NEIGHBORHOOD;
@@ -137,23 +148,35 @@ static game_audio_cue ambience_cue(pleb_audio_ambience ambience)
     return GAME_AUDIO_AMBIENCE_NEIGHBORHOOD;
 }
 
+/* Place identity is authored per area rather than derived from the shared
+ * environment profile, so Maple Loop can own a bed no other region uses. */
 static pleb_audio_ambience area_ambience(const game_state *game)
 {
     const pleb_area_def *area = game ? pleb_area(game->area) : NULL;
     if (!area) return PLEB_AUDIO_AMBIENCE_NEIGHBORHOOD;
-    switch (area->environment) {
-    case PLEB_ENVIRONMENT_NEIGHBORHOOD:
+    switch (area->ambience) {
+    case PLEB_AREA_AMBIENCE_NEIGHBORHOOD:
         return PLEB_AUDIO_AMBIENCE_NEIGHBORHOOD;
-    case PLEB_ENVIRONMENT_MERCANTILE:
+    case PLEB_AREA_AMBIENCE_MERCANTILE:
         return PLEB_AUDIO_AMBIENCE_MERCANTILE;
-    case PLEB_ENVIRONMENT_CIVIC:
+    case PLEB_AREA_AMBIENCE_CIVIC:
         return PLEB_AUDIO_AMBIENCE_CIVIC;
-    case PLEB_ENVIRONMENT_UNCANNY:
+    case PLEB_AREA_AMBIENCE_UNCANNY:
         return PLEB_AUDIO_AMBIENCE_UNCANNY;
-    case PLEB_ENVIRONMENT_PROFILE_COUNT:
+    case PLEB_AREA_AMBIENCE_MAPLE:
+        return PLEB_AUDIO_AMBIENCE_MAPLE;
+    case PLEB_AREA_AMBIENCE_COUNT:
         break;
     }
     return PLEB_AUDIO_AMBIENCE_NEIGHBORHOOD;
+}
+
+/* The authored per-area music track picks which field bed the world scene
+ * plays; unsettled regions carry the tension bed instead of the calm one. */
+static bool area_prefers_strange_music(const game_state *game)
+{
+    const pleb_area_def *area = game ? pleb_area(game->area) : NULL;
+    return area && area->music == PLEB_AREA_MUSIC_STRANGE;
 }
 
 static bool has_strange_condition(const game_state *game)
@@ -166,6 +189,33 @@ static bool has_strange_condition(const game_state *game)
             game->party[member].condition == PLEB_CONDITION_STRANGE)
             return true;
     return false;
+}
+
+/* Rolling HP has not landed yet, so a member whose counter is still falling
+ * toward zero is the moment the warning belongs to. */
+static bool has_rolling_danger(const game_state *game)
+{
+    int member;
+    if (!game) return false;
+    for (member = 0; member < PLEB_PARTY_COUNT; ++member)
+        if ((game->joined_mask &
+             (UINT32_C(1) << (unsigned int)member)) != UINT32_C(0) &&
+            game->party[member].hp > 0 &&
+            game->party[member].target_hp <= 0)
+            return true;
+    return false;
+}
+
+static uint32_t surrender_mask(const game_state *game)
+{
+    uint32_t mask = UINT32_C(0);
+    int slot;
+    if (!game) return mask;
+    for (slot = 0; slot < game->enemy_count && slot < PLEB_ENEMY_SLOTS;
+         ++slot)
+        if (game->enemies[slot].condition == PLEB_ENEMY_SURRENDERED)
+            mask |= UINT32_C(1) << (unsigned int)slot;
+    return mask;
 }
 
 static bool has_ui_audio_mode(const game_state *game)
@@ -210,7 +260,9 @@ static pleb_audio_scene state_scene(
     const game_audio *audio, pleb_audio_state state)
 {
     switch (state) {
-    case PLEB_AUDIO_STATE_WORLD: return PLEB_AUDIO_SCENE_WORLD;
+    case PLEB_AUDIO_STATE_WORLD:
+        return audio && audio->area_strange_music ?
+            PLEB_AUDIO_SCENE_STRANGE : PLEB_AUDIO_SCENE_WORLD;
     case PLEB_AUDIO_STATE_BATTLE: return PLEB_AUDIO_SCENE_BATTLE;
     case PLEB_AUDIO_STATE_BOSS: return PLEB_AUDIO_SCENE_BOSS;
     case PLEB_AUDIO_STATE_STRANGE: return PLEB_AUDIO_SCENE_STRANGE;
@@ -219,6 +271,7 @@ static pleb_audio_scene state_scene(
     case PLEB_AUDIO_STATE_MILESTONE:
         return audio && audio->observed_complete ?
             PLEB_AUDIO_SCENE_FINALE : PLEB_AUDIO_SCENE_MILESTONE;
+    case PLEB_AUDIO_STATE_DEFEAT: return PLEB_AUDIO_SCENE_DEFEAT;
     case PLEB_AUDIO_STATE_COUNT:
         break;
     }
@@ -235,6 +288,7 @@ static float state_ambience_gain(pleb_audio_state state)
     case PLEB_AUDIO_STATE_UI: return 0.10f;
     case PLEB_AUDIO_STATE_RECOVERY: return 0.14f;
     case PLEB_AUDIO_STATE_MILESTONE: return 0.08f;
+    case PLEB_AUDIO_STATE_DEFEAT: return 0.06f;
     case PLEB_AUDIO_STATE_COUNT:
         break;
     }
@@ -478,7 +532,12 @@ void game_audio_sync(game_audio *audio, const game_state *game,
     pleb_audio_state selected;
     pleb_audio_ambience environment;
     uint32_t new_milestones;
+    uint32_t surrenders;
+    uint32_t new_surrenders;
     bool new_completion;
+    bool enemy_attack_started;
+    bool rolling_danger;
+    bool defeated;
     bool was_synced;
     if (!audio || !game) return;
     was_synced = audio->synced;
@@ -486,13 +545,39 @@ void game_audio_sync(game_audio *audio, const game_state *game,
     environment = area_ambience(game);
     audio->persistent_state = selected;
     audio->persistent_ambience = environment;
+    audio->area_strange_music = area_prefers_strange_music(game);
     new_milestones =
         game->milestone_flags & ~audio->observed_milestones;
     new_completion =
         game->campaign_complete && !audio->observed_complete;
+    enemy_attack_started =
+        game->enemy_attack_ticks > 0 &&
+        audio->observed_enemy_attack_ticks <= 0;
+    rolling_danger = has_rolling_danger(game);
+    surrenders = surrender_mask(game);
+    new_surrenders = surrenders & ~audio->observed_surrender_mask;
+    defeated = game->defeat_count != audio->observed_defeat_count;
     audio->observed_milestones = game->milestone_flags;
     audio->observed_complete = game->campaign_complete;
+    audio->observed_enemy_attack_ticks = game->enemy_attack_ticks;
+    audio->observed_surrender_mask = surrenders;
+    audio->observed_defeat_count = game->defeat_count;
     audio->synced = true;
+    if (was_synced && enemy_attack_started)
+        game_audio_play(audio, GAME_AUDIO_ENEMY_ATTACK);
+    if (was_synced && new_surrenders != UINT32_C(0))
+        game_audio_play(audio, GAME_AUDIO_SURRENDER);
+    if (was_synced && rolling_danger && !audio->observed_rolling_danger)
+        game_audio_play(audio, GAME_AUDIO_ROLLING_DANGER);
+    audio->observed_rolling_danger = rolling_danger;
+    if (was_synced && defeated) {
+        game_audio_play(audio, GAME_AUDIO_DEFEAT);
+        begin_transient(
+            audio, PLEB_AUDIO_STATE_DEFEAT, AUDIO_DEFEAT_SECONDS,
+            environment);
+        begin_duck(audio, 0.60f, 0.45f);
+        return;
+    }
     if (was_synced &&
         (new_milestones != UINT32_C(0) || new_completion)) {
         begin_transient(
@@ -658,11 +743,21 @@ static int group_with_boss_flag(bool boss)
     return -1;
 }
 
-static int area_with_environment(pleb_environment_profile environment)
+static int area_with_ambience(pleb_area_ambience ambience)
 {
     size_t index;
     for (index = 0u; index < PLEB_AREA_COUNT; ++index)
-        if (PLEB_AREAS[index].environment == environment &&
+        if (PLEB_AREAS[index].ambience == ambience &&
+            index <= (size_t)INT_MAX)
+            return (int)index;
+    return -1;
+}
+
+static int area_with_music(pleb_area_music music)
+{
+    size_t index;
+    for (index = 0u; index < PLEB_AREA_COUNT; ++index)
+        if (PLEB_AREAS[index].music == music &&
             index <= (size_t)INT_MAX)
             return (int)index;
     return -1;
@@ -702,15 +797,21 @@ bool game_audio_replay_test(pleb_audio_replay_report *report,
     const int16_t *music_before;
     int ordinary_group;
     int boss_group;
-    int environment;
+    int strange_area;
+    int bed;
     uint32_t hash = UINT32_C(2166136261);
 
     if (!report) return fail_audio(error, error_size, "report is null");
     *report = result;
     ordinary_group = group_with_boss_flag(false);
     boss_group = group_with_boss_flag(true);
+    strange_area = area_with_music(PLEB_AREA_MUSIC_STRANGE);
     if (ordinary_group < 0 || boss_group < 0)
         return fail_audio(error, error_size, "battle groups are incomplete");
+    if (strange_area < 0 ||
+        area_with_music(PLEB_AREA_MUSIC_TOWN) < 0)
+        return fail_audio(
+            error, error_size, "authored music tracks are incomplete");
     if (!game_audio_init(&audio, false))
         return fail_audio(error, error_size, "offline audio init failed");
     if (audio.runtime.loaded_cues != GAME_AUDIO_CUE_COUNT) {
@@ -770,7 +871,7 @@ bool game_audio_replay_test(pleb_audio_replay_report *report,
     record_audio_state(&audio, &result);
     if (audio.state != PLEB_AUDIO_STATE_WORLD ||
         audio.scene != PLEB_AUDIO_SCENE_WORLD ||
-        audio.ambience != PLEB_AUDIO_AMBIENCE_NEIGHBORHOOD ||
+        audio.ambience != PLEB_AUDIO_AMBIENCE_MAPLE ||
         pcmmix_music_current(&audio.runtime.mixer) == NULL) {
         game_audio_shutdown(&audio);
         return fail_audio(error, error_size, "world audio state failed");
@@ -807,6 +908,16 @@ bool game_audio_replay_test(pleb_audio_replay_report *report,
     result.transition_mask |= UINT32_C(0x01);
     result.loop_mask |= UINT32_C(0x02);
     result.fade_mask |= UINT32_C(0x10);
+
+    game.enemy_attack_ticks = PLEB_ENEMY_ATTACK_TICKS;
+    game_audio_sync(&audio, &game, false);
+    if (audio.last_cue != GAME_AUDIO_ENEMY_ATTACK) {
+        game_audio_shutdown(&audio);
+        return fail_audio(
+            error, error_size, "enemy attack cue did not start");
+    }
+    game.enemy_attack_ticks = 0;
+    game_audio_sync(&audio, &game, false);
 
     game.encounter_group = boss_group;
     game_audio_sync(&audio, &game, false);
@@ -900,15 +1011,17 @@ bool game_audio_replay_test(pleb_audio_replay_report *report,
     }
     result.transition_mask |= UINT32_C(0x20);
 
-    for (environment = PLEB_ENVIRONMENT_MERCANTILE;
-         environment < PLEB_ENVIRONMENT_PROFILE_COUNT;
-         ++environment) {
-        int area = area_with_environment(
-            (pleb_environment_profile)environment);
+    /* Maple Loop owns the opening bed, so every other authored bed still
+     * has to prove it crossfades in from somewhere else. */
+    for (bed = PLEB_AREA_AMBIENCE_NEIGHBORHOOD;
+         bed < PLEB_AREA_AMBIENCE_MAPLE;
+         ++bed) {
+        int area = area_with_ambience((pleb_area_ambience)bed);
+        pleb_audio_ambience previous = audio.ambience;
         if (area < 0) {
             game_audio_shutdown(&audio);
             return fail_audio(
-                error, error_size, "environment audio area is missing");
+                error, error_size, "authored ambience area is missing");
         }
         game.area = area;
         game_audio_sync(&audio, &game, false);
@@ -921,8 +1034,7 @@ bool game_audio_replay_test(pleb_audio_replay_report *report,
         result.fade_mask |= UINT32_C(0x04);
         replay_update(&audio, &result, 0.50f);
         if (audio.ambience_gain != 0.0f ||
-            audio.ambience ==
-                PLEB_AUDIO_AMBIENCE_NEIGHBORHOOD) {
+            audio.ambience == previous) {
             game_audio_shutdown(&audio);
             return fail_audio(
                 error, error_size, "ambience crossfade did not swap");
@@ -935,9 +1047,68 @@ bool game_audio_replay_test(pleb_audio_replay_report *report,
     if (result.ambience_mask != AUDIO_REPLAY_AMBIENCE_ALL) {
         game_audio_shutdown(&audio);
         return fail_audio(
-            error, error_size, "environment ambience coverage is incomplete");
+            error, error_size, "authored ambience coverage is incomplete");
     }
     result.loop_mask |= UINT32_C(0x20);
+
+    game.area = strange_area;
+    game_audio_sync(&audio, &game, false);
+    record_audio_state(&audio, &result);
+    if (audio.state != PLEB_AUDIO_STATE_WORLD ||
+        audio.scene != PLEB_AUDIO_SCENE_STRANGE) {
+        game_audio_shutdown(&audio);
+        return fail_audio(
+            error, error_size, "authored region music did not select");
+    }
+    replay_update(&audio, &result, 0.60f);
+    game.area = 0;
+    game_audio_sync(&audio, &game, false);
+    record_audio_state(&audio, &result);
+    if (audio.scene != PLEB_AUDIO_SCENE_WORLD) {
+        game_audio_shutdown(&audio);
+        return fail_audio(
+            error, error_size, "region music did not return to the field");
+    }
+    replay_update(&audio, &result, 0.60f);
+
+    game.defeat_count++;
+    game_audio_sync(&audio, &game, false);
+    record_audio_state(&audio, &result);
+    if (audio.state != PLEB_AUDIO_STATE_DEFEAT ||
+        audio.scene != PLEB_AUDIO_SCENE_DEFEAT ||
+        audio.last_cue != GAME_AUDIO_DEFEAT) {
+        game_audio_shutdown(&audio);
+        return fail_audio(error, error_size, "defeat sting did not start");
+    }
+    replay_update(&audio, &result, AUDIO_DEFEAT_SECONDS + 0.10f);
+    record_audio_state(&audio, &result);
+    if (audio.state != PLEB_AUDIO_STATE_WORLD) {
+        game_audio_shutdown(&audio);
+        return fail_audio(error, error_size, "defeat sting did not return");
+    }
+
+    game.party[PLEB_ROLE_KID].target_hp = 0;
+    game_audio_sync(&audio, &game, false);
+    if (audio.last_cue != GAME_AUDIO_ROLLING_DANGER) {
+        game_audio_shutdown(&audio);
+        return fail_audio(
+            error, error_size, "rolling danger cue did not start");
+    }
+    game.party[PLEB_ROLE_KID].target_hp =
+        game.party[PLEB_ROLE_KID].hp;
+    game_audio_sync(&audio, &game, false);
+
+    game.enemy_count = 1;
+    game.enemies[0].condition = PLEB_ENEMY_SURRENDERED;
+    game_audio_sync(&audio, &game, false);
+    if (audio.last_cue != GAME_AUDIO_SURRENDER) {
+        game_audio_shutdown(&audio);
+        return fail_audio(
+            error, error_size, "surrender cue did not start");
+    }
+    game.enemies[0].condition = PLEB_ENEMY_NORMAL;
+    game.enemy_count = 0;
+    game_audio_sync(&audio, &game, false);
 
     game.milestone_flags |= UINT32_C(1);
     game_audio_sync(&audio, &game, false);

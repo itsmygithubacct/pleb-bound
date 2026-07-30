@@ -182,6 +182,52 @@ static int release_readiness_test(const char *base_directory, bool full)
     return EXIT_SUCCESS;
 }
 
+static int canvas_edge_transitions(
+    const sr_canvas *canvas, bool horizontal, int fixed)
+{
+    int length =
+        horizontal ? canvas ? canvas->w : 0 :
+                     canvas ? canvas->h : 0;
+    uint32_t previous;
+    int transitions = 0;
+    int index;
+    if (!canvas || !canvas->px || length < 1 ||
+        fixed < 0 ||
+        (horizontal ? fixed >= canvas->h : fixed >= canvas->w))
+        return 0;
+    previous = canvas->px[
+        horizontal ? (size_t)fixed * (size_t)canvas->w :
+                     (size_t)fixed];
+    for (index = 1; index < length; ++index) {
+        uint32_t pixel = canvas->px[
+            horizontal ?
+                (size_t)fixed * (size_t)canvas->w +
+                    (size_t)index :
+                (size_t)index * (size_t)canvas->w +
+                    (size_t)fixed];
+        if (pixel != previous) transitions++;
+        previous = pixel;
+    }
+    return transitions;
+}
+
+static bool canvas_field_covers_edges(const sr_canvas *canvas)
+{
+    const int minimum_detail_transitions = 8;
+    return canvas && canvas->w > 0 && canvas->h > 0 &&
+           canvas_edge_transitions(canvas, true, 0) >=
+               minimum_detail_transitions &&
+           canvas_edge_transitions(canvas, true, canvas->h - 1) >=
+               minimum_detail_transitions &&
+           canvas_edge_transitions(canvas, false, 0) >=
+               minimum_detail_transitions &&
+           canvas_edge_transitions(canvas, false, canvas->w - 1) >=
+               minimum_detail_transitions &&
+           canvas->clip_x0 == 0 && canvas->clip_y0 == 0 &&
+           canvas->clip_x1 == canvas->w &&
+           canvas->clip_y1 == canvas->h;
+}
+
 static int render_test(const char *path)
 {
     ki_td_soft_renderer renderer = {0};
@@ -190,9 +236,11 @@ static int render_test(const char *path)
     pleb_save_system saves;
     pleb_input_system input = {0};
     uint8_t suite_bytes[
-        (PLEB_MAX_AREAS + 29 + PLEB_BATTLE_VISUAL_COUNT) * 4];
+        (PLEB_MAX_AREAS + 31 + PLEB_BATTLE_VISUAL_COUNT) * 4];
     uint8_t *rgba;
     uint32_t hash;
+    uint32_t player_field_hash;
+    uint32_t player_battle_hash;
     uint32_t suite_hash;
     size_t suite_offset = 0u;
     char formation_path[PATH_MAX];
@@ -204,10 +252,16 @@ static int render_test(const char *path)
     char travel_path[PATH_MAX];
     char power_path[PATH_MAX];
     char role_path[PATH_MAX];
+    char approach_path[PATH_MAX];
+    char door_path[PATH_MAX];
     char inventory_path[PATH_MAX];
     char interior_path[PATH_MAX] = {0};
     char service_path[PATH_MAX];
     char auto_path[PATH_MAX];
+    char debug_field_path[PATH_MAX];
+    char notice_path[PATH_MAX];
+    char notice_alert_path[PATH_MAX];
+    char debug_battle_path[PATH_MAX];
     char cinematic_path[PATH_MAX];
     char slots_path[PATH_MAX];
     char naming_path[PATH_MAX];
@@ -217,6 +271,7 @@ static int render_test(const char *path)
     char bindings_path[PATH_MAX];
     char accessibility_path[PATH_MAX];
     char large_ui_path[PATH_MAX];
+    char viewport_path[PATH_MAX];
     int path_length;
     int advantage;
     int area_index;
@@ -254,7 +309,10 @@ static int render_test(const char *path)
             game.followers[member].facing = game.player_facing;
         }
         if (!game_render(&renderer, &game, &graphics)) goto fail;
-        if (area->public_interior && !area->major_region &&
+        /* The reviewed interior capture is the region's own shop, not the
+         * first incidental sub-room, so the frame matches the Corner Mart
+         * identity the region table requires. */
+        if (area->public_interior && area->major_region &&
             interior_path[0] == '\0') {
             path_length = snprintf(
                 interior_path, sizeof interior_path,
@@ -272,6 +330,33 @@ static int render_test(const char *path)
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
     }
+
+    game_init(&game);
+    game.tick = UINT32_C(17);
+    if (!ki_td_soft_renderer_resize(&renderer, 1080, 702) ||
+        !game_render(&renderer, &game, &graphics) ||
+        !canvas_field_covers_edges(ki_td_soft_canvas(&renderer))) {
+        (void)fprintf(
+            stderr,
+            "FAIL field viewport did not cover and clip a 1080x702 frame\n");
+        goto fail;
+    }
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        viewport_path, sizeof viewport_path,
+        "%s.viewport.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof viewport_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), viewport_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    if (!ki_td_soft_renderer_resize(&renderer, 960, 540))
+        goto fail;
 
     game_init(&game);
     (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
@@ -302,12 +387,18 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
-    game.player_x = 15;
-    game.player_y = 3;
-    game.field_enemies[0].x = 16;
-    game.field_enemies[0].y = 3;
-    game.field_enemies[1].x = 13;
-    game.field_enemies[1].y = 3;
+    game.player_x =
+        PLEB_FIELD_ENEMIES[0].x -
+        PLEB_FIELD_ENEMIES[0].leash_radius - 1;
+    game.player_y = PLEB_FIELD_ENEMIES[0].y;
+    game.field_enemies[0].x =
+        PLEB_FIELD_ENEMIES[0].x -
+        PLEB_FIELD_ENEMIES[0].leash_radius;
+    game.field_enemies[0].y = PLEB_FIELD_ENEMIES[0].y;
+    game.field_enemies[1].x =
+        game.field_enemies[0].x + 2;
+    game.field_enemies[1].y =
+        game.field_enemies[0].y + 1;
     if (game_move(&game, 1, 0) != GAME_EVENT_ENEMY_JOIN ||
         !game_render(&renderer, &game, &graphics))
         goto fail;
@@ -327,6 +418,10 @@ static int render_test(const char *path)
     game_init(&game);
     game.field_enemies[0].mode = PLEB_FIELD_NOTICE;
     game.field_enemies[1].mode = PLEB_FIELD_FLEE;
+    game.field_enemies[0].x = game.player_x + 2;
+    game.field_enemies[0].y = game.player_y;
+    game.field_enemies[1].x = game.player_x - 2;
+    game.field_enemies[1].y = game.player_y;
     if (!game_render(&renderer, &game, &graphics)) goto fail;
     rgba = ki_td_soft_pack_rgba(&renderer);
     hash = kilixstate_crc32(rgba, renderer.rgba_size);
@@ -340,12 +435,83 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    player_field_hash = hash;
+
+    pleb_input_set_defaults(&input);
+    pleb_accessibility_set_defaults(
+        &input.accessibility.settings);
+    input.debug_overlay = true;
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    if (hash == player_field_hash)
+        goto fail;
+    path_length = snprintf(
+        debug_field_path, sizeof debug_field_path,
+        "%s.debug-field.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof debug_field_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), debug_field_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    input.debug_overlay = false;
+
+    game_init(&game);
+    game_post_notice(&game, "Active slot saved.", false);
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    path_length = snprintf(
+        notice_path, sizeof notice_path, "%s.notice.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof notice_path ||
+        !sr_write_ppm(ki_td_soft_canvas(&renderer), notice_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    player_field_hash = hash;
+
+    game_post_notice(
+        &game, "The active slot could not be saved.", true);
+    if (!game_render(&renderer, &game, &graphics)) goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    if (hash == player_field_hash) {
+        (void)fprintf(
+            stderr,
+            "FAIL field save notice did not distinguish failure\n");
+        goto fail;
+    }
+    path_length = snprintf(
+        notice_alert_path, sizeof notice_alert_path,
+        "%s.notice-alert.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof notice_alert_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), notice_alert_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
     game_init(&game);
     if (!game_party_join(&game, PLEB_ROLE_INVENTOR) ||
         !game_guest_join(
             &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
         goto fail;
+    game.field_enemies[0].mode = PLEB_FIELD_DESPAWN;
+    game.field_enemies[1].mode = PLEB_FIELD_DESPAWN;
+    game.field_enemies[0].respawn_steps = 100;
+    game.field_enemies[1].respawn_steps = 100;
     for (member = 0; member < 4; ++member)
         if (game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
             game.mode != GAME_MODE_WORLD)
@@ -508,8 +674,11 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
 
-    for (advantage = PLEB_ADVANTAGE_PARTY;
+    for (advantage = PLEB_ADVANTAGE_NORMAL;
          advantage <= PLEB_ADVANTAGE_ENEMY; ++advantage) {
+        const char *approach_name =
+            advantage == PLEB_ADVANTAGE_PARTY ? "party" :
+            advantage == PLEB_ADVANTAGE_ENEMY ? "ambush" : "neutral";
         game_init(&game);
         (void)game_party_join(&game, PLEB_ROLE_INVENTOR);
         if (game_begin_group_with_advantage(
@@ -524,6 +693,43 @@ static int render_test(const char *path)
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
         suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+        path_length = snprintf(
+            approach_path, sizeof approach_path,
+            "%s.approach-%s.ppm", path, approach_name);
+        if (path_length <= 0 ||
+            (size_t)path_length >= sizeof approach_path ||
+            !sr_write_ppm(
+                ki_td_soft_canvas(&renderer), approach_path))
+            goto fail;
+    }
+
+    {
+        int door_index = pleb_object_index("mart_door");
+        const pleb_object_def *door = pleb_object(door_index);
+        game_init(&game);
+        if (!door || door->area != game.area) goto fail;
+        game.player_x = door->x;
+        game.player_y = door->y;
+        if (game_action(&game) != GAME_EVENT_DIALOGUE ||
+            game_action(&game) != GAME_EVENT_DOOR ||
+            game.area != door->target_area ||
+            game.transition_ticks <= 0 ||
+            !game_render(&renderer, &game, &graphics))
+            goto fail;
+        rgba = ki_td_soft_pack_rgba(&renderer);
+        hash = kilixstate_crc32(rgba, renderer.rgba_size);
+        suite_bytes[suite_offset++] = (uint8_t)hash;
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+        suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+        path_length = snprintf(
+            door_path, sizeof door_path,
+            "%s.door.ppm", path);
+        if (path_length <= 0 ||
+            (size_t)path_length >= sizeof door_path ||
+            !sr_write_ppm(
+                ki_td_soft_canvas(&renderer), door_path))
+            goto fail;
     }
 
     for (visual_index = 0;
@@ -598,6 +804,29 @@ static int render_test(const char *path)
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
     suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    player_battle_hash = hash;
+
+    input.debug_overlay = true;
+    if (!game_render_with_input(
+            &renderer, &game, &graphics, &input))
+        goto fail;
+    rgba = ki_td_soft_pack_rgba(&renderer);
+    hash = kilixstate_crc32(rgba, renderer.rgba_size);
+    if (hash == player_battle_hash)
+        goto fail;
+    path_length = snprintf(
+        debug_battle_path, sizeof debug_battle_path,
+        "%s.debug-battle.ppm", path);
+    if (path_length <= 0 ||
+        (size_t)path_length >= sizeof debug_battle_path ||
+        !sr_write_ppm(
+            ki_td_soft_canvas(&renderer), debug_battle_path))
+        goto fail;
+    suite_bytes[suite_offset++] = (uint8_t)hash;
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 8);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 16);
+    suite_bytes[suite_offset++] = (uint8_t)(hash >> 24);
+    input.debug_overlay = false;
 
     game_init(&game);
     game.player_x = PLEB_OBJECTS[0].x;
@@ -1017,7 +1246,7 @@ static int render_test(const char *path)
                  "suite=%08x states=%zu file=%s\n",
                  GAME_PROFILE.id, renderer.width, renderer.height,
                  GAME_EXPECTED_RENDER_CRC, suite_hash,
-                 PLEB_AREA_COUNT + 29u + PLEB_BATTLE_VISUAL_COUNT,
+                 suite_offset / 4u,
                  path);
     game_graphics_destroy(&graphics);
     ki_td_soft_renderer_destroy(&renderer);
@@ -1108,6 +1337,10 @@ static bool configure_save_fixture(game_state *game)
     if (!game_party_join(game, PLEB_ROLE_INVENTOR) ||
         !game_guest_join(game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
         return false;
+    game->field_enemies[0].mode = PLEB_FIELD_DESPAWN;
+    game->field_enemies[0].respawn_steps = 100;
+    game->field_enemies[1].mode = PLEB_FIELD_DESPAWN;
+    game->field_enemies[1].respawn_steps = 100;
     for (step = 0; step < 4; ++step)
         if (game_move(game, 1, 0) == GAME_EVENT_ERROR ||
             game->mode != GAME_MODE_WORLD)
@@ -1132,10 +1365,11 @@ static bool configure_save_fixture(game_state *game)
     game->role_tutorial_mask =
         (UINT32_C(1) << PLEB_ROLE_KID) |
         (UINT32_C(1) << PLEB_ROLE_ODDBALL);
-    game->field_enemies[0].x = 16;
-    game->field_enemies[0].y = 3;
+    game->field_enemies[0].x = PLEB_FIELD_ENEMIES[0].x + 1;
+    game->field_enemies[0].y = PLEB_FIELD_ENEMIES[0].y;
     game->field_enemies[0].facing = GAME_PLAYER_LEFT;
     game->field_enemies[0].mode = PLEB_FIELD_RETURN;
+    game->field_enemies[0].respawn_steps = 0;
     game->field_enemies[1].mode = PLEB_FIELD_DESPAWN;
     game->field_enemies[1].respawn_steps = 4;
     game->field_enemies[PLEB_FIELD_ENEMY_SLOTS - 1].x =
@@ -1265,7 +1499,7 @@ static int fixture_test(const char *directory)
         2048u, 2048u, 2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
-        6, 5, 4, 3, 2
+        4, 4, 4, 4, 4
     };
     uint8_t payload[GAME_SAVE_BYTES];
     game_state game;
@@ -1281,7 +1515,7 @@ static int fixture_test(const char *directory)
         size = read_hex_file(path, payload, sizeof payload);
         if (size != sizes[index] || !game_save_decode(&game, payload, size) ||
             game.cash != (index == 0u ? 25 : 31) ||
-            game.player_x != (index >= 11u ? 6 : 2) ||
+            game.player_x != (index >= 11u ? 4 : 2) ||
             game.player_y != 3 ||
             game.story_stage != (index >= 3u ? 4 : 2) ||
             (game.joined_mask &
@@ -1309,7 +1543,9 @@ static int fixture_test(const char *directory)
             game.encounter_cash_reward != 0 ||
             game.encounter_xp_reward != 0 ||
             game.field_enemies[0].x !=
-                (index >= 9u ? 16 : PLEB_FIELD_ENEMIES[0].x) ||
+                (index >= 9u ?
+                 PLEB_FIELD_ENEMIES[0].x - 1 :
+                 PLEB_FIELD_ENEMIES[0].x) ||
             game.field_enemies[0].y != PLEB_FIELD_ENEMIES[0].y ||
             game.field_enemies[0].mode !=
                 (index >= 9u ? PLEB_FIELD_RETURN : PLEB_FIELD_IDLE) ||
@@ -1652,7 +1888,8 @@ static int environment_replay_test(const char *directory)
         parallax_mask != all_profiles ||
         weather_mask != all_profiles ||
         lighting_mask != all_profiles ||
-        audio.ambience_mask != all_profiles) {
+        audio.ambience_mask !=
+            (UINT32_C(1) << PLEB_AUDIO_AMBIENCE_COUNT) - UINT32_C(1)) {
         (void)fprintf(
             stderr,
             "FAIL environment-replay: four-profile coverage is incomplete\n");
@@ -1802,6 +2039,7 @@ static int field_replay_test(void)
         "trap-checks=%d regional-roundtrips=%d "
         "pooled-groups=%d pool-slots=%d "
         "interiors=%d roundtrips=%d interactions=%d battles=%d "
+        "plate-collisions=%d "
         "hash=%08x\n",
         report.behavior_mask, report.advantage_mask,
         report.join_mask, report.instant_mask, report.follower_mask,
@@ -1818,6 +2056,7 @@ static int field_replay_test(void)
         report.pooled_groups, report.field_group_slots,
         report.public_interiors, report.interior_roundtrips,
         report.interior_interactions, report.interior_battles,
+        report.plate_collision_samples,
         report.hash);
     return EXIT_SUCCESS;
 }
@@ -2213,13 +2452,13 @@ static int save_slot_replay_test(const char *base_directory)
         "PASS slot-replay coverage=%08x actions=%d creates=%d "
         "loads=%d saves=%d renames=%d deletes=%d corruptions=%d "
         "migrations=%d roundtrips=%d personal=%d callbacks=%d "
-        "hash=%08x\n",
+        "rejected-failures=%d hash=%08x\n",
         report.coverage_mask, report.controller_actions,
         report.creates, report.loads, report.saves,
         report.renames, report.deletes, report.corruptions,
         report.migrations, report.roundtrips,
         report.personal_prompts, report.personal_callbacks,
-        report.hash);
+        report.rejected_failures, report.hash);
     return EXIT_SUCCESS;
 }
 
@@ -2279,12 +2518,18 @@ static int accessibility_replay_test(const char *base_directory)
     return EXIT_SUCCESS;
 }
 
+/* The save subsystem reports through saves->status. Ordinary play has no
+ * persistent status bar, so the result is also raised as a transient
+ * contextual notice; a failed save must never be silent. */
 static void copy_save_status(game_state *game,
-                             const pleb_save_system *saves)
+                             const pleb_save_system *saves,
+                             game_event result)
 {
     if (!game || !saves) return;
     (void)snprintf(
         game->message, sizeof game->message, "%s", saves->status);
+    game_post_notice(
+        game, saves->status, result == GAME_EVENT_ERROR);
 }
 
 static bool frontend_control(pleb_input_action action,
@@ -2331,10 +2576,9 @@ static void apply_input_route(const pleb_input_route *route,
                     saves, game, control);
         } else if (route->action == PLEB_INPUT_CANCEL &&
                    saves_ready && game->mode == GAME_MODE_WORLD) {
-            if (saves->active_slot >= 0)
-                (void)game_save_system_save_active(saves, game);
-            game_save_system_open(saves);
-            result = GAME_EVENT_CANCEL;
+            result = game_save_system_save_and_open(saves, game);
+            if (result == GAME_EVENT_ERROR)
+                copy_save_status(game, saves, result);
         } else {
             result =
                 pleb_input_apply_game_action(game, route->action);
@@ -2344,13 +2588,13 @@ static void apply_input_route(const pleb_input_route *route,
         result = saves_ready ?
             game_save_system_save_active(saves, game) :
             GAME_EVENT_ERROR;
-        if (saves_ready) copy_save_status(game, saves);
+        if (saves_ready) copy_save_status(game, saves, result);
         break;
     case PLEB_INPUT_ROUTE_LOAD:
         result = saves_ready ?
             game_save_system_load_active(saves, game) :
             GAME_EVENT_ERROR;
-        if (saves_ready) copy_save_status(game, saves);
+        if (saves_ready) copy_save_status(game, saves, result);
         break;
     case PLEB_INPUT_ROUTE_ACCESS_APPLY:
         pleb_accessibility_apply(
@@ -2376,7 +2620,7 @@ static void apply_input_route(const pleb_input_route *route,
         result = saves_ready ?
             game_save_system_save_active(saves, game) :
             GAME_EVENT_ERROR;
-        if (saves_ready) copy_save_status(game, saves);
+        if (saves_ready) copy_save_status(game, saves, result);
     }
     play_event(audio, game, result);
     game_audio_sync(
@@ -2420,7 +2664,7 @@ static void handle_key(const kittykb_event *event,
             input, &translated, game, audio, saves);
 }
 
-static int run_interactive(void)
+static int run_interactive(bool debug_overlay)
 {
     kittyts_options terminal_options;
     kilix_game_clock clock;
@@ -2470,6 +2714,7 @@ static int run_interactive(void)
                           PLEB_RUNTIME_RESULT_DEGRADED,
             saves_ready ? 0u : 1u);
     input_ready = pleb_input_init(&input, NULL, true);
+    input.debug_overlay = debug_overlay;
     if (log_ready)
         (void)pleb_runtime_log_write(
             &runtime_log, PLEB_RUNTIME_EVENT_INPUT,
@@ -2668,7 +2913,9 @@ static int run_interactive(void)
             (uint32_t)kilix_game_signals_number(&signals));
     if (saves_ready && game_save_system_is_playing(&saves) &&
         saves.active_slot >= 0) {
-        bool saved = game_save_system_save_active(&saves, &game);
+        game_event save_result =
+            game_save_system_save_active(&saves, &game);
+        bool saved = save_result == GAME_EVENT_SAVE;
         if (log_ready)
             (void)pleb_runtime_log_write(
                 &runtime_log, PLEB_RUNTIME_EVENT_SAVE,
@@ -2699,6 +2946,7 @@ static void usage(const char *program)
 {
     (void)fprintf(stderr,
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
+        "--debug-overlay | --debug-battle-overlay | "
         "--save-test DIR | --slot-replay-test DIR | "
         "--input-replay-test DIR | "
         "--accessibility-replay-test DIR | "
@@ -2736,7 +2984,11 @@ int main(int argc, char **argv)
             "unsupported PLEB_BOUND_LOCALE; use en-US or qps-ploc\n");
         return 2;
     }
-    if (argc == 1) return run_interactive();
+    if (argc == 1) return run_interactive(false);
+    if (argc == 2 &&
+        (strcmp(argv[1], "--debug-overlay") == 0 ||
+         strcmp(argv[1], "--debug-battle-overlay") == 0))
+        return run_interactive(true);
     if (argc == 2 && strcmp(argv[1], "--selftest") == 0) return selftest();
     if (argc == 3 && strcmp(argv[1], "--long-test") == 0)
         return long_test(argv[2]);

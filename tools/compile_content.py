@@ -12,8 +12,10 @@ import tempfile
 import zlib
 
 
-ROWS = 12
-COLUMNS = 20
+MIN_AREA_ROWS = 12
+MIN_AREA_COLUMNS = 20
+MAX_AREA_ROWS = 24
+MAX_AREA_COLUMNS = 40
 MAX_AREA_GROUPS = 5
 MIN_AREAS = 12
 MAX_AREAS = 64
@@ -68,6 +70,17 @@ ENVIRONMENT_PROFILES = {
     "mercantile": "PLEB_ENVIRONMENT_MERCANTILE",
     "civic": "PLEB_ENVIRONMENT_CIVIC",
     "uncanny": "PLEB_ENVIRONMENT_UNCANNY",
+}
+AREA_AMBIENCE_BEDS = {
+    "neighborhood": "PLEB_AREA_AMBIENCE_NEIGHBORHOOD",
+    "mercantile": "PLEB_AREA_AMBIENCE_MERCANTILE",
+    "civic": "PLEB_AREA_AMBIENCE_CIVIC",
+    "uncanny": "PLEB_AREA_AMBIENCE_UNCANNY",
+    "maple": "PLEB_AREA_AMBIENCE_MAPLE",
+}
+AREA_MUSIC_TRACKS = {
+    "town": "PLEB_AREA_MUSIC_TOWN",
+    "strange": "PLEB_AREA_MUSIC_STRANGE",
 }
 BATTLE_MOTIFS = {
     "rings": "PLEB_BATTLE_MOTIF_RINGS",
@@ -414,6 +427,19 @@ def fail(message: str) -> None:
 
 def is_integer(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def area_width(area: dict) -> int:
+    rows = area["map"]
+    return len(rows[0])
+
+
+def area_height(area: dict) -> int:
+    return len(area["map"])
+
+
+def area_contains(area: dict, x: int, y: int) -> bool:
+    return 0 <= x < area_width(area) and 0 <= y < area_height(area)
 
 
 def integer(record: dict, key: str, default: int = 0) -> int:
@@ -798,8 +824,8 @@ def validate_campaign(data: dict) -> None:
                     not isinstance(position, list)
                     or len(position) != 2
                     or not all(is_integer(value) for value in position)
-                    or not (0 <= position[0] < COLUMNS)
-                    or not (0 <= position[1] < ROWS)
+                    or not (0 <= position[0] < MAX_AREA_COLUMNS)
+                    or not (0 <= position[1] < MAX_AREA_ROWS)
                 ):
                     fail(f"{instruction_context}.position is invalid")
             elif op == "transition":
@@ -815,9 +841,10 @@ def validate_campaign(data: dict) -> None:
                 ):
                     fail(f"{instruction_context} transition target is invalid")
                 x, y = position
+                target_area = data["areas"][area_ids[area_id]]
                 if (
-                    not (0 <= x < COLUMNS and 0 <= y < ROWS)
-                    or data["areas"][area_ids[area_id]]["map"][y][x] != "."
+                    not area_contains(target_area, x, y)
+                    or target_area["map"][y][x] != "."
                 ):
                     fail(f"{instruction_context} transition target is blocked")
             elif op == "battle":
@@ -870,7 +897,7 @@ def validate_campaign(data: dict) -> None:
             fail(f"{context} position is invalid")
         x, y = position
         area_index = area_ids[area_id]
-        if not (0 <= x < COLUMNS and 0 <= y < ROWS):
+        if not area_contains(data["areas"][area_index], x, y):
             fail(f"{context} position is invalid")
         if (
             not isinstance(base_tile, str)
@@ -1139,6 +1166,8 @@ def validate(data: object) -> dict:
         fail(f"at least {MIN_OBJECTS} campaign objects are required")
     represented_area_kinds: set[str] = set()
     represented_environments: set[str] = set()
+    represented_ambience_beds: set[str] = set()
+    represented_music_tracks: set[str] = set()
     major_region_indices: list[int] = []
     for area_index, area in enumerate(areas):
         context = f"area {identifier(area, 'area')}"
@@ -1148,8 +1177,14 @@ def validate(data: object) -> dict:
             fail(f"{context}.kind is invalid")
         if area.get("environment") not in ENVIRONMENT_PROFILES:
             fail(f"{context}.environment is invalid")
+        if area.get("ambience") not in AREA_AMBIENCE_BEDS:
+            fail(f"{context}.ambience is invalid")
+        if area.get("music") not in AREA_MUSIC_TRACKS:
+            fail(f"{context}.music is invalid")
         represented_area_kinds.add(area["kind"])
         represented_environments.add(area["environment"])
+        represented_ambience_beds.add(area["ambience"])
+        represented_music_tracks.add(area["music"])
         region = bounded_integer(area, "region", 0, len(areas) - 1)
         major_region = area.get("major_region")
         public_interior = area.get("public_interior")
@@ -1182,13 +1217,33 @@ def validate(data: object) -> dict:
         groups = area.get("encounter_groups")
         if not isinstance(start, list) or len(start) != 2 or not all(is_integer(v) for v in start):
             fail(f"{context}.start must contain two integers")
-        if not isinstance(rows, list) or len(rows) != ROWS:
-            fail(f"{context}.map must have {ROWS} rows")
+        if (
+            not isinstance(rows, list)
+            or not MIN_AREA_ROWS <= len(rows) <= MAX_AREA_ROWS
+        ):
+            fail(
+                f"{context}.map must have between "
+                f"{MIN_AREA_ROWS} and {MAX_AREA_ROWS} rows"
+            )
+        width = (
+            len(rows[0])
+            if rows and isinstance(rows[0], str)
+            else 0
+        )
+        if not MIN_AREA_COLUMNS <= width <= MAX_AREA_COLUMNS:
+            fail(
+                f"{context}.map must have between "
+                f"{MIN_AREA_COLUMNS} and {MAX_AREA_COLUMNS} columns"
+            )
         for row in rows:
-            if not isinstance(row, str) or len(row) != COLUMNS or set(row) - TILE_CHARS:
+            if (
+                not isinstance(row, str)
+                or len(row) != width
+                or set(row) - TILE_CHARS
+            ):
                 fail(f"{context} has an invalid map row")
         x, y = start
-        if not (0 <= x < COLUMNS and 0 <= y < ROWS) or rows[y][x] != ".":
+        if not area_contains(area, x, y) or rows[y][x] != ".":
             fail(f"{context}.start must identify open floor")
         if (
             not isinstance(destination, list)
@@ -1198,8 +1253,7 @@ def validate(data: object) -> dict:
             fail(f"{context}.destination must contain two integers")
         destination_x, destination_y = destination
         if (
-            not (0 <= destination_x < COLUMNS and
-                 0 <= destination_y < ROWS)
+            not area_contains(area, destination_x, destination_y)
             or rows[destination_y][destination_x] != "."
         ):
             fail(f"{context}.destination must identify open floor")
@@ -1227,6 +1281,14 @@ def validate(data: object) -> dict:
         fail("campaign areas must represent every world-space kind")
     if represented_environments != set(ENVIRONMENT_PROFILES):
         fail("campaign areas must represent every environment profile")
+    if represented_ambience_beds != set(AREA_AMBIENCE_BEDS):
+        fail("campaign areas must represent every ambience bed")
+    if represented_music_tracks != set(AREA_MUSIC_TRACKS):
+        fail("campaign areas must represent every music track")
+    if [
+        area["id"] for area in areas if area["ambience"] == "maple"
+    ] != ["maple_loop"]:
+        fail("the maple ambience bed belongs to Maple Loop alone")
 
     items = data["items"]
     if len(items) != EXPECTED_ITEMS:
@@ -2121,7 +2183,7 @@ def validate(data: object) -> dict:
             fail(f"{context}.position must contain two integers")
         x, y = position
         if (
-            not (0 <= x < COLUMNS and 0 <= y < ROWS)
+            not area_contains(areas[area_index], x, y)
             or areas[area_index]["map"][y][x] not in OBJECT_TILE_CHARS
         ):
             fail(f"{context}.position does not identify an authored object tile")
@@ -2219,7 +2281,9 @@ def validate(data: object) -> dict:
             if (
                 flag < 0
                 or obj.get("once", False)
-                or not (0 <= move_x < COLUMNS and 0 <= move_y < ROWS)
+                or not area_contains(
+                    areas[area_index], move_x, move_y
+                )
                 or areas[area_index]["map"][move_y][move_x] != "."
                 or move_position == position
             ):
@@ -2240,7 +2304,9 @@ def validate(data: object) -> dict:
         if obj.get("script") == "door":
             target_area, target_x, target_y = target
             if not (0 <= target_area < len(areas) and
-                    0 <= target_x < COLUMNS and 0 <= target_y < ROWS and
+                    area_contains(
+                        areas[target_area], target_x, target_y
+                    ) and
                     areas[target_area]["map"][target_y][target_x] == "."):
                 fail(f"{context} door target is invalid")
         elif target != [-1, 0, 0]:
@@ -2589,7 +2655,7 @@ def validate(data: object) -> dict:
             fail(f"{context}.position must contain two integers")
         x, y = position
         if (
-            not (0 <= x < COLUMNS and 0 <= y < ROWS)
+            not area_contains(areas[area_index], x, y)
             or areas[area_index]["map"][y][x] != "."
         ):
             fail(f"{context}.position must identify open floor")
@@ -2616,13 +2682,19 @@ def validate(data: object) -> dict:
                 fail(f"{context}.groups cannot reference a boss")
             field_group_indices.add(group_index)
         patrol_radius = bounded_integer(
-            field_enemy, "patrol_radius", 1, COLUMNS + ROWS
+            field_enemy, "patrol_radius", 1,
+            area_width(areas[area_index]) +
+            area_height(areas[area_index])
         )
         notice_radius = bounded_integer(
-            field_enemy, "notice_radius", 1, COLUMNS + ROWS
+            field_enemy, "notice_radius", 1,
+            area_width(areas[area_index]) +
+            area_height(areas[area_index])
         )
         leash_radius = bounded_integer(
-            field_enemy, "leash_radius", 1, COLUMNS + ROWS
+            field_enemy, "leash_radius", 1,
+            area_width(areas[area_index]) +
+            area_height(areas[area_index])
         )
         if not patrol_radius <= notice_radius <= leash_radius:
             fail(f"{context} radii must satisfy patrol <= notice <= leash")
@@ -2647,8 +2719,8 @@ def validate(data: object) -> dict:
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 next_x, next_y = current_x + dx, current_y + dy
                 candidate = (next_x, next_y)
-                if (candidate not in reachable and 0 <= next_x < COLUMNS and
-                        0 <= next_y < ROWS and
+                if (candidate not in reachable and
+                        area_contains(area, next_x, next_y) and
                         area["map"][next_y][next_x] not in "#~"):
                     reachable.add(candidate)
                     pending.append(candidate)
@@ -2833,6 +2905,11 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"{ENVIRONMENT_PROFILES[area['environment']]},"
         )
         lines.append(
+            f"        .ambience = "
+            f"{AREA_AMBIENCE_BEDS[area['ambience']]}, "
+            f".music = {AREA_MUSIC_TRACKS[area['music']]},"
+        )
+        lines.append(
             f"        .region = {area['region']}, "
             f".major_region = "
             f"{'true' if area['major_region'] else 'false'}, "
@@ -2840,6 +2917,10 @@ def emit(data: dict, source_bytes: bytes) -> str:
             f"{'true' if area['public_interior'] else 'false'}, "
             f".fast_travel = "
             f"{'true' if area['fast_travel'] else 'false'},"
+        )
+        lines.append(
+            f"        .width = {area_width(area)}, "
+            f".height = {area_height(area)},"
         )
         lines.append(f"        .tiles = {{{rows}}},")
         lines.append(f"        .start_x = {area['start'][0]}, .start_y = {area['start'][1]},")

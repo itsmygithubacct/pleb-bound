@@ -66,6 +66,7 @@ typedef struct pleb_save_slot_replay_report {
     int roundtrips;
     int personal_prompts;
     int personal_callbacks;
+    int rejected_failures;
     uint32_t hash;
 } pleb_save_slot_replay_report;
 
@@ -80,6 +81,8 @@ game_event game_save_system_apply_control(pleb_save_system *system,
                                           pleb_control control);
 game_event game_save_system_save_active(pleb_save_system *system,
                                         const game_state *game);
+game_event game_save_system_save_and_open(pleb_save_system *system,
+                                          const game_state *game);
 game_event game_save_system_load_active(pleb_save_system *system,
                                         game_state *game);
 const char *game_save_system_action_label(const pleb_save_system *system);

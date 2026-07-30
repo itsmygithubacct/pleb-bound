@@ -49,6 +49,8 @@ class CampaignCompilerTests(unittest.TestCase):
         self.assertIn('.id = "pip", .name = "PIP"', first)
         self.assertIn("const pleb_area_def PLEB_AREAS[]", first)
         self.assertIn("const size_t PLEB_AREA_COUNT = 39u", first)
+        self.assertIn(".width = 40, .height = 24", first)
+        self.assertIn(".width = 20, .height = 12", first)
         self.assertIn(".region = 11, .major_region = true", first)
         self.assertIn(".public_interior = true", first)
         self.assertIn(".fast_travel = false", first)
@@ -71,7 +73,7 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn("PLEB_ITEM_DELIVERY_RESTRICTED", first)
         self.assertIn("const size_t PLEB_ITEM_COUNT = 80u", first)
-        self.assertIn("const size_t PLEB_OBJECT_COUNT = 300u", first)
+        self.assertIn("const size_t PLEB_OBJECT_COUNT = 331u", first)
         self.assertIn(".roles = PLEB_OBJECT_ROLE_TALK", first)
         self.assertIn(".roles = PLEB_OBJECT_ROLE_CHECK", first)
         self.assertIn(".roles = PLEB_OBJECT_ROLE_ITEM_USE", first)
@@ -132,6 +134,23 @@ class CampaignCompilerTests(unittest.TestCase):
         )
         self.assertIn(".opcode = PLEB_CAMPAIGN_BATTLE", first)
         self.assertIn("const size_t PLEB_CAMPAIGN_MILESTONE_COUNT = 8u", first)
+
+    def test_rejects_area_larger_than_runtime_grid(self) -> None:
+        data = deepcopy(self.data)
+        data["areas"][0]["map"] = [
+            row + "#" for row in data["areas"][0]["map"]
+        ]
+        with self.assertRaisesRegex(
+            ValueError, "between 20 and 40 columns"
+        ):
+            COMPILER.validate(data)
+
+        data = deepcopy(self.data)
+        data["areas"][0]["map"].append("#" * 40)
+        with self.assertRaisesRegex(
+            ValueError, "between 12 and 24 rows"
+        ):
+            COMPILER.validate(data)
 
     def test_rejects_missing_object_role_fixture(self) -> None:
         data = deepcopy(self.data)
@@ -355,7 +374,9 @@ class CampaignCompilerTests(unittest.TestCase):
     def test_rejects_wrong_map_width(self) -> None:
         data = deepcopy(self.data)
         data["areas"][0]["map"][0] = "too-short"
-        with self.assertRaisesRegex(ValueError, "invalid map row"):
+        with self.assertRaisesRegex(
+            ValueError, "between 20 and 40 columns"
+        ):
             COMPILER.validate(data)
 
     def test_rejects_missing_world_space_kind(self) -> None:
@@ -489,7 +510,7 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_field_enemy_on_travel_destination(self) -> None:
         data = deepcopy(self.data)
-        data["areas"][0]["destination"] = [17, 3]
+        data["areas"][0]["destination"] = [25, 12]
         with self.assertRaisesRegex(ValueError, "position is reserved"):
             COMPILER.validate(data)
 
@@ -550,10 +571,16 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_unreachable_campaign_object(self) -> None:
         data = deepcopy(self.data)
-        row = list(data["areas"][0]["map"][1])
-        row[4] = "#"
-        row[6] = "#"
-        data["areas"][0]["map"][1] = "".join(row)
+        beryl_x, beryl_y = data["objects"][0]["position"]
+        for row_index, columns in (
+            (beryl_y - 1, (beryl_x,)),
+            (beryl_y, (beryl_x - 1, beryl_x + 1)),
+            (beryl_y + 1, (beryl_x,)),
+        ):
+            row = list(data["areas"][0]["map"][row_index])
+            for column in columns:
+                row[column] = "#"
+            data["areas"][0]["map"][row_index] = "".join(row)
         with self.assertRaisesRegex(ValueError, "beryl is unreachable"):
             COMPILER.validate(data)
 
@@ -1035,13 +1062,15 @@ class CampaignCompilerTests(unittest.TestCase):
 
     def test_rejects_field_enemy_on_transition(self) -> None:
         data = deepcopy(self.data)
-        data["field_enemies"][0]["position"] = [2, 3]
+        data["field_enemies"][0]["position"] = [20, 12]
         with self.assertRaisesRegex(ValueError, "reserved"):
             COMPILER.validate(data)
 
     def test_rejects_field_enemy_on_authored_object(self) -> None:
         data = deepcopy(self.data)
-        data["field_enemies"][0]["position"] = [5, 1]
+        data["field_enemies"][0]["position"] = list(
+            data["objects"][0]["position"]
+        )
         with self.assertRaisesRegex(ValueError, "open floor"):
             COMPILER.validate(data)
 

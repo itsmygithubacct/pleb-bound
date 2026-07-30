@@ -12,8 +12,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REPORT = ROOT / "build" / "campaign-profile-report.json"
-EXPECTED_CONTENT_CRC = "b41c89b0"
-EXPECTED_REPORT_HASH = "0cfceb33"
+EXPECTED_CONTENT_CRC = "aad65fbe"
+EXPECTED_REPORT_HASH = "8074ffe5"
 PROFILE_IDS = [
     "ordinary",
     "low_level",

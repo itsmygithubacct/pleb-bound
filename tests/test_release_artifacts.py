@@ -50,6 +50,7 @@ class ReleaseArtifactTests(unittest.TestCase):
                 "runtime_ambience_mercantile",
                 "runtime_ambience_civic",
                 "runtime_ambience_uncanny",
+                "runtime_ambience_maple",
             )
         }
         cls.graphics = json.loads(
@@ -106,6 +107,7 @@ class ReleaseArtifactTests(unittest.TestCase):
             "runtime_ambience_mercantile",
             "runtime_ambience_civic",
             "runtime_ambience_uncanny",
+            "runtime_ambience_maple",
         )
         ambience_relatives = tuple(Path(media[key]) for key in ambience_keys)
         documents = {
@@ -157,17 +159,17 @@ class ReleaseArtifactTests(unittest.TestCase):
         first = VALIDATOR.validate_all(ROOT, CONTRACT_PATH, ARCHIVE)
         second = VALIDATOR.validate_all(ROOT, CONTRACT_PATH, ARCHIVE)
         self.assertEqual(first, second)
-        self.assertEqual(first["source"]["media"], 137)
-        self.assertEqual(first["audio"]["artifacts"], 76)
-        self.assertEqual(first["audio"]["core_artifacts"], 64)
-        self.assertEqual(first["audio"]["runtime_artifacts"], 12)
+        self.assertEqual(first["source"]["media"], 143)
+        self.assertEqual(first["audio"]["artifacts"], 78)
+        self.assertEqual(first["audio"]["core_artifacts"], 65)
+        self.assertEqual(first["audio"]["runtime_artifacts"], 13)
         self.assertEqual(first["audio"]["music"], 8)
         self.assertEqual(first["audio"]["music_loops"], 4)
-        self.assertEqual(first["audio"]["ambience"], 4)
-        self.assertEqual(first["graphics"]["runtime_media"], 41)
+        self.assertEqual(first["audio"]["ambience"], 5)
+        self.assertEqual(first["graphics"]["runtime_media"], 44)
         self.assertEqual(first["licenses"]["verified"], 14)
-        self.assertEqual(first["archive"]["regular_files"], 149)
-        self.assertEqual(first["archive"]["directories"], 36)
+        self.assertEqual(first["archive"]["regular_files"], 155)
+        self.assertEqual(first["archive"]["directories"], 38)
 
     def test_rejects_audio_hash_drift(self) -> None:
         manifest = deepcopy(self.audio)
