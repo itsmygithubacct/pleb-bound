@@ -1351,7 +1351,9 @@ static void draw_interior_service_sign(
     float y = foot_y - FIELD_TILE_SIZE * 2.05f;
     style.panel_alpha = game->high_contrast ? 0.98f : 0.92f;
     kilix_ui_draw_panel(
-        renderer, view, (ki_td_rect){x, y, width, 18.0f}, &style, NULL);
+        renderer, view,
+        (ki_td_rect){(int)x, (int)y, (int)width, 18},
+        &style, NULL);
     text_at(
         ki_td_soft_canvas(renderer), view,
         x + 8.0f, y + 5.0f, label, palette->text, 1);
@@ -3638,7 +3640,7 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
         kilix_ui_style fallback =
             game_ui_style(palette, palette->panel, palette->wall);
         kilix_ui_draw_panel(
-            renderer, view, (ki_td_rect){0, 0, width, height},
+            renderer, view, (ki_td_rect){0, 0, (int)width, (int)height},
             &fallback, NULL);
         text_at(canvas, view,
                 full_screen ? 168.0f : 88.0f,
@@ -3650,7 +3652,8 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
     deck.panel_alpha = full_screen ? 0.94f : 1.0f;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){deck_x, deck_y, deck_width, deck_height},
+        (ki_td_rect){
+            (int)deck_x, (int)deck_y, (int)deck_width, (int)deck_height},
         &deck, NULL);
     (void)snprintf(heading, sizeof heading, "%02d/%02d // %s",
                    game->cinematic_index + 1, GAME_CINEMATIC_COUNT,
@@ -5013,7 +5016,8 @@ static void draw_full_field_prompt(
     style.panel_alpha = 0.90f;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){prompt_x, prompt_y, prompt_width, 24.0f},
+        (ki_td_rect){
+            (int)prompt_x, (int)prompt_y, (int)prompt_width, 24},
         &style, NULL);
     ki_td_soft_line(
         renderer, view, pointer_x,
@@ -5062,7 +5066,7 @@ static void draw_full_field_notice(
     style.panel_alpha = (game->high_contrast ? 0.98f : 0.92f) * alpha;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){x, 224.0f, width, 26.0f},
+        (ki_td_rect){(int)x, 224, (int)width, 26},
         &style, NULL);
     mark_x = x + 18.0f;
     if (game->notice_alert) {
