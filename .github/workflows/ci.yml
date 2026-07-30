@@ -22,7 +22,7 @@ jobs:
       - name: Install native build dependencies
         run: >-
           sudo apt-get update &&
-          sudo apt-get install -y clang ripgrep zlib1g-dev
+          sudo apt-get install -y clang python3-pil ripgrep zlib1g-dev
 
       - name: Run portable release gate
         run: make release-gate

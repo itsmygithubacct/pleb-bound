@@ -78,7 +78,7 @@ AUDIO_PROVIDER := quirky-rpg
 AUDIO_STYLE_FLAG := --style
 AUDIO_STYLE := suburban
 AUDIO_CHECK_CUE := battle_start
-AUDIO_FOLEY_MIX ?= 0.35
+AUDIO_FOLEY_MIX ?= 0.90
 AUDIO_OUTPUT_DIR := assets/audio/core/$(AUDIO_STYLE)
 AUDIO_MANIFEST := $(AUDIO_OUTPUT_DIR)/manifest.json
 AUDIO_LEDGER := assets/audio/source-provenance.json
@@ -86,6 +86,7 @@ RUNTIME_AUDIO_MANIFEST := assets/audio/runtime/showcase/manifest.json
 RUNTIME_AUDIO_VALIDATOR := tools/validate_runtime_audio.py
 MUSIC_LOOP_TOOL := tools/postprocess_music_loops.py
 GRAPHICS_MANIFEST := assets/graphics/manifest.json
+CINEMATIC_DERIVATIVE_TOOL := tools/generate_cinematic_derivatives.py
 
 RENDER_PERFORMANCE_MODE := --render-performance-test
 ifneq ($(findstring -fsanitize,$(CFLAGS)),)
@@ -130,7 +131,7 @@ build:
 -include $(DEP)
 
 test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-environment test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
-	test-audio test-graphics test-link
+	test-audio test-graphics test-cinematics test-link
 
 test-headless: $(BIN) | build
 	./$(BIN) --selftest
@@ -282,6 +283,12 @@ test-graphics:
 	PYTHONPATH="$(KILIX_GAME_TOOLS_PYTHONPATH)" $(PYTHON) \
 		-m kilix_game_tools validate-graphics $(GRAPHICS_MANIFEST)
 
+cinematics:
+	$(PYTHON) $(CINEMATIC_DERIVATIVE_TOOL)
+
+test-cinematics:
+	$(PYTHON) $(CINEMATIC_DERIVATIVE_TOOL) --check
+
 test-link: $(BIN)
 	NM=$(NM) tools/verify_shared_link.sh ./$(BIN)
 
@@ -353,6 +360,7 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/graphics/atlases" \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops" \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/cinematics" \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/worlds" \
 		"$(DESTDIR)$(DATADIR)/graphics/cinematics" \
 		"$(DESTDIR)$(DOCDIR)/licenses"
 	install -m 0755 $(BIN) "$(DESTDIR)$(BINDIR)/$(BIN)"
@@ -376,6 +384,8 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops/"
 	install -m 0644 assets/graphics/bitmaps/cinematics/* \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/cinematics/"
+	install -m 0644 assets/graphics/bitmaps/worlds/* \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/worlds/"
 	install -m 0644 assets/graphics/cinematics/index.json \
 		"$(DESTDIR)$(DATADIR)/graphics/cinematics/index.json"
 	install -m 0644 third_party/kilix-game-kit/LICENSE \
@@ -427,7 +437,7 @@ test-package: package
 		build/dist/pleb-bound-0.3.0.tar.gz.sha256
 	cd build/dist && sha256sum -c pleb-bound-0.3.0.tar.gz.sha256
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '\.wav$$' | wc -l)" -eq 76
+		rg '\.wav$$' | wc -l)" -eq 78
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/audio/core/suburban/manifest.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -435,7 +445,7 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/audio/runtime/showcase/manifest.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/audio/runtime/ambience/.+/manifest.json$$' | wc -l)" -eq 4
+		rg '^\./usr/share/pleb-bound/audio/runtime/ambience/.+/manifest.json$$' | wc -l)" -eq 5
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/content/campaign.json$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -447,9 +457,9 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/cinematics/index.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 24
+		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 26
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 17
+		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 18
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/LICENSE$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -466,13 +476,13 @@ test-package: package
 		build/package-root/usr/bin/$(BIN) --selftest
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --audio-test | \
-		rg 'semantic-cues=37 music-scenes=8 ambience-loops=4$$'
+		rg 'semantic-cues=47 music-scenes=9 ambience-loops=5$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --audio-replay-test | \
-		rg 'hash=9ace1b4e$$'
+		rg 'hash=c89e5951$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
-		rg 'images=23 atlas-cells=yes$$'
+		rg 'images=25 atlas-cells=yes$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --localization-replay-test | \
 		rg 'clipped=0'
@@ -510,13 +520,13 @@ release-smoke: $(BIN)
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --selftest
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-test | \
-		rg 'semantic-cues=37 music-scenes=8 ambience-loops=4$$'
+		rg 'semantic-cues=47 music-scenes=9 ambience-loops=5$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --audio-replay-test | \
-		rg 'hash=9ace1b4e$$'
+		rg 'hash=c89e5951$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
-		rg 'images=23 atlas-cells=yes$$'
+		rg 'images=25 atlas-cells=yes$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" \
 		--render-performance-structure-test | \
@@ -534,7 +544,7 @@ clean:
 
 .PHONY: all test test-headless test-render-performance test-render-noalloc \
 	test-localization test-input test-accessibility test-release-readiness-quick test-release-readiness test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
-	test-content test-audio test-graphics \
+	test-content test-audio test-graphics cinematics test-cinematics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \
 	authoring-gate install package test-package test-release-artifacts test-platform-package \
 	release-smoke clean
