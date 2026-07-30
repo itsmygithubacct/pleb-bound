@@ -37,6 +37,16 @@ ROOT_SPECIAL_FILES = {
     "LICENSE",
     "Makefile",
 }
+EXPECTED_SDK_LINKS = {
+    "third_party/kilix-assets": "kilix-game-sdk/kilix-assets",
+    "third_party/kilix-game-kit": "kilix-game-sdk/kilix-game-kit",
+    "third_party/kilix-game-tools": "kilix-game-sdk/kilix-game-tools",
+    "third_party/kilix-story": "kilix-game-sdk/kilix-story",
+    "third_party/kilix-top-down-engine":
+        "kilix-game-sdk/kilix-top-down-engine",
+    "third_party/kilix-ui": "kilix-game-sdk/kilix-ui",
+    "third_party/kilix-world": "kilix-game-sdk/kilix-world",
+}
 CONTRACT_KEYS = {
     "schema_version",
     "contract",
@@ -252,10 +262,10 @@ def validate_contract(document: object, root: Path) -> dict:
     submodules = contract["submodules"]
     if (
         not isinstance(submodules, list)
-        or len(submodules) != 8
+        or len(submodules) != 2
         or len(set(submodules)) != len(submodules)
     ):
-        fail("release contract must contain eight unique submodules")
+        fail("release contract must contain two unique submodules")
     for index, path in enumerate(submodules):
         safe_path(path, f"submodule {index}")
     return contract
@@ -667,17 +677,34 @@ def validate_submodule_checkouts(
 
 
 def validate_tracked_paths(
+    root: Path,
     entries: Iterable[tuple[str, str]],
     declared_media: set[str],
     expected_submodules: set[str],
 ) -> dict[str, int]:
     tracked_media: set[str] = set()
     submodules: set[str] = set()
+    sdk_links: set[str] = set()
     regular_files = 0
     for mode, raw_path in entries:
         path = safe_path(raw_path, "tracked source path")
         if mode == "160000":
             submodules.add(path)
+            continue
+        if mode == "120000":
+            expected_target = EXPECTED_SDK_LINKS.get(path)
+            candidate = root / path
+            if (
+                expected_target is None
+                or not candidate.is_symlink()
+                or candidate.readlink().as_posix() != expected_target
+            ):
+                fail(f"tracked SDK link target differs: {path}")
+            try:
+                candidate.resolve(strict=True).relative_to(root.resolve())
+            except (OSError, ValueError) as exc:
+                fail(f"tracked SDK link escapes the source root: {path}: {exc}")
+            sdk_links.add(path)
             continue
         if mode not in {"100644", "100755"}:
             fail(f"tracked source path has an unsupported mode: {path}")
@@ -693,6 +720,8 @@ def validate_tracked_paths(
         fail(f"tracked source path is outside the public allowlist: {path}")
     if submodules != expected_submodules:
         fail("tracked submodule paths do not match the release contract")
+    if sdk_links != set(EXPECTED_SDK_LINKS):
+        fail("tracked SDK links do not match the release contract")
     if tracked_media != declared_media:
         missing = sorted(declared_media - tracked_media)
         extra = sorted(tracked_media - declared_media)
@@ -700,6 +729,7 @@ def validate_tracked_paths(
     return {
         "regular_files": regular_files,
         "submodules": len(submodules),
+        "sdk_links": len(sdk_links),
         "media": len(tracked_media),
     }
 
@@ -855,6 +885,7 @@ def validate_all(
     if len(declared_media) != 137:
         fail("declared source media count drifted")
     source_summary = validate_tracked_paths(
+        root,
         tracked_entries(root),
         declared_media,
         set(contract["submodules"]),

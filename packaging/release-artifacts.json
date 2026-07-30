@@ -176,13 +176,7 @@
     }
   ],
   "submodules": [
-    "third_party/kilix-assets",
     "third_party/kilix-content",
-    "third_party/kilix-game-kit",
-    "third_party/kilix-game-tools",
-    "third_party/kilix-story",
-    "third_party/kilix-top-down-engine",
-    "third_party/kilix-ui",
-    "third_party/kilix-world"
+    "third_party/kilix-game-sdk"
   ]
 }

@@ -290,6 +290,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "declaration mismatch"):
             VALIDATOR.validate_tracked_paths(
+                ROOT,
                 entries,
                 audio | graphics,
                 set(self.contract["submodules"]),
