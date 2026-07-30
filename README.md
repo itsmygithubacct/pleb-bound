@@ -34,6 +34,10 @@ conditions, movement, transition, battle, cash, and finale operations.
 safe actor placement, plus the milestone graph, event operands, finale gate,
 skip policy, and mutually exclusive overlays, then deterministically generates
 a C header under `build/`. Generated content is never checked in.
+Area dimensions are explicit and independently bounded from 20×12 through
+40×24 cells. Expanded Maple Loop uses the full 40×24 bound, giving its
+480×270 logical camera exactly 4.0 viewport widths and about 4.27 viewport
+heights; older campaign-save positions are migrated into the expanded layout.
 
 New campaigns begin at a controller-driven three-slot selector. Each slot is
 isolated, can be continued, renamed, or deleted, and carries player-selected
@@ -281,10 +285,18 @@ motion, F3 toggles high contrast, and F4 widens timing windows without opening
 the page. Changes apply immediately and are shared by all campaign slots
 through a separate atomic settings store.
 
+Maple Loop additionally uses an original continuous 1,920×1,152 packaged
+world plate, cropped by the eased 480×270 camera and aligned to its 40×24
+authored collision map. Ordinary battles occupy the complete canvas with the
+environment and animated motif behind large enemy illustrations, then place
+concise messages, targeting cues, commands, timing feedback, and four rolling
+party panels along the lower edge. Enemy HP, Mood, formulas, and causal logs
+are visible only in the explicit debug presentation.
+
 `content/locales/en-US.json` is the checked localization contract. It assigns
-stable IDs and bounded layout metadata to 3,355 strings—482 authored content
-labels and descriptions, 600 dialogue lines, 26 accessibility strings, and
-2,247 runtime strings—plus three typed format records for text,
+stable IDs and bounded layout metadata to 3,558 strings—482 authored content
+labels and descriptions, 689 dialogue lines, 26 accessibility strings, and
+2,361 runtime strings—plus three typed format records for text,
 integer variables, and one/other plurals. The build validates the catalog
 against the campaign, cinematic index, and runtime text, then generates the C
 table under `build/`; missing, stale, reordered, unsupported-glyph, malformed
@@ -297,7 +309,7 @@ descriptions, status traits, cinematics, service counters, save summaries, and
 system tables use localization-aware wrapping. A release-blocking replay
 checks every catalog entry and renders all game modes, frontend states, and
 system overlays at three framebuffer sizes and all three UI scales: 171
-frames, 3,312 audited text draws, and zero canvas clips at hash `c4629f3a`.
+frames, 2,808 audited text draws, and zero canvas clips at hash `d7539f93`.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -311,7 +323,7 @@ ambience plus distinct lighting, animated signs/glows, weather particles, and
 a slowly cropped packaged-backdrop layer. Reduced motion freezes every
 parallax and weather phase. A dedicated replay captures neighborhood,
 mercantile, civic, and uncanny frames, proves moving and frozen variants, and
-cross-checks all four ambience traces at hash `bf5ddc5f`.
+cross-checks all five ambience traces at hash `60391130`.
 
 A blocking 184-frame hot-render matrix covers the minimum, reference, and
 maximum terminal framebuffers; all three UI scales; all 39 authored areas; all
@@ -322,11 +334,11 @@ rendering. CPU timing surrounds rendering only, excluding asset startup and
 golden hashing. The matrix enforces a 25 ms average and 33.333 ms p95 against
 the 30 Hz runtime cadence, permits no frame above 66.666 ms, and repeats under
 allocator interception with zero allocation operations. Its deterministic
-matrix hash is `c86fe9bc`.
+matrix hash is `91de2a5d`.
 
-The bundled audio system loads 37 semantic cues: 25 one-shot roles selected
-from the 64-WAV `core/suburban` bank, four original looping themes, four
-nonlooping stings, and four synthesized environment ambience loops. World,
+The bundled audio system loads 47 semantic cues: 34 one-shot roles selected
+from the 65-WAV `core/suburban` bank, four original looping themes, four
+nonlooping stings, and five synthesized environment ambience loops. World,
 battle, boss, Strange-condition, system-UI, recovery, milestone, and finale
 states select the music layer automatically. Environment changes fade between
 neighborhood, mercantile, civic, and uncanny ambience; important effects duck
@@ -334,19 +346,21 @@ music and ambience before a timed release. Master, music, SFX, UI, and
 ambience remain separate mixer buses, with the player-facing Effects setting
 controlling the final three together.
 
-Core manifests record deterministic synthesis and the five cues that
+Core manifests record deterministic synthesis and the ten cues that
 incorporate aggressively processed CC0 Foley. Runtime manifests record
 pattern-only music synthesis, ambience recipes, exact WAV hashes, durations,
 and measured loop seams. The four music loops receive a deterministic
-equal-power head/tail overlap. Release packages include the complete 64-WAV
-core bank plus all twelve runtime music and ambience files.
+equal-power head/tail overlap. Release packages include the complete 65-WAV
+core bank plus all thirteen runtime music and ambience files.
 
 The game also ships an original pixel-art pack under `assets/graphics/` with
 party animation, all eight enemy families, four area tile rows, items/PSI/
 status icons, portraits, scrapbook UI components, four battle backdrops, and
 thirteen 16:9 cinematic plates. Cleaned sheets have exact manifest-defined
-grids; backdrops and cinematics are additionally available as 320x180 PNG and
-P6 PPM files. `kilix-assets` resolves source-tree and installed roots, validates
+grids; backdrops are additionally available as 320x180 PNG and P6 PPM files,
+and cinematics as 480x270 pairs downsampled once from their 1672x941 masters
+to the runtime canvas. `kilix-assets` resolves source-tree and installed
+roots, validates
 the manifest, owns the bounded PNG cache, and provides atlas cells and bitmaps
 to the renderer. Runtime rendering consumes those PNG assets with straight-
 alpha, nearest-neighbor sampling, while `kilix-ui` supplies the common frame,
@@ -422,6 +436,11 @@ every four updates, while commands remain one press per action.
 
 ## Build, test, and package
 
+The default test gate requires Python 3 with Pillow in addition to the native
+C compiler, Make, zlib development headers, and ripgrep. Pillow regenerates
+all thirteen runtime cinematic plates from their source masters and verifies
+their manifest and scene-index hashes without modifying the checked files.
+
 ```sh
 git submodule update --init --recursive
 make
@@ -432,17 +451,22 @@ make test-release-readiness
 ./pleb-bound
 ```
 
+The ordinary launch is the player presentation. `./pleb-bound
+--debug-overlay` (also accepted as `--debug-battle-overlay`) deliberately
+restores field-enemy join/facing guides and raw battle targeting, formula,
+order, escape, and causal-log diagnostics for development captures.
+
 `make test` covers genre mechanics, the complete authored campaign path, a
 12,000-tick deterministic simulation, a dedicated rolling-HP replay covering
 all six fixed-update phases, phase precedence, the role-command submenu,
 two-update cadence, heal-before-zero rescue, failure, multi-hit, healing cap,
 and battle-end stabilization at golden hash `249742ad`, a checked four-member
 battle replay,
-92 mandatory asset-backed render-state goldens, including every authored area
+99 mandatory render-state goldens, including every authored area
 and a VM-triggered
 illustrated scene, controller prompts, the system menu, and the remapping grid,
 plus code-native fallback coverage, a 184-frame presentation-performance
-matrix over every battle visual and cinematic at golden hash `c86fe9bc`, and a
+matrix over every battle visual and cinematic at golden hash `91de2a5d`, and a
 zero-allocation replay of the same hot frames, version-21 save storage,
 a dedicated 37-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
@@ -465,10 +489,11 @@ seven signed timing offsets, three UI scales, three flash/shake levels, two
 color-independent encounter-cue styles, three audio buses, campaign-flag
 import, version-1 profile migration, exact persistence, malformed-store
 recovery, and atomic rewrite at golden hash `3526d564`,
-a dedicated audio replay covering all seven controller states, eight scenes,
-four environment ambiences, five buses, state/music/ambience transitions,
-loop continuity, one-shot ducking, fade-down and release behavior, and all
-three persisted levels at golden hash `9ace1b4e`,
+a dedicated audio replay covering all eight controller states, nine scenes,
+five authored ambiences, five buses, state/music/ambience transitions,
+authored region-music selection, defeat, rolling-HP danger and surrender
+cues, loop continuity, one-shot ducking, fade-down and release behavior, and
+all three persisted levels at golden hash `c89e5951`,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary
@@ -557,11 +582,11 @@ all runtime WAV files, cleaned graphics atlases and bitmaps, their provenance
 manifests, and the license notices for every statically linked Kilix component.
 `make test-package`, and therefore `make release-gate`, also applies the exact
 contracts in `packaging/release-artifacts.json` and
-`packaging/release-readiness.json`. The checks verify all 137
-tracked source-media files, all 117 installed media files, core audio recipes
+`packaging/release-readiness.json`. The checks verify all 143
+tracked source-media files, all 122 installed media files, core audio recipes
 and CC0 source records, runtime music and ambience recipes, loop seam limits,
 original graphics provenance, all fourteen installed license mappings, and
-the complete 149-file/36-directory archive path, type, ownership, mode,
+the complete 155-file/38-directory archive path, type, ownership, mode,
 timestamp, and byte allowlist. It rejects undeclared media, hash or
 packaged-byte drift, incomplete provenance or licenses, broken loop metadata,
 extra files, links, and unsafe archive paths. Two independent runs must
@@ -596,10 +621,10 @@ no RPATH or RUNPATH, and depend only on `libc.so.6`, `libm.so.6`, and
 `libz.so.1`.
 
 `make test-release-readiness` simulates exactly 24 hours at 30 updates per
-second. Its checked run covers 2,080,794 world updates, 511,206 battle updates,
-18,335 encounters, 48 canonical codec round-trips, and four durable
-save/reloads at golden hash `d7219e07`. The shorter blocking replay uses
-36,000 updates and hash `daf798b0`.
+second. Its checked run covers 2,205,418 world updates, 386,582 battle updates,
+13,887 encounters, 48 canonical codec round-trips, and four durable
+save/reloads at golden hash `55022ab8`. The shorter blocking replay uses
+36,000 updates and hash `0f04588b`.
 
 ## Save compatibility
 
@@ -609,7 +634,10 @@ for a new campaign; an unreadable slot is isolated and can be deleted without
 opening or replacing either neighbor. F5, F9, phone checkpoints, world-exit,
 and quit all target the active slot. If Slot 1 is empty and a valid earlier
 `campaign.save` exists, its state is copied into Slot 1 and the source is
-left untouched.
+left untouched. A failed active-slot write leaves the player in the current
+campaign, reports the failure, and never opens a selector that could reload
+stale progress. Shutdown likewise reports success only when the save API
+returns its explicit successful-save event.
 
 Control mappings use a separate validated `input-settings.save` store shared
 by all campaign slots. Its version-1 payload is fixed at 372 bytes, is written
@@ -751,8 +779,9 @@ or missing acceptance evidence.
 ## Shared stack
 
 - `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer,
-  output-identical integer-scale image acceleration, transformed
-  software-rendering primitives, and visible-cell culling.
+  output-identical integer and fractional image acceleration, fast
+  integer-aligned fills, transformed software-rendering primitives, and
+  visible-cell culling.
 - `kilix-world`: projection-independent grid rules and the top-down cell
   layout adapter used by movement and rendering.
 - `kilix-game-kit`: fixed-step clock plus pinned Kitty terminal/input,

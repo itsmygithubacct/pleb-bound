@@ -38,11 +38,14 @@ edits the complete profile, and writes the validated state back atomically.
 Canceling either optional prompt retains its safe authored default.
 
 The deterministic slot replay drives 540 controller actions across all three
-slots. Its coverage mask `000003ff` checks two creations, two loads, five
+slots. Its coverage mask `000007ff` checks two creations, two loads, five
 saves, one rename, two confirmed deletions, cancel paths, one corrupt store,
 cross-slot isolation, one legacy import, one exact v21 round trip, six
-personal-prompt entries, and four later callback substitutions. Its golden
-hash is `0173adf3`.
+personal-prompt entries, four later callback substitutions, and one injected
+active-store failure. A failed save-and-open request retains the playing
+screen and active slot, reports the write failure, and cannot expose a stale
+slot for loading. Shutdown treats only `GAME_EVENT_SAVE` as success. The
+replay's golden hash is `33bd9c56`.
 
 ## Device-neutral input policy
 
@@ -161,7 +164,10 @@ The runtime applies the options at their distinct boundaries:
   and freezes only the otherwise-uncovered command phase.
 - Compact fits the logical frame inside 85 percent of the framebuffer,
   Standard uses the integer pixel-art fit, and Large uses the maximum
-  fractional full-frame fit.
+  fractional full-frame fit. When the framebuffer is already an exact integer
+  multiple of the logical canvas, Standard and Large may share the same
+  geometry; their policies diverge at fractional fits without permitting
+  cropping.
 - Full flash retains shake and the authored pulse, Reduced disables shake and
   renders the pulse at one-quarter alpha, and Off disables both. Reduced
   motion independently freezes motif movement and shortens presentation
@@ -183,12 +189,15 @@ profile migration, malformed recovery, and atomic rewrite at golden hash
 
 ## Audio state and asset policy
 
-The runtime cue registry has 37 stable entries. The first 25 are one-shot
-effects selected from the complete 64-WAV core bank. Eight entries provide
-four looping music themes and four nonlooping stings; the final four provide
-looping ambience for the Neighborhood, Mercantile, Civic, and Uncanny
-environment profiles. Runtime selection never depends on an area ordinal:
-area-authored environment metadata chooses ambience.
+The runtime cue registry has 47 stable entries. The first 34 are one-shot
+effects selected from the complete 65-WAV core bank: the original 25, the
+physical enemy attack, and the field step, menu cursor, scenery check,
+register, dialogue text-advance, rolling-HP mortal warning, enemy surrender,
+and party defeat cues. Eight entries provide four looping music themes and
+four nonlooping stings; the final five provide looping ambience for the
+Neighborhood, Mercantile, Civic, Uncanny, and Maple beds. Runtime selection
+never depends on an area ordinal: every area authors its own `ambience` bed
+and `music` track, and the Maple bed is reserved for Maple Loop.
 
 Persistent state is derived once per fixed update with the precedence `UI >
 BOSS > STRANGE > BATTLE > WORLD`. UI means the campaign-slot frontend, a
@@ -211,11 +220,18 @@ ends, the most recently derived persistent state and environment resume.
 | World | `thinking_loop` | yes | 0.65 | Authored environment at 0.35 |
 | Battle | `battle_loop` | yes | 0.78 | Authored environment at 0.22 |
 | Boss | `tension_loop` | yes | 0.85 | Authored environment at 0.16 |
-| Strange | `menu_theme` | yes | 0.52 | Uncanny at 0.28 and 0.88 pitch |
+| Strange | `tension_loop` | yes | 0.52 | Uncanny at 0.28 and 0.88 pitch |
 | UI | `menu_theme` | yes | 0.42 | Authored environment at 0.10 |
 | Recovery | `start_fanfare` | no | 0.62 | Authored environment at 0.14 |
 | Milestone | `win_fanfare` | no | 0.72 | Authored environment at 0.08 |
 | Finale | `victory_fanfare` | no | 0.76 | Authored environment at 0.08 |
+| Defeat | `defeat_sting` | no | 0.70 | Authored environment at 0.06 |
+
+An area whose authored `music` track is `strange` selects the Strange scene
+while its persistent state is World, so unsettled regions carry the tension
+bed in the field. Strange-condition and unsettled-region music therefore no
+longer share the menu theme. A newly observed increase in `defeat_count`
+plays the party-down effect and holds the Defeat scene for 6.1 seconds.
 
 Changing music scenes uses the mixer's 0.5-second crossfade. Ambience gain
 moves linearly by 1.0 per second. An environment change first fades the active
@@ -223,7 +239,7 @@ loop completely out, stops its voice, starts the replacement at zero, and
 fades toward the selected state's target. This prevents overlapping
 environment beds and preserves one continuously managed ambience voice.
 
-Confirm, Cancel, Error, and Dialogue route to the UI bus. Music and stings
+Confirm, Cancel, Error, Dialogue, Cursor, and Text route to the UI bus. Music and stings
 route to Music, environment beds route to Ambience, and every other one-shot
 routes to SFX. Master, Music, SFX, UI, and Ambience are distinct mixer buses.
 The global Master and Music settings drive their matching buses; Effects
@@ -237,7 +253,7 @@ seconds. Music fades down over 0.08 seconds and restores over 0.25 seconds
 after the hold; ambience follows its ordinary fade rule. A new duck extends
 the remaining hold when longer and retains the lowest active gain.
 
-The packaged runtime bank contains eight music/sting WAVs and four ambience
+The packaged runtime bank contains eight music/sting WAVs and five ambience
 WAVs in mono 44,100 Hz signed 16-bit PCM. Music is original pattern-authored
 synthesis without sample banks. The four captured music loops receive a
 deterministic 0.25-second equal-power head/tail overlap; their manifest records
@@ -247,13 +263,15 @@ seam record. Release validation hash-checks every WAV and accepts a loop only
 when it is explicitly seamless, its normalized seam step is at most 1.0, and
 its seam level ratio remains between 0.25 and 4.0.
 
-The release-blocking audio replay covers all seven states, eight scenes, four
+The release-blocking audio replay covers all eight states, nine scenes, five
 ambiences, five buses, eight transition boundaries, six loop checks, four
-duck checks, six fade checks, and four settings boundaries. It records state,
-scene, ambience, bus, transition, loop, duck, fade, and settings masks
-`0000007f`/`000000ff`/`0000000f`/`0000001f`/`000000ff`/`0000003f`/
-`0000000f`/`0000003f`/`0000000f`, with 11 state changes, 11 scene changes,
-five ambience starts, four events, 16 updates, and golden hash `9ace1b4e`.
+duck checks, six fade checks, and four settings boundaries, plus the authored
+region-music swap and the defeat, rolling-danger, and surrender cues. It
+records state, scene, ambience, bus, transition, loop, duck, fade, and
+settings masks `000000ff`/`000001ff`/`0000001f`/`0000001f`/`000000ff`/
+`0000003f`/`0000000f`/`0000003f`/`0000000f`, with 13 state changes, 15 scene
+changes, seven ambience starts, four events, 21 updates, and golden hash
+`c89e5951`.
 
 ## Environment presentation policy
 
@@ -270,12 +288,13 @@ retaining the layer and its non-color identity.
 
 The environment replay discovers one major authored area per profile and
 captures a packaged 320-by-240 golden for each. It requires profile, ambient,
-parallax, weather, lighting, and matching-audio masks `0000000f`; twelve
+parallax, weather, and lighting masks `0000000f`, a matching-audio mask
+`0000001f`; twelve
 motion frames must differ in normal mode and match exactly in reduced motion.
 Neighborhood, Mercantile, Civic, and Uncanny capture hashes are respectively
-`dc6693b0`, `86d7ee15`, `fd7b887e`, and `783082be`. The replay cross-checks
-the four ambience traces against audio hash `9ace1b4e` and closes at
-`bf5ddc5f`.
+`00189bba`, `1e6d41e7`, `eedc4ccf`, and `4a28822a`. The replay cross-checks
+the five ambience traces against audio hash `c89e5951` and closes at
+`60391130`.
 
 ## Rolling HP timing
 
@@ -363,7 +382,7 @@ all earlier condition ordinals and requires no save-version change.
 The deterministic condition replay covers all 11 catalog records plus
 unconsciousness: 12 application paths, ten resistance/immunity paths, 13 tick
 paths, 12 UI boundaries, 12 exact save/load boundaries, 11 battle fixtures,
-three field fixtures, and ten cures. Its golden hash is `45c02f51`.
+three field fixtures, and ten cures. Its golden hash is `90789e3d`.
 
 ## Follower train policy
 
@@ -449,6 +468,13 @@ It also authors one of five world-space kinds (`town`, `road`, `interior`,
 `dungeon`, or `special`), one of four packaged environment profiles, a parent
 region, and explicit major-region/public-interior/fast-travel roles. The first
 twelve records remain the stable major regions and fast-travel destinations.
+Every area also authors its own width and height, each bounded by the compiler
+from the 20×12 content floor through the runtime's 40×24 maximum. Collision,
+reachability, transitions, actor placement, overlays, camera clamping,
+rendering, and pathfinding use the active area's dimensions rather than one
+global map shape. Maple Loop uses 40×24 cells, or 1,920×1,152 logical pixels
+at the 48-pixel world-cell scale. Its clamped 480×270 camera therefore spans
+exactly 4.0 viewport widths and about 4.27 viewport heights.
 The following 27 records are append-only public rooms owned by those regions;
 they never consume a bit in the serialized destination mask. Region identity
 remains independent from the four visual atlas/backdrop rows, so all 39 areas
@@ -546,7 +572,7 @@ set-piece battles. Its regional actor mask is `00ffff00`; together with the
 original prefix, this proves runtime contact and persistence for all 24 stable
 actors. Return pathfinding is bounded by the same authored leash as chase and
 patrol movement, so routing around an obstacle cannot produce an invalid
-off-leash step. The complete field replay hash is `40d68a32`.
+off-leash step. The complete field replay hash is `c315261a`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -659,7 +685,7 @@ thresholds plus the cap endpoint), all 80 member/level pairs, 640 stat values,
 168 derived-resource and mechanic samples, 16 reward-policy boundaries, 880
 level/Bond ability-unlock combinations, the Nerve critical formula, 800
 exhaustive Nerve lethal-survival samples, the displayed Nerve explanation, and
-a byte-identical v21 save round trip. Its golden hash is `2390b8eb`. Curves and
+a byte-identical v21 save round trip. Its golden hash is `08e0b22f`. Curves and
 policies are immutable content; the existing saved level, XP, Bond, equipment,
 condition, HP, and PP
 fields reproduce every derived value, so no save-layout change is required.
@@ -711,7 +737,7 @@ actually spends PP on a legal heal, consumes a healing good, equips a weapon,
 navigates status, and closes every transient menu. It records action mask
 `0000003f`, twelve range/action pairs `00000fff`, status-information mask
 `000003ff`, 37 controller steps, two executions per verb, and golden hash
-`7e84a351`. The render suite separately captures nonmatching displayed and
+`b20fb16f`. The render suite separately captures nonmatching displayed and
 target HP, partial PP/XP, a condition, four equipped goods, totals, role, and
 the wrapped field trait. No new persisted field is required.
 
@@ -795,7 +821,7 @@ re-encoding produces the same v21 bytes.
 The deterministic power replay checks all 32 records, eight categories, 28
 families, four tier steps, 104 exact and immediately-below unlock boundaries,
 16 battle fixtures, 13 field fixtures, seven recovery boundaries, 15 PP-policy
-boundaries, and one exact v21 round trip. Its golden hash is `2c991497`.
+boundaries, and one exact v21 round trip. Its golden hash is `ab24ec2b`.
 
 ## Battle sequence policy
 
@@ -983,6 +1009,13 @@ and selection-driven interruption.
 
 ## Battle visual profile policy
 
+Maple Loop's ordinary field presentation uses the packaged
+`maple-loop-world-v1` 1,920×1,152 world plate. Its 40×24 logical-cell bounds
+remain authoritative for collision, actors, objects, transitions, camera
+clamping, and saves; the renderer crops the corresponding continuous image to
+the eased 480×270 camera. The older environment-cell path remains the
+deterministic fallback when that plate cannot be decoded during development.
+
 Every encounter group names one append-only battle-visual profile. The catalog
 contains the complete Cartesian product of four packaged environment backdrops
 (`neighborhood`, `civic`, `mercantile`, and `uncanny`) and six original motif
@@ -999,25 +1032,41 @@ contrast keeps the same shape vocabulary with access-safe colors. Missing or
 invalid packaged graphics continue through the existing deterministic
 fallback.
 
+Ordinary battle rendering consumes the full 480×270 canvas. It layers the
+selected environment and animated motif behind large packaged enemy images,
+then draws target brackets, a bounded message/timing panel, commands, and four
+rolling party-status cards. Enemy HP, Mood, formulas, order scores, escape
+percentages, target trajectories, and the causal log are restricted to the
+transient debug presentation.
+
 The render suite captures all 24 profiles in addition to every authored area,
 menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
-flash-off, symbol-cue encounter, and the optional-personal-answer frontend.
-Its 92-state suite hash is `1407e8fa`; the representative encounter frame hash
-is `bbe9ecce`.
+flash-off, symbol-cue encounter, the optional-personal-answer frontend, and
+paired default/debug field and battle views. Its 99-state suite hash is
+`a93e80a5`; the representative encounter frame hash is `e1e378b1`.
+
+The debug presentation flag is transient input/runtime state and is never
+serialized into a campaign or settings store. Ordinary startup, `game_render`,
+and an input system with the flag clear use the player presentation: field
+join lines, facing vectors, patrol/return codes, raw enemy formulas, action
+scores, escape percentages, and the persistent causal log are hidden.
+`--debug-overlay` and its `--debug-battle-overlay` alias opt into those
+diagnostics and mark the frame `DEBUG`. The render suite requires both field
+and battle debug captures to differ from their default counterparts.
 
 ## Localization and text-layout policy
 
-`content/locales/en-US.json` owns the stable English text catalog. Its 3,358
-records comprise three format templates and 3,355 strings across the content,
+`content/locales/en-US.json` owns the stable English text catalog. Its 3,561
+records comprise three format templates and 3,558 strings across the content,
 dialogue, accessibility, and runtime domains. The deterministic
 compiler derives the expected records from `content/campaign.json`, the
 cinematic index, and the runtime text-bearing modules. It rejects a missing,
 stale, duplicate, reordered, or malformed ID; changed source text or layout
 metadata; non-ASCII glyphs; undeclared or wrongly typed placeholders; malformed
 one/other plural branches; and any pseudolocalized value that exceeds its
-declared line budget. The checked JSON hash is `9c2af828`; the compiled-table
-CRC is `7d4f09bc`.
+declared line budget. The checked JSON hash is `f4217f26`; the compiled-table
+CRC is `e6df90b7`.
 
 Runtime format values have explicit integer or text types. Plural templates
 choose `one` only for the integer value 1 and use `other` otherwise. Inventory
@@ -1034,8 +1083,8 @@ frontend states, and all three system overlays at 640 × 400, 960 × 540, and
 1280 × 800 under Standard, Compact, and Large UI fitting. Required masks are
 domain `0000001f`, format `0000007f`, glyph `00000007`, layout `0000001f`,
 screen `0007ffff`, scale `00000007`, and size `00000007`. All 171 frames and
-3,312 text draws must complete with zero canvas clips; the replay hash is
-`c4629f3a`.
+2,808 text draws must complete with zero canvas clips; the replay hash is
+`d7539f93`.
 
 ## Presentation performance policy
 
@@ -1058,7 +1107,7 @@ The individual frames include all 39 authored areas, all thirteen cinematic
 plates, gameplay modes, all three system overlays, all three campaign
 frontend screens, and representative animated and transition states. A
 deterministic sample of each finished framebuffer produces matrix hash
-`c86fe9bc`.
+`91de2a5d`.
 
 Timing uses process CPU time around `game_render_with_input` or
 `game_render_save_system_with_input` only. Asset decoding, renderer resizing,
@@ -1070,10 +1119,12 @@ uninstrumented timing. A separately linked allocator-interception executable
 runs all 184 frames and requires zero `malloc`, `calloc`, `realloc`, or `free`
 operations during every steady-state render call.
 
-The pinned top-down renderer accelerates nearest-neighbor image resizing when
-the fitted view scale is integral. It writes the same fixed-point blended
-pixels directly into the clipped canvas, preserving the renderer-library
-golden and Pleb-Bound's 92-state render hash while reducing hot-frame cost.
+The pinned top-down renderer accelerates nearest-neighbor image resizing at
+both integral and fractional fitted scales and directly fills integer-aligned
+rectangles. It preserves the prior fixed-point coverage and blend order in the
+clipped canvas; a fractional reference-equivalence test, the renderer-library
+golden, and Pleb-Bound's 99-state render hash guard output identity while
+reducing hot-frame cost.
 
 ## Release storage, diagnostics, and soak policy
 
@@ -1106,13 +1157,13 @@ strict-Clang, and sanitizer test run. It checks the `0700`/`0600` modes,
 structured-log grammar and bound, canonical loading in the presence of an
 incomplete atomic-write temporary, a delivered SIGTERM followed by an exact
 durable save, mixed world/battle coverage, and four codec round-trips. Its
-golden hash is `daf798b0`.
+golden hash is `0f04588b`.
 
 The full release soak performs exactly 2,592,000 fixed updates: 24 simulated
-hours at 30 Hz. The pinned route contains 2,080,794 world and 511,206 battle
-updates across 18,335 encounters. It completes 48 exact
+hours at 30 Hz. The pinned route contains 2,205,418 world and 386,582 battle
+updates across 13,887 encounters. It completes 48 exact
 encode/decode/re-encode boundaries and four atomic save/load boundaries, with
-all game invariants checked after every update. Its golden hash is `d7219e07`.
+all game invariants checked after every update. Its golden hash is `55022ab8`.
 
 The package contract fixes Linux x86-64, little-endian ELF64, the System V ABI,
 PIE, GNU_RELRO, a non-executable stack, the glibc x86-64 interpreter, no RPATH
@@ -1158,7 +1209,7 @@ serialized flag.
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
 bits, all 60 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `b630aad8`. The condition
+reinforced-battle round trip. Its golden hash is `0a88465e`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -1205,7 +1256,7 @@ The deterministic role replay checks all 12 techniques and effects, all four
 owners and families, five target modes, 36 exact/below-bound unlock samples,
 13 target samples, 38 controller operations, three invalidation cases, three
 Auto choices, and one exact transient-menu save normalization. Its checked
-coverage mask is `000003ff` and its hash is `3b921632`. The earlier mixed-party
+coverage mask is `000003ff` and its hash is `6dbb6c78`. The earlier mixed-party
 replay continues to lock the tier-one HP, rolling-recovery, Guard, Mood,
 Confused, scan, and immunity-report vectors and proves Auto cannot dismiss the
 tutorials.
@@ -1274,7 +1325,7 @@ The deterministic balance replay checks coverage mask `000003ff`, all 12 role
 bits, all three route bits, 34 identity samples, 10 resource samples, four
 goods, five rescue boundaries, five Mood samples, six condition interactions,
 12 role-boundary effects, 30 Bond samples, and three complete route samples.
-Its checked hash is `5582c5c3`. These rules derive from existing campaign
+Its checked hash is `0114fdcb`. These rules derive from existing campaign
 fields.
 
 The combat-formula replay fixes Bash miss/hit, both variance extremes, ordinary
@@ -1535,7 +1586,7 @@ state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
 regions through 168 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`abc2a567`.
+`931a65f5`.
 
 ## Optional arc and callback policy
 
@@ -1566,7 +1617,7 @@ The deterministic side-story replay completes all 20 arcs, covers region mask
 `00000fff` and callback mask `0000001f`, routes all five contexts through 100
 field-input repeat interactions, and performs one byte-exact v21
 save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
-is `8534e834`.
+is `d954328e`.
 
 ## Save policy
 
