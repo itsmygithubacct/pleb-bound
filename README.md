@@ -309,7 +309,7 @@ descriptions, status traits, cinematics, service counters, save summaries, and
 system tables use localization-aware wrapping. A release-blocking replay
 checks every catalog entry and renders all game modes, frontend states, and
 system overlays at three framebuffer sizes and all three UI scales: 171
-frames, 2,808 audited text draws, and zero canvas clips at hash `d7539f93`.
+frames, 2,808 audited text draws, and zero canvas clips at hash `2fe91312`.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -323,7 +323,7 @@ ambience plus distinct lighting, animated signs/glows, weather particles, and
 a slowly cropped packaged-backdrop layer. Reduced motion freezes every
 parallax and weather phase. A dedicated replay captures neighborhood,
 mercantile, civic, and uncanny frames, proves moving and frozen variants, and
-cross-checks all five ambience traces at hash `60391130`.
+cross-checks all five ambience traces at hash `574a7274`.
 
 A blocking 184-frame hot-render matrix covers the minimum, reference, and
 maximum terminal framebuffers; all three UI scales; all 39 authored areas; all
@@ -467,7 +467,7 @@ and a VM-triggered
 illustrated scene, controller prompts, the system menu, and the remapping grid,
 plus code-native fallback coverage, a 184-frame presentation-performance
 matrix over every battle visual and cinematic at golden hash `91de2a5d`, and a
-zero-allocation replay of the same hot frames, version-21 save storage,
+zero-allocation replay of the same hot frames, version-22 save storage,
 a dedicated 37-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
 ten-part status-information audit,
@@ -475,7 +475,7 @@ a dedicated object-role replay discovering all nine fixtures from compiled
 metadata, exercising two safe rejection paths, switch-to-condition flow,
 item retention policy, nonduplicating container rewards, a moved-object save
 round trip, a door landing, and a campaign-sequence launch at golden hash
-`58d0c18a`,
+`b0ae94da`,
 a dedicated input replay covering all 30 semantic actions on keyboard and
 controller, twelve frontend/gameplay/overlay contexts, delayed directional
 repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
@@ -497,7 +497,7 @@ all three persisted levels at golden hash `c89e5951`,
 a seeded field replay covering all seven
 actor modes, all three contact openings, bounded group joining, safe instant
 victory, all 24 stable actors, all 92 stage-selected pool slots, all 89 ordinary
-groups, eight interior set-piece battles, and exact in-battle v21 round trips
+groups, eight interior set-piece battles, and exact in-battle v22 round trips
 for all sixteen appended actor records, a 300-step follower stress route, 64 rapid follower transitions, and
 six environmental-hazard activations with protection/cure/soft-lock checks,
 all eight movement/travel acceptance cases, one whole-party destination
@@ -513,11 +513,11 @@ ordering, the four-role tutorial scenario, persistent-Auto policy and
 interruption; a dedicated progression replay covering 100 level samples,
 640 stat samples, 168 derived-resource/mechanic samples, 16 reward-policy
 boundaries, 880 level/bond ability-unlock checks, the Nerve critical formula,
-800 exhaustive Nerve lethal-survival samples, and an exact v21 round trip; a
+800 exhaustive Nerve lethal-survival samples, and an exact v22 round trip; a
 dedicated power replay covering all 32 records, eight categories, 28 families,
 four tier steps, 104 exact/below-bound unlock checks, 16 battle fixtures, 13
 field-use fixtures, seven recovery boundaries, 15 cost-policy boundaries, and
-an exact transient-menu v21 round trip; a dedicated condition replay covering
+an exact transient-menu v22 round trip; a dedicated condition replay covering
 all 11 stable records plus unconsciousness, 12 application paths, ten
 resistance/immunity paths, 13 tick paths, 12 UI boundaries, 12 exact save
 boundaries, 11 battle fixtures, three field fixtures, and ten cures; a
@@ -540,10 +540,10 @@ campaign replay covering every one of the 24 event opcodes, all eight
 milestones, base/marked/open world overlays, nine exact blocking-state save
 round trips, one separation/reunion, one normal-versus-skip equivalence,
 one resumable scripted battle, order-flexible prerequisites, all twelve
-regions, seven premature-gate rejections, 168 controller-driven traversal
+regions, seven premature-gate rejections, 177 controller-driven traversal
 steps, and a reloaded final save; a dedicated side-story replay covering all
 20 arcs, all 12 region bits, five callback contexts, 100 controller-driven
-repeat interactions, and an exact v21 round trip; a dedicated enemy-behavior
+repeat interactions, and an exact v22 round trip; a dedicated enemy-behavior
 replay covering all six profiles, five target policies, Strike/Mend/Rally, all
 60 enemy phase records, all four defeat effects, a one-time reinforcement, UI
 metadata, and an exact reinforced-battle save round trip; and a 315-operation
@@ -562,13 +562,13 @@ calls, six campaign-phase defeats, three service-state codec boundaries, and
 256 economy-friction cycles; a controller-only save-slot replay covering all
 three slots, create, continue, rename, delete confirmation and cancellation,
 corruption isolation, legacy import, six personal prompt entries, four later
-callbacks, and exact v21 round-trips across 540 inputs; runtime
+callbacks, and exact v22 round-trips across 540 inputs; runtime
 graphics and audio loading; a 36,000-update release-readiness replay covering
 private writable paths, bounded structured logging, an interrupted atomic
 write, orderly signal shutdown, mixed world/battle play, and exact
 memory/disk save round-trips; campaign/parity-schema tests,
 `kilix-content`, and shared-library linkage. `make release-gate` adds
-version-1 through version-20 migration fixtures,
+version-1 through version-21 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, a reproducible checked release archive, a read-only clean-install
 package check, and the fixed 2,592,000-update release soak. `make authoring-gate`
@@ -621,10 +621,10 @@ no RPATH or RUNPATH, and depend only on `libc.so.6`, `libm.so.6`, and
 `libz.so.1`.
 
 `make test-release-readiness` simulates exactly 24 hours at 30 updates per
-second. Its checked run covers 2,205,418 world updates, 386,582 battle updates,
-13,887 encounters, 48 canonical codec round-trips, and four durable
-save/reloads at golden hash `55022ab8`. The shorter blocking replay uses
-36,000 updates and hash `0f04588b`.
+second. Its checked run covers 2,212,150 world updates, 379,850 battle updates,
+13,650 encounters, 48 canonical codec round-trips, and four durable
+save/reloads at golden hash `4d13b16e`. The shorter blocking replay uses
+36,000 updates and hash `8b4bea67`.
 
 ## Save compatibility
 
@@ -656,7 +656,7 @@ opened; an invalid store is replaced with defaults. Every adjustment is
 written atomically, and changing access preferences never rewrites campaign
 progress.
 
-Campaign saves use a fixed 2048-byte version-21 payload. In addition to the
+Campaign saves use a fixed 2048-byte version-22 payload. In addition to the
 four-member Front/Back formation, persistent Auto state, battle-scoped shield,
 counter, and reflection charges, persistent role-practice progress, temporary
 guests, maps, scripts, inventory, equipment, PSI progression, bonds, grouped
@@ -672,11 +672,14 @@ the current destination selection. The loader stores canonical sorted
 per member. It packs the current inventory owner, recipient, and verb into one
 byte and records each member's head slot by stable head-kind ordinal. This
 sparse layout can grow the authored goods catalog without a dense
-catalog-sized payload.
+catalog-sized payload. The payload also stores the player's signed pixel
+offset from the current field-cell center and the signed displacement of an
+active walk, so a half-step or corner recovery reloads at the exact feet-box
+position.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
-at tier one. Persistent New/Practiced progress remains part of v21, and a
+at tier one. Persistent New/Practiced progress remains part of v22, and a
 decode/re-encode produces identical bytes.
 
 Version 16 appends four armed-modifier IDs, a rest counter, and 16 canonical
@@ -729,6 +732,13 @@ uses 1,713 bytes and requires the remaining 335 envelope bytes to be zero.
 Version 1 through version 20 initialize both answers to safe authored defaults;
 the frozen v20 fixture proves the prefix boundary.
 
+Version 22 preserves the complete 1,713-byte version-21 prefix and appends four
+signed 32-bit fields: the player's X/Y pixel offset from the current field-cell
+center and the X/Y displacement of an active walk. The canonical state uses
+1,729 bytes and requires the remaining 319 envelope bytes to be zero. Version
+1 through version 21 initialize the player at the cell center with no active
+displacement; the frozen v21 fixture proves the prefix boundary.
+
 Member growth curves, derived combat stats, reward percentages, and Nerve
 probabilities are immutable authored rules. Existing level, XP, bond,
 equipment, condition, HP, and PP fields reproduce them after load, so this
@@ -736,8 +746,9 @@ earlier progression milestone required no save-layout change.
 The curves preserve or raise every prior v17 HP/PP ceiling, and loading a
 prior level-20 surplus canonicalizes it to the documented `XP MAX` state.
 
-The loader explicitly migrates the exact 2048-byte version-20 named campaign
-state, version-19 campaign state, version-18 campaign state,
+The loader explicitly migrates the exact 2048-byte version-21 personal-answer
+state, version-20 named campaign state, version-19 campaign state,
+version-18 campaign state,
 version-17 service state,
 version-16 lifecycle state,
 1024-byte version-15 sparse-equipment state, version-14 bounded-inventory state,

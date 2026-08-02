@@ -1491,12 +1491,13 @@ static int fixture_test(const char *directory)
         "save-v5.hex", "save-v6.hex", "save-v7.hex", "save-v8.hex",
         "save-v9.hex", "save-v10.hex", "save-v11.hex", "save-v12.hex",
         "save-v13.hex", "save-v14.hex", "save-v15.hex", "save-v16.hex",
-        "save-v17.hex", "save-v18.hex", "save-v19.hex", "save-v20.hex"
+        "save-v17.hex", "save-v18.hex", "save-v19.hex", "save-v20.hex",
+        "save-v21.hex"
     };
     static const size_t sizes[] = {
         40u, 160u, 512u, 768u, 768u, 768u, 768u, 768u, 768u,
         1024u, 1024u, 1024u, 1024u, 1024u, 1024u, 2048u, 2048u,
-        2048u, 2048u, 2048u
+        2048u, 2048u, 2048u, 2048u
     };
     static const int v12_follower_x[PLEB_FOLLOWER_SLOTS] = {
         4, 4, 4, 4, 4
@@ -1607,6 +1608,10 @@ static int fixture_test(const char *directory)
             game.campaign_seen != UINT64_C(0) ||
             game.cinematic_flags != UINT32_C(0) ||
             game.campaign_program != -1 ||
+            game.player_offset_x != 0 ||
+            game.player_offset_y != 0 ||
+            game.walk_dx_pixels != 0 ||
+            game.walk_dy_pixels != 0 ||
             game.movement_mode !=
                 (index >= 12u ?
                  PLEB_MOVEMENT_PARCEL_SCOOTER :
@@ -1676,7 +1681,7 @@ static int fixture_test(const char *directory)
     }
     (void)printf(
         "PASS migration-fixtures "
-        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20 "
+        "versions=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21 "
         "target=%u\n",
                  (unsigned int)GAME_SAVE_VERSION);
     return EXIT_SUCCESS;

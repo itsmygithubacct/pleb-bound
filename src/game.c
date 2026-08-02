@@ -104,6 +104,10 @@
     (PLEB_PERSONAL_PROMPT_COUNT * PLEB_PERSONAL_VALUE_BYTES)
 #define GAME_V21_USED_BYTES \
     (GAME_V20_USED_BYTES + GAME_V21_PERSONAL_BYTES)
+#define GAME_V22_VERSION UINT32_C(22)
+#define GAME_V22_BOUNDARY_BYTES (4u * 4u)
+#define GAME_V22_USED_BYTES \
+    (GAME_V21_USED_BYTES + GAME_V22_BOUNDARY_BYTES)
 #define GAME_MODERN_PARTY_OFFSET 192u
 #define GAME_MODERN_MEMBER_BYTES 52u
 #define GAME_MODERN_MEMBER_XP_OFFSET 16u
@@ -270,8 +274,8 @@
 #define PLEB_PARTY_MASK ((UINT32_C(1) << PLEB_PARTY_COUNT) - UINT32_C(1))
 
 _Static_assert(
-    (uint32_t)GAME_SAVE_VERSION == GAME_V21_VERSION,
-    "current save version must match the v21 codec");
+    (uint32_t)GAME_SAVE_VERSION == GAME_V22_VERSION,
+    "current save version must match the v22 codec");
 _Static_assert(
     GAME_V17_USED_BYTES <= GAME_SAVE_BYTES,
     "v17 save metadata must fit the fixed save payload");
@@ -287,6 +291,9 @@ _Static_assert(
 _Static_assert(
     GAME_V21_USED_BYTES <= GAME_SAVE_BYTES,
     "v21 save metadata must fit the fixed save payload");
+_Static_assert(
+    GAME_V22_USED_BYTES <= GAME_SAVE_BYTES,
+    "v22 save metadata must fit the fixed save payload");
 _Static_assert(
     PLEB_ROLLING_HP_TICKS_PER_POINT > UINT32_C(0),
     "rolling HP cadence must be positive");
@@ -1866,22 +1873,6 @@ const char *game_selected_psi_name(const game_state *game)
     return power ? power->name : "NO PSI";
 }
 
-static bool area_cell_walkable(void *context, kilix_world_cell cell)
-{
-    const pleb_area_def *area = context;
-    char tile = area->tiles[cell.y][cell.x];
-    return tile != '#' && tile != '~';
-}
-
-static bool area_world_grid_init(int area_index, kilix_world_grid *grid)
-{
-    const pleb_area_def *area = pleb_area(area_index);
-    return area && grid &&
-           kilix_world_grid_init(
-               grid, area->width, area->height, (void *)area,
-               area_cell_walkable, NULL, NULL) == KILIX_WORLD_OK;
-}
-
 char game_world_tile(const game_state *game, int area_index, int x, int y)
 {
     const pleb_area_def *area = pleb_area(area_index);
@@ -2045,6 +2036,8 @@ static void rejoin_followers(game_state *game)
         game->followers[slot] = leader;
 }
 
+static void field_reset_player_subcell(game_state *game);
+
 static bool relocate_party(game_state *game, int area_index, int x, int y)
 {
     if (!game || !pleb_area(area_index) ||
@@ -2053,6 +2046,7 @@ static bool relocate_party(game_state *game, int area_index, int x, int y)
     game->area = area_index;
     game->player_x = x;
     game->player_y = y;
+    field_reset_player_subcell(game);
     dismount_party(game);
     rejoin_followers(game);
     discover_current_destination(game);
@@ -2146,11 +2140,33 @@ static bool follower_at(const game_state *game, int area_index, int x, int y)
 {
     int slot;
     if (!game || game->area != area_index) return false;
-    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot)
-        if (follower_slot_active(game, slot) &&
-            game->followers[slot].x == x &&
-            game->followers[slot].y == y)
+    for (slot = 0; slot < PLEB_FOLLOWER_SLOTS; ++slot) {
+        if (!follower_slot_active(game, slot)) continue;
+        if (slot == PLEB_ROLE_KID) {
+            int player_anchor_x =
+                game->player_x * GAME_FIELD_TILE_PIXELS +
+                GAME_FIELD_FOOT_ANCHOR_X + game->player_offset_x;
+            int player_anchor_y =
+                game->player_y * GAME_FIELD_TILE_PIXELS +
+                GAME_FIELD_FOOT_ANCHOR_Y + game->player_offset_y;
+            int cell_anchor_x =
+                x * GAME_FIELD_TILE_PIXELS +
+                GAME_FIELD_FOOT_ANCHOR_X;
+            int cell_anchor_y =
+                y * GAME_FIELD_TILE_PIXELS +
+                GAME_FIELD_FOOT_ANCHOR_Y;
+            int distance_x = player_anchor_x - cell_anchor_x;
+            int distance_y = player_anchor_y - cell_anchor_y;
+            if (distance_x < 0) distance_x = -distance_x;
+            if (distance_y < 0) distance_y = -distance_y;
+            if (distance_x < GAME_FIELD_FEET_HALF_WIDTH * 2 &&
+                distance_y < GAME_FIELD_FEET_HEIGHT)
+                return true;
+        } else if (game->followers[slot].x == x &&
+                   game->followers[slot].y == y) {
             return true;
+        }
+    }
     return false;
 }
 
@@ -2235,6 +2251,209 @@ static bool field_cell_reserved(int area_index, int x, int y)
 static bool field_enemy_active(const pleb_field_enemy_state *field)
 {
     return field && field->mode != PLEB_FIELD_DESPAWN;
+}
+
+typedef struct field_collision_box {
+    int left;
+    int top;
+    int right;
+    int bottom;
+} field_collision_box;
+
+static field_collision_box field_feet_box(
+    int anchor_x, int anchor_y, int half_width, int height)
+{
+    field_collision_box box;
+    box.left = anchor_x - half_width;
+    box.top = anchor_y - height;
+    box.right = anchor_x + half_width;
+    box.bottom = anchor_y;
+    return box;
+}
+
+static bool field_boxes_intersect(
+    field_collision_box left, field_collision_box right)
+{
+    return left.left < right.right && left.right > right.left &&
+           left.top < right.bottom && left.bottom > right.top;
+}
+
+static int field_floor_tile(int pixels)
+{
+    if (pixels >= 0) return pixels / GAME_FIELD_TILE_PIXELS;
+    return -((-pixels + GAME_FIELD_TILE_PIXELS - 1) /
+             GAME_FIELD_TILE_PIXELS);
+}
+
+static void field_player_anchor(
+    const game_state *game, int *anchor_x, int *anchor_y)
+{
+    if (!game || !anchor_x || !anchor_y) return;
+    *anchor_x = game->player_x * GAME_FIELD_TILE_PIXELS +
+                GAME_FIELD_FOOT_ANCHOR_X + game->player_offset_x;
+    *anchor_y = game->player_y * GAME_FIELD_TILE_PIXELS +
+                GAME_FIELD_FOOT_ANCHOR_Y + game->player_offset_y;
+}
+
+static field_collision_box field_player_box_at(
+    int anchor_x, int anchor_y)
+{
+    return field_feet_box(
+        anchor_x, anchor_y, GAME_FIELD_FEET_HALF_WIDTH,
+        GAME_FIELD_FEET_HEIGHT);
+}
+
+static field_collision_box field_character_box_at_cell(int x, int y)
+{
+    return field_player_box_at(
+        x * GAME_FIELD_TILE_PIXELS + GAME_FIELD_FOOT_ANCHOR_X,
+        y * GAME_FIELD_TILE_PIXELS + GAME_FIELD_FOOT_ANCHOR_Y);
+}
+
+static bool field_object_is_solid(const pleb_object_def *object)
+{
+    return object && object->kind != PLEB_OBJECT_DOOR;
+}
+
+static field_collision_box field_object_box(
+    const pleb_object_def *object, int x, int y)
+{
+    int half_width = GAME_FIELD_FEET_HALF_WIDTH;
+    int height = GAME_FIELD_FEET_HEIGHT;
+    int anchor_x = x * GAME_FIELD_TILE_PIXELS +
+                   GAME_FIELD_FOOT_ANCHOR_X;
+    int anchor_y = y * GAME_FIELD_TILE_PIXELS +
+                   GAME_FIELD_FOOT_ANCHOR_Y;
+    if (object) {
+        if (object->kind == PLEB_OBJECT_SHOP ||
+            object->kind == PLEB_OBJECT_SERVICE) {
+            half_width = 28;
+            height = 16;
+        } else if (object->kind == PLEB_OBJECT_PHONE) {
+            half_width = 12;
+            height = 16;
+        } else if (object->kind == PLEB_OBJECT_PROP ||
+                   object->kind == PLEB_OBJECT_ENDING) {
+            half_width = 20;
+            height = 16;
+        }
+    }
+    return field_feet_box(anchor_x, anchor_y, half_width, height);
+}
+
+static bool field_box_tiles_clear(
+    const game_state *game, int area_index, field_collision_box box)
+{
+    int first_x = field_floor_tile(box.left);
+    int last_x = field_floor_tile(box.right - 1);
+    int first_y = field_floor_tile(box.top);
+    int last_y = field_floor_tile(box.bottom - 1);
+    int x;
+    int y;
+    for (y = first_y; y <= last_y; ++y)
+        for (x = first_x; x <= last_x; ++x)
+            if (!tile_walkable_for_game(game, area_index, x, y))
+                return false;
+    return true;
+}
+
+static bool field_box_objects_clear(
+    const game_state *game, int area_index, field_collision_box box)
+{
+    size_t index;
+    if (!game) return false;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        int object_x;
+        int object_y;
+        if (object->area != area_index || !field_object_is_solid(object) ||
+            !pleb_object_position(
+                object, game->object_flags, &object_x, &object_y))
+            continue;
+        if (field_boxes_intersect(
+                box, field_object_box(object, object_x, object_y)))
+            return false;
+    }
+    return true;
+}
+
+static bool field_box_static_clear(
+    const game_state *game, int area_index, field_collision_box box)
+{
+    return field_box_tiles_clear(game, area_index, box) &&
+           field_box_objects_clear(game, area_index, box);
+}
+
+static int field_box_enemy_at(
+    const game_state *game, int area_index, field_collision_box box,
+    int except)
+{
+    size_t index;
+    if (!game) return -1;
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        const pleb_field_enemy_state *field = &game->field_enemies[index];
+        if ((int)index == except || definition->area != area_index ||
+            !field_enemy_active(field))
+            continue;
+        if (field_boxes_intersect(
+                box, field_character_box_at_cell(field->x, field->y)))
+            return (int)index;
+    }
+    return -1;
+}
+
+static void field_set_player_anchor(
+    game_state *game, int anchor_x, int anchor_y)
+{
+    int center_x;
+    int center_y;
+    if (!game) return;
+    center_x = game->player_x * GAME_FIELD_TILE_PIXELS +
+               GAME_FIELD_FOOT_ANCHOR_X;
+    center_y = game->player_y * GAME_FIELD_TILE_PIXELS +
+               GAME_FIELD_FOOT_ANCHOR_Y;
+    game->player_offset_x = anchor_x - center_x;
+    game->player_offset_y = anchor_y - center_y;
+    /* A feet box can legally stop just short of the next tile. Keep the
+     * logical cell at the last reached center until the anchor reaches the
+     * following center; otherwise the cell can name the wall being hugged. */
+    while (game->player_offset_x > GAME_FIELD_SUBCELL_LIMIT) {
+        game->player_x++;
+        game->player_offset_x -= GAME_FIELD_TILE_PIXELS;
+    }
+    while (game->player_offset_x < -GAME_FIELD_SUBCELL_LIMIT) {
+        game->player_x--;
+        game->player_offset_x += GAME_FIELD_TILE_PIXELS;
+    }
+    while (game->player_offset_y > GAME_FIELD_SUBCELL_LIMIT) {
+        game->player_y++;
+        game->player_offset_y -= GAME_FIELD_TILE_PIXELS;
+    }
+    while (game->player_offset_y < -GAME_FIELD_SUBCELL_LIMIT) {
+        game->player_y--;
+        game->player_offset_y += GAME_FIELD_TILE_PIXELS;
+    }
+}
+
+static void field_reset_player_subcell(game_state *game)
+{
+    if (!game) return;
+    game->player_offset_x = 0;
+    game->player_offset_y = 0;
+    game->walk_dx_pixels = 0;
+    game->walk_dy_pixels = 0;
+    game->walk_ticks = 0u;
+    game->walk_phase = 0u;
+}
+
+static int field_step_to_next_center(int offset, int direction)
+{
+    if (direction > 0)
+        return offset < 0 ? -offset : GAME_FIELD_TILE_PIXELS - offset;
+    if (direction < 0)
+        return offset > 0 ? -offset : -GAME_FIELD_TILE_PIXELS - offset;
+    return 0;
 }
 
 static bool field_cells_visible(
@@ -2333,6 +2552,47 @@ static int field_enemy_at(const game_state *game, int area_index, int x, int y,
     return -1;
 }
 
+static void keep_followers_clear_of_field_enemies(game_state *game)
+{
+    static const int offsets[5][2] = {
+        {0, 0}, {1, 0}, {0, 1}, {-1, 0}, {0, -1}
+    };
+    pleb_follower_state predecessor;
+    int slot;
+    if (!game) return;
+    predecessor = follower_leader_state(game);
+    for (slot = 1; slot < PLEB_FOLLOWER_SLOTS; ++slot) {
+        pleb_follower_state *follower = &game->followers[slot];
+        int candidate;
+        if (!follower_slot_active(game, slot)) {
+            *follower = follower_leader_state(game);
+            continue;
+        }
+        if (field_enemy_at(
+                game, game->area, follower->x, follower->y, -1) < 0 &&
+            tile_walkable_for_game(
+                game, game->area, follower->x, follower->y) &&
+            field_distance(
+                predecessor.x, predecessor.y,
+                follower->x, follower->y) <= 1) {
+            predecessor = *follower;
+            continue;
+        }
+        for (candidate = 0; candidate < 5; ++candidate) {
+            int x = predecessor.x + offsets[candidate][0];
+            int y = predecessor.y + offsets[candidate][1];
+            if (!tile_walkable_for_game(game, game->area, x, y) ||
+                field_enemy_at(game, game->area, x, y, -1) >= 0)
+                continue;
+            follower->x = x;
+            follower->y = y;
+            follower->facing = predecessor.facing;
+            break;
+        }
+        predecessor = *follower;
+    }
+}
+
 static bool field_navigation_walkable(void *context, kilix_world_cell cell)
 {
     const field_navigation_context *navigation = context;
@@ -2354,14 +2614,14 @@ static bool field_navigation_walkable(void *context, kilix_world_cell cell)
         return false;
     if (field_cell_reserved(definition->area, (int)cell.x, (int)cell.y))
         return false;
-    if (navigation->allow_goal &&
-        (int)cell.x == navigation->goal_x &&
-        (int)cell.y == navigation->goal_y)
-        return true;
     if (field_enemy_at(navigation->game, definition->area,
                        (int)cell.x, (int)cell.y,
                        navigation->field_index) >= 0)
         return false;
+    if (navigation->allow_goal &&
+        (int)cell.x == navigation->goal_x &&
+        (int)cell.y == navigation->goal_y)
+        return true;
     return !follower_at(
         navigation->game, definition->area, (int)cell.x, (int)cell.y);
 }
@@ -2719,6 +2979,7 @@ static void migrate_maple_collision_revision(game_state *game)
             &migrated_x, &migrated_y)) {
         game->player_x = migrated_x;
         game->player_y = migrated_y;
+        field_reset_player_subcell(game);
         regroup = true;
     }
     if (game->area == 0)
@@ -2885,14 +3146,22 @@ static game_event move_field_enemy(game_state *game, int field_index,
                                    int next_x, int next_y)
 {
     pleb_field_enemy_state *field = &game->field_enemies[field_index];
+    field_collision_box player_box;
+    field_collision_box next_box;
+    int player_anchor_x;
+    int player_anchor_y;
     int dx = next_x - field->x;
     int dy = next_y - field->y;
     field->facing = field_facing_from_step(field->facing, dx, dy);
-    if (game->area == PLEB_FIELD_ENEMIES[field_index].area &&
-        next_x == game->player_x && next_y == game->player_y)
-        return begin_field_encounter(
-            game, field_index,
-            field_enemy_contact_advantage(game, dx, dy));
+    if (game->area == PLEB_FIELD_ENEMIES[field_index].area) {
+        field_player_anchor(game, &player_anchor_x, &player_anchor_y);
+        player_box = field_player_box_at(player_anchor_x, player_anchor_y);
+        next_box = field_character_box_at_cell(next_x, next_y);
+        if (field_boxes_intersect(player_box, next_box))
+            return begin_field_encounter(
+                game, field_index,
+                field_enemy_contact_advantage(game, dx, dy));
+    }
     field->x = next_x;
     field->y = next_y;
     return GAME_EVENT_NONE;
@@ -3001,6 +3270,7 @@ static game_event advance_field_enemies(game_state *game)
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
     ensure_follower_leader_synced(game);
     respawn_field_enemies(game);
+    keep_followers_clear_of_field_enemies(game);
     for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
         const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
         pleb_field_enemy_state *field = &game->field_enemies[index];
@@ -3068,7 +3338,10 @@ static game_event advance_field_enemies(game_state *game)
                     true, &next_x, &next_y)) {
                 event = move_field_enemy(
                     game, (int)index, next_x, next_y);
-                if (event != GAME_EVENT_NONE) return event;
+                if (event != GAME_EVENT_NONE) {
+                    keep_followers_clear_of_field_enemies(game);
+                    return event;
+                }
             }
             if (game->mode == GAME_MODE_WORLD &&
                 field_distance(field->x, field->y,
@@ -3079,7 +3352,10 @@ static game_event advance_field_enemies(game_state *game)
                     true, &next_x, &next_y)) {
                 event = move_field_enemy(
                     game, (int)index, next_x, next_y);
-                if (event != GAME_EVENT_NONE) return event;
+                if (event != GAME_EVENT_NONE) {
+                    keep_followers_clear_of_field_enemies(game);
+                    return event;
+                }
             }
         } else if (field->mode == PLEB_FIELD_FLEE) {
             if (distance > definition->notice_radius + 1 ||
@@ -3110,6 +3386,7 @@ static game_event advance_field_enemies(game_state *game)
             }
         }
     }
+    keep_followers_clear_of_field_enemies(game);
     return notice_event;
 }
 
@@ -4000,6 +4277,7 @@ static bool apply_campaign_mutation(
             return false;
         game->player_x = instruction->a;
         game->player_y = instruction->b;
+        field_reset_player_subcell(game);
         rejoin_followers(game);
         return true;
     case PLEB_CAMPAIGN_TRANSITION:
@@ -5436,18 +5714,31 @@ static void update_field_camera(game_state *game)
         (float)(area->height * GAME_FIELD_TILE_PIXELS -
                 GAME_LOGICAL_HEIGHT);
     step = game->reduced_motion ? 10000.0f : 6.0f;
-    player_x = (float)game->player_x;
-    player_y = (float)game->player_y;
+    player_x = (float)game->player_x +
+               (float)game->player_offset_x /
+                   (float)GAME_FIELD_TILE_PIXELS;
+    player_y = (float)game->player_y +
+               (float)game->player_offset_y /
+                   (float)GAME_FIELD_TILE_PIXELS;
     if (game->walk_ticks > 0u && game->walk_ticks <= UINT32_C(12)) {
         remaining = (float)game->walk_ticks / 12.0f;
-        if (game->player_facing == GAME_PLAYER_LEFT)
-            player_x += remaining;
-        else if (game->player_facing == GAME_PLAYER_RIGHT)
-            player_x -= remaining;
-        else if (game->player_facing == GAME_PLAYER_UP)
-            player_y += remaining;
-        else if (game->player_facing == GAME_PLAYER_DOWN)
-            player_y -= remaining;
+        if (game->walk_dx_pixels == 0 && game->walk_dy_pixels == 0) {
+            if (game->player_facing == GAME_PLAYER_LEFT)
+                player_x += remaining;
+            else if (game->player_facing == GAME_PLAYER_RIGHT)
+                player_x -= remaining;
+            else if (game->player_facing == GAME_PLAYER_UP)
+                player_y += remaining;
+            else
+                player_y -= remaining;
+        } else {
+            player_x -=
+                (float)game->walk_dx_pixels /
+                (float)GAME_FIELD_TILE_PIXELS * remaining;
+            player_y -=
+                (float)game->walk_dy_pixels /
+                (float)GAME_FIELD_TILE_PIXELS * remaining;
+        }
     }
     focus_x = (player_x + 0.5f) * (float)GAME_FIELD_TILE_PIXELS;
     focus_y = (player_y + 0.78f) * (float)GAME_FIELD_TILE_PIXELS;
@@ -5559,6 +5850,10 @@ void game_update(game_state *game)
     if (game->walk_ticks > 0u) {
         game->walk_ticks--;
         game->walk_phase++;
+        if (game->walk_ticks == 0u) {
+            game->walk_dx_pixels = 0;
+            game->walk_dy_pixels = 0;
+        }
     }
     update_field_camera(game);
     advance_rolling_hp(game, rolling_phase);
@@ -5718,6 +6013,8 @@ static void face_movement(game_state *game, int dx, int dy)
         game->player_facing = facing;
         game->walk_ticks = 0u;
         game->walk_phase = 0u;
+        game->walk_dx_pixels = 0;
+        game->walk_dy_pixels = 0;
     }
     game->followers[PLEB_ROLE_KID] = follower_leader_state(game);
     for (slot = 1; slot < PLEB_FOLLOWER_SLOTS; ++slot)
@@ -5923,14 +6220,135 @@ static game_event apply_field_condition_ticks(game_state *game)
     return GAME_EVENT_HIT;
 }
 
+typedef enum field_move_kind {
+    FIELD_MOVE_BLOCKED = 0,
+    FIELD_MOVE_FULL,
+    FIELD_MOVE_HALF,
+    FIELD_MOVE_CORNER_NUDGE
+} field_move_kind;
+
+typedef struct field_move_result {
+    int anchor_x;
+    int anchor_y;
+    int dx_pixels;
+    int dy_pixels;
+    int enemy_index;
+    field_move_kind kind;
+} field_move_result;
+
+static bool field_try_player_position(
+    const game_state *game, int anchor_x, int anchor_y,
+    field_move_result *result, field_move_kind kind,
+    int origin_x, int origin_y)
+{
+    field_collision_box box = field_player_box_at(anchor_x, anchor_y);
+    if (!game || !result ||
+        !field_box_static_clear(game, game->area, box))
+        return false;
+    result->anchor_x = anchor_x;
+    result->anchor_y = anchor_y;
+    result->dx_pixels = anchor_x - origin_x;
+    result->dy_pixels = anchor_y - origin_y;
+    result->enemy_index = field_box_enemy_at(
+        game, game->area, box, -1);
+    result->kind = kind;
+    return true;
+}
+
+static bool field_probe_clear(
+    const game_state *game, field_collision_box probe)
+{
+    return probe.right > probe.left && probe.bottom > probe.top &&
+           field_box_static_clear(game, game->area, probe);
+}
+
+static bool resolve_field_move(
+    const game_state *game, int dx, int dy, field_move_result *result)
+{
+    field_collision_box full_box;
+    field_collision_box first_probe;
+    field_collision_box second_probe;
+    int origin_x;
+    int origin_y;
+    int full_dx;
+    int full_dy;
+    int half_dx;
+    int half_dy;
+    int nudge_dx = 0;
+    int nudge_dy = 0;
+    int quarter;
+    bool first_blocked;
+    bool second_blocked;
+    if (!game || !result ||
+        !(((dx == -1 || dx == 1) && dy == 0) ||
+          ((dy == -1 || dy == 1) && dx == 0)))
+        return false;
+    field_player_anchor(game, &origin_x, &origin_y);
+    full_dx = field_step_to_next_center(game->player_offset_x, dx);
+    full_dy = field_step_to_next_center(game->player_offset_y, dy);
+    if (field_try_player_position(
+            game, origin_x + full_dx, origin_y + full_dy,
+            result, FIELD_MOVE_FULL, origin_x, origin_y))
+        return true;
+    half_dx = full_dx / 2;
+    half_dy = full_dy / 2;
+    if (full_dx != 0 && half_dx == 0) half_dx = full_dx < 0 ? -1 : 1;
+    if (full_dy != 0 && half_dy == 0) half_dy = full_dy < 0 ? -1 : 1;
+    if (field_try_player_position(
+            game, origin_x + half_dx, origin_y + half_dy,
+            result, FIELD_MOVE_HALF, origin_x, origin_y))
+        return true;
+
+    full_box = field_player_box_at(
+        origin_x + full_dx, origin_y + full_dy);
+    first_probe = full_box;
+    second_probe = full_box;
+    if (dx != 0) {
+        quarter = (full_box.bottom - full_box.top + 3) / 4;
+        if (dx > 0) {
+            first_probe.left = full_box.right - 1;
+            second_probe.left = full_box.right - 1;
+        } else {
+            first_probe.right = full_box.left + 1;
+            second_probe.right = full_box.left + 1;
+        }
+        first_probe.bottom = first_probe.top + quarter;
+        second_probe.top = second_probe.bottom - quarter;
+    } else {
+        quarter = (full_box.right - full_box.left + 3) / 4;
+        if (dy > 0) {
+            first_probe.top = full_box.bottom - 1;
+            second_probe.top = full_box.bottom - 1;
+        } else {
+            first_probe.bottom = full_box.top + 1;
+            second_probe.bottom = full_box.top + 1;
+        }
+        first_probe.right = first_probe.left + quarter;
+        second_probe.left = second_probe.right - quarter;
+    }
+    first_blocked = !field_probe_clear(game, first_probe);
+    second_blocked = !field_probe_clear(game, second_probe);
+    if (first_blocked == second_blocked) return false;
+    if (dx != 0)
+        nudge_dy = field_step_to_next_center(
+            game->player_offset_y, first_blocked ? 1 : -1);
+    else
+        nudge_dx = field_step_to_next_center(
+            game->player_offset_x, first_blocked ? 1 : -1);
+    return field_try_player_position(
+        game, origin_x + nudge_dx, origin_y + nudge_dy,
+        result, FIELD_MOVE_CORNER_NUDGE, origin_x, origin_y);
+}
+
 static game_event move_one_field_cell(game_state *game, int dx, int dy)
 {
     const pleb_area_def *area;
     const pleb_hazard_def *hazard;
+    field_move_result movement = {0};
     int previous_x;
     int previous_y;
-    int next_x;
-    int next_y;
+    int previous_offset_x;
+    int previous_offset_y;
     int field_index;
     char tile;
     game_event field_event;
@@ -5943,27 +6361,27 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     control_disrupted = adjust_field_movement(game, &dx, &dy);
     previous_x = game->player_x;
     previous_y = game->player_y;
+    previous_offset_x = game->player_offset_x;
+    previous_offset_y = game->player_offset_y;
     face_movement(game, dx, dy);
     area = pleb_area(game->area);
     if (!area) return GAME_EVENT_NONE;
-    next_x = game->player_x + dx;
-    next_y = game->player_y + dy;
-    if (!tile_walkable_for_game(game, game->area, next_x, next_y)) {
+    if (!resolve_field_move(game, dx, dy, &movement)) {
         set_message(
             game, control_disrupted ?
             "DIZZY turns that step into extremely normal architecture." :
             "That route is blocked by extremely normal architecture.");
         return GAME_EVENT_ERROR;
     }
-    game->player_x = next_x;
-    game->player_y = next_y;
+    field_set_player_anchor(game, movement.anchor_x, movement.anchor_y);
     game->steps++;
     /* Reduced motion halves the stride rather than removing it: zero ticks
      * turned every step into a whole-tile jump, which is a larger visual
      * displacement than the interpolation it was meant to spare. */
     game->walk_ticks = game->reduced_motion ? 6u : 12u;
-    field_index = field_enemy_at(
-        game, game->area, game->player_x, game->player_y, -1);
+    game->walk_dx_pixels = movement.dx_pixels;
+    game->walk_dy_pixels = movement.dy_pixels;
+    field_index = movement.enemy_index;
     if (field_index >= 0) {
         game_event encounter_event = begin_field_encounter(
             game, field_index,
@@ -5971,25 +6389,41 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
                 &game->field_enemies[field_index], dx, dy));
         if (game->mode != GAME_MODE_ENCOUNTER &&
             encounter_event != GAME_EVENT_INSTANT_VICTORY) {
-            game->player_x -= dx;
-            game->player_y -= dy;
+            game->player_x = previous_x;
+            game->player_y = previous_y;
+            game->player_offset_x = previous_offset_x;
+            game->player_offset_y = previous_offset_y;
             game->steps--;
             game->walk_ticks = 0u;
             game->walk_phase = 0u;
+            game->walk_dx_pixels = 0;
+            game->walk_dy_pixels = 0;
             game->followers[PLEB_ROLE_KID] =
                 follower_leader_state(game);
         } else {
-            advance_followers(game, previous_x, previous_y);
+            if (previous_x != game->player_x ||
+                previous_y != game->player_y)
+                advance_followers(game, previous_x, previous_y);
+            else
+                game->followers[PLEB_ROLE_KID] =
+                    follower_leader_state(game);
+            keep_followers_clear_of_field_enemies(game);
             (void)advance_item_transformations(game, false);
         }
         return encounter_event;
     }
-    advance_followers(game, previous_x, previous_y);
+    if (previous_x != game->player_x || previous_y != game->player_y)
+        advance_followers(game, previous_x, previous_y);
+    else
+        game->followers[PLEB_ROLE_KID] = follower_leader_state(game);
+    keep_followers_clear_of_field_enemies(game);
     transformed =
         advance_item_transformations(game, true) > 0;
     condition_event = apply_field_condition_ticks(game);
-    tile = game_world_tile(game, game->area, next_x, next_y);
-    hazard = field_hazard_at(game->area, next_x, next_y);
+    tile = game_world_tile(
+        game, game->area, game->player_x, game->player_y);
+    hazard = field_hazard_at(
+        game->area, game->player_x, game->player_y);
     hazard_event = apply_field_hazard(game, hazard);
     if (hazard_event == GAME_EVENT_NONE &&
         condition_event == GAME_EVENT_NONE) {
@@ -9179,6 +9613,8 @@ game_event game_toggle_movement_mode(game_state *game)
     game->movement_mode = PLEB_MOVEMENT_PARCEL_SCOOTER;
     game->walk_ticks = 0u;
     game->walk_phase = 0u;
+    game->walk_dx_pixels = 0;
+    game->walk_dy_pixels = 0;
     set_message(
         game,
         "Parcel Scooter mounted: each direction checks up to two cells.");
@@ -11345,7 +11781,20 @@ bool game_validate(const game_state *game, char *error, size_t error_size)
     if (!message &&
         (game->player_facing < GAME_PLAYER_DOWN ||
          game->player_facing > GAME_PLAYER_UP ||
-         game->walk_ticks > 12u))
+         game->player_offset_x < -GAME_FIELD_SUBCELL_LIMIT ||
+         game->player_offset_x > GAME_FIELD_SUBCELL_LIMIT ||
+         game->player_offset_y < -GAME_FIELD_SUBCELL_LIMIT ||
+         game->player_offset_y > GAME_FIELD_SUBCELL_LIMIT ||
+         game->walk_ticks > 12u ||
+         game->walk_dx_pixels < -GAME_FIELD_TILE_PIXELS ||
+         game->walk_dx_pixels > GAME_FIELD_TILE_PIXELS ||
+         game->walk_dy_pixels < -GAME_FIELD_TILE_PIXELS ||
+         game->walk_dy_pixels > GAME_FIELD_TILE_PIXELS ||
+         (game->walk_dx_pixels != 0 &&
+          game->walk_dy_pixels != 0) ||
+         (game->walk_ticks == 0u &&
+          (game->walk_dx_pixels != 0 ||
+           game->walk_dy_pixels != 0))))
         message = "player movement presentation is invalid";
     if (!message && (game->cinematic_index < -1 ||
                      game->cinematic_index >= GAME_CINEMATIC_COUNT))
@@ -11901,7 +12350,11 @@ size_t game_save_encode(const game_state *game,
                 payload, &offset,
                 (uint8_t)(unsigned char)
                     game->personal_values[owner][index]);
-    return offset == GAME_V21_USED_BYTES ? GAME_SAVE_BYTES : 0u;
+    write_int(payload, &offset, game->player_offset_x);
+    write_int(payload, &offset, game->player_offset_y);
+    write_int(payload, &offset, game->walk_dx_pixels);
+    write_int(payload, &offset, game->walk_dy_pixels);
+    return offset == GAME_V22_USED_BYTES ? GAME_SAVE_BYTES : 0u;
 }
 
 static void apply_v4_migration_defaults(game_state *restored)
@@ -12075,7 +12528,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     restored.checkpoint_x = restored.player_x;
     restored.checkpoint_y = restored.player_y;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-1 save migrated into campaign version 21.");
+    set_message(&restored, "Version-1 save migrated into campaign version 22.");
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -12176,7 +12629,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     if (!migrate_legacy_inventory(&restored, legacy_inventory))
         return false;
     defer_legacy_field_spawn_conflicts(&restored);
-    set_message(&restored, "Version-2 party save migrated to campaign version 21.");
+    set_message(&restored, "Version-2 party save migrated to campaign version 22.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         push_battle_log(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
@@ -12371,6 +12824,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         expected_version >= GAME_V20_VERSION;
     bool has_personal_prompt_metadata =
         expected_version >= GAME_V21_VERSION;
+    bool has_boundary_metadata =
+        expected_version >= GAME_V22_VERSION;
     if (!game || !payload ||
         payload_size != expected_size ||
         get_u32(payload) != GAME_SAVE_MAGIC ||
@@ -12972,6 +13427,20 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
                 return false;
         }
     }
+    if (has_boundary_metadata &&
+        (!read_int(
+             payload, payload_size, &offset,
+             &restored.player_offset_x) ||
+         !read_int(
+             payload, payload_size, &offset,
+             &restored.player_offset_y) ||
+         !read_int(
+             payload, payload_size, &offset,
+             &restored.walk_dx_pixels) ||
+         !read_int(
+             payload, payload_size, &offset,
+             &restored.walk_dy_pixels)))
+        return false;
     restored.quit = false;
     if (has_field_metadata &&
         expected_version <= GAME_V20_VERSION)
@@ -12995,7 +13464,9 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             field->respawn_steps = 1;
         }
     }
-    if (offset != (has_personal_prompt_metadata ?
+    if (offset != (has_boundary_metadata ?
+                       GAME_V22_USED_BYTES :
+                   has_personal_prompt_metadata ?
                        GAME_V21_USED_BYTES :
                    has_name_metadata ?
                        GAME_V20_USED_BYTES :
@@ -13092,6 +13563,8 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
             "Service desk restored with no transaction repeated.");
     } else {
         set_message(&restored,
+                    has_boundary_metadata ?
+                    "Campaign version 22 restored with exact field boundaries." :
                     has_personal_prompt_metadata ?
                     "Campaign version 21 restored with personal callbacks." :
                     has_name_metadata ?
@@ -13294,6 +13767,15 @@ static bool decode_v21(game_state *game, const uint8_t *payload,
                          true, true, true, true);
 }
 
+static bool decode_v22(game_state *game, const uint8_t *payload,
+                       size_t payload_size)
+{
+    return decode_modern(game, payload, payload_size,
+                         GAME_V22_VERSION, GAME_SAVE_BYTES,
+                         true, true, true, true, true, true, true,
+                         true, true, true, true);
+}
+
 typedef struct save_decode_context {
     game_state *game;
     const uint8_t *payload;
@@ -13453,6 +13935,13 @@ static bool migrate_v21(kilixstate_reader *reader, void *context)
         decode_v21(decode->game, decode->payload, decode->payload_size));
 }
 
+static bool migrate_v22(kilixstate_reader *reader, void *context)
+{
+    save_decode_context *decode = context;
+    return finish_migration(reader,
+        decode_v22(decode->game, decode->payload, decode->payload_size));
+}
+
 bool game_save_decode(game_state *game, const uint8_t *payload,
                       size_t payload_size)
 {
@@ -13477,7 +13966,8 @@ bool game_save_decode(game_state *game, const uint8_t *payload,
         {GAME_V18_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v18},
         {GAME_V19_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v19},
         {GAME_V20_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v20},
-        {GAME_V21_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v21}
+        {GAME_V21_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v21},
+        {GAME_V22_VERSION, GAME_SAVE_BYTES - 4u, false, migrate_v22}
     };
     save_decode_context context = {game, payload, payload_size};
     kilixstate_codec_result result;
@@ -13640,8 +14130,9 @@ static bool walk_to_cell_for_test(
             if (next_x < 0 || next_x >= area->width ||
                 next_y < 0 || next_y >= area->height ||
                 parent[next_y][next_x] != -2 ||
-                !tile_walkable_for_game(
-                    game, game->area, next_x, next_y))
+                !field_box_static_clear(
+                    game, game->area,
+                    field_character_box_at_cell(next_x, next_y)))
                 continue;
             parent[next_y][next_x] = direction;
             queue_x[tail] = next_x;
@@ -13683,15 +14174,32 @@ static bool walk_to_cell_for_test(
 static bool walk_and_interact_for_test(
     game_state *game, const char *id, int *steps)
 {
+    static const int dx[5] = {0, 1, 0, -1, 0};
+    static const int dy[5] = {0, 0, 1, 0, -1};
     int object_index = pleb_object_index(id);
     const pleb_object_def *object = pleb_object(object_index);
-    if (!game || !object || game->area != object->area ||
-        !walk_to_cell_for_test(game, object->x, object->y, steps) ||
-        game_action(game) == GAME_EVENT_ERROR)
-        return false;
-    finish_dialogue(game);
-    return game->campaign_program < 0 ||
-           settle_campaign_event_for_test(game, true);
+    int direction;
+    if (!game || !object || game->area != object->area) return false;
+    for (direction = field_object_is_solid(object) ? 1 : 0;
+         direction < 5; ++direction) {
+        game_state trial = *game;
+        int trial_steps = steps ? *steps : 0;
+        int x = object->x + dx[direction];
+        int y = object->y + dy[direction];
+        if (pleb_object_near_state(
+                object->area, x, y, game->object_flags) != object_index ||
+            !walk_to_cell_for_test(&trial, x, y, &trial_steps) ||
+            game_action(&trial) == GAME_EVENT_ERROR)
+            continue;
+        finish_dialogue(&trial);
+        if (trial.campaign_program >= 0 &&
+            !settle_campaign_event_for_test(&trial, true))
+            continue;
+        *game = trial;
+        if (steps) *steps = trial_steps;
+        return true;
+    }
+    return false;
 }
 
 static bool audit_premature_campaign_gates(
@@ -14453,10 +14961,20 @@ static bool field_simulation_fuzz(
     return true;
 }
 
+static bool field_navigation_player_walkable(
+    void *context, kilix_world_cell cell)
+{
+    const game_state *game = context;
+    return game && field_box_static_clear(
+        game, game->area,
+        field_character_box_at_cell((int)cell.x, (int)cell.y));
+}
+
 static bool follower_replay_walk_to(
     game_state *game, int target_x, int target_y,
     pleb_field_replay_report *report, char *error, size_t error_size)
 {
+    const pleb_area_def *area;
     kilix_world_grid grid;
     kilix_world_search search;
     uint32_t heap[GAME_FIELD_CELL_COUNT];
@@ -14467,8 +14985,11 @@ static bool follower_replay_walk_to(
     kilix_world_cell path[GAME_FIELD_CELL_COUNT];
     size_t path_count = 0u;
     size_t step;
-    if (!game || !report ||
-        !area_world_grid_init(game->area, &grid) ||
+    if (!game || !report || !(area = pleb_area(game->area)) ||
+        kilix_world_grid_init(
+            &grid, area->width, area->height, game,
+            field_navigation_player_walkable, NULL, NULL) !=
+            KILIX_WORLD_OK ||
         kilix_world_search_bind(
             &search, heap, positions, distance, previous, closed,
             GAME_FIELD_CELL_COUNT) != KILIX_WORLD_OK ||
@@ -14944,19 +15465,33 @@ static bool field_movement_replay_test(
             plate_collision_cases[collision_index].player_y;
         const int dx = plate_collision_cases[collision_index].dx;
         const int dy = plate_collision_cases[collision_index].dy;
+        game_event movement = GAME_EVENT_NONE;
+        int attempt;
         game_init(&game);
         isolate_field_enemy(&game, -1);
         game.player_x = player_x;
         game.player_y = player_y;
         rejoin_followers(&game);
         old_steps = game.steps;
+        for (attempt = 0; attempt < 3; ++attempt) {
+            int anchor_x;
+            int anchor_y;
+            movement = game_move(&game, dx, dy);
+            field_player_anchor(&game, &anchor_x, &anchor_y);
+            if (!field_box_static_clear(
+                    &game, game.area,
+                    field_player_box_at(anchor_x, anchor_y)))
+                break;
+            if (movement == GAME_EVENT_ERROR) break;
+        }
         if (game_world_tile(
                 &game, 0, player_x + dx, player_y + dy) !=
                 plate_collision_cases[collision_index].blocked_tile ||
-            game_move(&game, dx, dy) != GAME_EVENT_ERROR ||
+            movement != GAME_EVENT_ERROR ||
             game.player_x != player_x ||
             game.player_y != player_y ||
-            game.steps != old_steps ||
+            game.steps < old_steps ||
+            game.steps > old_steps + UINT32_C(1) ||
             !follower_train_valid(&game))
             return fail_test(
                 error, error_size,
@@ -26317,6 +26852,8 @@ static bool campaign_semantic_outcome_matches(
         left->area != right->area ||
         left->player_x != right->player_x ||
         left->player_y != right->player_y ||
+        left->player_offset_x != right->player_offset_x ||
+        left->player_offset_y != right->player_offset_y ||
         left->cash != right->cash ||
         left->story_stage != right->story_stage ||
         left->story_flags != right->story_flags ||

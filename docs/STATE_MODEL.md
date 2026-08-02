@@ -40,12 +40,12 @@ Canceling either optional prompt retains its safe authored default.
 The deterministic slot replay drives 540 controller actions across all three
 slots. Its coverage mask `000007ff` checks two creations, two loads, five
 saves, one rename, two confirmed deletions, cancel paths, one corrupt store,
-cross-slot isolation, one legacy import, one exact v21 round trip, six
+cross-slot isolation, one legacy import, one exact v22 round trip, six
 personal-prompt entries, four later callback substitutions, and one injected
 active-store failure. A failed save-and-open request retains the playing
 screen and active slot, reports the write failure, and cannot expose a stale
 slot for loading. Shutdown treats only `GAME_EVENT_SAVE` as success. The
-replay's golden hash is `33bd9c56`.
+replay's golden hash is `ab693661`.
 
 ## Device-neutral input policy
 
@@ -292,9 +292,9 @@ parallax, weather, and lighting masks `0000000f`, a matching-audio mask
 `0000001f`; twelve
 motion frames must differ in normal mode and match exactly in reduced motion.
 Neighborhood, Mercantile, Civic, and Uncanny capture hashes are respectively
-`00189bba`, `1e6d41e7`, `eedc4ccf`, and `4a28822a`. The replay cross-checks
+`f940bf23`, `14db943e`, `748bc55b`, and `5699d703`. The replay cross-checks
 the five ambience traces against audio hash `c89e5951` and closes at
-`60391130`.
+`574a7274`.
 
 ## Rolling HP timing
 
@@ -382,7 +382,7 @@ all earlier condition ordinals and requires no save-version change.
 The deterministic condition replay covers all 11 catalog records plus
 unconsciousness: 12 application paths, ten resistance/immunity paths, 13 tick
 paths, 12 UI boundaries, 12 exact save/load boundaries, 11 battle fixtures,
-three field fixtures, and ten cures. Its golden hash is `90789e3d`.
+three field fixtures, and ten cures. Its golden hash is `3c0d4d00`.
 
 ## Follower train policy
 
@@ -509,6 +509,18 @@ resolution, collision, manual and automatic dismount, visit-only discovery,
 unknown-destination filtering, whole-party landing, setup and confirmation
 interruptions, exact menu/mount save-load, and corrupt movement metadata.
 
+Cardinal movement tests a symmetric 22-by-10 logical-pixel feet box at the
+proposed position. Solid tiles, authored object footprints, NPCs, and visible
+field enemies all use axis-aligned feet-level rectangles; sprite pixels never
+participate in collision. Resolution tries the complete distance to the next
+cell center, then half that distance, then a perpendicular corner nudge only
+when exactly one quarter of the proposed leading edge is obstructed. Every
+query precedes movement, so collision never depends on penetration correction.
+The player's logical cell remains the last center actually reached while a
+legal partial step hugs a wall. Version 22 stores the signed X/Y center offset
+and active-walk displacement; versions 1 through 21 migrate those fields to
+zero.
+
 ## Field encounter policy
 
 Field enemies are authored records with stable area, home cell, a pool of one
@@ -565,14 +577,14 @@ cycles every blocked actor home through repeated one-step spawn deferral, and
 requires eventual respawn after the obstruction clears.
 
 The same replay approaches each of the sixteen appended actors from a checked
-walkable cell, enters its selected group, and performs an exact in-battle v21
+walkable cell, enters its selected group, and performs an exact in-battle v22
 encode/decode/re-encode. It separately selects every one of the 92 pool slots,
 proves all 89 ordinary groups reachable, and resolves eight optional interior
 set-piece battles. Its regional actor mask is `00ffff00`; together with the
 original prefix, this proves runtime contact and persistence for all 24 stable
 actors. Return pathfinding is bounded by the same authored leash as chase and
 patrol movement, so routing around an obstacle cannot produce an invalid
-off-leash step. The complete field replay hash is `c315261a`.
+off-leash step. The complete field replay hash is `1ae1c6e4`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -582,7 +594,10 @@ transition. A total of 2,304 exact encode/decode/re-encode checks sample pending
 transitions and ordinary world simulation so a valid field state cannot acquire
 an overlap, stale encounter link, spawn loop, or partial landing across save.
 
-Contact uses the facing of the actor being approached. When the player enters
+Contact uses the facing of the actor being approached. The one-step `NOTICE`
+state draws a compact tag at that actor's projected screen position, clamped
+to the canvas; the ordinary persistent interaction prompt retains its existing
+HUD placement. When the player enters
 an actor's cell while moving in the same direction the actor faces, the player
 has approached from behind and receives a `PARTY OPENING`. Front or side player
 contact is `EVEN`. A code-native pointer over every packaged enemy sprite makes
@@ -685,7 +700,7 @@ thresholds plus the cap endpoint), all 80 member/level pairs, 640 stat values,
 168 derived-resource and mechanic samples, 16 reward-policy boundaries, 880
 level/Bond ability-unlock combinations, the Nerve critical formula, 800
 exhaustive Nerve lethal-survival samples, the displayed Nerve explanation, and
-a byte-identical v21 save round trip. Its golden hash is `08e0b22f`. Curves and
+a byte-identical v22 save round trip. Its golden hash is `dcc2235c`. Curves and
 policies are immutable content; the existing saved level, XP, Bond, equipment,
 condition, HP, and PP
 fields reproduce every derived value, so no save-layout change is required.
@@ -769,10 +784,10 @@ The deterministic object-role replay discovers fixtures by role bits rather
 than stable object names. It compiles and executes all nine roles, covers the
 missing-item and false-condition rejection paths, activates a switch before
 its dependent object, preserves an unconsumed key, checks a one-shot container,
-round-trips a moved object through v21, follows a door, and launches a campaign
+round-trips a moved object through v22, follows a door, and launches a campaign
 program. Fixture and behavior masks are both `000001ff`; it records nine
 fixtures, nine successful role interactions, two blocked interactions, one
-exact round trip, and golden hash `58d0c18a`.
+exact round trip, and golden hash `b0ae94da`.
 
 ## Ability catalog and field-use policy
 
@@ -817,11 +832,11 @@ closes the menu.
 The power menu is presentation state rather than a new save boundary. Encoding
 while it is open canonicalizes mode and return mode to world while preserving
 the selected stable ability and target/destination state; decoding and
-re-encoding produces the same v21 bytes.
+re-encoding produces the same v22 bytes.
 The deterministic power replay checks all 32 records, eight categories, 28
 families, four tier steps, 104 exact and immediately-below unlock boundaries,
 16 battle fixtures, 13 field fixtures, seven recovery boundaries, 15 PP-policy
-boundaries, and one exact v21 round trip. Its golden hash is `ab24ec2b`.
+boundaries, and one exact v22 round trip. Its golden hash is `a2c72d2e`.
 
 ## Battle sequence policy
 
@@ -1039,12 +1054,19 @@ rolling party-status cards. Enemy HP, Mood, formulas, order scores, escape
 percentages, target trajectories, and the causal log are restricted to the
 transient debug presentation.
 
+Field bodies share one stable ground-contact-Y queue across the player, party,
+guest, NPCs, field enemies, authored objects, and procedural structures. Exact
+ties resolve by explicit bias, kind, and stable key. Contact shadows render in
+a prepass; tall painted-plate tiles and object fronts are recomposited from the
+existing plate art at their authored baselines, so a character can pass behind
+an awning, stair, bush, or fixture without a second asset pipeline.
+
 The render suite captures all 24 profiles in addition to every authored area,
 menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
 flash-off, symbol-cue encounter, the optional-personal-answer frontend, and
 paired default/debug field and battle views. Its 99-state suite hash is
-`a93e80a5`; the representative encounter frame hash is `e1e378b1`.
+`a3c12f44`; the representative encounter frame hash is `e1e378b1`.
 
 The debug presentation flag is transient input/runtime state and is never
 serialized into a campaign or settings store. Ordinary startup, `game_render`,
@@ -1084,7 +1106,7 @@ frontend states, and all three system overlays at 640 × 400, 960 × 540, and
 domain `0000001f`, format `0000007f`, glyph `00000007`, layout `0000001f`,
 screen `0007ffff`, scale `00000007`, and size `00000007`. All 171 frames and
 2,808 text draws must complete with zero canvas clips; the replay hash is
-`d7539f93`.
+`2fe91312`.
 
 ## Presentation performance policy
 
@@ -1157,13 +1179,13 @@ strict-Clang, and sanitizer test run. It checks the `0700`/`0600` modes,
 structured-log grammar and bound, canonical loading in the presence of an
 incomplete atomic-write temporary, a delivered SIGTERM followed by an exact
 durable save, mixed world/battle coverage, and four codec round-trips. Its
-golden hash is `0f04588b`.
+golden hash is `8b4bea67`.
 
 The full release soak performs exactly 2,592,000 fixed updates: 24 simulated
-hours at 30 Hz. The pinned route contains 2,205,418 world and 386,582 battle
-updates across 13,887 encounters. It completes 48 exact
+hours at 30 Hz. The pinned route contains 2,212,150 world and 379,850 battle
+updates across 13,650 encounters. It completes 48 exact
 encode/decode/re-encode boundaries and four atomic save/load boundaries, with
-all game invariants checked after every update. Its golden hash is `55022ab8`.
+all game invariants checked after every update. Its golden hash is `4d13b16e`.
 
 The package contract fixes Linux x86-64, little-endian ELF64, the System V ABI,
 PIE, GNU_RELRO, a non-executable stack, the glibc x86-64 interpreter, no RPATH
@@ -1209,7 +1231,7 @@ serialized flag.
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat
 bits, all 60 enemy phase records, one reinforcement, UI names, and one exact
-reinforced-battle round trip. Its golden hash is `0a88465e`. The condition
+reinforced-battle round trip. Its golden hash is `99122ff1`. The condition
 replay separately executes every authored adverse application and resistance
 source.
 
@@ -1265,7 +1287,7 @@ The selected family tier is presentation state rather than persistent campaign
 state. Encoding while the role menu is open canonicalizes it to encounter mode
 with a world return, while preserving the current action token, targets,
 battle state, and persistent practice mask. Decoding initializes every family
-to tier one, and encoding the restored state reproduces the same v21 bytes.
+to tier one, and encoding the restored state reproduces the same v22 bytes.
 
 ## Cross-system balance and Bond policy
 
@@ -1424,7 +1446,7 @@ key, modifier, transforming, or gadget records. All four equipment kinds are
 represented, every sellable item is regionally stocked, and the 32-cell icon
 atlas is assigned by catalog index when an item omits an explicit icon. Stable
 item indices are append-only. Sparse one-byte save IDs admit the expanded
-catalog without changing the version-21 envelope, while the four-bit head
+catalog without changing the version-22 envelope, while the four-bit head
 ordinal is checked against the highest authored head record.
 
 The deterministic inventory replay performs 315 checked operations across 22
@@ -1440,7 +1462,7 @@ controller inputs cover successful Use, Give, Drop, Help, Equip, modifier
 arming and depletion, cancellation, a full recipient, and forbidden key
 dropping. Six compare fixtures cover all four equipment slots, member
 restrictions, immunity/Resistance effects, and full replacement rollback. Two
-byte-exact v21 round trips plus twelve codec samples check canonical sparse and
+byte-exact v22 round trips plus twelve codec samples check canonical sparse and
 lifecycle encoding and malformed-state rejection. The input replay separately
 executes the full sort/filter/share/equip workflow in 31 physical keyboard
 actions and 31 physical controller actions. The inventory replay hash is
@@ -1584,9 +1606,9 @@ nine byte-exact save/decode/re-encode checks, takes two prerequisite branches
 in non-default order, separates and rejoins Dot without changing personal
 state, compares one normal and skipped outcome, resumes one scripted battle,
 rejects all seven premature chapter-gated doors, traverses all twelve stable
-regions through 168 ordinary movement steps and authored interactions,
+regions through 177 ordinary movement steps and authored interactions,
 validates the finale gate, and reloads the concluded save. Its golden hash is
-`931a65f5`.
+`a30fdd4f`.
 
 ## Optional arc and callback policy
 
@@ -1615,13 +1637,13 @@ reward. Exactly one authored line is selected with this priority:
 
 The deterministic side-story replay completes all 20 arcs, covers region mask
 `00000fff` and callback mask `0000001f`, routes all five contexts through 100
-field-input repeat interactions, and performs one byte-exact v21
+field-input repeat interactions, and performs one byte-exact v22
 save/decode/re-encode check. Its coverage mask is `0000001f` and its golden hash
 is `d954328e`.
 
 ## Save policy
 
-Version 21 is a canonical 2048-byte little-endian payload. It stores the full
+Version 22 is a canonical 2048-byte little-endian payload. It stores the full
 four-member membership and Front/Back formation, rolling and target HP, PP,
 levels, XP, equipment, bonds, learned and selected abilities, temporary guest
 state, grouped encounter state, campaign flags, object flags, RNG, player
@@ -1640,7 +1662,10 @@ strength/lifetime, counter strength/charges, reflection charges, and the last
 terminal battle outcome. Four fixed party-name records preserve the
 player-selected names used by the selector, UI, and authored dialogue. Two
 matching personal-answer records preserve Comfort Dish and Lucky Sound for
-later optional callback substitution.
+later optional callback substitution. Four signed 32-bit boundary fields
+preserve the player's X/Y pixel offset from the current field-cell center and
+the X/Y displacement of an active walk, so a half-step or corner recovery
+reloads at the exact feet-box position.
 
 The version-15-compatible prefix reuses the former 32-byte group-goods region
 as 16 canonical sparse
@@ -1700,6 +1725,12 @@ extension makes the canonical version-21 state use 1,713 bytes and requires
 its final 335 bytes to be zero. V1 through v20 initialize Comfort Dish to
 `Potatoes` and Lucky Sound to `Rain`.
 
+Version 22 leaves the entire 1,713-byte version-21 prefix unchanged and appends
+four signed 32-bit fields: player X/Y offset from the current field-cell center
+and active-walk X/Y displacement. The 16-byte extension makes the canonical
+version-22 state use 1,729 bytes and requires its final 319 bytes to be zero.
+V1 through v21 initialize all four fields to zero.
+
 Member identity, growth curves, maximum-resource formulas, Accuracy, Evasion,
 Defense, Speed, critical and Nerve-hold probabilities, Resistance, XP/reward
 policy, ability requirements, condition immunities, attack hit count, variance,
@@ -1732,6 +1763,7 @@ The decoder dispatches only exact known layouts:
 - v19: 2048-byte campaign state with sixteen appended regional field actors
 - v20: 2048-byte campaign state with four canonical party names
 - v21: 2048-byte campaign state with two optional personal answers
+- v22: 2048-byte campaign state with exact sub-tile player movement state
 
 Migration never reads a legacy payload using current array sizes. V1 through v9
 initialize field actors at their authored homes with no active encounter link.
@@ -1777,10 +1809,12 @@ action queue and cursor, assigns stable descending compatibility scores, and
 uses an even opening. A v6 encounter additionally preserves its exact scores
 and opening state. V7 additionally preserves its formation and Auto state while
 receiving clear defense defaults. V8 additionally preserves battle defenses.
-Every v1-v8 save begins with all four role tutorials unseen; v9 through v21
+Every v1-v8 save begins with all four role tutorials unseen; v9 through v22
 preserve their role-practice mask. V1 through v19 initialize missing party-name
 records to the authored defaults. V1 through v20 initialize missing personal
-answers to the authored defaults. Each v1-v20 legacy layout has a checked
+answers to the authored defaults. V1 through v21 initialize the boundary
+offsets and active-walk displacement to zero. Each v1-v21 legacy layout has a
+checked
 golden fixture in `tests/fixtures/`.
 
 Loads reject unknown versions, invalid enums or ranges, impossible formation

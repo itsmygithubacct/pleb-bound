@@ -301,12 +301,12 @@ class ReleaseArtifactTests(unittest.TestCase):
     def test_save_fixture_allowlist_ends_at_latest_legacy_version(self) -> None:
         self.assertIsNotNone(
             VALIDATOR.SAVE_FIXTURE_PATTERN.fullmatch(
-                "tests/fixtures/save-v20.hex"
+                "tests/fixtures/save-v21.hex"
             )
         )
         self.assertIsNone(
             VALIDATOR.SAVE_FIXTURE_PATTERN.fullmatch(
-                "tests/fixtures/save-v21.hex"
+                "tests/fixtures/save-v22.hex"
             )
         )
 

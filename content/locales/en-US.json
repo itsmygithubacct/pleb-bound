@@ -11911,13 +11911,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.3efab4f4a4c326e6",
-      "text": "Version-2 party save migrated to campaign version 21.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.3f24d76d6993f09c",
       "text": "validator accepted ineligible equipment",
       "domain": "runtime",
@@ -12375,6 +12368,13 @@
     {
       "id": "runtime.game.4a68718cea1f3888",
       "text": "campaign masks contain unknown stable ids",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.4a6d5bb0e9f96503",
+      "text": "v22 save metadata must fit the fixed save payload",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -14608,6 +14608,13 @@
     {
       "id": "runtime.game.7c371faaac11f0e6",
       "text": "bank deposit failed",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.7c3dea99745ced8a",
+      "text": "Version-1 save migrated into campaign version 22.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -17623,13 +17630,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.c023314e12cc0367",
-      "text": "Version-1 save migrated into campaign version 21.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.c0293af7fb9c101d",
       "text": "counter-before-dispel ordering drifted",
       "domain": "runtime",
@@ -19009,13 +19009,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.dc4cf4491652f1de",
-      "text": "current save version must match the v21 codec",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.dc59e9737916d54d",
       "text": "defeat consumed-item setup failed",
       "domain": "runtime",
@@ -19716,6 +19709,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.ee06f6b35a96938d",
+      "text": "Version-2 party save migrated to campaign version 22.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.ee1d4cec41948b4e",
       "text": "ENEMY JOIN! %s joins the %s (%d complaints).",
       "domain": "runtime",
@@ -20311,6 +20311,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.f9d7821eca1fe300",
+      "text": "current save version must match the v22 codec",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.f9e2f7aa66df78e4",
       "text": "zero Bond reached the high-Bond Talk range",
       "domain": "runtime",
@@ -20439,6 +20446,13 @@
     {
       "id": "runtime.game.fd2b7a77be902509",
       "text": "AUTO missed affordable healing PSI",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.game.fd37c2a1e31155ec",
+      "text": "Campaign version 22 restored with exact field boundaries.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

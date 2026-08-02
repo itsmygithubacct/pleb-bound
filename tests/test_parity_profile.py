@@ -77,7 +77,7 @@ class ParityProfileTests(unittest.TestCase):
         expected = {
             "PB-START-002": (
                 "src/save_slots.c",
-                "tests/fixtures/save-v20.hex",
+                "tests/fixtures/save-v21.hex",
                 "tests/test_content_compiler.py",
             ),
             "PB-WORLD-012": (

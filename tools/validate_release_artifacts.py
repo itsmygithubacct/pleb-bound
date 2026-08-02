@@ -26,7 +26,7 @@ DEFAULT_ARCHIVE = ROOT / "build" / "dist" / "pleb-bound-0.3.0.tar.gz"
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 GIT_HASH_PATTERN = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 SAVE_FIXTURE_PATTERN = re.compile(
-    r"^tests/fixtures/save-v(?:[1-9]|1[0-9]|20)\.hex$"
+    r"^tests/fixtures/save-v(?:[1-9]|1[0-9]|2[01])\.hex$"
 )
 MEDIA_SUFFIXES = {".png", ".ppm", ".wav"}
 TEXT_SUFFIXES = {".c", ".h", ".json", ".md", ".py", ".sh", ".yml"}
