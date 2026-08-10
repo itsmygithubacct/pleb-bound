@@ -265,6 +265,7 @@ test-content: | build
 	$(PYTHON) $(CAMPAIGN_COMPILER) $(CAMPAIGN_SOURCE) --check
 	$(PYTHON) -m unittest -v tests/test_content_compiler.py
 	$(PYTHON) $(PARITY_VALIDATOR) --check \
+		--top-down-root "$(KILIX_TOP_DOWN_ROOT)" \
 		--report build/full-parity-report.json
 	$(PYTHON) -m unittest -v tests/test_parity_profile.py
 	$(PYTHON) $(PRODUCTION_VALIDATOR) --check \

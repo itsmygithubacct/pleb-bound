@@ -203,7 +203,33 @@ def validate_registry(registry: object, campaign: object,
         fail("cinematic stable ids do not match the runtime index")
 
 
-def validate_profile(profile: object) -> dict[str, object]:
+def resolve_evidence_path(path: str,
+                          dependency_roots: dict[str, Path]) -> Path:
+    if not path.startswith("@"):
+        candidate = (ROOT / path).resolve()
+        if ROOT not in candidate.parents and candidate != ROOT:
+            fail(f"evidence escapes the repository: {path}")
+        return candidate
+
+    token, separator, relative = path.partition("/")
+    if not separator or not relative or token not in dependency_roots:
+        fail(f"invalid dependency evidence path: {path}")
+    root = dependency_roots[token].resolve()
+    candidate = (root / relative).resolve()
+    if root not in candidate.parents and candidate != root:
+        fail(f"evidence escapes dependency {token}: {path}")
+    return candidate
+
+
+def validate_profile(
+    profile: object,
+    dependency_roots: dict[str, Path] | None = None,
+) -> dict[str, object]:
+    if dependency_roots is None:
+        dependency_roots = {
+            "@kilix-top-down": ROOT / "third_party" /
+            "kilix-top-down-engine",
+        }
     if not isinstance(profile, dict) or set(profile) != {
         "schema_version", "contract", "implementation_phase",
         "status_policy", "requirements"
@@ -252,9 +278,10 @@ def validate_profile(profile: object) -> dict[str, object]:
         if row["status"] != "MISSING" and not evidence:
             fail(f"{requirement_id} needs evidence")
         for path in evidence:
-            candidate = (ROOT / path).resolve()
-            if ROOT not in candidate.parents and candidate != ROOT:
-                fail(f"{requirement_id} evidence escapes the repository")
+            try:
+                candidate = resolve_evidence_path(path, dependency_roots)
+            except ValueError as exc:
+                fail(f"{requirement_id} {exc}")
             if not candidate.is_file():
                 fail(f"{requirement_id} evidence does not exist: {path}")
     missing = EXPECTED_REQUIREMENTS - seen
@@ -274,12 +301,17 @@ def validate_profile(profile: object) -> dict[str, object]:
 
 
 def validate_all(profile_path: Path = PROFILE,
-                 registry_path: Path = STABLE_IDS) -> dict[str, object]:
+                 registry_path: Path = STABLE_IDS,
+                 top_down_root: Path | None = None) -> dict[str, object]:
     profile = load_json(profile_path)
     registry = load_json(registry_path)
     campaign = load_json(CAMPAIGN)
     cinematics = load_json(CINEMATICS)
-    report = validate_profile(profile)
+    if top_down_root is None:
+        top_down_root = ROOT / "third_party" / "kilix-top-down-engine"
+    report = validate_profile(
+        profile, {"@kilix-top-down": top_down_root}
+    )
     validate_registry(registry, campaign, cinematics)
     report["stable_id_counts"] = {
         key: len(registry[key])
@@ -292,11 +324,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--report", type=Path)
+    parser.add_argument(
+        "--top-down-root", type=Path,
+        default=ROOT / "third_party" / "kilix-top-down-engine",
+    )
     args = parser.parse_args()
     if not args.check and args.report is None:
         parser.error("specify --check and/or --report")
     try:
-        report = validate_all()
+        report = validate_all(top_down_root=args.top_down_root)
     except ValueError as exc:
         print(f"parity error: {exc}", file=sys.stderr)
         return 1

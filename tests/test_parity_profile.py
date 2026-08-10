@@ -5,6 +5,7 @@ from copy import deepcopy
 import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -370,12 +371,30 @@ class ParityProfileTests(unittest.TestCase):
             "src/game.h",
             "src/main.c",
             "tests/test_render_noalloc.c",
-            "third_party/kilix-top-down-engine/src/soft.c",
+            "@kilix-top-down/src/soft.c",
             "docs/STATE_MODEL.md",
             "README.md",
             "Makefile",
         ):
             self.assertIn(path, requirement["evidence"])
+
+    def test_render_evidence_honors_top_down_override(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            top_down_root = Path(directory)
+            source = top_down_root / "src" / "soft.c"
+            source.parent.mkdir()
+            source.write_text("/* override evidence */\n", encoding="utf-8")
+            VALIDATOR.validate_profile(
+                self.profile, {"@kilix-top-down": top_down_root}
+            )
+            source.unlink()
+            with self.assertRaisesRegex(
+                ValueError,
+                "PB-PROD-004 evidence does not exist",
+            ):
+                VALIDATOR.validate_profile(
+                    self.profile, {"@kilix-top-down": top_down_root}
+                )
 
     def test_localization_is_closed_with_blocking_evidence(self) -> None:
         requirements = {
