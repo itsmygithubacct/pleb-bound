@@ -30,12 +30,13 @@ SAVE_FIXTURE_PATTERN = re.compile(
 )
 MEDIA_SUFFIXES = {".png", ".ppm", ".wav"}
 TEXT_SUFFIXES = {".c", ".h", ".json", ".md", ".py", ".sh", ".yml"}
-ROOT_SPECIAL_FILES = {
+SOURCE_SPECIAL_FILES = {
     ".gitattributes",
     ".gitignore",
     ".gitmodules",
     "LICENSE",
     "Makefile",
+    "assets/graphics/source/vehicles-prompts.txt",
 }
 EXPECTED_SDK_LINKS = {
     "third_party/kilix-assets": "kilix-game-sdk/kilix-assets",
@@ -190,8 +191,8 @@ def validate_contract(document: object, root: Path) -> dict:
     if archive["executable_format"] != "elf":
         fail("archive executable format is invalid")
     positive_int(archive["fixed_mtime"], "archive fixed_mtime")
-    if positive_int(archive["regular_files"], "archive regular_files") != 155:
-        fail("archive regular-file count must remain 155")
+    if positive_int(archive["regular_files"], "archive regular_files") != 157:
+        fail("archive regular-file count must remain 157")
     if positive_int(archive["directories"], "archive directories") != 38:
         fail("archive directory count must remain 38")
     media = exact_object(contract["media"], MEDIA_KEYS, "media")
@@ -491,7 +492,7 @@ def validate_graphics(
     bitmaps = manifest.get("bitmaps")
     if (
         not isinstance(atlases, list)
-        or len(atlases) != 8
+        or len(atlases) != 10
         or not isinstance(bitmaps, list)
         or len(bitmaps) != 18
     ):
@@ -573,7 +574,7 @@ def validate_graphics(
                 png.removeprefix("assets/graphics/"),
                 hash_text(bitmap.get("sha256_png"), "cinematic bitmap hash"),
             )
-    if len(declared) != 65 or len(installed) != 44:
+    if len(declared) != 67 or len(installed) != 46:
         fail("graphics source or runtime media coverage drifted")
 
     if (
@@ -725,7 +726,7 @@ def validate_tracked_paths(
         if suffix in MEDIA_SUFFIXES:
             tracked_media.add(path)
             continue
-        if path in ROOT_SPECIAL_FILES or suffix in TEXT_SUFFIXES:
+        if path in SOURCE_SPECIAL_FILES or suffix in TEXT_SUFFIXES:
             continue
         if suffix == ".hex" and SAVE_FIXTURE_PATTERN.fullmatch(path):
             continue
@@ -895,7 +896,7 @@ def validate_all(
         root, graphics_manifest, cinematic_index
     )
     declared_media = audio_declared | runtime_declared | graphics_declared
-    if len(declared_media) != 143:
+    if len(declared_media) != 145:
         fail("declared source media count drifted")
     source_summary = validate_tracked_paths(
         root,
@@ -911,7 +912,7 @@ def validate_all(
     installed_media = dict(audio_installed)
     installed_media.update(runtime_installed)
     installed_media.update(graphics_installed)
-    if len(installed_media) != 122:
+    if len(installed_media) != 124:
         fail("installed media allowlist count drifted")
     archive_summary = validate_archive(
         root, archive_path, contract, installed_media

@@ -603,11 +603,11 @@ all runtime WAV files, cleaned graphics atlases and bitmaps, their provenance
 manifests, and the license notices for every statically linked Kilix component.
 `make test-package`, and therefore `make release-gate`, also applies the exact
 contracts in `packaging/release-artifacts.json` and
-`packaging/release-readiness.json`. The checks verify all 143
-tracked source-media files, all 122 installed media files, core audio recipes
+`packaging/release-readiness.json`. The checks verify all 145
+tracked source-media files, all 124 installed media files, core audio recipes
 and CC0 source records, runtime music and ambience recipes, loop seam limits,
 original graphics provenance, all fourteen installed license mappings, and
-the complete 155-file/38-directory archive path, type, ownership, mode,
+the complete 157-file/38-directory archive path, type, ownership, mode,
 timestamp, and byte allowlist. It rejects undeclared media, hash or
 packaged-byte drift, incomplete provenance or licenses, broken loop metadata,
 extra files, links, and unsafe archive paths. Two independent runs must
