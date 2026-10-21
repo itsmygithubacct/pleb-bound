@@ -294,7 +294,7 @@ motion frames must differ in normal mode and match exactly in reduced motion.
 Neighborhood, Mercantile, Civic, and Uncanny capture hashes are respectively
 `f940bf23`, `14db943e`, `748bc55b`, and `5699d703`. The replay cross-checks
 the five ambience traces against audio hash `c89e5951` and closes at
-`574a7274`.
+`0030a77d`.
 
 ## Rolling HP timing
 
@@ -473,8 +473,8 @@ from the 20×12 content floor through the runtime's 40×24 maximum. Collision,
 reachability, transitions, actor placement, overlays, camera clamping,
 rendering, and pathfinding use the active area's dimensions rather than one
 global map shape. Maple Loop uses 40×24 cells, or 1,920×1,152 logical pixels
-at the 48-pixel world-cell scale. Its clamped 480×270 camera therefore spans
-exactly 4.0 viewport widths and about 4.27 viewport heights.
+at the 48-pixel world-cell scale. Its clamped 768×672 camera therefore spans
+2.5 viewport widths and about 1.71 viewport heights.
 The following 27 records are append-only public rooms owned by those regions;
 they never consume a bit in the serialized destination mask. Region identity
 remains independent from the four visual atlas/backdrop rows, so all 39 areas
@@ -584,7 +584,7 @@ set-piece battles. Its regional actor mask is `00ffff00`; together with the
 original prefix, this proves runtime contact and persistence for all 24 stable
 actors. Return pathfinding is bounded by the same authored leash as chase and
 patrol movement, so routing around an obstacle cannot produce an invalid
-off-leash step. The complete field replay hash is `1ae1c6e4`.
+off-leash step. The complete field replay hash is `885f05e6`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -1028,7 +1028,7 @@ Maple Loop's ordinary field presentation uses the packaged
 `maple-loop-world-v1` 1,920×1,152 world plate. Its 40×24 logical-cell bounds
 remain authoritative for collision, actors, objects, transitions, camera
 clamping, and saves; the renderer crops the corresponding continuous image to
-the eased 480×270 camera. The older environment-cell path remains the
+the 768×672 camera. The older environment-cell path remains the
 deterministic fallback when that plate cannot be decoded during development.
 
 Every encounter group names one append-only battle-visual profile. The catalog
@@ -1047,7 +1047,7 @@ contrast keeps the same shape vocabulary with access-safe colors. Missing or
 invalid packaged graphics continue through the existing deterministic
 fallback.
 
-Ordinary battle rendering consumes the full 480×270 canvas. It layers the
+Ordinary battle rendering consumes the full 512×448 canvas. It layers the
 selected environment and animated motif behind large packaged enemy images,
 then draws target brackets, a bounded message/timing panel, commands, and four
 rolling party-status cards. Enemy HP, Mood, formulas, order scores, escape
@@ -1066,7 +1066,7 @@ menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
 flash-off, symbol-cue encounter, the optional-personal-answer frontend, and
 paired default/debug field and battle views. Its 99-state suite hash is
-`a3c12f44`; the representative encounter frame hash is `e1e378b1`.
+`0ec3709d`; the representative encounter frame hash is `12065378`.
 
 The debug presentation flag is transient input/runtime state and is never
 serialized into a campaign or settings store. Ordinary startup, `game_render`,
@@ -1079,16 +1079,16 @@ and battle debug captures to differ from their default counterparts.
 
 ## Localization and text-layout policy
 
-`content/locales/en-US.json` owns the stable English text catalog. Its 3,561
-records comprise three format templates and 3,558 strings across the content,
+`content/locales/en-US.json` owns the stable English text catalog. Its 3,563
+records comprise three format templates and 3,560 strings across the content,
 dialogue, accessibility, and runtime domains. The deterministic
 compiler derives the expected records from `content/campaign.json`, the
 cinematic index, and the runtime text-bearing modules. It rejects a missing,
 stale, duplicate, reordered, or malformed ID; changed source text or layout
 metadata; non-ASCII glyphs; undeclared or wrongly typed placeholders; malformed
 one/other plural branches; and any pseudolocalized value that exceeds its
-declared line budget. The checked JSON hash is `f4217f26`; the compiled-table
-CRC is `e6df90b7`.
+declared line budget. The checked JSON hash is `26e65994`; the compiled-table
+CRC is `0da75f7c`.
 
 Runtime format values have explicit integer or text types. Plural templates
 choose `one` only for the integer value 1 and use `other` otherwise. Inventory
@@ -1105,8 +1105,8 @@ frontend states, and all three system overlays at 640 × 400, 960 × 540, and
 1280 × 800 under Standard, Compact, and Large UI fitting. Required masks are
 domain `0000001f`, format `0000007f`, glyph `00000007`, layout `0000001f`,
 screen `0007ffff`, scale `00000007`, and size `00000007`. All 171 frames and
-2,808 text draws must complete with zero canvas clips; the replay hash is
-`2fe91312`.
+2,838 text draws must complete with zero canvas clips; the replay hash is
+`284285cb`.
 
 ## Presentation performance policy
 
@@ -1129,24 +1129,39 @@ The individual frames include all 39 authored areas, all thirteen cinematic
 plates, gameplay modes, all three system overlays, all three campaign
 frontend screens, and representative animated and transition states. A
 deterministic sample of each finished framebuffer produces matrix hash
-`91de2a5d`.
+`ff80f753`.
 
 Timing uses process CPU time around `game_render_with_input` or
 `game_render_save_system_with_input` only. Asset decoding, renderer resizing,
 and matrix hashing remain outside each measurement. The release-blocking
-limits are 25 ms average, 33.333 ms p95, and 66.666 ms worst frame, matching
-the runtime's 30 Hz presentation target while allowing one isolated outlier.
+limits are 25 ms average, 33.333 ms p95, and 66.666 ms worst frame, retaining
+a 30 Hz minimum performance budget while allowing one isolated outlier.
 Sanitizer builds run the identical structural matrix without enforcing
 uninstrumented timing. A separately linked allocator-interception executable
 runs all 184 frames and requires zero `malloc`, `calloc`, `realloc`, or `free`
 operations during every steady-state render call.
 
-The pinned top-down renderer accelerates nearest-neighbor image resizing at
-both integral and fractional fitted scales and directly fills integer-aligned
-rectangles. It preserves the prior fixed-point coverage and blend order in the
-clipped canvas; a fractional reference-equivalence test, the renderer-library
-golden, and Pleb-Bound's 99-state render hash guard output identity while
-reducing hot-frame cost.
+The shared top-down renderer offers `ki_td_soft_rgba_nearest`: it samples
+covered destination pixels once and honors authored alpha, including at
+fractional view scales. The legacy coverage APIs keep their existing behavior.
+Opaque sprites must remain opaque; preserving the old translucent grid is not
+a compatibility requirement. Tests cover fractional opacity, clipping, padded
+source stride, integer compatibility and allocation-free drawing.
+
+Interactive field movement uses six simulation ticks (0.2 seconds) per
+stride, independent of OS repeat. `ki_td_motion` tracks previous/current/target
+positions for every party member, guest and field enemy. Camera and actor
+samples share the clock alpha. The game configures a 30 Hz simulation clock instead of
+inheriting the SDK default. Tracks are transient and reset on load or map
+changes; the v22 codec and collision positions are unchanged. Field input keeps
+one short tap, prioritizes the most recent held direction, and clears on menu
+entry, focus loss or controller disconnection. Rendering targets 60 Hz while
+the existing CPU budget remains the minimum performance gate for large frames.
+
+The bus and car use complete RGBA assets parked along the street. They share
+actor depth sorting. Collision tiles from the baked map are never copied back
+as opaque foreground rectangles; the bus silhouette regression checks the
+exact gate cells that previously erased its body.
 
 ## Release storage, diagnostics, and soak policy
 
@@ -1226,7 +1241,11 @@ configured round boundary the enemy is appended once, receives normal story
 scaling, joins the newly built action order, and cannot be called again.
 Presence is inferred from the bounded enemy count, so the complete reinforced
 battle reproduces in the unchanged battle-state prefix without a new
-serialized flag.
+serialized flag. Field encounters retain their original field-actor mask and
+cash/XP reward when this reinforcement arrives; validation accepts only the
+authored enemy at or after its configured round. A fresh-save campaign
+playthrough saves and resumes at that point and rejects altered enemy identity,
+reward, or early-round metadata.
 
 The deterministic enemy-behavior replay covers mask `000000ff`, all six
 profile bits, five target-policy bits, all three action bits, all four defeat

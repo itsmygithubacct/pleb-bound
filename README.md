@@ -36,8 +36,8 @@ skip policy, and mutually exclusive overlays, then deterministically generates
 a C header under `build/`. Generated content is never checked in.
 Area dimensions are explicit and independently bounded from 20×12 through
 40×24 cells. Expanded Maple Loop uses the full 40×24 bound, giving its
-480×270 logical camera exactly 4.0 viewport widths and about 4.27 viewport
-heights; older campaign-save positions are migrated into the expanded layout.
+768×672 world camera a 16×14-tile view matching the proportions of a
+256×224 SNES frame; older campaign-save positions are migrated into the expanded layout.
 
 New campaigns begin at a controller-driven three-slot selector. Each slot is
 isolated, can be continued, renamed, or deleted, and carries player-selected
@@ -53,6 +53,26 @@ The game-local compiler owns game rules and campaign data. `kilix-content`
 retains its narrower security boundary: it validates immutable installation and
 launch metadata in `packaging/kilix-content.json`; it is not a game-content
 schema or scripting runtime.
+
+## Presentation and movement
+
+The game uses an 8:7 frame: a 512×448 UI and a 768×672 world view, fitted
+inside the actual terminal window. Resizing preserves the visible map area.
+Characters stay opaque; dialogue wraps to the available pixels. The bus and
+car are original transparent PNG assets, parked beside the curb at vehicle scale.
+
+Walking uses held keyboard/controller directions and a six-tick stride on
+an explicitly configured 30 Hz simulation clock. OS repeat cannot restart a step. Short taps are retained,
+the most recently pressed direction wins, and menus, focus loss and controller
+disconnection release held movement. Party members and enemies have separate
+Kilix motion tracks; the camera and actors sample the same render alpha. The
+runtime aims for 60 presentations per second, subject to rendering and terminal
+throughput. Painted maps are drawn once: collision cells are not foreground art.
+
+`make test-movement-quality test-presentation` checks continuous motion,
+followers, turns, input releases, view fitting, text bounds and the bus silhouette.
+The SDK supplies allocation-free motion and destination-sampled nearest-neighbor
+sprites, including opaque rendering at fractional window scales.
 
 ## RPG systems
 
@@ -286,7 +306,7 @@ the page. Changes apply immediately and are shared by all campaign slots
 through a separate atomic settings store.
 
 Maple Loop additionally uses an original continuous 1,920×1,152 packaged
-world plate, cropped by the eased 480×270 camera and aligned to its 40×24
+world plate, cropped by the 768×672 camera and aligned to its 40×24
 authored collision map. Ordinary battles occupy the complete canvas with the
 environment and animated motif behind large enemy illustrations, then place
 concise messages, targeting cues, commands, timing feedback, and four rolling
@@ -294,9 +314,9 @@ party panels along the lower edge. Enemy HP, Mood, formulas, and causal logs
 are visible only in the explicit debug presentation.
 
 `content/locales/en-US.json` is the checked localization contract. It assigns
-stable IDs and bounded layout metadata to 3,558 strings—482 authored content
+stable IDs and bounded layout metadata to 3,560 strings—482 authored content
 labels and descriptions, 689 dialogue lines, 26 accessibility strings, and
-2,361 runtime strings—plus three typed format records for text,
+2,363 runtime strings—plus three typed format records for text,
 integer variables, and one/other plurals. The build validates the catalog
 against the campaign, cinematic index, and runtime text, then generates the C
 table under `build/`; missing, stale, reordered, unsupported-glyph, malformed
@@ -309,7 +329,7 @@ descriptions, status traits, cinematics, service counters, save summaries, and
 system tables use localization-aware wrapping. A release-blocking replay
 checks every catalog entry and renders all game modes, frontend states, and
 system overlays at three framebuffer sizes and all three UI scales: 171
-frames, 2,808 audited text draws, and zero canvas clips at hash `2fe91312`.
+frames, 2,838 audited text draws, and zero canvas clips at hash `284285cb`.
 
 Every encounter group selects one of 24 stable battle-visual profiles: the
 four packaged environment backdrops crossed with Rings, Rails, Forms, Weather,
@@ -323,7 +343,7 @@ ambience plus distinct lighting, animated signs/glows, weather particles, and
 a slowly cropped packaged-backdrop layer. Reduced motion freezes every
 parallax and weather phase. A dedicated replay captures neighborhood,
 mercantile, civic, and uncanny frames, proves moving and frozen variants, and
-cross-checks all five ambience traces at hash `574a7274`.
+cross-checks all five ambience traces at hash `0030a77d`.
 
 A blocking 184-frame hot-render matrix covers the minimum, reference, and
 maximum terminal framebuffers; all three UI scales; all 39 authored areas; all
@@ -332,9 +352,9 @@ modes; gameplay and frontend windows; all thirteen cinematics; eight
 motion/transition/effect paths; and packaged-asset plus code-native fallback
 rendering. CPU timing surrounds rendering only, excluding asset startup and
 golden hashing. The matrix enforces a 25 ms average and 33.333 ms p95 against
-the 30 Hz runtime cadence, permits no frame above 66.666 ms, and repeats under
+a 30 Hz minimum performance budget, permits no frame above 66.666 ms, and repeats under
 allocator interception with zero allocation operations. Its deterministic
-matrix hash is `91de2a5d`.
+matrix hash is `ff80f753`.
 
 The bundled audio system loads 47 semantic cues: 34 one-shot roles selected
 from the 65-WAV `core/suburban` bank, four original looping themes, four
@@ -446,6 +466,7 @@ git submodule update --init --recursive
 make
 make test
 make test-campaign-profiles
+make test-playthrough
 make release-gate
 make test-release-readiness
 ./pleb-bound
@@ -466,7 +487,7 @@ battle replay,
 and a VM-triggered
 illustrated scene, controller prompts, the system menu, and the remapping grid,
 plus code-native fallback coverage, a 184-frame presentation-performance
-matrix over every battle visual and cinematic at golden hash `91de2a5d`, and a
+matrix over every battle visual and cinematic at golden hash `ff80f753`, and a
 zero-allocation replay of the same hot frames, version-22 save storage,
 a dedicated 37-input field-action replay covering Converse, Check, field
 ability, goods, equipment, and status both in and out of object range, with a
@@ -787,10 +808,40 @@ profiles. This scale dashboard is a content-capacity gate; the separate
 87-requirement parity profile now reports all 87 rows `DONE`, with no partial
 or missing acceptance evidence.
 
+## Runtime organization
+
+`src/game.c` owns initialization, input dispatch, and the fixed update loop.
+The runtime is split into focused `game_*.c` modules for collision, movement and
+visual motion,
+world and field encounters, party and inventory, battle and enemy AI, PSI and
+role actions, services, story progression, save encoding/migration, and state
+validation. Frontends use `game.h`; cross-module helpers live in the private
+`game_internal.h`. `game_save_layout.h` freezes the versioned wire offsets.
+
+Deterministic fixtures and scripted replays live in `tests/replay_*.c` with a
+private `replay_internal.h`. They remain linked for the existing CLI diagnostic
+commands. Localization treats the split runtime and replay sources as the same
+logical `runtime.game` domain, preserving published text IDs and save fixtures.
+
+`make test-playthrough` starts a new campaign and reaches the ending using normal
+movement, interaction, and automatic battle commands. Collision-only planning
+handles half-steps around scenery; it never rewinds combat, teleports the party,
+grants rewards, or edits progression. The route validates every update and
+resumes from saves after each stop, including a field encounter after its
+reinforcement arrives. Invalid reinforcement identities, rewards, and timing
+remain rejected. This supplements the isolated mechanic and campaign fixtures.
+
+Static battle scenery is composed during graphics initialization. Sprite drawing
+uses the shared SDK's destination-sampled nearest-neighbor path; rectangle
+blending stays in `render_primitives.c`. `make test-render-primitives` checks
+integer compatibility, fractional opacity, clipping, resized images and rectangle
+edge coverage. The 99 render goldens, 184-frame performance budget, and
+allocation-free hot-frame checks still apply.
+
 ## Shared stack
 
 - `kilix-top-down-engine`: viewport fitting, camera shake, framebuffer,
-  output-identical integer and fractional image acceleration, fast
+  fixed-step visual motion, opaque nearest-neighbor sprites, fast
   integer-aligned fills, transformed software-rendering primitives, and
   visible-cell culling.
 - `kilix-world`: projection-independent grid rules and the top-down cell

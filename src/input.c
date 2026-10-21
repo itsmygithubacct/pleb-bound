@@ -652,6 +652,73 @@ static void reset_selected_binding(pleb_input_system *input)
         input_status(input, "That binding could not be restored.");
 }
 
+static void field_direction(pleb_input_system *input, int direction,
+                             pleb_input_device device, bool pressed,
+                             bool released, bool active)
+{
+    int slot = (int)device * 4 + direction;
+    uint8_t old = input->field_order[slot];
+    if (released || (pressed && active)) {
+        for (int i = 0; i < PLEB_INPUT_DEVICE_COUNT * 4; ++i)
+            if (old > 0u && input->field_order[i] > old)
+                input->field_order[i]--;
+        input->field_order[slot] = 0u;
+    }
+    if (pressed && active) {
+        input->field_wait_ticks = 0u;
+        uint8_t highest = 0u;
+        for (int i = 0; i < PLEB_INPUT_DEVICE_COUNT * 4; ++i)
+            if (input->field_order[i] > highest) highest = input->field_order[i];
+        input->field_order[slot] = (uint8_t)(highest + 1u);
+        input->field_tap = (pleb_input_event){
+            (pleb_input_action)direction, device, PLEB_INPUT_PRESS};
+        input->field_tap_pending = true;
+    }
+}
+
+void pleb_input_release_all(pleb_input_system *input)
+{
+    if (!input) return;
+    (void)memset(input->field_order, 0, sizeof input->field_order);
+    (void)memset(input->field_keyboard_down, 0, sizeof input->field_keyboard_down);
+    (void)memset(input->held_directions, 0, sizeof input->held_directions);
+    (void)memset(input->repeat_ticks, 0, sizeof input->repeat_ticks);
+    input->field_tap_pending = false;
+    input->field_wait_ticks = 0u;
+}
+
+bool pleb_input_field_step(pleb_input_system *input, const game_state *game,
+                           bool frontend, pleb_input_event *event)
+{
+    int latest = -1;
+    if (!input || !game || !event) return false;
+    if (frontend || game->mode != GAME_MODE_WORLD ||
+        input->overlay_page != PLEB_INPUT_OVERLAY_CLOSED) {
+        (void)memset(input->field_order, 0, sizeof input->field_order);
+        input->field_tap_pending = false;
+        input->field_wait_ticks = 0u;
+        return false;
+    }
+    if (input->field_wait_ticks > 0u) input->field_wait_ticks--;
+    if (input->field_wait_ticks > 0u) return false;
+    if (game_field_motion_busy(game)) return false;
+    if (input->field_tap_pending) {
+        *event = input->field_tap;
+        input->field_tap_pending = false;
+        input->field_wait_ticks = GAME_FIELD_STRIDE_TICKS;
+        return true;
+    }
+    for (int i = 0; i < PLEB_INPUT_DEVICE_COUNT * 4; ++i)
+        if (input->field_order[i] > 0u &&
+            (latest < 0 || input->field_order[i] > input->field_order[latest]))
+            latest = i;
+    if (latest < 0) return false;
+    input->field_wait_ticks = GAME_FIELD_STRIDE_TICKS;
+    *event = (pleb_input_event){(pleb_input_action)(latest % 4),
+        (pleb_input_device)(latest / 4), PLEB_INPUT_REPEAT};
+    return true;
+}
+
 bool pleb_input_keyboard_event(pleb_input_system *input,
                                const kittykb_event *event,
                                game_mode mode, bool frontend,
@@ -703,6 +770,22 @@ bool pleb_input_keyboard_event(pleb_input_system *input,
         reset_selected_binding(input);
         return false;
     }
+    /* Record physical releases even after a menu has changed the context. */
+    for (int direction = 0; direction < 4; ++direction)
+        for (int binding = 0; binding < PLEB_INPUT_KEYBOARD_BINDINGS; ++binding)
+            if (folded_key(event->key) == input->bindings[direction].keyboard[binding]) {
+                if (event->action == KITTYKB_ACTION_PRESS)
+                    input->field_keyboard_down[direction][binding] = true;
+                else if (event->action == KITTYKB_ACTION_RELEASE)
+                    input->field_keyboard_down[direction][binding] = false;
+                field_direction(input, direction, PLEB_INPUT_KEYBOARD,
+                    event->action == KITTYKB_ACTION_PRESS,
+                    event->action == KITTYKB_ACTION_RELEASE &&
+                    !input->field_keyboard_down[direction][0] &&
+                    !input->field_keyboard_down[direction][1],
+                    mode == GAME_MODE_WORLD && !frontend &&
+                    input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED);
+            }
     if (event->action == KITTYKB_ACTION_RELEASE) return false;
     if ((folded_key(event->key) == 'c' &&
          (event->modifiers & KITTYKB_MOD_CTRL) != 0u)) {
@@ -730,6 +813,8 @@ void pleb_input_set_controller_connected(pleb_input_system *input,
     int direction;
     if (!input) return;
     input->controller_connected = connected;
+    if (input->field_tap_pending && input->field_tap.device == PLEB_INPUT_CONTROLLER)
+        input->field_tap_pending = false;
     input->controller_buttons = 0u;
     (void)memset(
         input->controller_axis_directions, 0,
@@ -737,6 +822,7 @@ void pleb_input_set_controller_connected(pleb_input_system *input,
     for (direction = 0; direction < 4; ++direction) {
         input->held_directions[direction] = false;
         input->repeat_ticks[direction] = 0u;
+        field_direction(input, direction, PLEB_INPUT_CONTROLLER, false, true, false);
     }
     if (connected) {
         (void)snprintf(
@@ -807,6 +893,8 @@ void pleb_input_controller_physical(pleb_input_system *input,
             if (input->bindings[index].controller == code) {
                 input->held_directions[index] = false;
                 input->repeat_ticks[index] = 0u;
+                field_direction(input, index, PLEB_INPUT_CONTROLLER,
+                                 false, true, false);
             }
         return;
     }
@@ -817,6 +905,9 @@ void pleb_input_controller_physical(pleb_input_system *input,
         input, action, PLEB_INPUT_CONTROLLER, PLEB_INPUT_PRESS);
     direction = direction_index(action);
     if (direction >= 0) {
+        field_direction(input, direction, PLEB_INPUT_CONTROLLER,
+                         true, false, mode == GAME_MODE_WORLD && !frontend &&
+                         input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED);
         input->held_directions[direction] = true;
         input->repeat_ticks[direction] = PLEB_INPUT_REPEAT_DELAY;
     }

@@ -20,12 +20,21 @@ CINEMATICS = ROOT / "assets" / "graphics" / "cinematics" / "index.json"
 LOCALE = ROOT / "content" / "locales" / "en-US.json"
 RUNTIME_SOURCES = (
     ROOT / "src" / "render.c",
-    ROOT / "src" / "game.c",
     ROOT / "src" / "input.c",
     ROOT / "src" / "accessibility.c",
     ROOT / "src" / "save_slots.c",
     ROOT / "src" / "cinematics.c",
     ROOT / "src" / "profile.c",
+)
+# Keep the published runtime.game string IDs stable across subsystem moves.
+# Replay diagnostics were part of that catalog before their extraction too.
+GAME_SOURCES = (
+    ROOT / "src" / "game.c",
+    *sorted((ROOT / "src").glob("game_*.c")),
+    ROOT / "src" / "game_internal.h",
+    ROOT / "src" / "game_save_layout.h",
+    *sorted((ROOT / "tests").glob("replay_*.c")),
+    ROOT / "tests" / "replay_internal.h",
 )
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
@@ -332,14 +341,17 @@ def cinematic_entries(index: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
-def runtime_entries(paths: tuple[Path, ...]) -> list[dict[str, Any]]:
+def runtime_entries(
+    paths: tuple[Path, ...], namespace: str | None = None,
+) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
+    domains: dict[str, set[str]] = {}
     for path in paths:
         try:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
             fail(f"cannot read runtime source {path}: {exc}")
-        values: set[str] = set()
+        values = domains.setdefault(namespace or path.stem, set())
         for match in C_STRING_RE.finditer(source):
             line_start = source.rfind("\n", 0, match.start()) + 1
             prefix = source[line_start:match.start()].lstrip()
@@ -355,11 +367,12 @@ def runtime_entries(paths: tuple[Path, ...]) -> list[dict[str, Any]]:
                 and re.search(r"[A-Za-z]", value)
             ):
                 values.add(value)
+    for domain, values in sorted(domains.items()):
         for value in sorted(values):
             digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:16]
             entries.append(
                 text_entry(
-                    f"runtime.{path.stem}.{digest}",
+                    f"runtime.{domain}.{digest}",
                     value,
                     "runtime",
                     48,
@@ -378,6 +391,7 @@ def expected_catalog() -> dict[str, Any]:
         campaign_entries(campaign)
         + cinematic_entries(cinematics)
         + runtime_entries(RUNTIME_SOURCES)
+        + runtime_entries(GAME_SOURCES, namespace="game")
     )
     entries.sort(key=lambda entry: entry["id"])
     return {

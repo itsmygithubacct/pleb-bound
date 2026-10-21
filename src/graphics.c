@@ -1,4 +1,5 @@
 #include "graphics.h"
+#include "game.h"
 
 #include "kilix_assets.h"
 
@@ -16,7 +17,7 @@
 #define GRAPHICS_CACHE_BYTES (128u * 1024u * 1024u)
 #define GRAPHICS_BACKDROP_COUNT 4
 #define CHARACTER_CELL 222u
-#define HERO_ROW_COUNT 3u
+#define HERO_ROW_COUNT 4u
 
 typedef struct sprite_metrics {
     int left;
@@ -38,6 +39,8 @@ typedef struct game_graphics_impl {
     const kilix_asset_image *atlas_images[GAME_GRAPHICS_ATLAS_COUNT];
     kilix_asset_atlas atlases[GAME_GRAPHICS_ATLAS_COUNT];
     const kilix_asset_image *backdrops[GRAPHICS_BACKDROP_COUNT];
+    uint8_t *battle_backdrop_pixels;
+    ki_td_rgba8 battle_backdrops[GRAPHICS_BACKDROP_COUNT][2];
     const kilix_asset_image *maple_loop_world;
     const kilix_asset_image *cinematics[GAME_CINEMATIC_COUNT];
     uint8_t *hero_motion_pixels;
@@ -56,7 +59,9 @@ static const atlas_expectation ATLAS_EXPECTATIONS[
     {"environment", 8u, 4u},
     {"interface", 8u, 4u},
     {"items-effects", 8u, 4u},
-    {"portraits", 4u, 2u}
+    {"portraits", 4u, 2u},
+    {"maple-loop-bus-v1", 1u, 1u},
+    {"maple-loop-car-v1", 1u, 1u}
 };
 
 static const char *const BACKDROP_IDS[GRAPHICS_BACKDROP_COUNT] = {
@@ -350,6 +355,50 @@ static bool build_hero_motion_cells(game_graphics_impl *implementation)
     return true;
 }
 
+static ki_td_rgba8 image_descriptor(const kilix_asset_image *image);
+
+/* Compose the two static battle layers once, using the same renderer and
+ * rounding as the live path. Integer view scales reproduce these pixels
+ * exactly; fractional views retain their original edge-coverage rendering. */
+static bool build_battle_backdrops(game_graphics_impl *implementation)
+{
+    const size_t bytes = (size_t)GAME_LOGICAL_WIDTH * GAME_LOGICAL_HEIGHT * 4u;
+    ki_td_soft_renderer renderer = {0};
+    ki_td_fit_spec spec;
+    ki_td_view view;
+    implementation->battle_backdrop_pixels =
+        malloc(bytes * GRAPHICS_BACKDROP_COUNT * 2u);
+    if (!implementation->battle_backdrop_pixels ||
+        !ki_td_fit_spec_init(&spec, GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT,
+                            GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT) ||
+        !ki_td_view_fit(&view, &spec) ||
+        !ki_td_soft_renderer_init(&renderer, GAME_LOGICAL_WIDTH,
+                                 GAME_LOGICAL_HEIGHT))
+        return false;
+    for (int environment = 0; environment < GRAPHICS_BACKDROP_COUNT; ++environment) {
+        ki_td_rgba8 source = image_descriptor(implementation->backdrops[environment]);
+        if (!ki_td_rgba8_is_valid(&source)) continue;
+        for (int contrast = 0; contrast < 2; ++contrast) {
+            uint32_t background = contrast ? GAME_HIGH_CONTRAST_BACKGROUND :
+                                            GAME_PROFILE.background;
+            uint8_t *pixels = implementation->battle_backdrop_pixels +
+                ((size_t)environment * 2u + (size_t)contrast) * bytes;
+            ki_td_soft_clear(&renderer, background);
+            ki_td_soft_rgba_resized(&renderer, &view, 0.0f, 0.0f, &source,
+                                   GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT,
+                                   contrast ? 0.58f : 0.92f);
+            ki_td_soft_fill_rect(&renderer, &view, 0.0f, 0.0f,
+                                (float)GAME_LOGICAL_WIDTH, 274.0f,
+                                background, contrast ? 0.50f : 0.34f);
+            memcpy(pixels, ki_td_soft_pack_rgba(&renderer), bytes);
+            implementation->battle_backdrops[environment][contrast] =
+                ki_td_rgba8_make(pixels, GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT);
+        }
+    }
+    ki_td_soft_renderer_destroy(&renderer);
+    return true;
+}
+
 bool game_graphics_init(game_graphics *graphics)
 {
     game_graphics_impl *implementation;
@@ -421,6 +470,7 @@ bool game_graphics_init(game_graphics *graphics)
         implementation->backdrops[index] = image;
         ++implementation->loaded_images;
     }
+    if (!build_battle_backdrops(implementation)) return false;
     {
         const kilix_asset_manifest_bitmap *record =
             kilix_asset_manifest_find_bitmap(
@@ -462,6 +512,7 @@ void game_graphics_destroy(game_graphics *graphics)
     implementation = graphics->implementation;
     if (!implementation) return;
     free(implementation->hero_motion_pixels);
+    free(implementation->battle_backdrop_pixels);
     kilix_asset_manifest_clear(&implementation->manifest);
     if (implementation->cache_ready)
         kilix_asset_cache_clear(&implementation->cache);
@@ -541,6 +592,16 @@ ki_td_rgba8 game_graphics_backdrop(const game_graphics *graphics, int area)
     return image_descriptor(implementation->backdrops[area]);
 }
 
+ki_td_rgba8 game_graphics_battle_backdrop(
+    const game_graphics *graphics, int environment, bool high_contrast)
+{
+    const game_graphics_impl *implementation =
+        graphics ? graphics->implementation : NULL;
+    if (!implementation || environment < 0 || environment >= GRAPHICS_BACKDROP_COUNT)
+        return (ki_td_rgba8){0};
+    return implementation->battle_backdrops[environment][high_contrast ? 1 : 0];
+}
+
 ki_td_rgba8 game_graphics_world_map(const game_graphics *graphics, int area)
 {
     const game_graphics_impl *implementation =
@@ -579,11 +640,11 @@ bool game_graphics_assets_selftest(size_t *loaded_images)
             success = false;
     }
     for (atlas = 0; success && atlas < (int)HERO_ROW_COUNT; ++atlas) {
-        ki_td_rgba8 motion = game_graphics_hero_motion_cell(
-            &graphics, atlas,
-            (game_hero_motion_variant)(
-                atlas % GAME_HERO_MOTION_VARIANT_COUNT));
-        if (!ki_td_rgba8_is_valid(&motion)) success = false;
+        for (int pose = 0; pose < GAME_HERO_MOTION_VARIANT_COUNT; ++pose) {
+            ki_td_rgba8 motion = game_graphics_hero_motion_cell(
+                &graphics, atlas, (game_hero_motion_variant)pose);
+            if (!ki_td_rgba8_is_valid(&motion)) success = false;
+        }
     }
     for (atlas = 0; success && atlas < GRAPHICS_BACKDROP_COUNT; ++atlas) {
         ki_td_rgba8 backdrop = game_graphics_backdrop(&graphics, atlas);

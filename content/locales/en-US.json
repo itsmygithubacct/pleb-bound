@@ -10539,13 +10539,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.game.1fb712b34d734384",
-      "text": "opening field is smaller than four viewports",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.game.1fc8cf2d3e158057",
       "text": "enemy attack presentation is invalid",
       "domain": "runtime",
@@ -18652,6 +18645,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.d4b06d91dc3b0cfe",
+      "text": "opening field must scroll along both axes",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.d4c43747c04244ca",
       "text": "object door role did not use its authored target",
       "domain": "runtime",
@@ -22803,13 +22803,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.render.6058f12d8d51aa9c",
-      "text": "%.78s",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.render.6075e2f903ff62b7",
       "text": "COUNTER",
       "domain": "runtime",
@@ -23673,6 +23666,13 @@
     {
       "id": "runtime.render.cc1d2f838445db7a",
       "text": "EMPTY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.cc7bc97087a38311",
+      "text": "%s  NEXT",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

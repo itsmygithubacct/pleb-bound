@@ -60,7 +60,7 @@
         ],
         "required_output": [
           "PASS graphics-runtime",
-          "images=25",
+          "images=27",
           "atlas-cells=yes"
         ]
       },
@@ -71,7 +71,7 @@
         "required_output": [
           "PASS localization-replay",
           "clipped=0",
-          "hash=2fe91312"
+          "hash=284285cb"
         ]
       },
       {
@@ -82,7 +82,7 @@
           "PASS render-performance",
           "allocations=0",
           "timing=structural",
-          "hash=91de2a5d"
+          "hash=ff80f753"
         ]
       },
       {

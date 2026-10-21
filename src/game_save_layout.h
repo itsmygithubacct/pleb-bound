@@ -1,0 +1,168 @@
+#ifndef PLEB_BOUND_GAME_SAVE_LAYOUT_H
+#define PLEB_BOUND_GAME_SAVE_LAYOUT_H
+
+/* Frozen wire layouts shared by the codec and migration regression tests. */
+#include "game.h"
+#include "content.h"
+#include <limits.h>
+
+#define GAME_SAVE_MAGIC UINT32_C(0x42454c50)
+#define GAME_V2_BYTES 160u
+#define GAME_V2_PARTY_COUNT 3
+#define GAME_V3_VERSION UINT32_C(3)
+#define GAME_V3_BYTES 512u
+#define GAME_V3_PARTY_COUNT 3
+#define GAME_V4_VERSION UINT32_C(4)
+#define GAME_V4_BYTES 768u
+#define GAME_V4_USED_BYTES 492u
+#define GAME_V5_VERSION UINT32_C(5)
+#define GAME_V5_USED_BYTES \
+    (GAME_V4_USED_BYTES + (PLEB_ACTION_SLOTS + 4u) * 4u)
+#define GAME_V6_VERSION UINT32_C(6)
+#define GAME_V6_USED_BYTES \
+    (GAME_V5_USED_BYTES + (PLEB_ACTION_SLOTS + 1u) * 4u)
+#define GAME_V7_VERSION UINT32_C(7)
+#define GAME_V7_USED_BYTES \
+    (GAME_V6_USED_BYTES + (PLEB_PARTY_COUNT + 1u) * 4u)
+#define GAME_DEFENSE_FIELDS_PER_MEMBER 7u
+#define GAME_V8_VERSION UINT32_C(8)
+#define GAME_V8_USED_BYTES \
+    (GAME_V7_USED_BYTES + \
+     PLEB_PARTY_COUNT * GAME_DEFENSE_FIELDS_PER_MEMBER * 4u)
+#define GAME_V9_VERSION UINT32_C(9)
+#define GAME_V9_USED_BYTES (GAME_V8_USED_BYTES + 4u)
+#define GAME_V9_BYTES GAME_V4_BYTES
+#define GAME_FIELD_FIELDS_PER_ENEMY 6u
+#define GAME_LEGACY_FIELD_ENEMY_SLOTS 8u
+#define GAME_V10_VERSION UINT32_C(10)
+#define GAME_V10_BYTES 1024u
+#define GAME_V10_FIELD_ENEMY_COUNT 7
+#define GAME_V10_USED_BYTES \
+    (GAME_V9_USED_BYTES + \
+     GAME_LEGACY_FIELD_ENEMY_SLOTS * \
+         GAME_FIELD_FIELDS_PER_ENEMY * 4u + 4u)
+#define GAME_V11_VERSION UINT32_C(11)
+#define GAME_V11_BYTES 1024u
+#define GAME_V11_USED_BYTES (GAME_V10_USED_BYTES + 3u * 4u)
+#define GAME_FOLLOWER_FIELDS_PER_SLOT 3u
+#define GAME_V12_VERSION UINT32_C(12)
+#define GAME_V12_BYTES 1024u
+#define GAME_V12_USED_BYTES \
+    (GAME_V11_USED_BYTES + \
+     PLEB_FOLLOWER_SLOTS * GAME_FOLLOWER_FIELDS_PER_SLOT * 4u)
+#define GAME_V13_VERSION UINT32_C(13)
+#define GAME_V13_BYTES 1024u
+#define GAME_V13_USED_BYTES (GAME_V12_USED_BYTES + 3u * 4u)
+#define GAME_V14_VERSION UINT32_C(14)
+#define GAME_V14_BYTES 1024u
+#define GAME_V14_INVENTORY_COUNT 8
+#define GAME_V14_PERSONAL_BYTES \
+    (PLEB_PARTY_COUNT * GAME_V14_INVENTORY_COUNT)
+#define GAME_V14_USED_BYTES \
+    (GAME_V13_USED_BYTES + GAME_V14_PERSONAL_BYTES + 3u)
+#define GAME_V15_VERSION UINT32_C(15)
+#define GAME_V15_BYTES 1024u
+#define GAME_V15_INVENTORY_COUNT 10
+#define GAME_V15_GROUP_STACK_SLOTS \
+    (GAME_V14_INVENTORY_COUNT * 4u / 2u)
+#define GAME_V15_PERSONAL_BYTES \
+    (PLEB_PARTY_COUNT * PLEB_PERSONAL_INVENTORY_SLOTS * 2u)
+#define GAME_V15_USED_BYTES \
+    (GAME_V13_USED_BYTES + GAME_V15_PERSONAL_BYTES + 3u)
+#define GAME_V16_VERSION UINT32_C(16)
+#define GAME_V16_LIFECYCLE_SLOTS \
+    (PLEB_PARTY_COUNT * PLEB_PERSONAL_INVENTORY_SLOTS)
+#define GAME_V16_LIFECYCLE_BYTES \
+    (GAME_V16_LIFECYCLE_SLOTS * 4u)
+#define GAME_V16_USED_BYTES \
+    (GAME_V15_USED_BYTES + PLEB_PARTY_COUNT + 4u + \
+     GAME_V16_LIFECYCLE_BYTES)
+#define GAME_V17_VERSION UINT32_C(17)
+#define GAME_V17_STORAGE_BYTES (PLEB_STORAGE_SLOTS * 4u)
+#define GAME_V17_USED_BYTES \
+    (GAME_V16_USED_BYTES + 11u * 4u + GAME_V17_STORAGE_BYTES)
+#define GAME_V18_VERSION UINT32_C(18)
+#define GAME_V18_CAMPAIGN_FIELDS 13u
+#define GAME_V18_USED_BYTES \
+    (GAME_V17_USED_BYTES + \
+     GAME_CAMPAIGN_VARIABLE_SLOTS * 4u + \
+     GAME_V18_CAMPAIGN_FIELDS * 4u)
+#define GAME_V19_VERSION UINT32_C(19)
+#define GAME_V19_USED_BYTES \
+    (GAME_V18_USED_BYTES + \
+     (PLEB_FIELD_ENEMY_SLOTS - GAME_LEGACY_FIELD_ENEMY_SLOTS) * \
+         GAME_FIELD_FIELDS_PER_ENEMY * 4u)
+#define GAME_V20_VERSION UINT32_C(20)
+#define GAME_V20_NAME_BYTES \
+    (PLEB_PARTY_COUNT * PLEB_PARTY_NAME_BYTES)
+#define GAME_V20_USED_BYTES \
+    (GAME_V19_USED_BYTES + GAME_V20_NAME_BYTES)
+#define GAME_V21_VERSION UINT32_C(21)
+#define GAME_V21_PERSONAL_BYTES \
+    (PLEB_PERSONAL_PROMPT_COUNT * PLEB_PERSONAL_VALUE_BYTES)
+#define GAME_V21_USED_BYTES \
+    (GAME_V20_USED_BYTES + GAME_V21_PERSONAL_BYTES)
+#define GAME_V22_VERSION UINT32_C(22)
+#define GAME_V22_BOUNDARY_BYTES (4u * 4u)
+#define GAME_V22_USED_BYTES \
+    (GAME_V21_USED_BYTES + GAME_V22_BOUNDARY_BYTES)
+#define GAME_MODERN_PARTY_OFFSET 192u
+#define GAME_MODERN_MEMBER_BYTES 52u
+#define GAME_MODERN_MEMBER_XP_OFFSET 16u
+#define GAME_LEGACY_MAGIC UINT32_C(0x3147524b)
+#define GAME_LEGACY_BYTES 40u
+
+_Static_assert(
+    (uint32_t)GAME_SAVE_VERSION == GAME_V22_VERSION,
+    "current save version must match the v22 codec");
+
+_Static_assert(
+    GAME_V17_USED_BYTES <= GAME_SAVE_BYTES,
+    "v17 save metadata must fit the fixed save payload");
+
+_Static_assert(
+    GAME_V18_USED_BYTES <= GAME_SAVE_BYTES,
+    "v18 save metadata must fit the fixed save payload");
+
+_Static_assert(
+    GAME_V19_USED_BYTES <= GAME_SAVE_BYTES,
+    "v19 save metadata must fit the fixed save payload");
+
+_Static_assert(
+    GAME_V20_USED_BYTES <= GAME_SAVE_BYTES,
+    "v20 save metadata must fit the fixed save payload");
+
+_Static_assert(
+    GAME_V21_USED_BYTES <= GAME_SAVE_BYTES,
+    "v21 save metadata must fit the fixed save payload");
+
+_Static_assert(
+    GAME_V22_USED_BYTES <= GAME_SAVE_BYTES,
+    "v22 save metadata must fit the fixed save payload");
+
+_Static_assert(
+    PLEB_ROLLING_HP_TICKS_PER_POINT > UINT32_C(0),
+    "rolling HP cadence must be positive");
+
+_Static_assert(
+    PLEB_ROLLING_HP_PHASE_COUNT == 6 &&
+        PLEB_ROLLING_HP_PHASE_COUNT < 32,
+    "rolling HP replay mask must cover every stable phase");
+
+_Static_assert(
+    PLEB_FIELD_ENEMY_SLOTS == 24,
+    "v19 field actor count is part of the frozen save layout");
+
+_Static_assert(
+    GAME_CAMPAIGN_VARIABLE_SLOTS == PLEB_CAMPAIGN_VARIABLE_LIMIT,
+    "campaign variable save slots must match the content ABI");
+
+_Static_assert(
+    GAME_V15_USED_BYTES <= GAME_V15_BYTES,
+    "v15 save metadata must fit its legacy payload");
+
+_Static_assert(
+    PLEB_INVENTORY_COUNT < UINT8_MAX,
+    "v16 sparse inventory ids must fit one byte");
+
+#endif

@@ -7,10 +7,10 @@
 
 #define PLEB_LOCALIZATION_VISIBLE_BYTES 512
 #define PLEB_LOCALIZATION_LINE_BYTES 96
-#define PLEB_LOCALIZATION_MAX_LINES 5
+#define PLEB_LOCALIZATION_MAX_LINES 16
 
-#define PLEB_LOCALIZATION_EXPECTED_CATALOG_CRC UINT32_C(0x0da75f7c)
-#define PLEB_LOCALIZATION_EXPECTED_REPLAY_CRC UINT32_C(0x2fe91312)
+#define PLEB_LOCALIZATION_EXPECTED_CATALOG_CRC UINT32_C(0x52a3ab7f)
+#define PLEB_LOCALIZATION_EXPECTED_REPLAY_CRC UINT32_C(0x284285cb)
 
 typedef enum pleb_locale_mode {
     PLEB_LOCALE_EN_US = 0,
@@ -98,6 +98,10 @@ void pleb_localization_audit_text(
     int canvas_width, int canvas_height,
     int x, int y, const char *text, int scale,
     bool reduced_title);
+void pleb_localization_audit_text_metrics(
+    int canvas_width, int canvas_height,
+    int x, int y, const char *text, int scale,
+    bool reduced_title, float advance, float glyph_height);
 void pleb_localization_audit_end(void);
 
 bool pleb_localization_replay_test(

@@ -48,14 +48,18 @@ SANITIZE_CFLAGS := -O1 -g -std=c11 -Wall -Wextra -Wpedantic \
 	-fsanitize=address,undefined -fno-omit-frame-pointer
 
 BIN := pleb-bound
-SRC := src/main.c src/game.c src/content.c src/cinematics.c src/render.c \
+GAME_SRC := src/game.c $(sort $(wildcard src/game_*.c))
+REPLAY_SRC := $(sort $(wildcard tests/replay_*.c))
+SRC := src/main.c $(GAME_SRC) src/content.c src/cinematics.c src/render.c src/render_primitives.c \
 	src/performance.c src/audio.c src/graphics.c src/profile.c \
 	src/save_slots.c src/input.c src/accessibility.c src/localization.c \
 	src/localization_replay.c src/release.c
-OBJ := $(patsubst src/%.c,build/%.o,$(SRC))
+OBJ := $(patsubst src/%.c,build/%.o,$(SRC)) \
+	$(patsubst tests/%.c,build/%.o,$(REPLAY_SRC))
 DEP := $(OBJ:.o=.d)
 RENDER_NOALLOC_BIN := build/test-render-noalloc
 RENDER_NOALLOC_OBJ := $(filter-out build/main.o,$(OBJ))
+PLAYTHROUGH_BIN := build/test-playthrough
 CAMPAIGN_SOURCE := content/campaign.json
 STABLE_IDS := content/stable_ids.json
 PARITY_PROFILE := packaging/full-parity.json
@@ -112,6 +116,10 @@ build/%.o: src/%.c src/game.h src/cinematics.h src/save_slots.h src/input.h \
 	$(KILIX_WORLD_ROOT)/include/kilix_world_top_down.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
 
+build/replay_%.o: tests/replay_%.c tests/replay_internal.h \
+		src/game_internal.h src/game_save_layout.h | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c -o $@ $<
+
 build/content.o: src/content.c src/content.h $(CAMPAIGN_HEADER)
 build/localization.o: src/localization.c src/localization.h \
 	$(LOCALIZATION_HEADER)
@@ -121,7 +129,8 @@ $(CAMPAIGN_HEADER): $(CAMPAIGN_SOURCE) $(CAMPAIGN_COMPILER) | build
 
 $(LOCALIZATION_HEADER): $(LOCALE_SOURCE) $(LOCALIZATION_COMPILER) \
 	$(CAMPAIGN_SOURCE) assets/graphics/cinematics/index.json \
-	src/render.c src/game.c src/input.c src/accessibility.c \
+	src/render.c $(GAME_SRC) src/game_internal.h src/game_save_layout.h \
+	$(REPLAY_SRC) tests/replay_internal.h src/input.c src/accessibility.c \
 	src/save_slots.c src/cinematics.c src/profile.c | build
 	$(PYTHON) $(LOCALIZATION_COMPILER) --output $@
 
@@ -130,7 +139,7 @@ build:
 
 -include $(DEP)
 
-test: $(BIN) test-headless test-render-performance test-render-noalloc test-localization test-environment test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
+test: $(BIN) test-headless test-render-performance test-render-noalloc test-playthrough test-presentation test-movement-quality test-localization test-environment test-slots test-input test-accessibility test-release-readiness-quick test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-side-story test-enemy-ai test-fixtures test-long test-content \
 	test-audio test-graphics test-cinematics test-link
 
 test-headless: $(BIN) | build
@@ -141,8 +150,53 @@ test-headless: $(BIN) | build
 	./$(BIN) --audio-test
 	./$(BIN) --graphics-test
 
-test-render-performance: $(BIN)
+test-render-performance: $(BIN) test-render-primitives
 	./$(BIN) $(RENDER_PERFORMANCE_MODE)
+
+build/test-render-primitives: tests/test_render_primitives.c src/render_primitives.h \
+		$(RENDER_NOALLOC_OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) \
+		$(KILIX_TD_LIBS) $(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) \
+		$(KILIX_GAME_KIT_LIB) | build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -o $@ tests/test_render_primitives.c \
+		$(RENDER_NOALLOC_OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) \
+		$(KILIX_TD_LIBS) $(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) \
+		$(KILIX_GAME_KIT_LIB) $(LDLIBS)
+
+test-render-primitives: build/test-render-primitives
+	./build/test-render-primitives
+
+$(PLAYTHROUGH_BIN): tests/test_playthrough.c src/game_internal.h \
+		$(RENDER_NOALLOC_OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) \
+		$(KILIX_TD_LIBS) $(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) \
+		$(KILIX_GAME_KIT_LIB) | build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -o $@ tests/test_playthrough.c \
+		$(RENDER_NOALLOC_OBJ) $(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) \
+		$(KILIX_TD_LIBS) $(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) \
+		$(KILIX_GAME_KIT_LIB) $(LDLIBS)
+
+test-playthrough: $(PLAYTHROUGH_BIN)
+	./$(PLAYTHROUGH_BIN)
+
+build/test-presentation: tests/test_presentation.c $(RENDER_NOALLOC_OBJ) \
+		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
+		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) | build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -o $@ $< $(RENDER_NOALLOC_OBJ) \
+		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
+		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+
+test-presentation: build/test-presentation
+	mkdir -p build/presentation
+	./build/test-presentation
+
+build/test-movement-quality: tests/test_movement_quality.c $(RENDER_NOALLOC_OBJ) \
+		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
+		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) | build
+	$(CC) $(CPPFLAGS) -Isrc $(CFLAGS) -o $@ $< $(RENDER_NOALLOC_OBJ) \
+		$(KILIX_UI_LIB) $(KILIX_WORLD_LIBS) $(KILIX_TD_LIBS) \
+		$(KILIX_ASSETS_LIB) $(KILIX_STORY_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+
+test-movement-quality: build/test-movement-quality
+	./build/test-movement-quality
 
 test-localization: $(BIN) | build
 	$(PYTHON) $(LOCALIZATION_COMPILER) --check \
@@ -458,7 +512,7 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/cinematics/index.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 26
+		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 28
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 18
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -483,7 +537,7 @@ test-package: package
 		rg 'hash=c89e5951$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
-		rg 'images=25 atlas-cells=yes$$'
+		rg 'images=27 atlas-cells=yes$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --localization-replay-test | \
 		rg 'clipped=0'
@@ -527,7 +581,7 @@ release-smoke: $(BIN)
 		rg 'hash=c89e5951$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
-		rg 'images=25 atlas-cells=yes$$'
+		rg 'images=27 atlas-cells=yes$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" \
 		--render-performance-structure-test | \
@@ -543,7 +597,7 @@ release-smoke: $(BIN)
 clean:
 	$(RM) -r build $(BIN)
 
-.PHONY: all test test-headless test-render-performance test-render-noalloc \
+.PHONY: all test test-headless test-render-performance test-render-primitives test-render-noalloc test-playthrough test-presentation test-movement-quality \
 	test-localization test-input test-accessibility test-release-readiness-quick test-release-readiness test-audio-replay test-rolling test-battle test-field-actions test-object-roles test-field test-inventory test-service test-progression test-power test-condition test-role test-balance test-campaign-profiles test-campaign test-enemy-ai test-long test-fixtures \
 	test-content test-audio test-graphics cinematics test-cinematics \
 	test-link audio audio-check test-shared test-clang sanitize release-gate \

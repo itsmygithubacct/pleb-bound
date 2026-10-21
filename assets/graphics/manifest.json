@@ -108,7 +108,9 @@
       "row_labels": ["neutral", "story-expression"],
       "column_labels": ["pip", "mo", "dot", "beryl"],
       "prompt_brief": "Identity-consistent party and inventor dialogue portraits."
-    }
+    },
+    {"id": "maple-loop-bus-v1", "path": "assets/graphics/atlases/maple-loop-bus-v1.png", "source": "assets/graphics/atlases/maple-loop-bus-v1.png", "sha256": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b", "sha256_source": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b", "alpha_required": true, "grid": {"columns": 1, "rows": 1, "width": 2027, "height": 776, "cell_width": 2027, "cell_height": 776}, "row_labels": ["traffic"], "column_labels": ["right"], "prompt_brief": "Original full-sized bus, orthographic three-quarter town view, transparent background. Full prompt in assets/graphics/source/vehicles-prompts.txt."},
+    {"id": "maple-loop-car-v1", "path": "assets/graphics/atlases/maple-loop-car-v1.png", "source": "assets/graphics/atlases/maple-loop-car-v1.png", "sha256": "a85d0d4b712622a9bfe3dd7b3ccc507cec5a3ed8fc9a2c03c41f33570396f21f", "sha256_source": "a85d0d4b712622a9bfe3dd7b3ccc507cec5a3ed8fc9a2c03c41f33570396f21f", "alpha_required": true, "grid": {"columns": 1, "rows": 1, "width": 1939, "height": 811, "cell_width": 1939, "cell_height": 811}, "row_labels": ["traffic"], "column_labels": ["left"], "prompt_brief": "Original full-sized car, orthographic three-quarter town view, transparent background. Full prompt in assets/graphics/source/vehicles-prompts.txt."}
   ],
   "bitmaps": [
     {"id": "civic-mall-annex", "png": "assets/graphics/bitmaps/backdrops/civic-mall-annex.png", "ppm": "assets/graphics/bitmaps/backdrops/civic-mall-annex.ppm", "width": 320, "height": 180, "sha256_png": "686c3a247d6ef8679870e25bd34bbbe9ae60e6336b725efe5b9346993fa09b38", "sha256_ppm": "5311a1fdf081b7a43a3f5f292d77ff61ec64a138ce05595a29565e1296343640"},

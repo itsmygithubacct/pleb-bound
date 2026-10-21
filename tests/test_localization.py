@@ -5,6 +5,7 @@ from copy import deepcopy
 import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -72,6 +73,30 @@ class LocalizationTests(unittest.TestCase):
         pseudo = LOCALIZATION.pseudo_text("Maple Loop")
         self.assertEqual(pseudo, "[!! Maaplee Loooop !!]")
         self.assertTrue(all(32 <= ord(char) <= 126 for char in pseudo))
+
+    def test_runtime_ids_survive_source_splits_and_duplicate_literals(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            original = root / "game.c"
+            first = root / "battle.c"
+            second = root / "world.c"
+            original.write_text('const char *a = "Battle";\n'
+                                'const char *b = "World";\n')
+            first.write_text('#include "private.h"\n'
+                             'const char *a = "Battle";\n')
+            second.write_text('const char *b = "World";\n'
+                              'const char *shared = "Battle";\n')
+            expected = LOCALIZATION.runtime_entries((original,))
+            split = LOCALIZATION.runtime_entries(
+                (first, second), namespace="game",
+            )
+            self.assertEqual(split, expected)
+            self.assertEqual(
+                LOCALIZATION.runtime_entries(
+                    (second, first), namespace="game",
+                ),
+                expected,
+            )
 
     def test_rejects_missing_stable_string(self) -> None:
         catalog = deepcopy(self.catalog)

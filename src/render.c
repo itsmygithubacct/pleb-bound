@@ -6,8 +6,10 @@
 #include "input.h"
 #include "kilix_ui.h"
 #include "localization.h"
+#include "render_primitives.h"
 #include "save_slots.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -16,9 +18,9 @@
 #define TILE_W 14.0f
 #define TILE_H 10.0f
 #define FIELD_TILE_SIZE ((float)GAME_FIELD_TILE_PIXELS)
-#define FIELD_CHARACTER_SIZE 92
-#define FIELD_COMPANION_SIZE 86
-#define FIELD_ENEMY_SIZE 82
+#define FIELD_CHARACTER_SIZE 80
+#define FIELD_COMPANION_SIZE 76
+#define FIELD_ENEMY_SIZE 72
 #define ENEMY_ART_ROWS 8
 
 typedef struct render_palette {
@@ -51,8 +53,7 @@ typedef enum world_draw_kind {
     WORLD_DRAW_PARTY,
     WORLD_DRAW_PLAYER,
     WORLD_DRAW_STRUCTURE,
-    WORLD_DRAW_PLATE_TILE_FRONT,
-    WORLD_DRAW_PLATE_OBJECT_FRONT
+    WORLD_DRAW_VEHICLE
 } world_draw_kind;
 
 typedef struct world_draw_command {
@@ -70,6 +71,21 @@ enum {
     WORLD_BASELINE_SCALE = 12,
     WORLD_ACTOR_FOOT_FRACTION = 3
 };
+
+static bool finish_render(ki_td_soft_renderer *renderer)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    if (canvas) sr_canvas_set_clip(canvas, 0, 0, canvas->w, canvas->h);
+    return ki_td_soft_pack_rgba(renderer) != NULL;
+}
+
+static void clip_to_view(ki_td_soft_renderer *renderer, const ki_td_view *view)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    if (canvas) sr_canvas_set_clip(canvas, view->origin_x, view->origin_y,
+        (int)((float)view->logical_width * view->scale),
+        (int)((float)view->logical_height * view->scale));
+}
 
 static bool world_draw_before(
     const world_draw_command *left, const world_draw_command *right)
@@ -156,7 +172,7 @@ static bool draw_atlas_cell(ki_td_soft_renderer *renderer,
 {
     ki_td_rgba8 image = game_graphics_cell(graphics, atlas, row, column);
     if (!ki_td_rgba8_is_valid(&image)) return false;
-    ki_td_soft_rgba_resized(renderer, view, x, y, &image, width, height,
+    game_render_image(renderer, view, x, y, &image, width, height,
                             alpha);
     return true;
 }
@@ -179,7 +195,7 @@ static bool draw_environment_cell_seamless(
         image.width -= 4;
         image.height -= 4;
     }
-    ki_td_soft_rgba_resized(
+    game_render_image(
         renderer, view, x, y, &image, width, height, alpha);
     return true;
 }
@@ -236,7 +252,7 @@ static bool draw_foot_anchored(ki_td_soft_renderer *renderer,
     float anchor_x;
     float anchor_y;
     if (!sprite_anchor(image, &anchor_x, &anchor_y)) return false;
-    ki_td_soft_rgba_resized(
+    game_render_image(
         renderer, view,
         foot_x - anchor_x * (float)width / (float)image->width,
         foot_y - anchor_y * (float)height / (float)image->height,
@@ -280,6 +296,14 @@ static ki_td_rgba8 character_motion_cell(
                               column);
 }
 
+static bool field_actor_moving(const game_state *game, int member)
+{
+    if (!game->motion_ready) return game->walk_ticks > 0u;
+    const ki_td_motion *motion = &game->field_motion[member];
+    return motion->elapsed < motion->duration || motion->previous_x != motion->x ||
+           motion->previous_y != motion->y;
+}
+
 static ki_td_rgba8 player_motion_cell(const game_state *game,
                                       const game_graphics *graphics)
 {
@@ -289,7 +313,7 @@ static ki_td_rgba8 player_motion_cell(const game_state *game,
             graphics, GAME_GRAPHICS_CHARACTERS, PLEB_ROLE_KID, 6);
     return character_motion_cell(
         graphics, PLEB_ROLE_KID, game->player_facing,
-        game->walk_ticks > 0u, game->walk_phase);
+        field_actor_moving(game, PLEB_ROLE_KID), game->walk_phase);
 }
 
 static ki_td_rgba8 npc_motion_cell(
@@ -444,7 +468,7 @@ static void draw_environment_layers(
             UINT32_C(80));
         band.pixels += (size_t)source_y * band.stride;
         band.height = 96;
-        ki_td_soft_rgba_resized(
+        game_render_image(
             renderer, view, MAP_X, MAP_Y, &band,
             (int)(area->width * (int)TILE_W),
             (int)(area->height * (int)TILE_H),
@@ -452,7 +476,7 @@ static void draw_environment_layers(
                 profile->backdrop_alpha * 0.45f :
                 profile->backdrop_alpha);
     }
-    ki_td_soft_fill_rect(
+    game_render_rect(
         renderer, view, MAP_X, MAP_Y,
         (float)area->width * TILE_W,
         (float)area->height * TILE_H,
@@ -484,7 +508,7 @@ static void draw_environment_ambient(
         float alpha =
             ((index + pulse) % 3 == 0) ? 0.72f : 0.38f;
         if (environment == PLEB_ENVIRONMENT_MERCANTILE) {
-            ki_td_soft_fill_rect(
+            game_render_rect(
                 renderer, view, px, py, 5.0f, 1.0f,
                 profile->ambient, alpha);
         } else if (environment == PLEB_ENVIRONMENT_CIVIC) {
@@ -534,7 +558,7 @@ static void draw_environment_weather(
                 px + 2.5f, py + 1.5f, 1.0f,
                 profile->weather, 0.48f);
         } else if (environment == PLEB_ENVIRONMENT_MERCANTILE) {
-            ki_td_soft_fill_rect(
+            game_render_rect(
                 renderer, view, px, py, 3.0f, 1.0f,
                 profile->weather, 0.42f);
         } else if (environment == PLEB_ENVIRONMENT_CIVIC) {
@@ -559,7 +583,7 @@ static render_palette palette_for(const game_state *game)
 {
     render_palette palette;
     if (game->high_contrast) {
-        palette.background = UINT32_C(0x07070a);
+        palette.background = GAME_HIGH_CONTRAST_BACKGROUND;
         palette.panel = UINT32_C(0x20242a);
         palette.ground = UINT32_C(0x58d68d);
         palette.wall = UINT32_C(0xff8c42);
@@ -587,6 +611,44 @@ static int title_scale(const ki_td_view *view)
     return view->scale >= 2.0f ? 2 : 1;
 }
 
+static float text_pixel_scale(const ki_td_view *view)
+{
+    /* The original 320x240 menu coordinates used a half-size font in a
+     * 2x window. Keep that relationship at every window size. */
+    return view->scale * (view->logical_width == 320 ? 0.5f : 1.0f);
+}
+
+static void scaled_text(sr_canvas *canvas, int x, int y,
+                        const char *text, uint32_t color, float scale)
+{
+    if (scale >= 1.0f && scale == floorf(scale)) {
+        sr_text_shadow(canvas, (float)x, (float)y,
+                       text, color, 1.0f, (int)scale);
+        return;
+    }
+    for (size_t letter = 0u; text[letter] != '\0'; ++letter) {
+        const uint8_t *glyph = sr_font_glyph((unsigned char)text[letter]);
+        for (int row = 0; row < SR_FONT_H; ++row) {
+            int top = y + (int)floorf((float)row * scale);
+            int bottom = y + (int)floorf((float)(row + 1) * scale);
+            if (top == bottom) bottom = top + 1;
+            for (int column = 0; column < SR_FONT_W; ++column) {
+                int left;
+                int right;
+                if ((glyph[row] & (128u >> (unsigned)column)) == 0u) continue;
+                left = x + (int)floorf((float)((int)letter * SR_FONT_W + column) * scale);
+                right = x + (int)floorf((float)((int)letter * SR_FONT_W + column + 1) * scale);
+                /* Coverage, not discarded source rows/columns: thin stems
+                 * must survive when a terminal is smaller than reference. */
+                if (left == right) right = left + 1;
+                sr_fill_rect(canvas, (float)left, (float)top,
+                             (float)(right - left), (float)(bottom - top),
+                             color, 1.0f);
+            }
+        }
+    }
+}
+
 static void text_at(sr_canvas *canvas, const ki_td_view *view,
                     float x, float y, const char *text,
                     uint32_t color, int scale)
@@ -598,24 +660,23 @@ static void text_at(sr_canvas *canvas, const ki_td_view *view,
     int screen_y;
     int requested_scale = scale < 1 ? 1 : scale;
     int actual_scale = requested_scale;
+    float font_scale;
     if (!canvas || !view) return;
+    font_scale = text_pixel_scale(view);
     resolved = pleb_localization_visible(
         text, visible, sizeof visible, &complete);
     if (!complete) resolved = text ? text : "";
     screen_x = ki_td_screen_x(view, x);
     screen_y = ki_td_screen_y(view, y);
     while (actual_scale > 1 &&
-            (screen_x < 0 ||
-            sr_text_width(resolved, actual_scale) + actual_scale >
-                canvas->w - screen_x))
+           (float)sr_text_width(resolved, actual_scale) * font_scale +
+               (float)actual_scale > (float)(canvas->w - screen_x))
         actual_scale--;
-    pleb_localization_audit_text(
-        canvas->w, canvas->h,
-        screen_x, screen_y, resolved, actual_scale,
-        actual_scale < requested_scale);
-    sr_text_shadow(
-        canvas, (float)screen_x, (float)screen_y,
-        resolved, color, 1.0f, actual_scale);
+    pleb_localization_audit_text_metrics(
+        canvas->w, canvas->h, screen_x, screen_y, resolved, actual_scale,
+        actual_scale < requested_scale, 8.0f * font_scale, 16.0f * font_scale);
+    scaled_text(canvas, screen_x, screen_y, resolved, color,
+                font_scale * (float)actual_scale);
 }
 
 static void text_at_visible(
@@ -645,6 +706,15 @@ static bool wrapped_text_at(
     if (!canvas || !view || columns == 0u ||
         maximum_lines == 0u)
         return false;
+    {
+        float advance = 8.0f * text_pixel_scale(view);
+        float available = ((float)view->logical_width - x - 8.0f) * view->scale;
+        size_t fitting = advance > 0.0f && available > advance ?
+                         (size_t)(available / advance) : 1u;
+        float minimum_line = 18.0f * text_pixel_scale(view) / view->scale;
+        if (columns > fitting) columns = fitting;
+        if (line_height < minimum_line) line_height = minimum_line;
+    }
     (void)memset(&block, 0, sizeof block);
     exact = pleb_localization_wrap(
         source ? source : "", columns, &block);
@@ -716,12 +786,12 @@ static void draw_rolling_bar(ki_td_soft_renderer *renderer,
     float target_fill = width * (float)member->target_hp /
                         (float)member->max_hp;
     float current_fill = width * (float)member->hp / (float)member->max_hp;
-    ki_td_soft_fill_rect(renderer, view, x, y, width, 6.0f,
+    game_render_rect(renderer, view, x, y, width, 6.0f,
                          palette->background, 1.0f);
-    ki_td_soft_fill_rect(renderer, view, x + 1.0f, y + 1.0f,
+    game_render_rect(renderer, view, x + 1.0f, y + 1.0f,
                          target_fill > 2.0f ? target_fill - 2.0f : 0.0f,
                          4.0f, palette->hazard, 1.0f);
-    ki_td_soft_fill_rect(renderer, view, x + 1.0f, y + 2.0f,
+    game_render_rect(renderer, view, x + 1.0f, y + 2.0f,
                          current_fill > 2.0f ? current_fill - 2.0f : 0.0f,
                          2.0f, palette->player, 1.0f);
 }
@@ -752,10 +822,9 @@ static bool draw_world_object_asset(ki_td_soft_renderer *renderer,
 {
     const pleb_object_def *object = pleb_object(object_index);
     float alpha;
+    (void)game;
     if (!object) return false;
-    alpha = object->flag >= 0 &&
-            (game->object_flags &
-             (UINT64_C(1) << (unsigned int)object->flag)) != 0u ? 0.58f : 1.0f;
+    alpha = 1.0f;
     if (object->kind == PLEB_OBJECT_NPC) {
         if (strcmp(object->id, "beryl") == 0)
             return draw_atlas_cell(renderer, view, graphics,
@@ -821,7 +890,7 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
     else if (tile == '?') base = palette->panel;
     else if (tile == '+') base = palette->ground;
     else if ((x + y) % 3 == 0) base = UINT32_C(0x91bd61);
-    ki_td_soft_fill_rect(renderer, view, px, py, TILE_W - 1.0f,
+    game_render_rect(renderer, view, px, py, TILE_W - 1.0f,
                          TILE_H - 1.0f, base, 1.0f);
     terrain_drawn = draw_atlas_cell(
         renderer, view, graphics, GAME_GRAPHICS_ENVIRONMENT,
@@ -831,7 +900,7 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
         (int)TILE_W - 1, (int)TILE_H - 1,
         game->high_contrast ? 0.58f : 0.94f);
     if (tile == '#' || tile == 'X') {
-        ki_td_soft_fill_rect(renderer, view, px + 1.0f, py + 1.0f,
+        game_render_rect(renderer, view, px + 1.0f, py + 1.0f,
                              TILE_W - 3.0f, 2.0f,
                              palette->background,
                              terrain_drawn ? 0.42f : 0.32f);
@@ -858,7 +927,7 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
                         px + 11.0f, py + 6.0f, 1.0f,
                         palette->text, 0.45f);
     } else if (tile == '!') {
-        ki_td_soft_fill_rect(renderer, view, px + 5.5f, py + 1.5f,
+        game_render_rect(renderer, view, px + 5.5f, py + 1.5f,
                              2.0f, 5.0f, palette->text, 0.92f);
         ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 8.0f,
                                1.2f, palette->text, 1.0f);
@@ -875,9 +944,9 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
         ki_td_soft_fill_circle(renderer, view, px + 6.0f, py + 8.5f,
                                1.1f, palette->accent, 1.0f);
     } else if (tile == '+') {
-        ki_td_soft_fill_rect(renderer, view, px + 5.5f, py + 1.5f,
+        game_render_rect(renderer, view, px + 5.5f, py + 1.5f,
                              2.0f, 8.0f, palette->text, 0.92f);
-        ki_td_soft_fill_rect(renderer, view, px + 2.5f, py + 4.5f,
+        game_render_rect(renderer, view, px + 2.5f, py + 4.5f,
                              8.0f, 2.0f, palette->text, 0.92f);
     }
     object = object_at(game, game->area, x, y);
@@ -893,17 +962,17 @@ static void draw_tile(ki_td_soft_renderer *renderer, const ki_td_view *view,
         uint32_t color = done ? palette->panel : palette->accent;
         ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 3.0f,
                                2.3f, color, 1.0f);
-        ki_td_soft_fill_rect(renderer, view, px + 4.0f, py + 5.0f,
+        game_render_rect(renderer, view, px + 4.0f, py + 5.0f,
                              5.0f, 4.0f, color, 1.0f);
     } else if (tile == 'D') {
-        ki_td_soft_fill_rect(renderer, view, px + 3.0f, py + 1.0f,
+        game_render_rect(renderer, view, px + 3.0f, py + 1.0f,
                              7.0f, 8.0f, palette->background, 1.0f);
         ki_td_soft_fill_circle(renderer, view, px + 8.0f, py + 5.0f,
                                1.0f, palette->accent, 1.0f);
     } else if (tile == 'P') {
-        ki_td_soft_fill_rect(renderer, view, px + 3.0f, py + 1.0f,
+        game_render_rect(renderer, view, px + 3.0f, py + 1.0f,
                              7.0f, 8.0f, palette->accent, 1.0f);
-        ki_td_soft_fill_rect(renderer, view, px + 5.0f, py + 2.0f,
+        game_render_rect(renderer, view, px + 5.0f, py + 2.0f,
                              3.0f, 5.0f, palette->background, 1.0f);
     } else if (tile == 'O') {
         ki_td_soft_fill_circle(renderer, view, px + 6.5f, py + 4.5f,
@@ -1094,7 +1163,7 @@ static void draw_world_party_member(
         player_motion_cell(game, graphics) :
         character_motion_cell(
             graphics, member, follower->facing,
-            game->walk_ticks > 0u, game->walk_phase);
+            field_actor_moving(game, member), game->walk_phase);
     world_party_foot(
         grid, layout, follower->x, follower->y, &foot_x, &foot_y);
     if (member == PLEB_ROLE_KID &&
@@ -1123,11 +1192,11 @@ static void draw_world_party_member(
         UINT32_C(0x160c10), 0.48f);
     if (!draw_foot_anchored(
             renderer, view, &image, foot_x, foot_y,
-            20, 20, member == PLEB_ROLE_KID ? 1.0f : 0.96f)) {
+            20, 20, 1.0f)) {
         ki_td_soft_fill_circle(
             renderer, view, foot_x, foot_y - 8.0f, 4.0f,
             follower_fallback_color(palette, member), 1.0f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, foot_x - 2.0f, foot_y - 13.0f,
             4.0f, 2.0f, palette->text, 1.0f);
     }
@@ -1220,6 +1289,10 @@ static void field_display_position(const game_state *game,
                                    float *x, float *y)
 {
     float remaining;
+    if (game && game->motion_ready) {
+        game_field_actor_position(game, PLEB_ROLE_KID, x, y);
+        return;
+    }
     if (!game || !x || !y) return;
     *x = (float)game->player_x +
          (float)game->player_offset_x /
@@ -1256,8 +1329,8 @@ static void field_camera_position(const game_state *game,
         (float)(area ? area->width : 0) * FIELD_TILE_SIZE;
     float world_height =
         (float)(area ? area->height : 0) * FIELD_TILE_SIZE;
-    float maximum_x = world_width - (float)GAME_LOGICAL_WIDTH;
-    float maximum_y = world_height - (float)GAME_LOGICAL_HEIGHT;
+    float maximum_x = world_width - (float)GAME_FIELD_VIEW_WIDTH;
+    float maximum_y = world_height - (float)GAME_FIELD_VIEW_HEIGHT;
     float focus_x = (player_x + 0.5f) * FIELD_TILE_SIZE;
     float focus_y = (player_y + 0.78f) * FIELD_TILE_SIZE;
     if (!area || !camera_x || !camera_y) return;
@@ -1266,15 +1339,19 @@ static void field_camera_position(const game_state *game,
     if (game && game->field_camera_ready &&
         game->field_camera_area == game->area) {
         *camera_x = clamp_field_camera(
-            game->field_camera_x, maximum_x);
+            (float)(game->motion_ready ?
+                game->camera_previous_x * (1.0 - game->render_alpha) +
+                game->field_camera_x * game->render_alpha : game->field_camera_x), maximum_x);
         *camera_y = clamp_field_camera(
-            game->field_camera_y, maximum_y);
+            (float)(game->motion_ready ?
+                game->camera_previous_y * (1.0 - game->render_alpha) +
+                game->field_camera_y * game->render_alpha : game->field_camera_y), maximum_y);
         return;
     }
     *camera_x = clamp_field_camera(
-        focus_x - (float)GAME_LOGICAL_WIDTH * 0.5f, maximum_x);
+        focus_x - (float)GAME_FIELD_VIEW_WIDTH * 0.5f, maximum_x);
     *camera_y = clamp_field_camera(
-        focus_y - (float)GAME_LOGICAL_HEIGHT * 0.5f, maximum_y);
+        focus_y - (float)GAME_FIELD_VIEW_HEIGHT * 0.5f, maximum_y);
 }
 
 static void draw_large_field_tile(
@@ -1289,7 +1366,7 @@ static void draw_large_field_tile(
     if (tile == '#' || tile == 'X') fallback = palette->wall;
     else if (tile == '~' || tile == '!') fallback = palette->hazard;
     else if (tile == '?' || tile == '+') fallback = palette->panel;
-    ki_td_soft_fill_rect(
+    game_render_rect(
         renderer, view, px, py,
         FIELD_TILE_SIZE, FIELD_TILE_SIZE, fallback, 1.0f);
     drawn = draw_environment_cell_seamless(
@@ -1300,7 +1377,7 @@ static void draw_large_field_tile(
         px, py, (int)FIELD_TILE_SIZE, (int)FIELD_TILE_SIZE,
         game->high_contrast ? 0.78f : 1.0f);
     if (!drawn && ((x + y) & 1) != 0)
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px, py,
             FIELD_TILE_SIZE, FIELD_TILE_SIZE,
             palette->background, 0.08f);
@@ -1314,7 +1391,7 @@ static void draw_large_field_tile(
             px + 9.0f, py + 39.0f, 2.0f,
             palette->accent, 0.92f);
     } else if (tile == '!') {
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px + 22.0f, py + 12.0f,
             4.0f, 18.0f, palette->text, 0.90f);
         ki_td_soft_fill_circle(
@@ -1325,10 +1402,10 @@ static void draw_large_field_tile(
             renderer, view, px + 24.0f, py + 24.0f,
             12.0f, palette->accent, 0.32f);
     } else if (tile == '+') {
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px + 21.0f, py + 12.0f,
             6.0f, 24.0f, palette->text, 0.72f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px + 12.0f, py + 21.0f,
             24.0f, 6.0f, palette->text, 0.72f);
     }
@@ -1427,8 +1504,8 @@ static void draw_interior_service_sign(
     kilix_ui_style style = game_ui_style(
         palette, palette->panel, palette->accent);
     float width =
-        (float)(sr_text_width(label, 1) + 2) /
-            (view->scale > 0.0f ? view->scale : 1.0f) +
+        (float)(sr_text_width(label, 1) + 2) *
+            text_pixel_scale(view) / view->scale +
         16.0f;
     float x = foot_x - width * 0.5f;
     float y = foot_y - FIELD_TILE_SIZE * 2.05f;
@@ -1480,10 +1557,8 @@ static bool draw_large_field_object(
     float alpha;
     int actor;
     if (!object) return false;
-    alpha = object->flag >= 0 &&
-            (game->object_flags &
-             (UINT64_C(1) << (unsigned int)object->flag)) != 0u ?
-            0.58f : 1.0f;
+    /* Quest flags control dialogue and rewards, not a resident's opacity. */
+    alpha = 1.0f;
     if (object->kind == PLEB_OBJECT_DOOR)
         return true;
     /*
@@ -1637,17 +1712,25 @@ static void draw_field_alert_badge(
     }
 }
 
+static void large_enemy_foot(const game_state *game, size_t index,
+                              float *foot_x, float *foot_y)
+{
+    float x = (float)game->field_enemies[index].x;
+    float y = (float)game->field_enemies[index].y;
+    if (game->motion_ready && game->motion_area == game->area)
+        ki_td_motion_sample(&game->enemy_motion[index], game->render_alpha, &x, &y);
+    *foot_x = (x + 0.5f) * FIELD_TILE_SIZE;
+    *foot_y = (y + 0.86f) * FIELD_TILE_SIZE;
+}
+
 static void draw_large_field_enemy_contact(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
     const game_state *game, const render_palette *palette, size_t index)
 {
-    const pleb_field_enemy_state *field;
     float foot_x;
     float foot_y;
     if (index >= PLEB_FIELD_ENEMY_COUNT) return;
-    field = &game->field_enemies[index];
-    foot_x = ((float)field->x + 0.5f) * FIELD_TILE_SIZE;
-    foot_y = ((float)field->y + 0.86f) * FIELD_TILE_SIZE;
+    large_enemy_foot(game, index, &foot_x, &foot_y);
     draw_field_contrast_ring(
         renderer, view, game, palette, foot_x, foot_y,
         23.0f, palette->enemy);
@@ -1666,8 +1749,8 @@ static void draw_large_field_enemy(
     const pleb_field_enemy_state *field = &game->field_enemies[index];
     const pleb_group_def *group = pleb_group(
         pleb_field_enemy_group((int)index, game->story_stage));
-    float foot_x = ((float)field->x + 0.5f) * FIELD_TILE_SIZE;
-    float foot_y = ((float)field->y + 0.86f) * FIELD_TILE_SIZE;
+    float foot_x, foot_y;
+    large_enemy_foot(game, index, &foot_x, &foot_y);
     int column;
     const char *marker = NULL;
     uint32_t marker_color = palette->accent;
@@ -1742,9 +1825,11 @@ static void large_party_foot(
     float *foot_x, float *foot_y)
 {
     const pleb_follower_state *follower = &game->followers[member];
+    if (game->motion_ready)
+        game_field_actor_position(game, member, &cell_x, &cell_y);
     *foot_x = (cell_x + 0.5f) * FIELD_TILE_SIZE;
     *foot_y = (cell_y + 0.86f) * FIELD_TILE_SIZE;
-    if (member != PLEB_ROLE_KID &&
+    if (!game->motion_ready && member != PLEB_ROLE_KID &&
         follower->x == game->player_x &&
         follower->y == game->player_y) {
         static const float landing_offset_x[PLEB_PARTY_COUNT] = {
@@ -1785,12 +1870,24 @@ static void draw_large_party_member(
     const pleb_follower_state *follower = &game->followers[member];
     float foot_x;
     float foot_y;
+    game_player_facing facing = follower->facing;
+    bool moving = game->walk_ticks > 0u;
+    if (game->motion_ready) {
+        const ki_td_motion *motion = &game->field_motion[member];
+        float dx = motion->target_x - motion->start_x;
+        float dy = motion->target_y - motion->start_y;
+        moving = motion->elapsed < motion->duration ||
+                 motion->previous_x != motion->x || motion->previous_y != motion->y;
+        if (moving) {
+            if (fabsf(dx) > fabsf(dy)) facing = dx < 0 ? GAME_PLAYER_LEFT : GAME_PLAYER_RIGHT;
+            else if (dy != 0) facing = dy < 0 ? GAME_PLAYER_UP : GAME_PLAYER_DOWN;
+        }
+    }
     ki_td_rgba8 image =
         member == PLEB_ROLE_KID ?
         player_motion_cell(game, graphics) :
         character_motion_cell(
-            graphics, member, follower->facing,
-            game->walk_ticks > 0u, game->walk_phase);
+            graphics, member, facing, moving, game->walk_phase + (uint32_t)member * 3u);
     large_party_foot(
         game, member, cell_x, cell_y, &foot_x, &foot_y);
     if (member == PLEB_ROLE_KID &&
@@ -1809,7 +1906,7 @@ static void draw_large_party_member(
     if (!draw_foot_anchored(
             renderer, view, &image, foot_x, foot_y,
             size, size,
-            member == PLEB_ROLE_KID ? 1.0f : 0.96f))
+            1.0f))
         ki_td_soft_fill_circle(
             renderer, view, foot_x, foot_y - 38.0f,
             22.0f, follower_fallback_color(palette, member), 1.0f);
@@ -1819,10 +1916,10 @@ static void draw_large_guest_contact(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
     const game_state *game, const render_palette *palette)
 {
-    const pleb_follower_state *guest =
-        &game->followers[PLEB_GUEST_FOLLOWER_SLOT];
-    float foot_x = ((float)guest->x + 0.5f) * FIELD_TILE_SIZE;
-    float foot_y = ((float)guest->y + 0.84f) * FIELD_TILE_SIZE;
+    float x, y;
+    game_field_actor_position(game, PLEB_GUEST_FOLLOWER_SLOT, &x, &y);
+    float foot_x = (x + 0.5f) * FIELD_TILE_SIZE;
+    float foot_y = (y + 0.84f) * FIELD_TILE_SIZE;
     draw_field_contrast_ring(
         renderer, view, game, palette, foot_x, foot_y,
         19.0f, palette->text);
@@ -1838,13 +1935,15 @@ static void draw_large_guest(
 {
     const pleb_follower_state *guest =
         &game->followers[PLEB_GUEST_FOLLOWER_SLOT];
-    float foot_x = ((float)guest->x + 0.5f) * FIELD_TILE_SIZE;
-    float foot_y = ((float)guest->y + 0.84f) * FIELD_TILE_SIZE;
+    float x, y;
+    game_field_actor_position(game, PLEB_GUEST_FOLLOWER_SLOT, &x, &y);
+    float foot_x = (x + 0.5f) * FIELD_TILE_SIZE;
+    float foot_y = (y + 0.84f) * FIELD_TILE_SIZE;
     ki_td_rgba8 volunteer = npc_motion_cell(
         graphics, 1, guest->facing);
     if (!draw_foot_anchored(
             renderer, view, &volunteer, foot_x, foot_y,
-            FIELD_COMPANION_SIZE, FIELD_COMPANION_SIZE, 0.96f)) {
+            FIELD_COMPANION_SIZE, FIELD_COMPANION_SIZE, 1.0f)) {
         ki_td_soft_fill_circle(
             renderer, view, foot_x, foot_y - 27.0f,
             18.0f, palette->text, 0.94f);
@@ -1903,9 +2002,9 @@ static void draw_large_field_weather(
     int phase;
     int index;
     if (!profile || environment < 0) return;
-    ki_td_soft_fill_rect(
+    game_render_rect(
         renderer, view, 0.0f, 0.0f,
-        (float)GAME_LOGICAL_WIDTH, (float)GAME_LOGICAL_HEIGHT,
+        (float)GAME_FIELD_VIEW_WIDTH, (float)GAME_FIELD_VIEW_HEIGHT,
         profile->lighting,
         game->high_contrast ?
             profile->lighting_alpha * 0.26f :
@@ -1916,10 +2015,10 @@ static void draw_large_field_weather(
     for (index = 0; index < 22; ++index) {
         float px = (float)positive_mod(
             index * 71 + environment * 37 +
-            phase * profile->drift_x, GAME_LOGICAL_WIDTH);
+            phase * profile->drift_x, GAME_FIELD_VIEW_WIDTH);
         float py = (float)positive_mod(
             index * 43 + environment * 29 +
-            phase * profile->drift_y, GAME_LOGICAL_HEIGHT);
+            phase * profile->drift_y, GAME_FIELD_VIEW_HEIGHT);
         if (environment == PLEB_ENVIRONMENT_CIVIC)
             ki_td_soft_line(
                 renderer, view, px, py,
@@ -1953,105 +2052,40 @@ static void draw_maple_route_gate(
         uint32_t stripe =
             (x & 1) == 0 ? UINT32_C(0xf4d35e) :
                            UINT32_C(0xf06d3a);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px, py + 17.0f,
             FIELD_TILE_SIZE, 12.0f, palette->background, 0.96f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px + 2.0f, py + 19.0f,
             FIELD_TILE_SIZE - 4.0f, 8.0f, stripe, 1.0f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px + 7.0f, py + 29.0f,
             5.0f, 15.0f, palette->background, 0.94f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, px + FIELD_TILE_SIZE - 12.0f, py + 29.0f,
             5.0f, 15.0f, palette->background, 0.94f);
     }
 }
 
-static void draw_maple_loop_traffic(
+/* Vehicles are authored RGBA sprites with opaque bodywork, sharing the
+ * world's units. The bus spans seven tiles; the car spans three and a half. */
+static void draw_maple_loop_vehicles(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
-    const game_state *game, const render_palette *palette)
+    const game_state *game, const game_graphics *graphics, int vehicle)
 {
-    int tick;
-    float bus_x;
-    float car_x;
-    uint32_t bus_body;
-    uint32_t car_body;
-    if (!renderer || !view || !game || !palette || game->area != 0)
-        return;
-    tick = game->reduced_motion ? 0 :
-        (int)(game->tick % UINT32_C(1350));
-    bus_x =
-        (float)positive_mod(tick * 2 + 780, 1350) - 82.0f;
-    car_x =
-        1320.0f -
-        (float)positive_mod(tick * 3 + 270, 1350);
-    /* Passing traffic is scenery.  It keeps its painted colours instead of
-     * borrowing the alert palette, so high contrast never promotes it
-     * above the actors it drives past. */
-    bus_body = UINT32_C(0xd7604f);
-    car_body = UINT32_C(0x4da6a8);
-
-    ki_td_soft_fill_ellipse(
-        renderer, view, bus_x + 43.0f, 532.0f,
-        47.0f, 7.0f, UINT32_C(0x180f1d), 0.34f);
-    ki_td_soft_fill_rect(
-        renderer, view, bus_x, 497.0f, 86.0f, 31.0f,
-        UINT32_C(0x1c1524), 0.98f);
-    ki_td_soft_fill_rect(
-        renderer, view, bus_x + 3.0f, 500.0f, 80.0f, 24.0f,
-        bus_body, 1.0f);
-    ki_td_soft_fill_rect(
-        renderer, view, bus_x + 7.0f, 503.0f, 51.0f, 10.0f,
-        UINT32_C(0x345b73), 0.96f);
-    ki_td_soft_fill_rect(
-        renderer, view, bus_x + 62.0f, 503.0f, 16.0f, 17.0f,
-        UINT32_C(0xf2cf79), 0.92f);
-    ki_td_soft_fill_rect(
-        renderer, view, bus_x + 3.0f, 516.0f, 80.0f, 4.0f,
-        palette->accent, 0.92f);
-    ki_td_soft_line(
-        renderer, view, bus_x + 24.0f, 503.0f,
-        bus_x + 24.0f, 513.0f, 1.0f,
-        UINT32_C(0x9fc9d4), 0.80f);
-    ki_td_soft_line(
-        renderer, view, bus_x + 41.0f, 503.0f,
-        bus_x + 41.0f, 513.0f, 1.0f,
-        UINT32_C(0x9fc9d4), 0.80f);
-    ki_td_soft_fill_circle(
-        renderer, view, bus_x + 19.0f, 526.0f,
-        6.0f, UINT32_C(0x18141d), 1.0f);
-    ki_td_soft_fill_circle(
-        renderer, view, bus_x + 68.0f, 526.0f,
-        6.0f, UINT32_C(0x18141d), 1.0f);
-    ki_td_soft_fill_circle(
-        renderer, view, bus_x + 19.0f, 526.0f,
-        2.3f, palette->wall, 1.0f);
-    ki_td_soft_fill_circle(
-        renderer, view, bus_x + 68.0f, 526.0f,
-        2.3f, palette->wall, 1.0f);
-
-    ki_td_soft_fill_ellipse(
-        renderer, view, car_x + 26.0f, 558.0f,
-        31.0f, 5.0f, UINT32_C(0x180f1d), 0.30f);
-    ki_td_soft_fill_rect(
-        renderer, view, car_x, 538.0f, 53.0f, 17.0f,
-        UINT32_C(0x1c1524), 1.0f);
-    ki_td_soft_fill_rect(
-        renderer, view, car_x + 3.0f, 540.0f, 47.0f, 12.0f,
-        car_body, 1.0f);
-    ki_td_soft_fill_rect(
-        renderer, view, car_x + 13.0f, 534.0f, 25.0f, 9.0f,
-        UINT32_C(0x1c1524), 1.0f);
-    ki_td_soft_fill_rect(
-        renderer, view, car_x + 16.0f, 536.0f, 19.0f, 6.0f,
-        UINT32_C(0x79b6c9), 0.94f);
-    ki_td_soft_fill_circle(
-        renderer, view, car_x + 12.0f, 554.0f,
-        4.5f, UINT32_C(0x18141d), 1.0f);
-    ki_td_soft_fill_circle(
-        renderer, view, car_x + 42.0f, 554.0f,
-        4.5f, UINT32_C(0x18141d), 1.0f);
+    if (game->area != 0) return;
+    /* Parked beside the curb, clear of the crossing. The painted street has
+     * no through-road behind the civic buildings at either end. */
+    float x = vehicle == 0 ? 974.0f : 580.0f;
+    int width = vehicle == 0 ? 336 : 168;
+    int height = vehicle == 0 ? 120 : 70;
+    float bottom = vehicle == 0 ? 516.0f : 558.0f;
+    ki_td_rgba8 asset = game_graphics_cell(graphics,
+        vehicle == 0 ? GAME_GRAPHICS_BUS : GAME_GRAPHICS_CAR, 0, 0);
+    ki_td_soft_fill_ellipse(renderer, view, x + (float)width * 0.5f, bottom,
+                            (float)width * 0.46f, 6.0f, UINT32_C(0x180f1d), 0.28f);
+    game_render_image(renderer, view, x, bottom - (float)height,
+                      &asset, width, height, 1.0f);
 }
 
 static void draw_maple_loop_ambient_foreground(
@@ -2100,21 +2134,17 @@ static void draw_maple_loop_ambient_foreground(
     }
 }
 
+/* The world uses a fixed 16x14-tile viewport inside the same fitted frame
+ * as the UI. Filling the physical window by cropping magnified the party
+ * and hid the interaction context in tall or narrow terminal windows. */
 static ki_td_view full_frame_field_view(
     const ki_td_soft_renderer *renderer, const ki_td_view *safe_view)
 {
     ki_td_view field_view = *safe_view;
-    float scale_x =
-        (float)renderer->width / (float)safe_view->logical_width;
-    float scale_y =
-        (float)renderer->height / (float)safe_view->logical_height;
-    field_view.scale = scale_x > scale_y ? scale_x : scale_y;
-    field_view.origin_x =
-        (int)(((float)renderer->width -
-               (float)field_view.logical_width * field_view.scale) * 0.5f);
-    field_view.origin_y =
-        (int)(((float)renderer->height -
-               (float)field_view.logical_height * field_view.scale) * 0.5f);
+    (void)renderer;
+    field_view.logical_width = GAME_FIELD_VIEW_WIDTH;
+    field_view.logical_height = GAME_FIELD_VIEW_HEIGHT;
+    field_view.scale *= GAME_FIELD_TO_UI;
     field_view.offset_x = 0;
     field_view.offset_y = 0;
     return field_view;
@@ -2122,6 +2152,11 @@ static ki_td_view full_frame_field_view(
 
 static int world_player_baseline(const game_state *game)
 {
+    if (game->motion_ready) {
+        float x, y;
+        game_field_actor_position(game, PLEB_ROLE_KID, &x, &y);
+        return (int)((y * FIELD_TILE_SIZE + GAME_FIELD_FOOT_ANCHOR_Y) * (float)WORLD_BASELINE_SCALE);
+    }
     int walk_dy = game->walk_dy_pixels;
     int anchor_y = game->player_y * GAME_FIELD_TILE_PIXELS +
                    GAME_FIELD_FOOT_ANCHOR_Y + game->player_offset_y;
@@ -2146,43 +2181,6 @@ static int world_party_baseline(
         game, member, cell_x, cell_y, &foot_x, &foot_y);
     (void)foot_x;
     return (int)(foot_y * (float)WORLD_BASELINE_SCALE + 0.5f);
-}
-
-static void draw_world_plate_region(
-    ki_td_soft_renderer *renderer, const ki_td_view *view,
-    const game_state *game, const render_palette *palette,
-    const ki_td_rgba8 *world_plate,
-    int source_x, int source_y, int width, int height)
-{
-    ki_td_rgba8 region;
-    if (!ki_td_rgba8_is_valid(world_plate) || width < 1 || height < 1)
-        return;
-    if (source_x < 0) {
-        width += source_x;
-        source_x = 0;
-    }
-    if (source_y < 0) {
-        height += source_y;
-        source_y = 0;
-    }
-    if (source_x + width > world_plate->width)
-        width = world_plate->width - source_x;
-    if (source_y + height > world_plate->height)
-        height = world_plate->height - source_y;
-    if (width < 1 || height < 1) return;
-    region = *world_plate;
-    region.pixels +=
-        (size_t)source_y * region.stride + (size_t)source_x * 4u;
-    region.width = width;
-    region.height = height;
-    ki_td_soft_rgba_resized(
-        renderer, view, (float)source_x, (float)source_y,
-        &region, width, height, 1.0f);
-    if (game->high_contrast)
-        ki_td_soft_fill_rect(
-            renderer, view, (float)source_x, (float)source_y,
-            (float)width, (float)height,
-            palette->background, 0.46f);
 }
 
 static void draw_world_command_contact(
@@ -2216,7 +2214,6 @@ static void draw_world_command_body(
     const game_state *game, const game_graphics *graphics,
     const render_palette *palette,
     const world_draw_command *command,
-    const ki_td_rgba8 *world_plate,
     float player_x, float player_y, bool debug_overlay,
     bool has_world_plate)
 {
@@ -2247,26 +2244,8 @@ static void draw_world_command_body(
         draw_large_field_structure(
             renderer, view, game, graphics,
             (char)command->index, command->x, command->y);
-    } else if (command->kind == WORLD_DRAW_PLATE_TILE_FRONT) {
-        draw_world_plate_region(
-            renderer, view, game, palette, world_plate,
-            command->x * GAME_FIELD_TILE_PIXELS,
-            command->y * GAME_FIELD_TILE_PIXELS,
-            GAME_FIELD_TILE_PIXELS, GAME_FIELD_TILE_PIXELS);
-    } else if (command->kind == WORLD_DRAW_PLATE_OBJECT_FRONT) {
-        const pleb_object_def *object = pleb_object(command->index);
-        int width = object &&
-                    (object->kind == PLEB_OBJECT_SHOP ||
-                     object->kind == PLEB_OBJECT_SERVICE) ?
-                    GAME_FIELD_TILE_PIXELS * 2 :
-                    GAME_FIELD_TILE_PIXELS;
-        int center_x = command->x * GAME_FIELD_TILE_PIXELS +
-                       GAME_FIELD_FOOT_ANCHOR_X;
-        draw_world_plate_region(
-            renderer, view, game, palette, world_plate,
-            center_x - width / 2,
-            (command->y - 1) * GAME_FIELD_TILE_PIXELS,
-            width, GAME_FIELD_TILE_PIXELS * 2);
+    } else if (command->kind == WORLD_DRAW_VEHICLE) {
+        draw_maple_loop_vehicles(renderer, view, game, graphics, command->index);
     }
 }
 
@@ -2311,7 +2290,9 @@ static void draw_large_field_world(
     };
     if (canvas)
         sr_canvas_set_clip(
-            canvas, 0, 0, renderer->width, renderer->height);
+            canvas, ui_view->origin_x, ui_view->origin_y,
+            (int)((float)GAME_LOGICAL_WIDTH * ui_view->scale),
+            (int)((float)GAME_LOGICAL_HEIGHT * ui_view->scale));
     tile_visible.column_count = area->width;
     tile_visible.row_count = area->height;
     depth_visible = tile_visible;
@@ -2343,8 +2324,8 @@ static void draw_large_field_world(
         ki_td_rgba8 visible_plate = world_plate;
         int source_x = (int)camera_x - 2;
         int source_y = (int)camera_y - 2;
-        int source_width = GAME_LOGICAL_WIDTH + 4;
-        int source_height = GAME_LOGICAL_HEIGHT + 4;
+        int source_width = GAME_FIELD_VIEW_WIDTH + 4;
+        int source_height = GAME_FIELD_VIEW_HEIGHT + 4;
         if (source_x < 0) source_x = 0;
         if (source_y < 0) source_y = 0;
         if (source_x + source_width > world_plate.width)
@@ -2356,10 +2337,10 @@ static void draw_large_field_world(
             (size_t)source_x * 4u;
         visible_plate.width = source_width;
         visible_plate.height = source_height;
-        ki_td_soft_rgba_resized(
-            renderer, &world_view,
-            (float)source_x, (float)source_y, &visible_plate,
-            source_width, source_height, 1.0f);
+        game_render_image(
+                renderer, &world_view,
+                (float)source_x, (float)source_y, &visible_plate,
+                source_width, source_height, 1.0f);
     }
     else {
         for (row = tile_visible.first_row;
@@ -2371,16 +2352,18 @@ static void draw_large_field_world(
                     renderer, &world_view, game, graphics, palette,
                     game_world_tile(game, game->area, x, row), x, row);
     }
-    if (has_world_plate)
-        draw_maple_loop_traffic(
-            renderer, &world_view, game, palette);
+    if (has_world_plate && game->area == 0)
+        for (int vehicle = 0; vehicle < 2; ++vehicle)
+            (void)append_world_draw_command(commands, &command_count,
+                (world_draw_command){(vehicle == 0 ? 516 : 558) * WORLD_BASELINE_SCALE,
+                    0, WORLD_DRAW_VEHICLE, vehicle, vehicle, 0, 0});
     /* The tile path already answers high contrast through the palette, but
      * the baked plate cannot be repainted per setting.  Separate it from
      * the readable layer instead: the scenery and its ambient traffic are
      * knocked back once, and everything drawn after this point - route
      * cues, actors, the party - stays at full weight. */
     if (game->high_contrast && has_world_plate)
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, &field_view, 0.0f, 0.0f,
             (float)field_view.logical_width,
             (float)field_view.logical_height,
@@ -2397,16 +2380,10 @@ static void draw_large_field_world(
              x < depth_visible.first_column + depth_visible.column_count;
              ++x) {
             char tile = game_world_tile(game, game->area, x, row);
-            if (has_world_plate && (tile == '#' || tile == 'X')) {
-                (void)append_world_draw_command(
-                    commands, &command_count,
-                    (world_draw_command){
-                        (row + 1) * GAME_FIELD_TILE_PIXELS *
-                            WORLD_BASELINE_SCALE,
-                        1, WORLD_DRAW_PLATE_TILE_FRONT,
-                        row * area->width + x, 0, x, row
-                    });
-            } else if (!has_world_plate &&
+            /* A baked plate has no alpha foreground layer. Collision cells
+             * contain pavement as well as walls; repainting their rectangles
+             * erased parts of actors and vehicles. */
+            if (!has_world_plate &&
                        (tile == '#' || tile == 'D')) {
                 (void)append_world_draw_command(
                     commands, &command_count,
@@ -2433,14 +2410,14 @@ static void draw_large_field_world(
             continue;
         if (has_world_plate && object->kind != PLEB_OBJECT_NPC &&
             object->kind != PLEB_OBJECT_PHONE)
-            kind = WORLD_DRAW_PLATE_OBJECT_FRONT;
+            continue;
         else if (!has_world_plate && object->kind == PLEB_OBJECT_DOOR)
             continue;
         (void)append_world_draw_command(
             commands, &command_count,
             (world_draw_command){
                 world_cell_actor_baseline(object_y),
-                kind == WORLD_DRAW_PLATE_OBJECT_FRONT ? 1 : 0,
+                0,
                 kind, (int)command_index, (int)command_index,
                 object_x, object_y
             });
@@ -2456,10 +2433,12 @@ static void draw_large_field_world(
             field->y < depth_visible.first_row ||
             field->y >= depth_visible.first_row + depth_visible.row_count)
             continue;
+        float foot_x, foot_y;
+        large_enemy_foot(game, command_index, &foot_x, &foot_y);
         (void)append_world_draw_command(
             commands, &command_count,
             (world_draw_command){
-                world_cell_actor_baseline(field->y),
+                (int)(foot_y * (float)WORLD_BASELINE_SCALE),
                 0, WORLD_DRAW_ENEMY, (int)command_index,
                 (int)command_index, field->x, field->y
             });
@@ -2467,11 +2446,13 @@ static void draw_large_field_world(
     if (game->guest.active) {
         const pleb_follower_state *guest =
             &game->followers[PLEB_GUEST_FOLLOWER_SLOT];
+        float guest_x, guest_y;
+        game_field_actor_position(game, PLEB_GUEST_FOLLOWER_SLOT, &guest_x, &guest_y);
         (void)append_world_draw_command(
             commands, &command_count,
             (world_draw_command){
-                (guest->y * GAME_FIELD_TILE_PIXELS + 40) *
-                    WORLD_BASELINE_SCALE + 4,
+                (int)((guest_y * GAME_FIELD_TILE_PIXELS + 40) *
+                    (float)WORLD_BASELINE_SCALE + 4.0f),
                 0, WORLD_DRAW_GUEST, PLEB_GUEST_FOLLOWER_SLOT,
                 PLEB_GUEST_FOLLOWER_SLOT, guest->x, guest->y
             });
@@ -2514,7 +2495,7 @@ static void draw_large_field_world(
          command_index < command_count; ++command_index)
         draw_world_command_body(
             renderer, &world_view, game, graphics, palette,
-            &commands[command_index], &world_plate,
+            &commands[command_index],
             player_x, player_y, debug_overlay, has_world_plate);
     if (has_world_plate)
         draw_maple_loop_ambient_foreground(
@@ -2572,9 +2553,9 @@ static void draw_party_card(ki_td_soft_renderer *renderer,
                          member->counter_hits);
     append_defense_badge(defenses, sizeof defenses, 'R',
                          member->reflect_hits);
-    ki_td_soft_fill_rect(renderer, view, x, y, 147.0f, 25.0f,
+    game_render_rect(renderer, view, x, y, 147.0f, 25.0f,
                          border, 1.0f);
-    ki_td_soft_fill_rect(renderer, view, x + 2.0f, y + 2.0f,
+    game_render_rect(renderer, view, x + 2.0f, y + 2.0f,
                          143.0f, 21.0f,
                          palette->background, 1.0f);
     if (show_pose)
@@ -2631,13 +2612,13 @@ static void draw_enemy(ki_td_soft_renderer *renderer, const ki_td_view *view,
              (game->tick / UINT32_C(18)) % UINT32_C(2) != 0u)
         pose = 1;
     if (index == game->target_enemy) {
-        ki_td_soft_fill_rect(renderer, view, x - 2.0f, y - 2.0f,
+        game_render_rect(renderer, view, x - 2.0f, y - 2.0f,
                              40.0f, 2.0f, palette->accent, 0.92f);
-        ki_td_soft_fill_rect(renderer, view, x - 2.0f, y + 44.0f,
+        game_render_rect(renderer, view, x - 2.0f, y + 44.0f,
                              40.0f, 2.0f, palette->accent, 0.92f);
-        ki_td_soft_fill_rect(renderer, view, x - 2.0f, y,
+        game_render_rect(renderer, view, x - 2.0f, y,
                              2.0f, 44.0f, palette->accent, 0.92f);
-        ki_td_soft_fill_rect(renderer, view, x + 36.0f, y,
+        game_render_rect(renderer, view, x + 36.0f, y,
                              2.0f, 44.0f, palette->accent, 0.92f);
     }
     sprite_drawn = draw_atlas_cell(renderer, view, graphics,
@@ -2768,17 +2749,17 @@ static void draw_timing_meter(ki_td_soft_renderer *renderer,
     float x = 189.0f;
     float width = 102.0f;
     float marker = x + width * timing_marker(game);
-    ki_td_soft_fill_rect(renderer, view, x, 137.0f, width, 8.0f,
+    game_render_rect(renderer, view, x, 137.0f, width, 8.0f,
                          palette->wall, 1.0f);
     if (game->timing_pattern == PLEB_TIMING_DOUBLE) {
-        ki_td_soft_fill_rect(renderer, view, x + 21.0f, 137.0f,
+        game_render_rect(renderer, view, x + 21.0f, 137.0f,
                              game->timing_assist ? 16.0f : 10.0f, 8.0f,
                              palette->accent, 1.0f);
-        ki_td_soft_fill_rect(renderer, view, x + 70.0f, 137.0f,
+        game_render_rect(renderer, view, x + 70.0f, 137.0f,
                              game->timing_assist ? 16.0f : 10.0f, 8.0f,
                              palette->accent, 1.0f);
     } else {
-        ki_td_soft_fill_rect(renderer, view, x + 44.0f, 137.0f,
+        game_render_rect(renderer, view, x + 44.0f, 137.0f,
                              game->timing_assist ? 18.0f : 12.0f, 8.0f,
                              palette->accent, 1.0f);
     }
@@ -2830,7 +2811,7 @@ static void draw_battle_motif(
         for (index = 0; index < 6; ++index) {
             float x = 28.0f + (float)index * 48.0f;
             float y = 47.0f + (float)((index * 13) % 38);
-            ki_td_soft_fill_rect(
+            game_render_rect(
                 renderer, view, x, y, 31.0f, 20.0f,
                 palette->text, alpha * 0.32f);
             ki_td_soft_line(
@@ -2919,10 +2900,10 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     bool debug_overlay = input && input->debug_overlay;
     bool backdrop_drawn = ki_td_rgba8_is_valid(&backdrop);
     if (backdrop_drawn)
-        ki_td_soft_rgba_resized(renderer, world_view, 13.0f, 33.0f,
+        game_render_image(renderer, world_view, 13.0f, 33.0f,
                                 &backdrop, 294, 129,
                                 game->high_contrast ? 0.48f : 0.82f);
-    ki_td_soft_fill_rect(renderer, world_view, 13.0f, 33.0f,
+    game_render_rect(renderer, world_view, 13.0f, 33.0f,
                          294.0f, 129.0f, palette->panel,
                          backdrop_drawn ? 0.68f : 0.99f);
     draw_battle_motif(
@@ -3062,7 +3043,7 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
         pleb_accessibility_encounter_cue(
             input ? &input->accessibility.settings : NULL,
             game->encounter_advantage, cue, sizeof cue);
-        ki_td_soft_fill_rect(renderer, ui_view, 17.0f, 35.0f, width,
+        game_render_rect(renderer, ui_view, 17.0f, 35.0f, width,
                              122.0f, palette->accent, 0.34f);
         text_at(canvas, ui_view, 78.0f, 90.0f,
                 cue,
@@ -3243,7 +3224,7 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
                 PLEB_PERSONAL_INVENTORY_SLOTS,
                 verb_names[game->inventory_verb]);
     }
-    ki_td_soft_fill_rect(
+    game_render_rect(
         renderer, view, 25.0f, 35.0f, 270.0f, 11.0f,
         palette->panel, game->high_contrast ? 1.0f : 0.88f);
     text_at(canvas, view, 30.0f, 37.0f, heading, palette->accent, 1);
@@ -3281,7 +3262,7 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
         bool selected = item_index == game->selected_item;
         float y = 62.0f + (float)(index - first_visible) * 13.0f;
         if (selected)
-            ki_td_soft_fill_rect(
+            game_render_rect(
                 renderer, view, 24.0f, y - 2.0f,
                 270.0f, 12.0f, palette->accent, 0.28f);
         (void)snprintf(
@@ -3347,9 +3328,9 @@ static void draw_formation(ki_td_soft_renderer *renderer,
                    36.0f : 27.0f;
         border = index == game->selected_party ?
                  palette->accent : palette->wall;
-        ki_td_soft_fill_rect(renderer, view, 24.0f, y - 1.0f,
+        game_render_rect(renderer, view, 24.0f, y - 1.0f,
                              272.0f, 9.0f, border, 1.0f);
-        ki_td_soft_fill_rect(renderer, view, 26.0f, y,
+        game_render_rect(renderer, view, 26.0f, y,
                              268.0f, 7.0f, palette->background, 0.96f);
         (void)draw_atlas_cell(renderer, view, graphics,
                               GAME_GRAPHICS_CHARACTERS, index, 0,
@@ -3504,7 +3485,7 @@ static void draw_service(ki_td_soft_renderer *renderer,
             float y = 58.0f + (float)row * 14.0f;
             bool selected = first + row == game->service_cursor;
             if (selected)
-                ki_td_soft_fill_rect(
+                game_render_rect(
                     renderer, view, 28.0f, y - 2.0f,
                     264.0f, 13.0f, palette->accent, 0.34f);
             (void)snprintf(
@@ -3624,7 +3605,7 @@ static void draw_service(ki_td_soft_renderer *renderer,
             "ENTER reveals the current next lead.", palette->accent, 1);
         actions = "ENTER HINT  4 INFO  ESC CLOSE";
     }
-    ki_td_soft_fill_rect(
+    game_render_rect(
         renderer, view, 27.0f, 143.0f, 266.0f, 13.0f,
         palette->background, 0.92f);
     (void)snprintf(
@@ -3698,9 +3679,9 @@ static void draw_travel(ki_td_soft_renderer *renderer,
             (float)(known_rank - first_visible) * 19.0f;
         border = (int)index == game->selected_destination ?
                  palette->accent : palette->wall;
-        ki_td_soft_fill_rect(renderer, view, 34.0f, y - 2.0f,
+        game_render_rect(renderer, view, 34.0f, y - 2.0f,
                              252.0f, 17.0f, border, 1.0f);
-        ki_td_soft_fill_rect(renderer, view, 36.0f, y,
+        game_render_rect(renderer, view, 36.0f, y,
                              248.0f, 13.0f, palette->background, 0.96f);
         (void)snprintf(
             label, sizeof label, "%c %s%s",
@@ -3984,18 +3965,20 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
     float height = (float)view->logical_height;
     bool full_screen = view->logical_width >= GAME_LOGICAL_WIDTH;
     float deck_x = full_screen ? 12.0f : 0.0f;
-    float deck_y = full_screen ? 188.0f : 180.0f;
+    float deck_y = full_screen ? height - 150.0f : 180.0f;
     float deck_width = full_screen ? width - 24.0f : width;
-    float deck_height = full_screen ? 70.0f : height - deck_y;
+    float deck_height = full_screen ? 138.0f : height - deck_y;
     float text_x = full_screen ? 24.0f : 8.0f;
-    float heading_y = full_screen ? 197.0f : 184.0f;
-    float caption_y = full_screen ? 211.0f : 198.0f;
-    float prompt_y = full_screen ? 247.0f : 228.0f;
+    float heading_y = full_screen ? deck_y + 10.0f : 184.0f;
+    float caption_y = full_screen ? deck_y + 34.0f : 198.0f;
+    float prompt_y = full_screen ? height - 34.0f : 228.0f;
     size_t wrap_width = full_screen ? 69u : 48u;
 
     if (ki_td_rgba8_is_valid(&image)) {
-        ki_td_soft_rgba_resized(renderer, view, 0.0f, 0.0f, &image,
-                                (int)width, (int)height, 1.0f);
+        game_render_image(renderer, view, 0.0f, 0.0f, &image,
+                          (int)width,
+                          (int)(width * (float)image.height / (float)image.width),
+                          1.0f);
     } else {
         kilix_ui_style fallback =
             game_ui_style(palette, palette->panel, palette->wall);
@@ -4027,8 +4010,8 @@ static void draw_cinematic(ki_td_soft_renderer *renderer,
         wrap_width, 3u, palette->text);
     pleb_input_prompt(
         input, game->mode, false, prompt, sizeof prompt);
-    text_at(canvas, view, full_screen ? 24.0f : 22.0f, prompt_y,
-            prompt, palette->text, 1);
+    (void)wrapped_text_at(canvas, view, full_screen ? 24.0f : 22.0f,
+                          prompt_y, 18.0f, prompt, 56u, 1u, palette->text);
 }
 
 static void draw_campaign_effect(
@@ -4041,7 +4024,7 @@ static void draw_campaign_effect(
     alpha = 0.08f +
         (float)(game->campaign_effect_ticks % 4) * 0.06f;
     if (game->campaign_effect == PLEB_CAMPAIGN_EFFECT_FADE)
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, 0.0f, 0.0f,
             (float)view->logical_width,
             (float)view->logical_height,
@@ -4051,7 +4034,7 @@ static void draw_campaign_effect(
             input ? &input->accessibility.settings : NULL,
             alpha);
         if (alpha <= 0.0f) return;
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, 4.0f, 4.0f,
             (float)view->logical_width - 8.0f,
             (float)view->logical_height - 8.0f,
@@ -4471,7 +4454,7 @@ static void draw_full_battle_motif(
             float y =
                 18.0f + (float)((index * 29) % 92) +
                 phase * 0.08f;
-            ki_td_soft_fill_rect(
+            game_render_rect(
                 renderer, view, x, y, 34.0f, 24.0f,
                 palette->text, alpha * 0.24f);
             ki_td_soft_line(
@@ -4568,17 +4551,17 @@ static void full_battle_enemy_layout(
     int count = game && game->enemy_count > 0 ?
                 game->enemy_count : 1;
     int enemy_size =
-        count == 1 ? 122 : count == 2 ? 108 : 94;
+        count == 1 ? 126 : count == 2 ? 116 : 104;
     float spacing =
-        count == 1 ? 0.0f : count == 2 ? 126.0f : 112.0f;
+        count == 1 ? 0.0f : count == 2 ? 176.0f : 166.0f;
     float total_width =
         (float)enemy_size + (float)(count - 1) * spacing;
     if (x)
-        *x = (480.0f - total_width) * 0.5f +
+        *x = ((float)GAME_LOGICAL_WIDTH - total_width) * 0.5f +
              (float)index * spacing;
     if (y)
-        *y = count == 1 ? 9.0f :
-             18.0f + (float)(index & 1) * 5.0f;
+        *y = count == 1 ? 34.0f :
+             42.0f + (float)(index & 1) * 5.0f;
     if (size) *size = enemy_size;
 }
 
@@ -4643,8 +4626,8 @@ static void draw_full_battle_enemy(
     text_at(
         canvas, view,
         x + (float)size * 0.5f -
-        (float)strlen(label) * 3.0f,
-        139.0f, label,
+        (float)sr_text_width(label, 1) * text_pixel_scale(view) / (2.0f * view->scale),
+        174.0f, label,
         index == game->target_enemy ?
         palette->accent : palette->text, 1);
 }
@@ -4690,7 +4673,7 @@ static void draw_full_battle_party_card(
             palette->accent : palette->wall);
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     char label[32];
-    float x = 158.0f + (float)slot * 80.0f;
+    float x = 8.0f + (float)slot * 124.0f;
     uint32_t hp_color =
         vital == PLEB_VITAL_READY ?
         palette->text : palette->hazard;
@@ -4698,14 +4681,14 @@ static void draw_full_battle_party_card(
         game->high_contrast ? 1.0f : 0.94f;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){(int)x, 198, 76, 66},
+        (ki_td_rect){(int)x, 354, 118, 86},
         &style, NULL);
     (void)snprintf(
         label, sizeof label, "%c%.9s",
         member_index == game->active_member ? '>' : ' ',
         game_custom_party_name(game, member_index));
     text_at_visible(
-        canvas, view, x + 6.0f, 204.0f,
+        canvas, view, x + 6.0f, 362.0f,
         label,
         member_index == game->active_member ?
         palette->accent : palette->text, 1);
@@ -4716,29 +4699,29 @@ static void draw_full_battle_party_card(
             "-%d" : "BLOCK",
             game->enemy_attack_damage);
         text_at_visible(
-            canvas, view, x + 52.0f, 204.0f,
+            canvas, view, x + 76.0f, 362.0f,
             label, palette->hazard, 1);
     }
     (void)snprintf(
         label, sizeof label, "HP %03d>%03d",
         member->hp, member->target_hp);
     text_at_visible(
-        canvas, view, x + 6.0f, 216.0f,
+        canvas, view, x + 6.0f, 380.0f,
         label, hp_color, 1);
     draw_rolling_bar(
-        renderer, view, x + 6.0f, 228.0f, 64.0f,
+        renderer, view, x + 6.0f, 398.0f, 106.0f,
         member, palette);
     (void)snprintf(
         label, sizeof label, "PP %02d/%02d",
         member->pp, member->max_pp);
     text_at_visible(
-        canvas, view, x + 6.0f, 238.0f,
+        canvas, view, x + 6.0f, 408.0f,
         label, palette->text, 1);
     (void)snprintf(
         label, sizeof label, "%.10s",
         member->guarding ? "GUARD" : condition);
     text_at_visible(
-        canvas, view, x + 6.0f, 251.0f,
+        canvas, view, x + 6.0f, 425.0f,
         label,
         member->guarding ? palette->accent : hp_color, 1);
 }
@@ -4790,14 +4773,14 @@ static void draw_full_battle_commands(
         game->high_contrast ? 1.0f : 0.94f;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){8, 198, 144, 66},
+        (ki_td_rect){8, 280, 496, 66},
         &style, NULL);
     for (command = 0; command < PLEB_COMMAND_COUNT; ++command) {
         char binding[8];
-        int column = command / 4;
-        int row = command % 4;
-        float x = 16.0f + (float)column * 70.0f;
-        float y = 205.0f + (float)row * 13.0f;
+        int column = command % 4;
+        int row = command / 4;
+        float x = 16.0f + (float)column * 124.0f;
+        float y = 291.0f + (float)row * 28.0f;
         uint32_t color =
             command == PLEB_COMMAND_AUTO && game->auto_battle ?
             palette->accent : palette->text;
@@ -4817,26 +4800,26 @@ static void draw_full_battle_timing(
     float x = 346.0f;
     float width = 108.0f;
     float marker = x + width * timing_marker(game);
-    ki_td_soft_fill_rect(
-        renderer, view, x, 181.0f, width, 6.0f,
+    game_render_rect(
+        renderer, view, x, 258.0f, width, 6.0f,
         palette->wall, 0.94f);
     if (game->timing_pattern == PLEB_TIMING_DOUBLE) {
-        ki_td_soft_fill_rect(
-            renderer, view, x + 23.0f, 181.0f,
+        game_render_rect(
+            renderer, view, x + 23.0f, 258.0f,
             game->timing_assist ? 16.0f : 10.0f, 6.0f,
             palette->accent, 1.0f);
-        ki_td_soft_fill_rect(
-            renderer, view, x + 74.0f, 181.0f,
+        game_render_rect(
+            renderer, view, x + 74.0f, 258.0f,
             game->timing_assist ? 16.0f : 10.0f, 6.0f,
             palette->accent, 1.0f);
     } else {
-        ki_td_soft_fill_rect(
-            renderer, view, x + 47.0f, 181.0f,
+        game_render_rect(
+            renderer, view, x + 47.0f, 258.0f,
             game->timing_assist ? 18.0f : 12.0f, 6.0f,
             palette->accent, 1.0f);
     }
     ki_td_soft_line(
-        renderer, view, marker, 178.0f, marker, 190.0f,
+        renderer, view, marker, 255.0f, marker, 267.0f,
         2.0f, palette->text, 1.0f);
 }
 
@@ -4907,8 +4890,8 @@ static void draw_full_battle_effects(
         int slot = full_battle_party_slot(
             game, game->enemy_attack_target);
         if (slot < 0) return;
-        target_x = 196.0f + (float)slot * 80.0f;
-        target_y = 222.0f;
+        target_x = 67.0f + (float)slot * 124.0f;
+        target_y = 392.0f;
     }
     progress =
         (float)(PLEB_ENEMY_ATTACK_TICKS -
@@ -4920,13 +4903,13 @@ static void draw_full_battle_effects(
     if (game->reduced_motion) progress = 1.0f;
     path_x = target_x;
     path_y = target_y;
-    if (target_y > 148.0f && target_y > source_y) {
+    if (target_y > 200.0f && target_y > source_y) {
         float panel_edge =
-            (148.0f - source_y) / (target_y - source_y);
+            (200.0f - source_y) / (target_y - source_y);
         if (panel_edge < 0.0f) panel_edge = 0.0f;
         if (panel_edge > 1.0f) panel_edge = 1.0f;
         path_x = source_x + (target_x - source_x) * panel_edge;
-        path_y = 148.0f;
+        path_y = 200.0f;
     }
     ki_td_soft_line(
         renderer, view, source_x, source_y,
@@ -4964,27 +4947,27 @@ static void draw_full_encounter_transition(
     if (game->reduced_motion) alpha = 1.0f;
     canvas = ki_td_soft_canvas(renderer);
     if (game->encounter_advantage == PLEB_ADVANTAGE_PARTY) {
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 270.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, (float)GAME_LOGICAL_HEIGHT,
             palette->accent, alpha * 0.28f);
         if (!game->reduced_motion)
             for (index = 0; index < 12; ++index) {
                 float edge_x =
                     (float)(index % 6) * 96.0f;
                 float edge_y =
-                    index < 6 ? 0.0f : 270.0f;
+                    index < 6 ? 0.0f : (float)GAME_LOGICAL_HEIGHT;
                 ki_td_soft_line(
-                    renderer, view, 240.0f, 135.0f,
+                    renderer, view, (float)GAME_LOGICAL_WIDTH * 0.5f, (float)GAME_LOGICAL_HEIGHT * 0.5f,
                     edge_x, edge_y, index % 3 == 0 ? 7.0f : 3.0f,
                     palette->accent, alpha * 0.62f);
             }
         ki_td_soft_fill_circle(
-            renderer, view, 240.0f, 135.0f,
+            renderer, view, (float)GAME_LOGICAL_WIDTH * 0.5f, (float)GAME_LOGICAL_HEIGHT * 0.5f,
             24.0f + (1.0f - alpha) * 44.0f,
             palette->text, alpha * 0.20f);
     } else if (game->encounter_advantage == PLEB_ADVANTAGE_ENEMY) {
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 270.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, (float)GAME_LOGICAL_HEIGHT,
             palette->hazard, alpha * 0.32f);
         if (!game->reduced_motion)
             for (index = -2; index < 11; ++index) {
@@ -4993,36 +4976,36 @@ static void draw_full_encounter_transition(
                     (12.0f - (float)game->transition_ticks) * 9.0f;
                 ki_td_soft_line(
                     renderer, view, x, -12.0f,
-                    x + 126.0f, 282.0f,
+                    x + 126.0f, (float)GAME_LOGICAL_HEIGHT + 12.0f,
                     index % 3 == 0 ? 12.0f : 5.0f,
                     palette->hazard, alpha * 0.66f);
             }
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 12.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, 12.0f,
             palette->text, alpha * 0.72f);
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 258.0f, 480.0f, 12.0f,
+        game_render_rect(
+            renderer, view, 0.0f, (float)GAME_LOGICAL_HEIGHT - 12.0f, (float)GAME_LOGICAL_WIDTH, 12.0f,
             palette->text, alpha * 0.72f);
     } else {
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 270.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, (float)GAME_LOGICAL_HEIGHT,
             palette->panel, alpha * 0.32f);
         if (!game->reduced_motion)
             for (index = 0; index < 12; ++index) {
                 float x = (float)index * 40.0f;
                 float height =
-                    135.0f * alpha *
+                    (float)GAME_LOGICAL_HEIGHT * 0.5f * alpha *
                     ((index & 1) != 0 ? 0.82f : 1.0f);
-                ki_td_soft_fill_rect(
+                game_render_rect(
                     renderer, view, x, 0.0f, 20.0f, height,
                     palette->wall, alpha * 0.56f);
-                ki_td_soft_fill_rect(
-                    renderer, view, x + 20.0f, 270.0f - height,
+                game_render_rect(
+                    renderer, view, x + 20.0f, (float)GAME_LOGICAL_HEIGHT - height,
                     20.0f, height,
                     palette->accent, alpha * 0.42f);
             }
         ki_td_soft_fill_ellipse(
-            renderer, view, 240.0f, 135.0f,
+            renderer, view, (float)GAME_LOGICAL_WIDTH * 0.5f, (float)GAME_LOGICAL_HEIGHT * 0.5f,
             54.0f + (1.0f - alpha) * 90.0f,
             18.0f + (1.0f - alpha) * 32.0f,
             palette->accent, alpha * 0.18f);
@@ -5034,16 +5017,16 @@ static void draw_full_encounter_transition(
     card.panel_alpha = game->high_contrast ? 1.0f : 0.92f;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){92, 82, 296, 57},
+        (ki_td_rect){108, 188, 296, 72},
         &card, NULL);
     pleb_accessibility_encounter_cue(
         input ? &input->accessibility.settings : NULL,
         game->encounter_advantage, cue, sizeof cue);
     text_at(
-        canvas, view, 112.0f, 93.0f,
+        canvas, view, 128.0f, 199.0f,
         cue, palette->text, 2);
     text_at(
-        canvas, view, 112.0f, 121.0f,
+        canvas, view, 128.0f, 233.0f,
         game_encounter_advantage_name(game->encounter_advantage),
         palette->accent, 1);
 }
@@ -5085,41 +5068,41 @@ static void draw_full_field_transition(
         /* Reduced motion drops the wipe and the radiating burst, not the
          * arrival itself: a still card holds the destination or the
          * instant result for the whole dwell. */
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 270.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, (float)GAME_LOGICAL_HEIGHT,
             palette->background, instant ? 0.44f : 0.76f);
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 4.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, 4.0f,
             palette->accent, 0.92f);
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 266.0f, 480.0f, 4.0f,
+        game_render_rect(
+            renderer, view, 0.0f, (float)GAME_LOGICAL_HEIGHT - 4.0f, (float)GAME_LOGICAL_WIDTH, 4.0f,
             palette->accent, 0.92f);
     } else if (instant) {
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, 480.0f, 270.0f,
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, (float)GAME_LOGICAL_HEIGHT,
             palette->accent, alpha * 0.18f);
         for (index = 0; index < 10; ++index) {
             float x = 24.0f + (float)index * 48.0f;
             ki_td_soft_line(
-                renderer, view, 240.0f, 135.0f,
-                x, (index & 1) != 0 ? 0.0f : 270.0f,
+                renderer, view, (float)GAME_LOGICAL_WIDTH * 0.5f, (float)GAME_LOGICAL_HEIGHT * 0.5f,
+                x, (index & 1) != 0 ? 0.0f : (float)GAME_LOGICAL_HEIGHT,
                 2.0f, palette->accent, alpha * 0.42f);
         }
     } else {
-        cover = 240.0f * alpha;
-        ki_td_soft_fill_rect(
-            renderer, view, 0.0f, 0.0f, cover, 270.0f,
+        cover = (float)GAME_LOGICAL_WIDTH * 0.5f * alpha;
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, cover, (float)GAME_LOGICAL_HEIGHT,
             palette->background, 0.98f);
-        ki_td_soft_fill_rect(
-            renderer, view, 480.0f - cover, 0.0f,
-            cover, 270.0f,
+        game_render_rect(
+            renderer, view, (float)GAME_LOGICAL_WIDTH - cover, 0.0f,
+            cover, (float)GAME_LOGICAL_HEIGHT,
             palette->background, 0.98f);
-        ki_td_soft_fill_rect(
-            renderer, view, cover - 5.0f, 0.0f, 5.0f, 270.0f,
+        game_render_rect(
+            renderer, view, cover - 5.0f, 0.0f, 5.0f, (float)GAME_LOGICAL_HEIGHT,
             palette->accent, alpha * 0.84f);
-        ki_td_soft_fill_rect(
-            renderer, view, 480.0f - cover, 0.0f,
-            5.0f, 270.0f,
+        game_render_rect(
+            renderer, view, (float)GAME_LOGICAL_WIDTH - cover, 0.0f,
+            5.0f, (float)GAME_LOGICAL_HEIGHT,
             palette->accent, alpha * 0.84f);
     }
     if (!game->reduced_motion && game->transition_ticks < 4) return;
@@ -5128,14 +5111,14 @@ static void draw_full_field_transition(
     card.panel_alpha = game->high_contrast ? 1.0f : 0.92f;
     kilix_ui_draw_panel(
         renderer, view,
-        (ki_td_rect){72, 102, 336, 66},
+        (ki_td_rect){40, 170, 432, 108},
         &card, NULL);
     text_at(
-        canvas, view, 96.0f, 111.0f,
+        canvas, view, 56.0f, 182.0f,
         heading, palette->accent, 2);
     (void)wrapped_text_at(
-        canvas, view, 96.0f, 141.0f, 10.0f,
-        caption, 52u, 2u, palette->text);
+        canvas, view, 56.0f, 222.0f, 10.0f,
+        caption, 50u, 2u, palette->text);
 }
 
 static bool draw_full_battle_screen(
@@ -5162,15 +5145,24 @@ static bool draw_full_battle_screen(
     bool role_menu = game->mode == GAME_MODE_ROLE;
     ki_td_view overlay_view;
     ki_td_soft_clear(renderer, palette->background);
-    if (ki_td_rgba8_is_valid(&backdrop))
-        ki_td_soft_rgba_resized(
-            renderer, view, 0.0f, 0.0f,
-            &backdrop, 480, 270,
-            game->high_contrast ? 0.58f : 0.92f);
-    ki_td_soft_fill_rect(
-        renderer, view, 0.0f, 0.0f, 480.0f, 198.0f,
-        palette->background,
-        game->high_contrast ? 0.50f : 0.34f);
+    ki_td_rgba8 composed = game_graphics_battle_backdrop(
+        graphics, visual ? (int)visual->environment : area_environment(game->area),
+        game->high_contrast);
+    if (ki_td_rgba8_is_valid(&composed) && view->scale >= 1.0f &&
+        view->scale == floorf(view->scale)) {
+        game_render_image(renderer, view, 0.0f, 0.0f, &composed,
+                          composed.width, composed.height, 1.0f);
+    } else {
+        if (ki_td_rgba8_is_valid(&backdrop))
+            game_render_image(
+                renderer, view, 0.0f, 0.0f,
+                &backdrop, GAME_LOGICAL_WIDTH, GAME_LOGICAL_HEIGHT,
+                game->high_contrast ? 0.58f : 0.92f);
+        game_render_rect(
+            renderer, view, 0.0f, 0.0f, (float)GAME_LOGICAL_WIDTH, 274.0f,
+            palette->background,
+            game->high_contrast ? 0.50f : 0.34f);
+    }
     draw_full_battle_motif(
         renderer, view, game, visual, palette);
     for (enemy = 0; enemy < game->enemy_count; ++enemy)
@@ -5183,12 +5175,11 @@ static bool draw_full_battle_screen(
     if (!role_menu) {
         kilix_ui_draw_panel(
             renderer, view,
-            (ki_td_rect){8, 153, 464, 41},
+            (ki_td_rect){8, 202, 496, 70},
             &message_style, NULL);
         concise_battle_message(game, message, sizeof message);
-        text_at(
-            canvas, view, 18.0f, 161.0f,
-            message, palette->text, 1);
+        (void)wrapped_text_at(canvas, view, 18.0f, 212.0f, 18.0f,
+                              message, 58u, 1u, palette->text);
         (void)snprintf(
             status, sizeof status,
             "ROUND %d  //  %.18s  //  %s",
@@ -5197,10 +5188,10 @@ static bool draw_full_battle_screen(
             game->auto_battle ? "AUTO" :
             game_encounter_advantage_name(game->encounter_advantage));
         text_at(
-            canvas, view, 18.0f, 178.0f,
+            canvas, view, 18.0f, 236.0f,
             status, palette->accent, 1);
         text_at(
-            canvas, view, 297.0f, 178.0f,
+            canvas, view, 280.0f, 253.0f,
             game->timing_assist ? "ASSIST" : "TIMING",
             palette->text, 1);
         draw_full_battle_timing(
@@ -5216,8 +5207,10 @@ static bool draw_full_battle_screen(
             renderer, view, game, palette, member, slot);
         slot++;
     }
-    if (role_menu)
-        draw_role(renderer, view, game, graphics, palette);
+    if (role_menu) {
+        ki_td_view role_view = centered_legacy_view(view, 1.0f);
+        draw_role(renderer, &role_view, game, graphics, palette);
+    }
     if (debug_overlay) {
         const pleb_enemy_state *target =
             game->target_enemy >= 0 &&
@@ -5261,7 +5254,7 @@ static bool draw_full_battle_screen(
             input ? &input->accessibility.settings : NULL));
     draw_input_overlay(
         renderer, &overlay_view, game, input, palette);
-    return ki_td_soft_pack_rgba(renderer) != NULL;
+    return finish_render(renderer);
 }
 
 static ki_td_view centered_legacy_view(
@@ -5269,6 +5262,11 @@ static ki_td_view centered_legacy_view(
 {
     ki_td_view legacy = *view;
     if (!(magnify > 0.0f)) magnify = 1.0f;
+    magnify *= 1.4f;
+    if (magnify > (float)view->logical_width / 320.0f * 0.97f)
+        magnify = (float)view->logical_width / 320.0f * 0.97f;
+    if (magnify > (float)view->logical_height / 240.0f * 0.97f)
+        magnify = (float)view->logical_height / 240.0f * 0.97f;
     legacy.logical_width = 320;
     legacy.logical_height = 240;
     legacy.scale = view->scale * magnify;
@@ -5342,8 +5340,8 @@ static void draw_full_field_prompt(
         label, visible, sizeof visible, &complete);
     if (!complete) resolved = label;
     measured_width =
-        (float)(sr_text_width(resolved, 1) + 2) /
-            (view->scale > 0.0f ? view->scale : 1.0f) +
+        (float)(sr_text_width(resolved, 1) + 2) *
+            text_pixel_scale(view) / view->scale +
         24.0f;
     if (measured_width > prompt_width)
         prompt_width = measured_width;
@@ -5359,16 +5357,18 @@ static void draw_full_field_prompt(
      * than covering the people looking at it. */
     below = game->player_y <= anchor_y;
     pointer_x =
-        ((float)anchor_x + 0.5f) * FIELD_TILE_SIZE - camera_x;
+        (((float)anchor_x + 0.5f) * FIELD_TILE_SIZE - camera_x) *
+        GAME_FIELD_TO_UI;
     prompt_y =
-        ((float)anchor_y + 0.86f) * FIELD_TILE_SIZE - camera_y +
-        (below ? 14.0f : -FIELD_TILE_SIZE * 2.1f);
+        (((float)anchor_y + 0.86f) * FIELD_TILE_SIZE - camera_y) *
+        GAME_FIELD_TO_UI + (below ? 14.0f : -70.0f);
     prompt_x = pointer_x - prompt_width * 0.5f;
     if (prompt_x < 12.0f) prompt_x = 12.0f;
-    if (prompt_x > 468.0f - prompt_width)
-        prompt_x = 468.0f - prompt_width;
+    if (prompt_x > (float)GAME_LOGICAL_WIDTH - 12.0f - prompt_width)
+        prompt_x = (float)GAME_LOGICAL_WIDTH - 12.0f - prompt_width;
     if (prompt_y < 12.0f) prompt_y = 12.0f;
-    if (prompt_y > 234.0f) prompt_y = 234.0f;
+    if (prompt_y > GAME_LOGICAL_HEIGHT - 36.0f)
+        prompt_y = GAME_LOGICAL_HEIGHT - 36.0f;
     if (pointer_x < prompt_x + 10.0f) pointer_x = prompt_x + 10.0f;
     if (pointer_x > prompt_x + prompt_width - 10.0f)
         pointer_x = prompt_x + prompt_width - 10.0f;
@@ -5424,21 +5424,24 @@ static void draw_full_field_notice(
         game->notice, visible, sizeof visible, &complete);
     if (!complete) resolved = game->notice;
     width =
-        (float)(sr_text_width(resolved, 1) + 2) /
-            (view->scale > 0.0f ? view->scale : 1.0f) +
+        (float)(sr_text_width(resolved, 1) + 2) *
+            text_pixel_scale(view) / view->scale +
         56.0f;
     if (width > 440.0f) width = 440.0f;
     field_display_position(game, &player_x, &player_y);
-    pointer_x = (player_x + 0.5f) * FIELD_TILE_SIZE - camera_x;
-    target_y = (player_y + 0.86f) * FIELD_TILE_SIZE - camera_y;
-    below = target_y - FIELD_CHARACTER_SIZE - 34.0f < 12.0f;
+    pointer_x = ((player_x + 0.5f) * FIELD_TILE_SIZE - camera_x) *
+                GAME_FIELD_TO_UI;
+    target_y = ((player_y + 0.86f) * FIELD_TILE_SIZE - camera_y) *
+               GAME_FIELD_TO_UI;
+    below = target_y - FIELD_CHARACTER_SIZE * GAME_FIELD_TO_UI - 34.0f < 12.0f;
     y = below ? target_y + 14.0f :
-                target_y - FIELD_CHARACTER_SIZE - 34.0f;
+                target_y - FIELD_CHARACTER_SIZE * GAME_FIELD_TO_UI - 34.0f;
     if (y < 12.0f) y = 12.0f;
-    if (y > 232.0f) y = 232.0f;
+    if (y > GAME_LOGICAL_HEIGHT - 38.0f)
+        y = GAME_LOGICAL_HEIGHT - 38.0f;
     x = pointer_x - width * 0.5f;
     if (x < 12.0f) x = 12.0f;
-    if (x > 468.0f - width) x = 468.0f - width;
+    if (x > (float)GAME_LOGICAL_WIDTH - 12.0f - width) x = (float)GAME_LOGICAL_WIDTH - 12.0f - width;
     if (pointer_x < x + 10.0f) pointer_x = x + 10.0f;
     if (pointer_x > x + width - 10.0f)
         pointer_x = x + width - 10.0f;
@@ -5460,10 +5463,10 @@ static void draw_full_field_notice(
     if (game->notice_alert) {
         ki_td_soft_fill_circle(
             renderer, view, mark_x, mark_y, 9.0f, mark, alpha);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, mark_x - 1.5f, mark_y - 6.0f, 3.0f, 7.0f,
             palette->background, alpha);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, mark_x - 1.5f, mark_y + 3.0f, 3.0f, 3.0f,
             palette->background, alpha);
     } else {
@@ -5479,6 +5482,113 @@ static void draw_full_field_notice(
         x + 32.0f, y + 9.0f, resolved, palette->text, 1);
 }
 
+/* The field dialogue uses an 8x8 raster face, derived at draw time from
+ * the SDK's public-domain fixed font. Adjacent source rows are combined so
+ * punctuation and thin strokes survive; no image allocation is needed. */
+static void dialogue_text_at(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    int x, int y, const char *text, uint32_t color, int scale)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    int screen_x = ki_td_screen_x(view, (float)x);
+    int screen_y = ki_td_screen_y(view, (float)y);
+    pleb_localization_audit_text_metrics(
+        canvas->w, canvas->h, screen_x, screen_y, text, scale, false, 8, 8);
+    for (size_t letter = 0u; text[letter] != '\0'; ++letter) {
+        const uint8_t *glyph = sr_font_glyph((unsigned char)text[letter]);
+        for (int row = 0; row < 8; ++row) {
+            unsigned bits = (unsigned)(glyph[row * 2] | glyph[row * 2 + 1]);
+            for (int column = 0; column < 8; ++column)
+                if ((bits & (128u >> (unsigned)column)) != 0u)
+                    game_render_rect(renderer, view,
+                        (float)(x + ((int)letter * 8 + column) * scale),
+                        (float)(y + row * scale),
+                        (float)scale, (float)scale, color, 1.0f);
+        }
+    }
+}
+
+/* Dialogue is measured in the pixels actually available inside the fitted
+ * frame. The complete message determines its height even during typewriter
+ * reveal, so neither the panel nor its portrait jumps as letters appear. */
+static void draw_field_dialogue(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const game_graphics *graphics,
+    const pleb_input_system *input, const render_palette *palette)
+{
+    ki_td_view pixels = *view;
+    ki_td_rgba8 portrait = dialogue_portrait_image(game, graphics);
+    kilix_ui_style style =
+        game_ui_style(palette, palette->panel, palette->accent);
+    pleb_text_block complete = {0};
+    pleb_text_block revealed = {0};
+    char message[PLEB_ACCESSIBILITY_REVEAL_BYTES];
+    char binding[24];
+    char prompt[64];
+    int width = (int)((float)view->logical_width * view->scale);
+    int height = (int)((float)view->logical_height * view->scale);
+    int font = width / GAME_NATIVE_WIDTH;
+    int padding;
+    int margin;
+    int portrait_size;
+    int text_x;
+    int panel_height;
+    int panel_y;
+    int line_height;
+    size_t columns;
+    if (font < 1) font = 1;
+    pixels.scale = 1.0f;
+    pixels.logical_width = width;
+    pixels.logical_height = height;
+    padding = 6 * font;
+    margin = 8 * font;
+    portrait_size = ki_td_rgba8_is_valid(&portrait) ? 32 * font : 0;
+    line_height = 10 * font;
+    text_x = margin + padding + (portrait_size ? portrait_size + padding : 0);
+    columns = width > margin + padding + text_x ?
+        (size_t)((width - margin - padding - text_x) / (8 * font)) : 1u;
+    if (columns < 1u) columns = 1u;
+    (void)pleb_localization_wrap(game->message, columns, &complete);
+    panel_height = (int)complete.line_count * line_height;
+    if (panel_height < portrait_size) panel_height = portrait_size;
+    panel_height += padding * 2 + 14 * font;
+    if (panel_height > height - margin * 2 && portrait_size > 0) {
+        portrait_size = 0;
+        text_x = margin + padding;
+        columns = width > margin + padding + text_x ?
+            (size_t)((width - margin - padding - text_x) / (8 * font)) : 1u;
+        if (columns < 1u) columns = 1u;
+        (void)pleb_localization_wrap(game->message, columns, &complete);
+        panel_height = (int)complete.line_count * line_height +
+                       padding * 2 + 14 * font;
+    }
+    panel_y = height - margin - panel_height;
+    style.panel_alpha = 1.0f;
+    kilix_ui_draw_panel(renderer, &pixels,
+                       (ki_td_rect){margin, panel_y,
+                                    width - margin * 2, panel_height},
+                       &style, NULL);
+    if (portrait_size > 0)
+        kilix_ui_draw_portrait(renderer, &pixels,
+            (ki_td_rect){margin + padding, panel_y + padding,
+                         portrait_size, portrait_size}, &portrait, 1.0f);
+    pleb_accessibility_visible_message(
+        input ? &input->accessibility : NULL,
+        game, message, sizeof message);
+    (void)pleb_localization_wrap(message, columns, &revealed);
+    for (size_t line = 0u; line < revealed.line_count; ++line)
+        dialogue_text_at(renderer, &pixels, text_x,
+                         panel_y + padding + (int)line * line_height,
+                         revealed.lines[line], palette->text, font);
+    pleb_input_binding_label(input, PLEB_INPUT_CONFIRM,
+        input && input->active_device == PLEB_INPUT_CONTROLLER ? 2 : 0,
+        binding, sizeof binding);
+    (void)snprintf(prompt, sizeof prompt, "%s  NEXT", binding);
+    dialogue_text_at(renderer, &pixels, text_x,
+                     height - margin - padding - 8 * font,
+                     prompt, palette->accent, font);
+}
+
 static bool draw_full_field_screen(
     ki_td_soft_renderer *renderer, const ki_td_view *ui_view,
     const game_state *game, const game_graphics *graphics,
@@ -5487,6 +5597,7 @@ static bool draw_full_field_screen(
 {
     sr_canvas *canvas = ki_td_soft_canvas(renderer);
     bool debug_overlay = input && input->debug_overlay;
+    (void)input_prompt;
     float camera_x = 0.0f;
     float camera_y = 0.0f;
     ki_td_view overlay_view;
@@ -5496,40 +5607,7 @@ static bool draw_full_field_screen(
         debug_overlay, effect_offset_x, effect_offset_y,
         &camera_x, &camera_y);
     if (game->mode == GAME_MODE_DIALOGUE) {
-        kilix_ui_style dialogue_style =
-            game_ui_style(palette, palette->panel, palette->accent);
-        pleb_text_block dialogue;
-        char visible_message[PLEB_ACCESSIBILITY_REVEAL_BYTES];
-        ki_td_rgba8 portrait =
-            dialogue_portrait_image(game, graphics);
-        size_t line;
-        dialogue_style.panel_alpha = 0.96f;
-        kilix_ui_draw_panel(
-            renderer, ui_view,
-            (ki_td_rect){14, 174, 452, 84},
-            &dialogue_style, NULL);
-        pleb_accessibility_visible_message(
-            input ? &input->accessibility : NULL,
-            game, visible_message, sizeof visible_message);
-        if (ki_td_rgba8_is_valid(&portrait))
-            kilix_ui_draw_portrait(
-                renderer, ui_view,
-                (ki_td_rect){24, 184, 64, 64},
-                &portrait, 1.0f);
-        if (pleb_localization_wrap(
-                visible_message, 50u, &dialogue)) {
-            for (line = 0u; line < dialogue.line_count; ++line)
-                text_at_visible(
-                    canvas, ui_view, 100.0f,
-                    184.0f + (float)line * 12.0f,
-                    dialogue.lines[line], palette->text, 1);
-        } else
-            text_at(
-                canvas, ui_view, 100.0f, 184.0f,
-                visible_message, palette->text, 1);
-        text_at(
-            canvas, ui_view, 100.0f, 244.0f,
-            input_prompt, palette->accent, 1);
+        draw_field_dialogue(renderer, ui_view, game, graphics, input, palette);
     } else {
         draw_full_field_prompt(
             renderer, ui_view, game, input, palette,
@@ -5570,7 +5648,7 @@ static bool draw_full_field_screen(
             input ? &input->accessibility.settings : NULL));
     draw_input_overlay(
         renderer, &overlay_view, game, input, palette);
-    return ki_td_soft_pack_rgba(renderer) != NULL;
+    return finish_render(renderer);
 }
 
 bool game_render_with_input(
@@ -5613,6 +5691,7 @@ bool game_render_with_input(
             ki_td_soft_width(renderer),
             ki_td_soft_height(renderer), &ui_view))
         return false;
+    clip_to_view(renderer, &ui_view);
     full_view = ui_view;
     world_view = ui_view;
     palette = palette_for(game);
@@ -5660,13 +5739,13 @@ bool game_render_with_input(
             renderer, &ui_view, game, &palette, input);
         draw_input_overlay(
             renderer, &ui_view, game, input, &palette);
-        return ki_td_soft_pack_rgba(renderer) != NULL;
+        return finish_render(renderer);
     }
     if (contextual_modal) {
         draw_large_field_world(
             renderer, &ui_view, game, graphics, &palette,
             false, world_offset_x, world_offset_y, NULL, NULL);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, &ui_view, 0.0f, 0.0f,
             (float)ui_view.logical_width,
             (float)ui_view.logical_height,
@@ -5814,11 +5893,9 @@ bool game_render_with_input(
                 canvas, &ui_view, 22.0f, 167.0f, 10.0f,
                 visible_message, 54u, 2u, palette.text);
         else {
-            (void)snprintf(
-                message, sizeof message, "%.78s", visible_message);
-            text_at(
-                canvas, &ui_view, 22.0f, 169.0f,
-                message, palette.text, 1);
+            (void)wrapped_text_at(
+                canvas, &ui_view, 22.0f, 169.0f, 10.0f,
+                visible_message, 64u, 2u, palette.text);
         }
     }
     for (index = 0; index < PLEB_PARTY_COUNT; ++index) {
@@ -5902,7 +5979,7 @@ bool game_render_with_input(
         game, &palette, input);
     draw_input_overlay(
         renderer, &ui_view, game, input, &palette);
-    return ki_td_soft_pack_rgba(renderer) != NULL;
+    return finish_render(renderer);
 }
 
 bool game_render(ki_td_soft_renderer *renderer, const game_state *game,
@@ -5935,10 +6012,10 @@ static void draw_save_slot_rows(
             (summary->status == PLEB_SAVE_SLOT_READY ?
              54.0f : 34.0f) : 39.0f;
         float y = y_cursor;
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, 28.0f, y, 264.0f, row_height,
             border, 1.0f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, 30.0f, y + 2.0f, 260.0f,
             row_height - 4.0f,
             palette->background, 0.97f);
@@ -6054,11 +6131,11 @@ static void draw_save_keyboard(
         float x = 126.0f + (float)column * 24.0f;
         float y = 67.0f + (float)row * 27.0f;
         float width = key >= 26 ? 23.0f : 19.0f;
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, x - 2.0f, y - 3.0f,
             width, 18.0f,
             selected ? palette->accent : palette->wall, 1.0f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, view, x, y - 1.0f,
             width - 4.0f, 14.0f,
             palette->background, 0.97f);
@@ -6211,6 +6288,7 @@ bool game_render_save_system_with_input(
             ki_td_soft_width(renderer),
             ki_td_soft_height(renderer), &view))
         return false;
+    clip_to_view(renderer, &view);
     full_view = view;
     palette = palette_for(game);
     frame_style =
@@ -6220,10 +6298,10 @@ bool game_render_save_system_with_input(
     title_art = game_graphics_cinematic(
         graphics, GAME_CINEMATIC_DUSK_BUS_EXCHANGE);
     if (ki_td_rgba8_is_valid(&title_art))
-        ki_td_soft_rgba_resized(
+        game_render_image(
             renderer, &full_view, 0.0f, 0.0f, &title_art,
             full_view.logical_width, full_view.logical_height, 1.0f);
-    ki_td_soft_fill_rect(
+    game_render_rect(
         renderer, &full_view, 0.0f, 0.0f,
         (float)full_view.logical_width,
         (float)full_view.logical_height,
@@ -6254,10 +6332,10 @@ bool game_render_save_system_with_input(
     } else if (system->screen ==
                PLEB_SAVE_SCREEN_DELETE_CONFIRM) {
         draw_save_slot_rows(renderer, &view, system, &palette);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, &view, 48.0f, 83.0f, 224.0f, 70.0f,
             palette.accent, 1.0f);
-        ki_td_soft_fill_rect(
+        game_render_rect(
             renderer, &view, 51.0f, 86.0f, 218.0f, 64.0f,
             palette.background, 1.0f);
         (void)snprintf(
@@ -6321,7 +6399,7 @@ bool game_render_save_system_with_input(
             label, palette.text, 1);
     draw_input_overlay(
         renderer, &view, game, input, &palette);
-    return ki_td_soft_pack_rgba(renderer) != NULL;
+    return finish_render(renderer);
 }
 
 bool game_render_save_system(ki_td_soft_renderer *renderer,

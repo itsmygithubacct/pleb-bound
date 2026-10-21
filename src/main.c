@@ -211,21 +211,20 @@ static int canvas_edge_transitions(
     return transitions;
 }
 
-static bool canvas_field_covers_edges(const sr_canvas *canvas)
+static bool canvas_field_fits_frame(const sr_canvas *canvas)
 {
-    const int minimum_detail_transitions = 8;
-    return canvas && canvas->w > 0 && canvas->h > 0 &&
-           canvas_edge_transitions(canvas, true, 0) >=
-               minimum_detail_transitions &&
-           canvas_edge_transitions(canvas, true, canvas->h - 1) >=
-               minimum_detail_transitions &&
-           canvas_edge_transitions(canvas, false, 0) >=
-               minimum_detail_transitions &&
-           canvas_edge_transitions(canvas, false, canvas->w - 1) >=
-               minimum_detail_transitions &&
+    ki_td_view view;
+    if (!canvas || !pleb_accessibility_fit_view(NULL, canvas->w, canvas->h, &view))
+        return false;
+    return view.origin_x >= 0 && view.origin_y >= 0 &&
+           (view.origin_x == 0 ||
+            canvas_edge_transitions(canvas, false, 0) == 0) &&
+           (view.origin_y == 0 ||
+            canvas_edge_transitions(canvas, true, 0) == 0) &&
+           canvas_edge_transitions(canvas, true, canvas->h / 2) >= 8 &&
+           canvas_edge_transitions(canvas, false, canvas->w / 2) >= 8 &&
            canvas->clip_x0 == 0 && canvas->clip_y0 == 0 &&
-           canvas->clip_x1 == canvas->w &&
-           canvas->clip_y1 == canvas->h;
+           canvas->clip_x1 == canvas->w && canvas->clip_y1 == canvas->h;
 }
 
 static int render_test(const char *path)
@@ -335,10 +334,10 @@ static int render_test(const char *path)
     game.tick = UINT32_C(17);
     if (!ki_td_soft_renderer_resize(&renderer, 1080, 702) ||
         !game_render(&renderer, &game, &graphics) ||
-        !canvas_field_covers_edges(ki_td_soft_canvas(&renderer))) {
+        !canvas_field_fits_frame(ki_td_soft_canvas(&renderer))) {
         (void)fprintf(
             stderr,
-            "FAIL field viewport did not cover and clip a 1080x702 frame\n");
+            "FAIL field viewport did not fit and letterbox a 1080x702 frame\n");
         goto fail;
     }
     rgba = ki_td_soft_pack_rgba(&renderer);
@@ -1769,6 +1768,7 @@ static int environment_replay_test(const char *directory)
     char error[256];
     int environment;
     int result = EXIT_FAILURE;
+    bool golden_mismatch = false;
     if (!directory || directory[0] == '\0' ||
         !ki_td_soft_renderer_init(&renderer, 960, 540) ||
         !game_graphics_init(&graphics)) {
@@ -1823,7 +1823,7 @@ static int environment_replay_test(const char *directory)
                 "actual=%08x\n",
                 names[environment], expected[environment],
                 profile_hashes[environment]);
-            goto done;
+            golden_mismatch = true;
         }
         path_length = snprintf(
             path, sizeof path, "%s/environment-%s.ppm",
@@ -1908,6 +1908,7 @@ static int environment_replay_test(const char *directory)
             GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC, hash);
         goto done;
     }
+    if (golden_mismatch) goto done;
     (void)printf(
         "PASS environment-replay profiles=%08x ambient=%08x "
         "parallax=%08x weather=%08x lighting=%08x audio=%08x "
@@ -2641,6 +2642,13 @@ static void handle_input_event(pleb_input_system *input,
 {
     pleb_input_route route;
     if (!input || !event) return;
+    /* Field directions are consumed once per completed stride, below.
+     * OS/controller repeats remain useful for menus, never for walking. */
+    if (game->mode == GAME_MODE_WORLD &&
+        input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED &&
+        (!saves || !saves->initialized || game_save_system_is_playing(saves)) &&
+        event->action >= PLEB_INPUT_LEFT && event->action <= PLEB_INPUT_DOWN)
+        return;
     if (event->action == PLEB_INPUT_CONFIRM &&
         event->phase == PLEB_INPUT_PRESS &&
         input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED &&
@@ -2673,6 +2681,7 @@ static int run_interactive(bool debug_overlay)
 {
     kittyts_options terminal_options;
     kilix_game_clock clock;
+    kilix_game_clock_options clock_options;
     kilix_game_signal_scope signals = {0};
     pleb_save_system saves = {0};
     pleb_input_system input;
@@ -2740,10 +2749,13 @@ static int run_interactive(bool debug_overlay)
         saves_ready && !game_save_system_is_playing(&saves));
     kittyts_session_init(&terminal_session);
     kittyts_options_init(&terminal_options);
-    terminal_options.framebuffer.min_width = 640;
-    terminal_options.framebuffer.min_height = 400;
+    /* Never allocate a surface larger than the actual terminal: the old
+     * 640x400 minimum clipped text in narrow/tiled windows. */
+    terminal_options.framebuffer.min_width = 1;
+    terminal_options.framebuffer.min_height = 1;
     terminal_options.framebuffer.max_width = 1280;
     terminal_options.framebuffer.max_height = 800;
+    terminal_options.focus_events = true;
     if (kittyts_start(&terminal_session, STDIN_FILENO, STDOUT_FILENO,
                       &terminal_options) != 0) {
         (void)fprintf(stderr, "%s: terminal start failed: %s\n",
@@ -2799,7 +2811,11 @@ static int run_interactive(bool debug_overlay)
             &runtime_log, PLEB_RUNTIME_EVENT_RENDERER,
             PLEB_RUNTIME_RESULT_OK, 0u);
     }
-    if (!failed && !kilix_game_clock_init(&clock, NULL)) {
+    kilix_game_clock_options_init(&clock_options);
+    /* Match authored timers and the campaign's 30 Hz soak model explicitly;
+     * the SDK's general-purpose default is 60 Hz. Presentation is separate. */
+    clock_options.step_ns = KILIX_GAME_NANOSECONDS_PER_SECOND / GAME_UPDATE_HZ;
+    if (!failed && !kilix_game_clock_init(&clock, &clock_options)) {
         failed = true;
         game.quit = true;
         if (log_ready)
@@ -2820,7 +2836,7 @@ static int run_interactive(bool debug_overlay)
         int64_t now;
         kilix_game_frame frame;
         uint32_t step;
-        kittykb_event event;
+        kittyin_event terminal_event;
         if (kittyts_check_resize(&terminal_session, &resized_width,
                                  &resized_height) &&
             !ki_td_soft_renderer_resize(&renderer, resized_width,
@@ -2842,9 +2858,13 @@ static int run_interactive(bool debug_overlay)
                     PLEB_RUNTIME_RESULT_FAILURE, (uint32_t)errno);
             break;
         }
-        while (kittyts_next_key_event(&terminal_session, &event))
-            handle_key(
-                &event, &input, &game, &audio, &saves);
+        while (kittyts_next_event(&terminal_session, &terminal_event)) {
+            if (terminal_event.kind == KITTYIN_EVENT_KEY)
+                handle_key(&terminal_event.data.key, &input, &game, &audio, &saves);
+            else if (terminal_event.kind == KITTYIN_EVENT_FOCUS &&
+                     !terminal_event.data.focus.focused)
+                pleb_input_release_all(&input);
+        }
         {
             bool frontend =
                 saves_ready &&
@@ -2862,12 +2882,22 @@ static int run_interactive(bool debug_overlay)
         frame = kilix_game_clock_advance(&clock, now);
         for (step = 0u; step < frame.steps; ++step) {
             pleb_input_event repeated_event;
+            pleb_input_event walking_event;
+            if (!game.motion_ready) game_field_motion_reset(&game);
+            game.render_alpha = 1.0;
             pleb_input_step_repeats(&input);
             while (pleb_input_next_event(
                        &input, &repeated_event))
                 handle_input_event(
                     &input, &repeated_event,
                     &game, &audio, &saves);
+            if (pleb_input_field_step(&input, &game,
+                    saves_ready && !game_save_system_is_playing(&saves),
+                    &walking_event)) {
+                pleb_input_route walking_route = {
+                    PLEB_INPUT_ROUTE_GAME, walking_event.action};
+                apply_input_route(&walking_route, &input, &game, &audio, &saves);
+            }
             if (input.overlay_page ==
                     PLEB_INPUT_OVERLAY_CLOSED &&
                 (!saves_ready ||
@@ -2885,6 +2915,7 @@ static int run_interactive(bool debug_overlay)
                 &audio, (float)kilix_game_clock_step_seconds(&clock));
         }
         if (now >= next_frame) {
+            game.render_alpha = frame.alpha;
             bool rendered =
                 saves_ready &&
                 !game_save_system_is_playing(&saves) ?
@@ -2903,10 +2934,10 @@ static int run_interactive(bool debug_overlay)
                         PLEB_RUNTIME_RESULT_FAILURE, 3u);
                 break;
             }
-            next_frame += KILIX_GAME_NANOSECONDS_PER_SECOND / INT64_C(30);
+            next_frame += KILIX_GAME_NANOSECONDS_PER_SECOND / GAME_PRESENT_HZ;
             if (next_frame < now)
                 next_frame = now + KILIX_GAME_NANOSECONDS_PER_SECOND /
-                                   INT64_C(30);
+                                   GAME_PRESENT_HZ;
         }
         (void)kilix_game_sleep_until_ns(
             kilix_game_monotonic_ns() + INT64_C(2000000));

@@ -45,7 +45,7 @@ class ParityProfileTests(unittest.TestCase):
             first["status_counts"],
             {"DONE": 87, "PARTIAL": 0, "MISSING": 0},
         )
-        self.assertEqual(first["evidence_links"], 817)
+        self.assertEqual(first["evidence_links"], 1332)
         self.assertEqual(first["stable_id_counts"]["party"], 4)
         self.assertEqual(first["stable_id_counts"]["role_techniques"], 12)
         self.assertEqual(first["stable_id_counts"]["abilities"], 32)
@@ -214,7 +214,7 @@ class ParityProfileTests(unittest.TestCase):
         )
         self.assertIn(
             "#define GAME_REPLAY_USABILITY_ALL UINT32_C(1023)",
-            (ROOT / "src" / "game.c").read_text(),
+            (ROOT / "tests" / "replay_internal.h").read_text(),
         )
         self.assertIn(
             "#define ACCESSIBILITY_SETTINGS_VERSION UINT32_C(2)",

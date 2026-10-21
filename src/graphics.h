@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define GAME_GRAPHICS_EXPECTED_IMAGE_COUNT (12u + GAME_CINEMATIC_COUNT)
+#define GAME_GRAPHICS_EXPECTED_IMAGE_COUNT (14u + GAME_CINEMATIC_COUNT)
 #define GAME_HERO_MOTION_VARIANT_COUNT 5
 
 typedef enum game_graphics_atlas {
@@ -18,6 +18,8 @@ typedef enum game_graphics_atlas {
     GAME_GRAPHICS_INTERFACE,
     GAME_GRAPHICS_ITEMS_EFFECTS,
     GAME_GRAPHICS_PORTRAITS,
+    GAME_GRAPHICS_BUS,
+    GAME_GRAPHICS_CAR,
     GAME_GRAPHICS_ATLAS_COUNT
 } game_graphics_atlas;
 
@@ -48,6 +50,9 @@ ki_td_rgba8 game_graphics_hero_motion_cell(
     const game_graphics *graphics, int row,
     game_hero_motion_variant variant);
 ki_td_rgba8 game_graphics_backdrop(const game_graphics *graphics, int area);
+/* Opaque, precomposed battle scenery for integer-scale views. */
+ki_td_rgba8 game_graphics_battle_backdrop(
+    const game_graphics *graphics, int environment, bool high_contrast);
 ki_td_rgba8 game_graphics_world_map(const game_graphics *graphics, int area);
 ki_td_rgba8 game_graphics_cinematic(const game_graphics *graphics, int index);
 

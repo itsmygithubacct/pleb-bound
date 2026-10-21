@@ -11,9 +11,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GAME_LOGICAL_WIDTH 480
-#define GAME_LOGICAL_HEIGHT 270
+/* Twice the SNES 256x224 frame for readable UI, with three world pixels
+ * per SNES pixel: sixteen 16px tiles across, fourteen down. Window size
+ * changes presentation scale, never the amount of map or its aspect. */
+#define GAME_NATIVE_WIDTH 256
+#define GAME_NATIVE_HEIGHT 224
+#define GAME_LOGICAL_WIDTH (GAME_NATIVE_WIDTH * 2)
+#define GAME_LOGICAL_HEIGHT (GAME_NATIVE_HEIGHT * 2)
+#define GAME_FIELD_VIEW_WIDTH (GAME_NATIVE_WIDTH * 3)
+#define GAME_FIELD_VIEW_HEIGHT (GAME_NATIVE_HEIGHT * 3)
+#define GAME_FIELD_TO_UI (2.0f / 3.0f)
+#define GAME_HIGH_CONTRAST_BACKGROUND UINT32_C(0x07070a)
 #define GAME_FIELD_TILE_PIXELS 48
+#define GAME_UPDATE_HZ 30
+#define GAME_PRESENT_HZ 60
+#define GAME_FIELD_STRIDE_TICKS 6u
 #define GAME_FIELD_FOOT_ANCHOR_X 24
 #define GAME_FIELD_FOOT_ANCHOR_Y 41
 #define GAME_FIELD_FEET_HALF_WIDTH 11
@@ -68,7 +80,7 @@
 #define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
 #define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0xb20fb16f)
 #define GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC UINT32_C(0xb0ae94da)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x1ae1c6e4)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x885f05e6)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xfd800115)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xdcc2235c)
@@ -82,14 +94,14 @@
 #define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x99122ff1)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0xab693661)
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0xc89e5951)
-#define GAME_EXPECTED_RENDER_CRC UINT32_C(0xe1e378b1)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xa3c12f44)
-#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0x91de2a5d)
-#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0xf940bf23)
-#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0x14db943e)
-#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0x748bc55b)
-#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0x5699d703)
-#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0x574a7274)
+#define GAME_EXPECTED_RENDER_CRC UINT32_C(0x12065378)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x0ec3709d)
+#define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0xff80f753)
+#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0xedb1a164)
+#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0xca9cde29)
+#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0x1133fa76)
+#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0xd89fac87)
+#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0x0030a77d)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -670,7 +682,21 @@ typedef struct game_state {
     float field_camera_y;
     int field_camera_area;
     bool field_camera_ready;
+    /* Visual tracks do not change collision positions or the save format. */
+    ki_td_motion field_motion[PLEB_FOLLOWER_SLOTS];
+    ki_td_motion enemy_motion[PLEB_FIELD_ENEMY_SLOTS];
+    float camera_previous_x, camera_previous_y;
+    double render_alpha;
+    int motion_area;
+    bool motion_ready;
 } game_state;
+
+void game_field_motion_reset(game_state *game);
+void game_field_motion_sync(game_state *game);
+void game_field_motion_step(game_state *game);
+bool game_field_motion_busy(const game_state *game);
+void game_field_actor_position(const game_state *game, int slot,
+                               float *x, float *y);
 
 typedef struct pleb_battle_replay_report {
     uint32_t command_mask;

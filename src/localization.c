@@ -431,6 +431,16 @@ void pleb_localization_audit_text(
     int x, int y, const char *text, int scale,
     bool reduced_title)
 {
+    pleb_localization_audit_text_metrics(
+        canvas_width, canvas_height, x, y, text, scale,
+        reduced_title, 8, 16);
+}
+
+void pleb_localization_audit_text_metrics(
+    int canvas_width, int canvas_height,
+    int x, int y, const char *text, int scale,
+    bool reduced_title, float advance, float glyph_height)
+{
     uint32_t values[5];
     if (!ACTIVE_AUDIT || !text)
         return;
@@ -440,10 +450,9 @@ void pleb_localization_audit_text(
         ACTIVE_AUDIT->reduced_titles++;
     if (x < 0 || y < 0 ||
         x > canvas_width || y > canvas_height ||
-        (size_t)scale +
-            (size_t)strlen(text) * 8u * (size_t)scale >
-            (size_t)(canvas_width - x) ||
-        17 * scale > canvas_height - y) {
+        (double)scale + (double)strlen(text) * (double)advance * scale >
+            (double)(canvas_width - x) ||
+        ((double)glyph_height + 1.0) * scale > canvas_height - y) {
         if (ACTIVE_AUDIT->clipped == 0) {
             ACTIVE_AUDIT->clipped_x = x;
             ACTIVE_AUDIT->clipped_y = y;

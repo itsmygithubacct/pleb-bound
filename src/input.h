@@ -123,6 +123,11 @@ typedef struct pleb_input_system {
     int8_t controller_axis_directions[8];
     bool held_directions[4];
     uint16_t repeat_ticks[4];
+    uint8_t field_order[PLEB_INPUT_DEVICE_COUNT * 4];
+    bool field_keyboard_down[4][PLEB_INPUT_KEYBOARD_BINDINGS];
+    bool field_tap_pending;
+    uint32_t field_wait_ticks;
+    pleb_input_event field_tap;
     bool capture;
     bool controller_connected;
     bool settings_ready;
@@ -169,6 +174,9 @@ void pleb_input_controller_physical(pleb_input_system *input,
 void pleb_input_poll_controller(pleb_input_system *input,
                                 game_mode mode, bool frontend);
 void pleb_input_step_repeats(pleb_input_system *input);
+bool pleb_input_field_step(pleb_input_system *input, const game_state *game,
+                           bool frontend, pleb_input_event *event);
+void pleb_input_release_all(pleb_input_system *input);
 bool pleb_input_next_event(pleb_input_system *input,
                            pleb_input_event *event);
 void pleb_input_set_controller_connected(pleb_input_system *input,

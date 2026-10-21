@@ -766,7 +766,9 @@ bool pleb_accessibility_fit_view(
         settings->ui_scale == PLEB_UI_SCALE_LARGE ?
         KI_TD_SCALE_FRACTIONAL : KI_TD_SCALE_PIXEL_ART;
     spec.integer_scale_threshold = 2.0f;
-    spec.minimum_scale = 0.5f;
+    /* A terminal may be tiled below the reference dimensions. A minimum
+     * scale must not make the view larger than that terminal. */
+    spec.minimum_scale = 0.01f;
     if (settings->ui_scale == PLEB_UI_SCALE_COMPACT) {
         spec.fit_bounds.width = framebuffer_width * 85 / 100;
         spec.fit_bounds.height = framebuffer_height * 85 / 100;
