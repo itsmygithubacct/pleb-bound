@@ -936,7 +936,20 @@ static void close_overlay(pleb_input_system *input)
     if (!input) return;
     input->overlay_page = PLEB_INPUT_OVERLAY_CLOSED;
     input->capture = false;
+    input->overlay_direct = false;
     input_status(input, "System menu closed.");
+}
+
+/* Pages opened directly from the title Settings close on Back instead of
+ * revealing the in-game system menu behind them. */
+static void overlay_back(pleb_input_system *input)
+{
+    if (input->overlay_direct) {
+        close_overlay(input);
+        return;
+    }
+    input->overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
+    input_status(input, "System menu.");
 }
 
 static void set_route(pleb_input_route *route,
@@ -1126,8 +1139,7 @@ bool pleb_input_route_event(pleb_input_system *input,
             return true;
         }
         if (event->action == PLEB_INPUT_CANCEL) {
-            input->overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
-            input_status(input, "System menu.");
+            overlay_back(input);
             return true;
         }
         if (event->action == PLEB_INPUT_UP ||
@@ -1185,8 +1197,7 @@ bool pleb_input_route_event(pleb_input_system *input,
                         "Accessibility defaults could not be saved.");
                 }
             } else {
-                input->overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
-                input_status(input, "System menu.");
+                overlay_back(input);
             }
         }
         return true;
@@ -1197,8 +1208,7 @@ bool pleb_input_route_event(pleb_input_system *input,
     }
     if (event->action == PLEB_INPUT_CANCEL) {
         input->capture = false;
-        input->overlay_page = PLEB_INPUT_OVERLAY_SYSTEM;
-        input_status(input, "System menu.");
+        overlay_back(input);
         return true;
     }
     if (event->action == PLEB_INPUT_UP ||

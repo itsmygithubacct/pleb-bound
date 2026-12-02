@@ -407,12 +407,14 @@ static game_event settings_confirm(pleb_frontend *frontend,
     case PLEB_SETTINGS_ACCESSIBILITY:
         if (!input) return GAME_EVENT_ERROR;
         input->overlay_page = PLEB_INPUT_OVERLAY_ACCESSIBILITY;
+        input->overlay_direct = true;
         input->accessibility_cursor = 0;
         input->accessibility_scroll = 0;
         return GAME_EVENT_CONFIRM;
     case PLEB_SETTINGS_CONTROLS:
         if (!input) return GAME_EVENT_ERROR;
         input->overlay_page = PLEB_INPUT_OVERLAY_BINDINGS;
+        input->overlay_direct = true;
         input->binding_cursor = 0;
         input->binding_column = 0;
         input->binding_scroll = 0;
