@@ -49,14 +49,14 @@ pixel graphics straight into a Kitty-graphics terminal.
 ## Build and play
 
 ```sh
-git clone --recursive <repository-url> pleb-bound
+git clone --recursive https://github.com/itsmygithubacct/pleb-bound.git
 cd pleb-bound
 make
 ./pleb-bound
 ```
 
 If you cloned without `--recursive`, run
-`git submodule update --init --recursive` first. Inside the Kilix launcher the
+`git submodule update --init --recursive` first. Inside the [Kilix](https://github.com/itsmygithubacct/kilix) launcher the
 game is also available as `kilix games play pleb-bound`.
 
 Saves, settings and records live in your user data directory
