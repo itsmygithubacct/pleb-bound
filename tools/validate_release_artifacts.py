@@ -191,10 +191,10 @@ def validate_contract(document: object, root: Path) -> dict:
     if archive["executable_format"] != "elf":
         fail("archive executable format is invalid")
     positive_int(archive["fixed_mtime"], "archive fixed_mtime")
-    if positive_int(archive["regular_files"], "archive regular_files") != 157:
-        fail("archive regular-file count must remain 157")
-    if positive_int(archive["directories"], "archive directories") != 38:
-        fail("archive directory count must remain 38")
+    if positive_int(archive["regular_files"], "archive regular_files") != 167:
+        fail("archive regular-file count must remain 167")
+    if positive_int(archive["directories"], "archive directories") != 39:
+        fail("archive directory count must remain 39")
     media = exact_object(contract["media"], MEDIA_KEYS, "media")
     for key, value in media.items():
         path_text = safe_path(value, f"media {key}")
@@ -202,8 +202,8 @@ def validate_contract(document: object, root: Path) -> dict:
             fail(f"media contract path is missing: {path_text}")
 
     fixed_files = contract["fixed_files"]
-    if not isinstance(fixed_files, list) or len(fixed_files) != 18:
-        fail("release contract must contain eighteen fixed-file mappings")
+    if not isinstance(fixed_files, list) or len(fixed_files) != 21:
+        fail("release contract must contain twenty-one fixed-file mappings")
     fixed_sources: set[str] = set()
     fixed_installed: set[str] = set()
     for index, record in enumerate(fixed_files):
@@ -492,9 +492,9 @@ def validate_graphics(
     bitmaps = manifest.get("bitmaps")
     if (
         not isinstance(atlases, list)
-        or len(atlases) != 10
+        or len(atlases) != 15
         or not isinstance(bitmaps, list)
-        or len(bitmaps) != 18
+        or len(bitmaps) != 19
     ):
         fail("graphics catalog size is invalid")
     declared: set[str] = set()
@@ -513,15 +513,37 @@ def validate_graphics(
             atlas.get("sha256"),
             f"graphics atlas {index}",
         )
-        source = checked_file(
-            root,
-            atlas.get("source"),
-            atlas.get("sha256_source"),
-            f"graphics atlas {index} source",
-        )
-        if not output.endswith(".png") or not source.endswith(".png"):
+        source_paths = atlas.get("source_paths")
+        if source_paths is not None:
+            digests = atlas.get("sha256_sources")
+            if (
+                not isinstance(source_paths, list)
+                or not source_paths
+                or not isinstance(digests, list)
+                or len(digests) != len(source_paths)
+            ):
+                fail(f"graphics atlas {index} sources are invalid")
+            sources = [
+                checked_file(
+                    root, path, digest, f"graphics atlas {index} source"
+                )
+                for path, digest in zip(source_paths, digests)
+            ]
+        else:
+            sources = [
+                checked_file(
+                    root,
+                    atlas.get("source"),
+                    atlas.get("sha256_source"),
+                    f"graphics atlas {index} source",
+                )
+            ]
+        if not output.endswith(".png") or any(
+            not source.endswith(".png") for source in sources
+        ):
             fail(f"graphics atlas {index} paths must be PNG files")
-        declared.update((output, source))
+        declared.add(output)
+        declared.update(sources)
         installed[
             "usr/share/pleb-bound/graphics/"
             + output.removeprefix("assets/graphics/")
@@ -570,11 +592,13 @@ def validate_graphics(
             if not source.endswith(".png"):
                 fail(f"graphics bitmap {index} source must be a PNG file")
             declared.add(source)
+            if not png.startswith("assets/graphics/bitmaps/cinematics/"):
+                continue
             cinematic_pngs[bitmap_id] = (
                 png.removeprefix("assets/graphics/"),
                 hash_text(bitmap.get("sha256_png"), "cinematic bitmap hash"),
             )
-    if len(declared) != 67 or len(installed) != 46:
+    if len(declared) != 100 or len(installed) != 53:
         fail("graphics source or runtime media coverage drifted")
 
     if (
@@ -896,7 +920,7 @@ def validate_all(
         root, graphics_manifest, cinematic_index
     )
     declared_media = audio_declared | runtime_declared | graphics_declared
-    if len(declared_media) != 145:
+    if len(declared_media) != 178:
         fail("declared source media count drifted")
     source_summary = validate_tracked_paths(
         root,
@@ -912,7 +936,7 @@ def validate_all(
     installed_media = dict(audio_installed)
     installed_media.update(runtime_installed)
     installed_media.update(graphics_installed)
-    if len(installed_media) != 124:
+    if len(installed_media) != 131:
         fail("installed media allowlist count drifted")
     archive_summary = validate_archive(
         root, archive_path, contract, installed_media

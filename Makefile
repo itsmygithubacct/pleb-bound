@@ -419,6 +419,7 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/backdrops" \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/cinematics" \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/worlds" \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/title" \
 		"$(DESTDIR)$(DATADIR)/graphics/cinematics" \
 		"$(DESTDIR)$(DOCDIR)/licenses"
 	install -m 0755 $(BIN) "$(DESTDIR)$(BINDIR)/$(BIN)"
@@ -428,7 +429,8 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/content/stable_ids.json"
 	install -m 0644 $(LOCALE_SOURCE) \
 		"$(DESTDIR)$(DATADIR)/content/locales/en-US.json"
-	install -m 0644 README.md LICENSE docs/STATE_MODEL.md \
+	install -m 0644 README.md LICENSE CHANGELOG.md docs/STATE_MODEL.md \
+		docs/SYSTEMS.md assets/PROVENANCE.md \
 		$(PARITY_PROFILE) $(RELEASE_READINESS) \
 		"$(DESTDIR)$(DOCDIR)/"
 	cp -R assets/audio/core assets/audio/runtime \
@@ -444,6 +446,8 @@ install: $(BIN)
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/cinematics/"
 	install -m 0644 assets/graphics/bitmaps/worlds/* \
 		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/worlds/"
+	install -m 0644 assets/graphics/bitmaps/title/* \
+		"$(DESTDIR)$(DATADIR)/graphics/bitmaps/title/"
 	install -m 0644 assets/graphics/cinematics/index.json \
 		"$(DESTDIR)$(DATADIR)/graphics/cinematics/index.json"
 	install -m 0644 third_party/kilix-game-kit/LICENSE \
@@ -517,7 +521,7 @@ test-package: package
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 34
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 18
+		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 19
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/doc/pleb-bound/LICENSE$$'
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \

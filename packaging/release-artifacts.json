@@ -5,8 +5,8 @@
     "executable": "usr/bin/pleb-bound",
     "executable_format": "elf",
     "fixed_mtime": 1767225600,
-    "regular_files": 157,
-    "directories": 38
+    "regular_files": 167,
+    "directories": 39
   },
   "media": {
     "audio_manifest": "assets/audio/core/suburban/manifest.json",
@@ -28,6 +28,18 @@
     {
       "source": "docs/STATE_MODEL.md",
       "installed": "usr/share/doc/pleb-bound/STATE_MODEL.md"
+    },
+    {
+      "source": "CHANGELOG.md",
+      "installed": "usr/share/doc/pleb-bound/CHANGELOG.md"
+    },
+    {
+      "source": "docs/SYSTEMS.md",
+      "installed": "usr/share/doc/pleb-bound/SYSTEMS.md"
+    },
+    {
+      "source": "assets/PROVENANCE.md",
+      "installed": "usr/share/doc/pleb-bound/PROVENANCE.md"
     },
     {
       "source": "packaging/full-parity.json",

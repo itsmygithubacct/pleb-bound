@@ -142,7 +142,21 @@
       "row_labels": ["outdoor-and-shop", "interior", "special"],
       "column_labels": ["a", "b", "c", "d"],
       "prompt_brief": "Twelve seamless top-down ground materials: lawn, pavement, linoleum, terrazzo, office carpet, library carpet, greenhouse tile, moon concrete, fairground, paper shore, planks, washroom tile.",
-      "sha256": "01274154c74128a053f18f6f3c7ab033c1fe545ebf8af9b4f9e79ba5645668bc"
+      "sha256": "01274154c74128a053f18f6f3c7ab033c1fe545ebf8af9b4f9e79ba5645668bc",
+      "sha256_sources": [
+        "9db7a68d7fc14a6e144858cdef527eb7d75eaf5424ff3f0511566171737a67c5",
+        "dd4afe63f90b4a91f7824f87d2f9997bfcb7a766a65a33f00a139ba397c7cc38",
+        "7409fab9e8da2c94918655e3af9e2cdd4327156daebd9416acfe1e5146fbc442",
+        "514b2b95fea2174fc2253f9f19d4ac3e81e478f53f87f3c8ff352744368d43f3",
+        "2b55b441bdcfd1cf82c7495748ca32a726a304a4b281b989b7b7dade25614d25",
+        "0351a44cd49ded4d0206a6e56e7b1fb114cd2c754f556991fde496f71de6edaf",
+        "7070a90370b214908437903b1f4eae490909db2eb60cfbc59a928a1c28352917",
+        "711fa0a39bd3664e9779e6a6a3fff1b9d918d073c41610fd3b1714e9f604df84",
+        "fb8b4effc239e1e27ea77332df7c1610acb181795dc010d491f5e65703d337e1",
+        "f53639e3ebb5cb71995e950dc771a6d24096bf4a8533ce9028322079d072c84a",
+        "ba1ad47409b24abddcf82b8819ad07eb409285f15a317a08d0f5004d4d26bfd8",
+        "9e4a5c02aaede994ce9f116c9aa3936064cd4cd5a22e49755fc3d646a1b2ca7e"
+      ]
     },
     {
       "id": "world-walls",
@@ -153,7 +167,19 @@
       "row_labels": ["hedge", "fence", "shop", "mall", "office", "library", "glass", "moon", "logs", "crates"],
       "column_labels": ["face"],
       "prompt_brief": "Ten horizontally seamless front-facing wall strips for room and yard top boundaries.",
-      "sha256": "d6b7951d120955db430ba7172b3738f3d7a1dcd26f08e6c2920bab58f88dc8d5"
+      "sha256": "d6b7951d120955db430ba7172b3738f3d7a1dcd26f08e6c2920bab58f88dc8d5",
+      "sha256_sources": [
+        "9497bb03835fb6f32ad7e4d8d32513307bfc34cf3af8ec33a67eff6df44547a0",
+        "47764398e2caef56c36c9acb92d81ff78cc71861cf905a82099afe07f3b76ee7",
+        "0087d279382d5f7abd002c3d2ff4944b13eceac211fd00c2aa844300928425ae",
+        "4c66f299d6fa47f378ff151c7a62dacf382a3ba283ab5ae21b872fe199f0c38b",
+        "eb68cca08e9f91a1a1354b1109d8ccb1b192106a9eb1fdfd67bc819dfed833e4",
+        "a7a0808b1511b454d5487e487f0035982adc38e1dc0245be228a197a8d3d0a6c",
+        "895780c29d2367c93a5a56484426b405baacc5a3b4a944c3128636c953576bf2",
+        "6fae3104b2cad1f58bae355d79923bbdf127e6a5b19dcd4ea36e43c8160ee118",
+        "19e9737767f51d44ec67874c656f2066ab4f7ad96828aedf18a68882e2bb0d25",
+        "03e90e61fedce162f7a428c3c806986df3d94aa76db258296074f468a6387557"
+      ]
     },
     {
       "id": "world-props",
@@ -164,7 +190,8 @@
       "row_labels": ["outdoor", "shop", "civic", "library", "kitchen-laundry-garden", "uncanny"],
       "column_labels": ["a", "b", "c", "d", "e", "f", "g", "h"],
       "prompt_brief": "Forty-eight bottom-anchored 3/4 view furniture and scenery props drawn on collision blocks.",
-      "sha256": "f45e96ae4bb717cf799b804bc1a7292abff4bdd52d78aa87cf78d68df73bda63"
+      "sha256": "f45e96ae4bb717cf799b804bc1a7292abff4bdd52d78aa87cf78d68df73bda63",
+      "sha256_source": "e53f359db696062797b1d7d43ca06bf5f1d481c239b696d6856fa3c0af5de7d2"
     },
     {
       "id": "world-decals",
@@ -175,7 +202,8 @@
       "row_labels": ["rugs-puddles-leaves", "cracks-paper-misc", "party-moon-street", "small-things"],
       "column_labels": ["a", "b", "c", "d", "e", "f", "g", "h"],
       "prompt_brief": "Thirty-two flat floor decals scattered on open floor.",
-      "sha256": "aeb4d182f9018828d57620f76daddb68722ffe2ee4b7c0cdc2e73dfe57bbeead"
+      "sha256": "aeb4d182f9018828d57620f76daddb68722ffe2ee4b7c0cdc2e73dfe57bbeead",
+      "sha256_source": "bb741fae8bb3a07927b0535b08f8ff2d432fc2d94fe5ae9c05b6751e7c46980d"
     },
     {
       "id": "world-doors",
@@ -186,7 +214,8 @@
       "row_labels": ["home-shop-mall-office", "library-greenhouse-hatch-tent", "cabin-lighthouse-warehouse-stairs"],
       "column_labels": ["a", "b", "c", "d"],
       "prompt_brief": "Twelve themed entrances, bottom anchored, transparent.",
-      "sha256": "2b73dd9c58d4c3d164f28ceab03cf4bb54883a55097508388813d6d14540bbdf"
+      "sha256": "2b73dd9c58d4c3d164f28ceab03cf4bb54883a55097508388813d6d14540bbdf",
+      "sha256_source": "bc514b4fd258504d69684057f49c2d6644e143486739813022d7759c70153e30"
     }
   ],
   "bitmaps": [
