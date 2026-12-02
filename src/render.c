@@ -626,24 +626,47 @@ static void scaled_text(sr_canvas *canvas, int x, int y,
                        text, color, 1.0f, (int)scale);
         return;
     }
+    /* Opaque integer rectangles: writing the packed pixel directly is
+     * byte-identical to sr_fill_rect at alpha 1 and avoids per-pixel
+     * coverage math for every lit font pixel. */
+    const uint32_t packed = UINT32_C(0xff000000) | (color & UINT32_C(0x00ffffff));
+    int row_top[SR_FONT_H];
+    int row_bottom[SR_FONT_H];
+    if (!canvas || !canvas->px || !text) return;
+    for (int row = 0; row < SR_FONT_H; ++row) {
+        int top = y + (int)floorf((float)row * scale);
+        int bottom = y + (int)floorf((float)(row + 1) * scale);
+        if (top == bottom) bottom = top + 1;
+        if (top < canvas->clip_y0) top = canvas->clip_y0;
+        if (bottom > canvas->clip_y1) bottom = canvas->clip_y1;
+        row_top[row] = top;
+        row_bottom[row] = bottom;
+    }
     for (size_t letter = 0u; text[letter] != '\0'; ++letter) {
         const uint8_t *glyph = sr_font_glyph((unsigned char)text[letter]);
+        int column_left[SR_FONT_W];
+        int column_right[SR_FONT_W];
+        for (int column = 0; column < SR_FONT_W; ++column) {
+            int left = x + (int)floorf((float)((int)letter * SR_FONT_W + column) * scale);
+            int right = x + (int)floorf((float)((int)letter * SR_FONT_W + column + 1) * scale);
+            /* Coverage, not discarded source rows/columns: thin stems
+             * must survive when a terminal is smaller than reference. */
+            if (left == right) right = left + 1;
+            if (left < canvas->clip_x0) left = canvas->clip_x0;
+            if (right > canvas->clip_x1) right = canvas->clip_x1;
+            column_left[column] = left;
+            column_right[column] = right;
+        }
+        if (column_left[0] >= canvas->clip_x1) break;
         for (int row = 0; row < SR_FONT_H; ++row) {
-            int top = y + (int)floorf((float)row * scale);
-            int bottom = y + (int)floorf((float)(row + 1) * scale);
-            if (top == bottom) bottom = top + 1;
-            for (int column = 0; column < SR_FONT_W; ++column) {
-                int left;
-                int right;
-                if ((glyph[row] & (128u >> (unsigned)column)) == 0u) continue;
-                left = x + (int)floorf((float)((int)letter * SR_FONT_W + column) * scale);
-                right = x + (int)floorf((float)((int)letter * SR_FONT_W + column + 1) * scale);
-                /* Coverage, not discarded source rows/columns: thin stems
-                 * must survive when a terminal is smaller than reference. */
-                if (left == right) right = left + 1;
-                sr_fill_rect(canvas, (float)left, (float)top,
-                             (float)(right - left), (float)(bottom - top),
-                             color, 1.0f);
+            if (glyph[row] == 0u) continue;
+            for (int py = row_top[row]; py < row_bottom[row]; ++py) {
+                uint32_t *line = canvas->px + (size_t)py * (size_t)canvas->w;
+                for (int column = 0; column < SR_FONT_W; ++column) {
+                    if ((glyph[row] & (128u >> (unsigned)column)) == 0u) continue;
+                    for (int px = column_left[column]; px < column_right[column]; ++px)
+                        line[px] = packed;
+                }
             }
         }
     }
