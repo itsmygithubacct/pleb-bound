@@ -53,7 +53,7 @@ REPLAY_SRC := $(sort $(wildcard tests/replay_*.c))
 SRC := src/main.c $(GAME_SRC) src/content.c src/cinematics.c src/render.c src/render_primitives.c \
 	src/performance.c src/audio.c src/graphics.c src/profile.c \
 	src/save_slots.c src/input.c src/accessibility.c src/localization.c \
-	src/localization_replay.c src/release.c src/tour.c src/area_art.c
+	src/localization_replay.c src/release.c src/tour.c src/area_art.c src/frontend.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC)) \
 	$(patsubst tests/%.c,build/%.o,$(REPLAY_SRC))
 DEP := $(OBJ:.o=.d)
@@ -231,6 +231,9 @@ endif
 test-slots: $(BIN) | build
 	mkdir -p build/slot-test
 	./$(BIN) --slot-replay-test "$(abspath build/slot-test)"
+	$(RM) -r build/frontend-test
+	mkdir -p build/frontend-test
+	./$(BIN) --frontend-replay-test "$(abspath build/frontend-test)"
 
 test-input: $(BIN) | build
 	$(RM) -r build/input-test
@@ -512,7 +515,7 @@ test-package: package
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/cinematics/index.json$$'
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
-		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 28
+		rg '^\./usr/share/pleb-bound/graphics/(atlases|bitmaps)/.+\.png$$' | wc -l)" -eq 34
 	test "$$(tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
 		rg '^\./usr/share/pleb-bound/graphics/bitmaps/.+\.ppm$$' | wc -l)" -eq 18
 	tar -tzf build/dist/pleb-bound-0.3.0.tar.gz | \
@@ -537,7 +540,7 @@ test-package: package
 		rg 'hash=c89e5951$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --graphics-test | \
-		rg 'images=27 atlas-cells=yes$$'
+		rg 'images=33 atlas-cells=yes$$'
 	PLEB_BOUND_DATA_DIR="$(abspath build/package-root/usr/share/pleb-bound)" \
 		build/package-root/usr/bin/$(BIN) --localization-replay-test | \
 		rg 'clipped=0'
@@ -581,7 +584,7 @@ release-smoke: $(BIN)
 		rg 'hash=c89e5951$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" --graphics-test | \
-		rg 'images=27 atlas-cells=yes$$'
+		rg 'images=33 atlas-cells=yes$$'
 	cd build/smoke-cwd && PLEB_BOUND_DATA_DIR="$(abspath build/install-smoke/usr/share/pleb-bound)" \
 		"$(abspath build/install-smoke/usr/bin/$(BIN))" \
 		--render-performance-structure-test | \

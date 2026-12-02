@@ -60,7 +60,7 @@
         ],
         "required_output": [
           "PASS graphics-runtime",
-          "images=27",
+          "images=33",
           "atlas-cells=yes"
         ]
       },

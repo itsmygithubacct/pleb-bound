@@ -22103,6 +22103,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.00a98ccae7863c55",
+      "text": "Slot 2 play time",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.01a2940375282c40",
       "text": "%.10s",
       "domain": "runtime",
@@ -22112,6 +22119,13 @@
     {
       "id": "runtime.render.02a8e194ead9b48f",
       "text": "%-4s %.5s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.02f6ea12816a9e7b",
+      "text": "SETTINGS",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22187,6 +22201,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.096ccc0bc6d9a484",
+      "text": "wheel to move the cursor.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.099b8d797cc4c448",
       "text": "1 DEPOSIT  2 DELIVER  3 CONTACT  4 INFO",
       "domain": "runtime",
@@ -22201,8 +22222,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.0afc3df0025cf9d7",
+      "text": "Strangers wander the streets. Touch one to fight; ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.0ffd43f5886b9b10",
       "text": "DEBUG",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.1036cf948e2ff46e",
+      "text": "%s talks, checks, opens doors and moves text along.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22215,8 +22250,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.12c4f93d9aec7b77",
+      "text": "Three separate campaigns: start, rename or delete.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.1375e36fe93650d3",
+      "text": "+%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.139ca4a1d5d7a9ca",
       "text": "BASE O%d D%d S%d N%d V%d I%d L%d R%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.13db209c1d530338",
+      "text": "game saves when you leave or quit.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22264,6 +22320,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.19fcc1f9402b55f6",
+      "text": "Standard is the intended balance.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.1a0234c9c0affa86",
+      "text": "Times the party fell",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.1a037031deb17c4b",
       "text": "%.*s blocks the way!",
       "domain": "runtime",
@@ -22287,6 +22357,13 @@
     {
       "id": "runtime.render.1de280684d494d30",
       "text": "REFLECT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.1e5eddb2c92adc1e",
+      "text": "%s SELECT   %s BACK   %s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22341,6 +22418,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.25222ca8affacc37",
+      "text": "%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.268a4c3b1a52e3e3",
       "text": "UD CHOOSE LR COLUMN ENTER CAPTURE DELETE RESET ESC BACK F1 CLOSE",
       "domain": "runtime",
@@ -22378,6 +22462,13 @@
     {
       "id": "runtime.render.2967ef7863442c7b",
       "text": "%s / %s / %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.2ae56392494a0546",
+      "text": "Mouse: click to choose, right click to go back, ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22439,6 +22530,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.30a262b23599bd94",
+      "text": "No campaign yet. Start one in Campaigns.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.339c761980235b0e",
       "text": "%s // %s",
       "domain": "runtime",
@@ -22448,6 +22546,13 @@
     {
       "id": "runtime.render.34ed072b9aa753b9",
       "text": "PAD UP/DOWN  A SELECT  B/START CLOSE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.350c28fab6545970",
+      "text": "%.18s REACHED LEVEL %d",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22509,6 +22614,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.39e1288bff74d1ce",
+      "text": "Choose a command for each friend, then the round ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.3c8b8c45cf1f19ba",
       "text": "the enemy",
       "domain": "runtime",
@@ -22551,8 +22663,29 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.3ec46dfe0c9c0de8",
+      "text": "THE PARTY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.3ee02541cc421c3c",
       "text": "%d/%d DESTINATIONS KNOWN // SAFE PARTY LANDING",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4028de882288e966",
+      "text": "plays out in speed order.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.408d2e9270273051",
+      "text": "RECORDS",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22588,6 +22721,20 @@
     {
       "id": "runtime.render.4386ddec5a148fa2",
       "text": "1 BUY  2 SELL  3 BUY+EQUIP  4 COMPARE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4392e1564f0efa23",
+      "text": "and Beryl the inventor each carry their own bag.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.44435306461a7036",
+      "text": "Peaceful endings",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22656,8 +22803,64 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.4b3005f0ad7071b6",
+      "text": "Service desks sell goods, bank spare cash, store ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4beab49bfd025afc",
+      "text": "LEFT/RIGHT PAGE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4c08f54c51de0525",
+      "text": "GETTING AROUND",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4c2d4b2d0d2d5978",
+      "text": "Phones save on the spot. The pause menu can save ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4d3a41a172a6df1c",
+      "text": "Fastest finish",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4e026801f2a8ade8",
+      "text": "F opens party status and formation: back-row ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.4eec863cb56632f4",
       "text": "1 TREAT ONE  2 TREAT ALL  3 POLICY  4 INFO",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4f93bc0888541234",
+      "text": "Accessibility covers text speed, contrast, flashes, ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4ff006ca6b88e752",
+      "text": "DEMO",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22672,6 +22875,20 @@
     {
       "id": "runtime.render.5103b9df5af788b3",
       "text": "THE MAILBOXES DEMAND A RECOUNT.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.51f16280c495171d",
+      "text": "Three campaign slots keep separate parties. The ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.52ab096d3b191a30",
+      "text": "%s %s %s %s walk the neighbourhood one stride at a time.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22740,8 +22957,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.57b6f90430b49552",
+      "text": "Later on, T opens quick travel between places you ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.589f7446a97488c4",
       "text": " [ASSIST]",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.58bb1f28c15ec0b4",
+      "text": "%s opens the bag: use, give, equip or drop items.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22763,6 +22994,13 @@
     {
       "id": "runtime.render.5c62e091b8c0565f",
       "text": "P",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.5cabfcedb6750606",
+      "text": "Highest level",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22824,8 +23062,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.61a71b40899e7a25",
+      "text": "Bosses bested",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.61b1f48d7faa784f",
       "text": "GOODS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.6208be51078a40ee",
+      "text": "Your progress is already saved.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22840,6 +23092,13 @@
     {
       "id": "runtime.render.63c486cbbce7c837",
       "text": "WAITING FOR KEYBOARD INPUT...",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.63db44a6a81bf4b1",
+      "text": "you until you press a key.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22861,6 +23120,13 @@
     {
       "id": "runtime.render.66b43f45f9ab7074",
       "text": "DEBUG  AREA %d  CELL %d,%d  CAMERA %.0f,%.0f",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.676c31534af04ed5",
+      "text": "LEVEL UP!",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22889,6 +23155,20 @@
     {
       "id": "runtime.render.693c7b132a1a5d38",
       "text": "%.1s %s P%+d D%+d A%+d E%+d R%+d%s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.6a7535b76816fd9a",
+      "text": "Slot 3 play time",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.6be056bd64ad36c3",
+      "text": "Background music level.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22957,6 +23237,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.6fb89527891c3fea",
+      "text": "fight fast and a fatal blow can be survived.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.70b92633b53fd503",
       "text": "TRANSFER: %s%s   BATTLE DEPOSIT: %s",
       "domain": "runtime",
@@ -22973,13 +23260,6 @@
     {
       "id": "runtime.render.71a246217cfa8308",
       "text": "AUTO ON // X STOP",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.render.71c3b318e6d8ca04",
-      "text": "%.16s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23020,6 +23300,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.7570b7ffb33c4ed4",
+      "text": "MOUSE OK",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.7609874831a23f22",
+      "text": "%u",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.766a58b824e579b1",
       "text": "FIELD LINK x%d // +JOIN",
       "domain": "runtime",
@@ -23029,6 +23323,13 @@
     {
       "id": "runtime.render.7710fc8d4249a5ad",
       "text": "%.4s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.788f7a3d705bd1ab",
+      "text": "Overall loudness of the game.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23132,13 +23433,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.render.8264fdca54065d8a",
-      "text": "%.17s",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.render.82ac5d1785f6257f",
       "text": "PAD ",
       "domain": "runtime",
@@ -23148,6 +23442,13 @@
     {
       "id": "runtime.render.83078903071a4064",
       "text": "%s missed.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.83f06ff659a46e7c",
+      "text": "Change keyboard and controller bindings.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23202,6 +23503,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.872f006dcc99ecb7",
+      "text": "%u:%02u:%02u",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.8bed2e30ef53e07f",
       "text": "%c %s",
       "domain": "runtime",
@@ -23230,6 +23538,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.8f7a39a08034649b",
+      "text": "Difficulty can change at any time from Settings; ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.906f91c721d9a497",
       "text": "PARCEL STORAGE",
       "domain": "runtime",
@@ -23246,6 +23561,13 @@
     {
       "id": "runtime.render.914cc4862c281e97",
       "text": "OVERNIGHT LODGING",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.917dec21b405a53b",
+      "text": "BASH hits. PSI spends power. ITEM uses a pocket ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23300,6 +23622,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.9ac4a9d152964f95",
+      "text": "Campaigns finished",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.9bbcac281d6b9ac1",
       "text": "REPAIR %u/%d // %s",
       "domain": "runtime",
@@ -23309,6 +23638,13 @@
     {
       "id": "runtime.render.9c23b337a5a67c11",
       "text": "Choose an action.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.9cecb6657ee23084",
+      "text": "UI size and timing assists.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23330,6 +23666,13 @@
     {
       "id": "runtime.render.9f5c00973ffd1035",
       "text": "NOW> %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.9f5ce403c2c95ac9",
+      "text": "Food heals. Some items age, spoil or improve; ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23358,6 +23701,20 @@
     {
       "id": "runtime.render.a45754d7a05d3852",
       "text": "%.*s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.a46708d40f9b6eb9",
+      "text": "BATTLES",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.a515e6152a9adf72",
+      "text": "Press %s as the timing meter peaks for a bonus.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23393,6 +23750,20 @@
     {
       "id": "runtime.render.ab4650be2fa3379c",
       "text": "BONDS%s%s%s%s%s  %s%s%s  MODE %.24s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ac63c9f17abbca3f",
+      "text": "sneak up from behind to strike first.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ad29a8fcdc188a87",
+      "text": "Relaxed: tougher party, softer foes. Hard: the reverse.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23489,6 +23860,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.b7c4d2435d17e267",
+      "text": "HP rolls down instead of vanishing: finish the ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.b883ee34dde443af",
       "text": "ONLY VISITED LANDINGS ARE LISTED",
       "domain": "runtime",
@@ -23517,6 +23895,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.bb71bbbb1b498a2c",
+      "text": "Battles won",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.bbbcbcae9432bece",
       "text": "DEBUG  G%d  TARGET %d  HP %d/%d  MOOD %d",
       "domain": "runtime",
@@ -23540,6 +23925,13 @@
     {
       "id": "runtime.render.bdc9a1959cc735d4",
       "text": "LV%d %s HP%d>%d/%d PP%d/%d XP%d NEXT%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.bdd6761332ae7797",
+      "text": "and load too.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23615,6 +24007,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.c633f55fc300f8c2",
+      "text": "check the bag now and then.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.c6ed2e0f870d1e14",
       "text": "WAITING FOR CONTROLLER INPUT...",
       "domain": "runtime",
@@ -23664,6 +24063,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.cbde021ab45d5d9c",
+      "text": "Total play time",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.cbee1a7ff29a8b05",
+      "text": "%d!",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.cc1d2f838445db7a",
       "text": "EMPTY",
       "domain": "runtime",
@@ -23680,6 +24093,13 @@
     {
       "id": "runtime.render.cdbd82c6a1757916",
       "text": "No field trait.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ce137817f1f450da",
+      "text": "Glowing stars mark things worth a closer look.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23734,6 +24154,48 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.d61a1b1658bca752",
+      "text": "Menu, battle and world sound effects.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d679e3ff4afb91a0",
+      "text": "TALK lowers an enemy's mood; a calm enemy may just ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d87e53424808c460",
+      "text": "LEFT/RIGHT CHANGE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d93a039b17f50568",
+      "text": "%s saves and returns to the title. %s pauses.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d95051f580bc5f2c",
+      "text": "extras and patch up the party.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.d96f4d0920bfe828",
+      "text": "Difficulty %s, volume, text speed, access.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.da0da54ae79f75b4",
       "text": "%s %d/%d // %s // +%s",
       "domain": "runtime",
@@ -23743,6 +24205,13 @@
     {
       "id": "runtime.render.da6a6d49a2977616",
       "text": "SETTING                                  VALUE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.db149e560955bbbf",
+      "text": "How fast dialogue text appears.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23778,6 +24247,27 @@
     {
       "id": "runtime.render.de0b3f3f349d1d2c",
       "text": "%c SLOT %d // EMPTY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.df1c807c81cfca98",
+      "text": "Most steps in a campaign",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.df3936cb3552e816",
+      "text": "Pip the kid, Mo the planner, Dot the radio friend ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.df4b51eedb348986",
+      "text": "Slot 1 play time",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23825,6 +24315,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.e61fab522cc8e363",
+      "text": "%u battles won, %u campaigns finished.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.e65fe82cb40c21f5",
+      "text": "Contrast, UI scale, timing assists and more.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.e7cbea2ff7636544",
       "text": "OBJECTIVE LANTERN",
       "domain": "runtime",
@@ -23855,6 +24359,13 @@
     {
       "id": "runtime.render.ebff8942995cdbc1",
       "text": "STATUS + FORMATION",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ec7638e036a298b8",
+      "text": "Controls, battles, the party and saving.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23902,8 +24413,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.ee6bc94945c7b7ff",
+      "text": "leave, which still counts as a win.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.ee71241ebf18aa7e",
       "text": "ACT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.eea96c6340172438",
+      "text": "friends take less damage. P uses field powers.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23944,6 +24469,20 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.f5360347f70b9708",
+      "text": "SAVING AND SETTINGS",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.f59d07b44684ac32",
+      "text": "SLOT %d // %s // CH %d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.f5f16db93ff17caa",
       "text": "REVIV",
       "domain": "runtime",
@@ -23953,6 +24492,13 @@
     {
       "id": "runtime.render.f61b206ce78afa7b",
       "text": "GUARD",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.f637249eac5fc1a5",
+      "text": "ROLE uses each friend's own trade. AUTO fights for ",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23979,8 +24525,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.f78e9a67b1cf1e90",
+      "text": "Return to the title.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.f88ea736f26a6205",
       "text": "Restore accessibility defaults",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.f94b01dd206a1acb",
+      "text": "< %s >",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23995,6 +24555,20 @@
     {
       "id": "runtime.render.f9b5b9db79dec543",
       "text": "RECOVER",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.fadb1b826d39dd8d",
+      "text": "Calms camera shake, bobbing and flashes.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.faff4c1d73694c50",
+      "text": "have already visited.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -24028,8 +24602,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.fe7b8446555cfbde",
+      "text": "PRESS ANY KEY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.fe8f4bae221854ca",
       "text": "%02d/%02d // %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ff1684fa89ecf3b5",
+      "text": "item. GUARD halves damage.",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

@@ -158,6 +158,26 @@ int pb_minimum_int(int left, int right)
     return left < right ? left : right;
 }
 
+int pb_difficulty_enemy_hp(const game_state *game, int hp)
+{
+    if (!game || hp <= 0) return hp;
+    if (game->difficulty == PLEB_DIFFICULTY_RELAXED)
+        return pb_maximum_int(1, (hp * 4 + 4) / 5);
+    if (game->difficulty == PLEB_DIFFICULTY_HARD)
+        return (hp * 5 + 3) / 4;
+    return hp;
+}
+
+int pb_difficulty_incoming_damage(const game_state *game, int damage)
+{
+    if (!game || damage <= 0) return damage;
+    if (game->difficulty == PLEB_DIFFICULTY_RELAXED)
+        return pb_maximum_int(1, (damage * 3 + 3) / 4);
+    if (game->difficulty == PLEB_DIFFICULTY_HARD)
+        return (damage * 13 + 9) / 10;
+    return damage;
+}
+
 int pb_maximum_int(int left, int right)
 {
     return left > right ? left : right;

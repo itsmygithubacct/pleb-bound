@@ -9,9 +9,11 @@
 #include "render_primitives.h"
 #include "area_art.h"
 #include "save_slots.h"
+#include "frontend.h"
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define MAP_X 20.0f
@@ -4752,18 +4754,45 @@ static void draw_full_battle_enemy(
             y + (float)size * 0.5f,
             (float)size * 0.34f, palette->enemy, 1.0f);
     }
-    (void)snprintf(
-        label, sizeof label,
-        game->enemy_count >= 3 || pseudo ?
-        (pseudo ? "%.12s" : "%.16s") : "%.17s",
-        definition ? definition->name : "Enemy");
-    text_at(
-        canvas, view,
-        x + (float)size * 0.5f -
-        (float)sr_text_width(label, 1) * text_pixel_scale(view) / (2.0f * view->scale),
-        174.0f, label,
-        index == game->target_enemy ?
-        palette->accent : palette->text, 1);
+    {
+        /* Names wrap onto two centred lines rather than being cut off;
+         * the column width is the spacing between enemies. */
+        uint32_t color = index == game->target_enemy ?
+                         palette->accent : palette->text;
+        size_t columns = game->enemy_count <= 1 ? 40u :
+                         game->enemy_count == 2 ? 21u : 19u;
+        const char *name = definition ? definition->name : "Enemy";
+        char lines[2][40];
+        size_t length;
+        if (pseudo) columns = columns * 3u / 4u;
+        (void)snprintf(label, sizeof label, "%s", name);
+        length = strlen(label);
+        lines[1][0] = '\0';
+        if (length <= columns) {
+            (void)snprintf(lines[0], sizeof lines[0], "%s", label);
+        } else {
+            size_t split = 0u;
+            for (size_t cursor = 1u; cursor < length; ++cursor)
+                if (label[cursor] == ' ' && cursor <= columns &&
+                    (split == 0u ||
+                     labs((long)cursor - (long)length / 2) <
+                         labs((long)split - (long)length / 2)))
+                    split = cursor;
+            if (split == 0u) split = columns;
+            (void)snprintf(lines[0], sizeof lines[0], "%.*s", (int)split,
+                           label);
+            (void)snprintf(lines[1], sizeof lines[1], "%.*s",
+                           (int)columns,
+                           label + split + (label[split] == ' ' ? 1 : 0));
+        }
+        for (int line = 0; line < 2 && lines[line][0]; ++line)
+            text_at(canvas, view,
+                    x + (float)size * 0.5f -
+                    (float)sr_text_width(lines[line], 1) *
+                        text_pixel_scale(view) / (2.0f * view->scale),
+                    lines[1][0] ? 168.0f + (float)line * 16.0f : 174.0f,
+                    lines[line], color, 1);
+    }
 }
 
 static int full_battle_party_slot(const game_state *game,
@@ -5255,6 +5284,220 @@ static void draw_full_field_transition(
         caption, 50u, 2u, palette->text);
 }
 
+/* ------------------------------------------------------------------ */
+/* Feedback effects (state in game->fx, see game_fx.c)                 */
+
+static void front_text_centered(sr_canvas *canvas, const ki_td_view *view,
+                                float center_x, float y, const char *text,
+                                uint32_t color, int scale, bool outline);
+
+static bool fx_motion_allowed(const game_state *game)
+{
+    return !game->reduced_motion;
+}
+
+static float fx_enemy_jolt(const game_state *game, int enemy)
+{
+    if (!fx_motion_allowed(game)) return 0.0f;
+    for (int index = 0; index < PLEB_FX_POPUP_SLOTS; ++index) {
+        const pleb_fx_popup *popup = &game->fx.popups[index];
+        if (popup->active && !popup->on_party && popup->slot == enemy &&
+            popup->age < 6u &&
+            (popup->kind == PLEB_FX_DAMAGE ||
+             popup->kind == PLEB_FX_BIG_DAMAGE))
+            return ((popup->age & 1u) ? -1.0f : 1.0f) *
+                   (float)(6u - popup->age) * 1.2f;
+    }
+    return 0.0f;
+}
+
+static void fx_shake_offset(const game_state *game, float *dx, float *dy)
+{
+    *dx = 0.0f;
+    *dy = 0.0f;
+    if (!fx_motion_allowed(game) || game->fx.shake == 0u) return;
+    *dx = ((game->fx.shake & 1u) ? 1.0f : -1.0f) *
+          (float)game->fx.shake * 0.55f;
+    *dy = ((game->fx.shake & 2u) ? 1.0f : -1.0f) *
+          (float)game->fx.shake * 0.30f;
+}
+
+static ki_td_view fx_offset_view(const ki_td_view *view, float dx, float dy)
+{
+    ki_td_view shifted = *view;
+    shifted.origin_x += (int)lroundf(dx * view->scale);
+    shifted.origin_y += (int)lroundf(dy * view->scale);
+    return shifted;
+}
+
+static void fx_popup_text(const pleb_fx_popup *popup, char *text,
+                          size_t size, uint32_t *color)
+{
+    switch ((pleb_fx_kind)popup->kind) {
+    case PLEB_FX_BIG_DAMAGE:
+        (void)snprintf(text, size, "%d!", popup->value);
+        *color = UINT32_C(0xffb347);
+        break;
+    case PLEB_FX_HEAL:
+        (void)snprintf(text, size, "+%d", popup->value);
+        *color = UINT32_C(0x7dff9b);
+        break;
+    case PLEB_FX_HURT:
+        (void)snprintf(text, size, "-%d", popup->value);
+        *color = UINT32_C(0xff7a7a);
+        break;
+    case PLEB_FX_MISS:
+        (void)snprintf(text, size, "%s", "MISS");
+        *color = UINT32_C(0xc9c1e0);
+        break;
+    default:
+        (void)snprintf(text, size, "%d", popup->value);
+        *color = UINT32_C(0xfff3c4);
+        break;
+    }
+}
+
+static void draw_fx_sparks(ki_td_soft_renderer *renderer,
+                           const ki_td_view *view, const game_state *game,
+                           float x, float y, unsigned int age, bool big)
+{
+    float fade;
+    if (!fx_motion_allowed(game) || age >= 7u) return;
+    fade = 1.0f - (float)age / 7.0f;
+    for (int ray = 0; ray < 8; ++ray) {
+        float angle = (float)ray * 0.785398f + (float)(game->fx.serial % 7u);
+        float inner = 6.0f + (float)age * (big ? 5.0f : 4.0f);
+        float outer = inner + (big ? 14.0f : 10.0f) - (float)age;
+        ki_td_soft_line(renderer, view, x + cosf(angle) * inner,
+                        y + sinf(angle) * inner, x + cosf(angle) * outer,
+                        y + sinf(angle) * outer, big ? 3.0f : 2.0f,
+                        big ? UINT32_C(0xffc46b) : UINT32_C(0xfff3c4),
+                        0.9f * fade);
+    }
+    ki_td_soft_fill_circle(renderer, view, x, y,
+                           (big ? 14.0f : 10.0f) * fade,
+                           UINT32_C(0xffffff), 0.35f * fade);
+}
+
+static void draw_fx_popup(sr_canvas *canvas, const ki_td_view *view,
+                          const pleb_fx_popup *popup, float x, float y)
+{
+    char text[24];
+    uint32_t color = 0u;
+    float t = (float)popup->age / (float)PLEB_FX_POPUP_LIFE;
+    float rise = 28.0f * (1.0f - (1.0f - t) * (1.0f - t));
+    int scale = popup->kind == PLEB_FX_MISS ? 1 : 2;
+    fx_popup_text(popup, text, sizeof text, &color);
+    front_text_centered(canvas, view, x, y - rise, text, color, scale, true);
+}
+
+static void draw_battle_fx(ki_td_soft_renderer *renderer,
+                           const ki_td_view *scene, const ki_td_view *view,
+                           const game_state *game)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    for (int index = 0; index < PLEB_FX_POPUP_SLOTS; ++index) {
+        const pleb_fx_popup *popup = &game->fx.popups[index];
+        if (!popup->active) continue;
+        if (popup->on_party) {
+            int slot = full_battle_party_slot(game, popup->slot);
+            if (slot < 0) continue;
+            draw_fx_popup(canvas, view, popup,
+                          67.0f + (float)slot * 124.0f, 336.0f);
+        } else if (popup->slot >= 0 && popup->slot < game->enemy_count) {
+            float x;
+            float y;
+            int size;
+            full_battle_enemy_layout(game, popup->slot, &x, &y, &size);
+            if (popup->kind != PLEB_FX_MISS && popup->kind != PLEB_FX_HEAL)
+                draw_fx_sparks(renderer, scene, game,
+                               x + (float)size * 0.5f,
+                               y + (float)size * 0.45f, popup->age,
+                               popup->kind == PLEB_FX_BIG_DAMAGE);
+            draw_fx_popup(canvas, scene, popup, x + (float)size * 0.5f,
+                          y - 4.0f);
+        }
+    }
+}
+
+static void draw_fx_banner(ki_td_soft_renderer *renderer,
+                           const ki_td_view *view, const game_state *game)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char text[96];
+    unsigned int age;
+    float slide;
+    if (game->fx.banner == 0u || game->fx.banner_member < 0 ||
+        game->fx.banner_member >= PLEB_PARTY_COUNT)
+        return;
+    age = PLEB_FX_BANNER_LIFE - game->fx.banner;
+    slide = !fx_motion_allowed(game) || age >= 8u ? 0.0f :
+            (float)(8u - age) * 6.0f;
+    game_render_rect(renderer, view, 96.0f, 58.0f - slide, 320.0f, 44.0f,
+                     UINT32_C(0x1d1433), 0.90f);
+    game_render_rect(renderer, view, 96.0f, 58.0f - slide, 320.0f, 3.0f,
+                     UINT32_C(0xffb07a), 1.0f);
+    game_render_rect(renderer, view, 96.0f, 99.0f - slide, 320.0f, 3.0f,
+                     UINT32_C(0xffb07a), 1.0f);
+    (void)snprintf(text, sizeof text, "%.18s REACHED LEVEL %d",
+                   game_custom_party_name(game, game->fx.banner_member),
+                   game->fx.banner_level);
+    front_text_centered(canvas, view, 256.0f, 64.0f - slide, "LEVEL UP!",
+                        UINT32_C(0xffe6b0), 1, true);
+    front_text_centered(canvas, view, 256.0f, 81.0f - slide, text,
+                        UINT32_C(0xe9dcff), 1, false);
+}
+
+static void draw_fx_confetti(ki_td_soft_renderer *renderer,
+                             const ki_td_view *view, const game_state *game)
+{
+    static const uint32_t colors[5] = {
+        UINT32_C(0xff8a5c), UINT32_C(0xffe6b0), UINT32_C(0x7dd3ff),
+        UINT32_C(0xb98cff), UINT32_C(0x7dff9b)
+    };
+    unsigned int age;
+    if (game->fx.confetti == 0u || !fx_motion_allowed(game)) return;
+    age = PLEB_FX_CONFETTI_LIFE - game->fx.confetti;
+    for (uint32_t index = 0u; index < 46u; ++index) {
+        uint32_t hash = (index + 1u) * UINT32_C(2246822519) ^
+                        game->fx.serial * UINT32_C(3266489917);
+        float x = (float)(hash % 512u) +
+                  sinf((float)age * 0.2f + (float)index) * 6.0f;
+        float y = -10.0f + (float)age * (3.0f + (float)((hash >> 9) % 5u)) -
+                  (float)((hash >> 14) % 60u);
+        float fade = game->fx.confetti < 12u ?
+                     (float)game->fx.confetti / 12.0f : 1.0f;
+        float wide = ((age + index) & 4u) ? 6.0f : 2.0f;
+        if (y < -4.0f || y > 448.0f) continue;
+        game_render_rect(renderer, view, x, y, wide, 8.0f - wide * 0.5f,
+                         colors[index % 5u], 0.95f * fade);
+    }
+}
+
+static void draw_field_dust(ki_td_soft_renderer *renderer,
+                            const ki_td_view *view, const game_state *game,
+                            float camera_x, float camera_y)
+{
+    if (!fx_motion_allowed(game)) return;
+    for (int index = 0; index < PLEB_FX_DUST_SLOTS; ++index) {
+        const pleb_fx_dust *dust = &game->fx.dust[index];
+        float t;
+        float x;
+        float y;
+        if (!dust->active) continue;
+        t = (float)dust->age / (float)PLEB_FX_DUST_LIFE;
+        x = (((float)dust->x + 0.5f) * FIELD_TILE_SIZE - camera_x) *
+            GAME_FIELD_TO_UI;
+        y = (((float)dust->y + 0.92f) * FIELD_TILE_SIZE - camera_y) *
+            GAME_FIELD_TO_UI;
+        for (int puff = -1; puff <= 1; puff += 2)
+            ki_td_soft_fill_circle(renderer, view,
+                                   x + (float)puff * (3.0f + t * 7.0f),
+                                   y - t * 5.0f, 2.0f + t * 4.0f,
+                                   UINT32_C(0xe8dccb), 0.45f * (1.0f - t));
+    }
+}
+
 static bool draw_full_battle_screen(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
     const game_state *game, const game_graphics *graphics,
@@ -5278,6 +5521,9 @@ static bool draw_full_battle_screen(
     bool debug_overlay = input && input->debug_overlay;
     bool role_menu = game->mode == GAME_MODE_ROLE;
     ki_td_view overlay_view;
+    ki_td_view scene;
+    float shake_x;
+    float shake_y;
     ki_td_soft_clear(renderer, palette->background);
     ki_td_rgba8 composed = game_graphics_battle_backdrop(
         graphics, visual ? (int)visual->environment : area_environment(game->area),
@@ -5299,11 +5545,16 @@ static bool draw_full_battle_screen(
     }
     draw_full_battle_motif(
         renderer, view, game, visual, palette);
-    for (enemy = 0; enemy < game->enemy_count; ++enemy)
+    fx_shake_offset(game, &shake_x, &shake_y);
+    scene = fx_offset_view(view, shake_x, shake_y);
+    for (enemy = 0; enemy < game->enemy_count; ++enemy) {
+        ki_td_view enemy_view = fx_offset_view(
+            &scene, fx_enemy_jolt(game, enemy), 0.0f);
         draw_full_battle_enemy(
-            renderer, view, game, graphics, palette, enemy);
+            renderer, &enemy_view, game, graphics, palette, enemy);
+    }
     draw_full_battle_effects(
-        renderer, view, game, palette);
+        renderer, &scene, game, palette);
     message_style.panel_alpha =
         game->high_contrast ? 1.0f : 0.94f;
     if (!role_menu) {
@@ -5341,6 +5592,8 @@ static bool draw_full_battle_screen(
             renderer, view, game, palette, member, slot);
         slot++;
     }
+    draw_battle_fx(renderer, &scene, view, game);
+    draw_fx_banner(renderer, view, game);
     if (role_menu) {
         ki_td_view role_view = centered_legacy_view(view, 1.0f);
         draw_role(renderer, &role_view, game, graphics, palette);
@@ -5740,6 +5993,7 @@ static bool draw_full_field_screen(
         renderer, ui_view, game, graphics, palette,
         debug_overlay, effect_offset_x, effect_offset_y,
         &camera_x, &camera_y);
+    draw_field_dust(renderer, ui_view, game, camera_x, camera_y);
     if (game->mode == GAME_MODE_DIALOGUE) {
         draw_field_dialogue(renderer, ui_view, game, graphics, input, palette);
     } else {
@@ -5772,6 +6026,8 @@ static bool draw_full_field_screen(
     }
     draw_full_field_notice(
         renderer, ui_view, game, palette, camera_x, camera_y);
+    draw_fx_confetti(renderer, ui_view, game);
+    draw_fx_banner(renderer, ui_view, game);
     draw_full_field_transition(
         renderer, ui_view, game, palette, debug_overlay);
     draw_campaign_effect(
@@ -6543,4 +6799,573 @@ bool game_render_save_system(ki_td_soft_renderer *renderer,
 {
     return game_render_save_system_with_input(
         renderer, system, game, graphics, NULL);
+}
+
+/* ------------------------------------------------------------------ */
+/* Title layer                                                         */
+
+#define FRONT_INK UINT32_C(0x1a1030)
+#define FRONT_SHADOW UINT32_C(0x0b0716)
+#define FRONT_CORAL UINT32_C(0xff8a5c)
+#define FRONT_CREAM UINT32_C(0xffe6b0)
+#define FRONT_LILAC UINT32_C(0xe9dcff)
+#define FRONT_MUTED UINT32_C(0x8f84a8)
+
+static float front_text_width(const char *text, int scale)
+{
+    return (float)(strlen(text ? text : "") * 8u) * (float)scale;
+}
+
+static void front_text_outlined(sr_canvas *canvas, const ki_td_view *view,
+                                float x, float y, const char *text,
+                                uint32_t color, int scale)
+{
+    static const float offsets[8][2] = {
+        {-1, 0}, {1, 0}, {0, -1}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}
+    };
+    for (int index = 0; index < 8; ++index)
+        text_at(canvas, view, x + offsets[index][0], y + offsets[index][1],
+                text, FRONT_INK, scale);
+    text_at(canvas, view, x, y, text, color, scale);
+}
+
+static void front_text_centered(sr_canvas *canvas, const ki_td_view *view,
+                                float center_x, float y, const char *text,
+                                uint32_t color, int scale, bool outline)
+{
+    float x = center_x - front_text_width(text, scale) * 0.5f;
+    if (outline) front_text_outlined(canvas, view, x, y, text, color, scale);
+    else text_at(canvas, view, x, y, text, color, scale);
+}
+
+/* The logo is drawn, not baked: chunky outlined letters with a two-tone
+ * fill and a gentle per-letter bob that stops under Reduced motion. */
+static void draw_front_logo(ki_td_soft_renderer *renderer,
+                            const ki_td_view *view, float center_x,
+                            float top, int scale, uint32_t tick,
+                            bool still)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    const char *title = GAME_PROFILE.title;
+    size_t length = strlen(title);
+    float advance = 8.0f * (float)scale + (float)scale * 0.75f;
+    float left = center_x - advance * (float)length * 0.5f;
+    float thick = (float)scale * 0.75f;
+    if (!canvas) return;
+    for (size_t index = 0; index < length; ++index) {
+        char letter[2] = {title[index], '\0'};
+        float bob = still ? 0.0f :
+            sinf((float)tick * 0.09f + (float)index * 0.55f) *
+            (float)scale * 0.55f;
+        float x = left + advance * (float)index;
+        float y = top + bob;
+        int clip_top;
+        if (letter[0] == ' ') continue;
+        text_at_visible(canvas, view, x + thick * 1.6f, y + thick * 2.2f,
+                        letter, FRONT_SHADOW, scale);
+        for (int oy = -1; oy <= 1; ++oy)
+            for (int ox = -1; ox <= 1; ++ox)
+                if (ox || oy)
+                    text_at_visible(canvas, view, x + (float)ox * thick,
+                                    y + (float)oy * thick, letter,
+                                    FRONT_INK, scale);
+        text_at_visible(canvas, view, x, y, letter, FRONT_CORAL, scale);
+        clip_top = ki_td_screen_y(view, y);
+        sr_canvas_set_clip(
+            canvas, canvas->clip_x0, clip_top > canvas->clip_y0 ?
+                clip_top : canvas->clip_y0,
+            canvas->clip_x1 - canvas->clip_x0,
+            ki_td_screen_y(view, y + 7.5f * (float)scale) -
+                (clip_top > canvas->clip_y0 ? clip_top : canvas->clip_y0));
+        text_at_visible(canvas, view, x, y, letter, FRONT_CREAM, scale);
+        clip_to_view(renderer, view);
+    }
+}
+
+static void draw_front_backdrop(ki_td_soft_renderer *renderer,
+                                const ki_td_view *view,
+                                const game_graphics *graphics,
+                                const game_state *game, float dim)
+{
+    ki_td_rgba8 art = game_graphics_title_art(graphics);
+    if (!ki_td_rgba8_is_valid(&art))
+        art = game_graphics_cinematic(graphics,
+                                      GAME_CINEMATIC_DUSK_BUS_EXCHANGE);
+    ki_td_soft_clear(renderer, UINT32_C(0x1b1230));
+    if (ki_td_rgba8_is_valid(&art))
+        game_render_image(renderer, view, 0.0f, 0.0f, &art,
+                          view->logical_width, view->logical_height, 1.0f);
+    if (dim > 0.0f)
+        game_render_rect(renderer, view, 0.0f, 0.0f,
+                         (float)view->logical_width,
+                         (float)view->logical_height, UINT32_C(0x120c22),
+                         game->high_contrast ? fminf(0.9f, dim + 0.3f) : dim);
+}
+
+/* Envelopes drifting up through the sky, echoing the key art. */
+static void draw_front_drift(ki_td_soft_renderer *renderer,
+                             const ki_td_view *view, uint32_t tick,
+                             bool still)
+{
+    for (uint32_t index = 0u; index < 18u; ++index) {
+        uint32_t hash = index * UINT32_C(2654435761) ^ UINT32_C(0x5bd1e995);
+        float speed = 0.18f + (float)((hash >> 8) % 100u) * 0.003f;
+        float t = still ? 0.0f : (float)tick;
+        float base_x = (float)((hash >> 3) % 512u);
+        float y = 300.0f - fmodf(t * speed + (float)((hash >> 12) % 300u),
+                                 300.0f);
+        float x = base_x + sinf(t * 0.02f + (float)index) * 10.0f;
+        float fade = y < 60.0f ? y / 60.0f : (y > 240.0f ?
+                     (300.0f - y) / 60.0f : 1.0f);
+        if (fade <= 0.02f) continue;
+        game_render_rect(renderer, view, x - 3.0f, y - 2.0f, 9.0f, 7.0f,
+                         UINT32_C(0xffd9a0), 0.10f * fade);
+        game_render_rect(renderer, view, x - 1.0f, y, 5.0f, 3.0f,
+                         UINT32_C(0xfff1d6), 0.75f * fade);
+        game_render_rect(renderer, view, x, y, 3.0f, 1.0f,
+                         UINT32_C(0xd79a7c), 0.75f * fade);
+    }
+}
+
+static void front_footer(ki_td_soft_renderer *renderer,
+                         const ki_td_view *view,
+                         const pleb_input_system *input, const char *extra)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char confirm[24];
+    char cancel[24];
+    char line[160];
+    pleb_input_binding_label(input, PLEB_INPUT_CONFIRM, 0, confirm,
+                             sizeof confirm);
+    pleb_input_binding_label(input, PLEB_INPUT_CANCEL, 0, cancel,
+                             sizeof cancel);
+    game_render_rect(renderer, view, 0.0f, 424.0f, 512.0f, 24.0f,
+                     UINT32_C(0x120c22), 0.78f);
+    (void)snprintf(line, sizeof line, "%s SELECT   %s BACK   %s",
+                   confirm, cancel, extra ? extra : "");
+    text_at(canvas, view, 12.0f, 432.0f, line, FRONT_LILAC, 1);
+}
+
+static void front_panel(ki_td_soft_renderer *renderer, const ki_td_view *view,
+                        const render_palette *palette, const game_state *game,
+                        int x, int y, int width, int height)
+{
+    kilix_ui_style style =
+        game_ui_style(palette, UINT32_C(0x1d1433), UINT32_C(0xffb07a));
+    style.panel_alpha = game->high_contrast ? 0.98f : 0.86f;
+    kilix_ui_draw_panel(renderer, view, (ki_td_rect){x, y, width, height},
+                        &style, NULL);
+}
+
+static void front_row_highlight(ki_td_soft_renderer *renderer,
+                                const ki_td_view *view, float x, float y,
+                                float width, float height, uint32_t tick,
+                                bool still)
+{
+    float pulse = still ? 0.5f : 0.5f + 0.5f * sinf((float)tick * 0.15f);
+    game_render_rect(renderer, view, x, y, width, height,
+                     UINT32_C(0xff8a5c), 0.20f + 0.10f * pulse);
+    game_render_rect(renderer, view, x, y, 3.0f, height,
+                     UINT32_C(0xffe6b0), 0.9f);
+}
+
+static void format_duration(uint32_t seconds, char *text, size_t size)
+{
+    if (seconds == 0u) {
+        (void)snprintf(text, size, "--");
+        return;
+    }
+    (void)snprintf(text, size, "%u:%02u:%02u", seconds / 3600u,
+                   (seconds / 60u) % 60u, seconds % 60u);
+}
+
+static void draw_front_title(ki_td_soft_renderer *renderer,
+                             const ki_td_view *view,
+                             const pleb_frontend *frontend,
+                             const pleb_save_system *saves,
+                             const game_state *game,
+                             const render_palette *palette,
+                             const pleb_input_system *input, bool still)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char detail[128];
+    const char *description = "";
+    int continue_slot = pleb_frontend_continue_slot(frontend, saves);
+    float intro = still ? 1.0f :
+        fminf(1.0f, (float)frontend->screen_ticks / 18.0f);
+    for (int band = 0; band < 14; ++band)
+        game_render_rect(renderer, view, 0.0f, (float)band * 8.0f, 512.0f,
+                         8.0f, UINT32_C(0x120c22),
+                         0.42f * (1.0f - (float)band / 14.0f));
+    draw_front_drift(renderer, view, frontend->tick, still);
+    draw_front_logo(renderer, view, 256.0f, 20.0f - (1.0f - intro) * 30.0f,
+                    5, frontend->tick, still);
+    front_text_centered(canvas, view, 256.0f, 106.0f, GAME_PROFILE.tagline,
+                        FRONT_LILAC, 2, true);
+    front_panel(renderer, view, palette, game, 14, 194, 214, 224);
+    for (int row = 0; row < PLEB_TITLE_ITEM_COUNT; ++row) {
+        float x, y, width, height;
+        bool enabled = row != PLEB_TITLE_CONTINUE || continue_slot >= 0;
+        bool selected = row == frontend->title_cursor;
+        pleb_frontend_row_rect(frontend, row, &x, &y, &width, &height);
+        if (selected)
+            front_row_highlight(renderer, view, x, y, width, height,
+                                frontend->tick, still);
+        text_at(canvas, view, x + 14.0f, y + 1.0f,
+                pleb_frontend_title_item_name(row),
+                !enabled ? FRONT_MUTED : selected ? FRONT_CREAM :
+                FRONT_LILAC, 2);
+    }
+    switch (frontend->title_cursor) {
+    case PLEB_TITLE_CONTINUE:
+        if (continue_slot >= 0) {
+            const pleb_save_slot_summary *summary =
+                &saves->slots[continue_slot];
+            const pleb_area_def *area = pleb_area(summary->area);
+            (void)snprintf(detail, sizeof detail,
+                           "SLOT %d // %s // CH %d", continue_slot + 1,
+                           area ? area->name : "?", summary->story_stage);
+            description = detail;
+        } else {
+            description = "No campaign yet. Start one in Campaigns.";
+        }
+        break;
+    case PLEB_TITLE_CAMPAIGNS:
+        description = "Three separate campaigns: start, rename or delete.";
+        break;
+    case PLEB_TITLE_SETTINGS:
+        (void)snprintf(detail, sizeof detail,
+                       "Difficulty %s, volume, text speed, access.",
+                       pleb_difficulty_name(frontend->records.difficulty));
+        description = detail;
+        break;
+    case PLEB_TITLE_HELP:
+        description = "Controls, battles, the party and saving.";
+        break;
+    case PLEB_TITLE_RECORDS:
+        (void)snprintf(detail, sizeof detail,
+                       "%u battles won, %u campaigns finished.",
+                       frontend->records.battles_won,
+                       frontend->records.completions);
+        description = detail;
+        break;
+    default:
+        description = "Your progress is already saved.";
+        break;
+    }
+    front_text_centered(canvas, view, 256.0f, 146.0f, description,
+                        FRONT_CREAM, 1, true);
+    if (frontend->status[0])
+        front_text_centered(canvas, view, 256.0f, 166.0f, frontend->status,
+                            FRONT_CORAL, 1, true);
+    front_footer(renderer, view, input, "MOUSE OK");
+}
+
+static void draw_front_settings(ki_td_soft_renderer *renderer,
+                                const ki_td_view *view,
+                                const pleb_frontend *frontend,
+                                const game_state *game,
+                                const render_palette *palette,
+                                const pleb_input_system *input, bool still)
+{
+    static const char *const notes[PLEB_SETTINGS_ITEM_COUNT] = {
+        "Relaxed: tougher party, softer foes. Hard: the reverse.",
+        "Overall loudness of the game.",
+        "Background music level.",
+        "Menu, battle and world sound effects.",
+        "How fast dialogue text appears.",
+        "Calms camera shake, bobbing and flashes.",
+        "Contrast, UI scale, timing assists and more.",
+        "Change keyboard and controller bindings.",
+        "Return to the title."
+    };
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    front_panel(renderer, view, palette, game, 40, 56, 432, 360);
+    front_text_centered(canvas, view, 256.0f, 70.0f, "SETTINGS",
+                        FRONT_CREAM, 2, true);
+    for (int row = 0; row < PLEB_SETTINGS_ITEM_COUNT; ++row) {
+        float x, y, width, height;
+        char value[64];
+        char shown[80];
+        bool selected = row == frontend->settings_cursor;
+        pleb_frontend_row_rect(frontend, row, &x, &y, &width, &height);
+        if (selected)
+            front_row_highlight(renderer, view, x, y, width, height,
+                                frontend->tick, still);
+        text_at(canvas, view, x + 14.0f, y + 8.0f,
+                pleb_frontend_settings_item_name(row),
+                selected ? FRONT_CREAM : FRONT_LILAC, 1);
+        pleb_frontend_settings_value(frontend, input, row, value,
+                                     sizeof value);
+        if (value[0]) {
+            (void)snprintf(shown, sizeof shown, "< %s >", value);
+            text_at(canvas, view,
+                    x + width - 14.0f - front_text_width(shown, 1),
+                    y + 8.0f, shown,
+                    selected ? FRONT_CREAM : FRONT_CORAL, 1);
+        } else if (row != PLEB_SETTINGS_BACK) {
+            text_at(canvas, view, x + width - 30.0f, y + 8.0f, ">",
+                    selected ? FRONT_CREAM : FRONT_CORAL, 1);
+        }
+    }
+    (void)wrapped_text_at(canvas, view, 58.0f, 372.0f, 12.0f,
+                          notes[frontend->settings_cursor], 48u, 2u,
+                          FRONT_MUTED);
+    front_footer(renderer, view, input, "LEFT/RIGHT CHANGE");
+}
+
+static void draw_front_help(ki_td_soft_renderer *renderer,
+                            const ki_td_view *view,
+                            const pleb_frontend *frontend,
+                            const game_state *game,
+                            const render_palette *palette,
+                            const pleb_input_system *input)
+{
+    static const char *const titles[PLEB_FRONTEND_HELP_PAGES] = {
+        "GETTING AROUND", "BATTLES", "THE PARTY", "SAVING AND SETTINGS"
+    };
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char keys[8][24];
+    char lines[7][160];
+    int count = 0;
+    static const pleb_input_action actions[8] = {
+        PLEB_INPUT_UP, PLEB_INPUT_DOWN, PLEB_INPUT_LEFT, PLEB_INPUT_RIGHT,
+        PLEB_INPUT_CONFIRM, PLEB_INPUT_CANCEL, PLEB_INPUT_SYSTEM,
+        PLEB_INPUT_INVENTORY
+    };
+    for (int index = 0; index < 8; ++index)
+        pleb_input_binding_label(input, actions[index], 0, keys[index],
+                                 sizeof keys[index]);
+    switch (frontend->help_page) {
+    case 0:
+        (void)snprintf(lines[count++], sizeof lines[0],
+                       "%s %s %s %s walk the neighbourhood one stride at a time.",
+                       keys[0], keys[1], keys[2], keys[3]);
+        (void)snprintf(lines[count++], sizeof lines[0],
+                       "%s talks, checks, opens doors and moves text along.",
+                       keys[4]);
+        (void)snprintf(lines[count++], sizeof lines[0],
+                       "%s saves and returns to the title. %s pauses.",
+                       keys[5], keys[6]);
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Glowing stars mark things worth a closer look.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Strangers wander the streets. Touch one to fight; "
+                       "sneak up from behind to strike first.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Later on, T opens quick travel between places you "
+                       "have already visited.");
+        break;
+    case 1:
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Choose a command for each friend, then the round "
+                       "plays out in speed order.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "BASH hits. PSI spends power. ITEM uses a pocket "
+                       "item. GUARD halves damage.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "TALK lowers an enemy's mood; a calm enemy may just "
+                       "leave, which still counts as a win.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "ROLE uses each friend's own trade. AUTO fights for "
+                       "you until you press a key.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "HP rolls down instead of vanishing: finish the "
+                       "fight fast and a fatal blow can be survived.");
+        (void)snprintf(lines[count++], sizeof lines[0],
+                       "Press %s as the timing meter peaks for a bonus.",
+                       keys[4]);
+        break;
+    case 2:
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Pip the kid, Mo the planner, Dot the radio friend "
+                       "and Beryl the inventor each carry their own bag.");
+        (void)snprintf(lines[count++], sizeof lines[0],
+                       "%s opens the bag: use, give, equip or drop items.",
+                       keys[7]);
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "F opens party status and formation: back-row "
+                       "friends take less damage. P uses field powers.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Service desks sell goods, bank spare cash, store "
+                       "extras and patch up the party.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Food heals. Some items age, spoil or improve; "
+                       "check the bag now and then.");
+        break;
+    default:
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Three campaign slots keep separate parties. The "
+                       "game saves when you leave or quit.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Phones save on the spot. The pause menu can save "
+                       "and load too.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Difficulty can change at any time from Settings; "
+                       "Standard is the intended balance.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Accessibility covers text speed, contrast, flashes, "
+                       "UI size and timing assists.");
+        (void)snprintf(lines[count++], sizeof lines[0], "%s",
+                       "Mouse: click to choose, right click to go back, "
+                       "wheel to move the cursor.");
+        break;
+    }
+    front_panel(renderer, view, palette, game, 28, 44, 456, 368);
+    front_text_centered(canvas, view, 256.0f, 60.0f,
+                        titles[frontend->help_page], FRONT_CREAM, 2, true);
+    for (int line = 0; line < count; ++line) {
+        game_render_rect(renderer, view, 46.0f, 102.0f + (float)line * 48.0f,
+                         6.0f, 6.0f, FRONT_CORAL, 0.95f);
+        (void)wrapped_text_at(canvas, view, 60.0f,
+                              100.0f + (float)line * 48.0f, 13.0f,
+                              lines[line], 50u, 3u, FRONT_LILAC);
+    }
+    for (int page = 0; page < PLEB_FRONTEND_HELP_PAGES; ++page)
+        game_render_rect(renderer, view, 226.0f + (float)page * 16.0f,
+                         394.0f, 10.0f, 6.0f,
+                         page == frontend->help_page ? FRONT_CREAM :
+                         FRONT_MUTED, 0.95f);
+    front_footer(renderer, view, input, "LEFT/RIGHT PAGE");
+}
+
+static void draw_front_records(ki_td_soft_renderer *renderer,
+                               const ki_td_view *view,
+                               const pleb_frontend *frontend,
+                               const game_state *game,
+                               const render_palette *palette,
+                               const pleb_input_system *input)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    const pleb_records *records = &frontend->records;
+    char values[12][48];
+    const char *labels[12];
+    int count = 0;
+    labels[count] = "Battles won";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->battles_won);
+    labels[count] = "Peaceful endings";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->peaceful_wins);
+    labels[count] = "Bosses bested";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->bosses_defeated);
+    labels[count] = "Times the party fell";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->parties_defeated);
+    labels[count] = "Campaigns finished";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->completions);
+    labels[count] = "Fastest finish";
+    format_duration(records->best_completion_seconds, values[count++],
+                    sizeof values[0]);
+    labels[count] = "Highest level";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->highest_level);
+    labels[count] = "Most steps in a campaign";
+    (void)snprintf(values[count++], sizeof values[0], "%u",
+                   records->most_steps);
+    labels[count] = "Total play time";
+    format_duration(records->play_seconds, values[count++],
+                    sizeof values[0]);
+    for (int slot = 0; slot < PLEB_SAVE_SLOT_COUNT; ++slot) {
+        static const char *const slot_labels[PLEB_SAVE_SLOT_COUNT] = {
+            "Slot 1 play time", "Slot 2 play time", "Slot 3 play time"
+        };
+        labels[count] = slot_labels[slot];
+        format_duration(records->slot_seconds[slot], values[count++],
+                        sizeof values[0]);
+    }
+    front_panel(renderer, view, palette, game, 56, 44, 400, 368);
+    front_text_centered(canvas, view, 256.0f, 60.0f, "RECORDS", FRONT_CREAM,
+                        2, true);
+    for (int row = 0; row < count; ++row) {
+        float y = 106.0f + (float)row * 24.0f;
+        if (row % 2 == 0)
+            game_render_rect(renderer, view, 72.0f, y - 5.0f, 368.0f, 20.0f,
+                             UINT32_C(0xffffff), 0.04f);
+        text_at(canvas, view, 84.0f, y, labels[row], FRONT_LILAC, 1);
+        text_at(canvas, view, 428.0f - front_text_width(values[row], 1), y,
+                values[row], FRONT_CREAM, 1);
+    }
+    front_footer(renderer, view, input, "");
+}
+
+static void draw_front_attract_overlay(ki_td_soft_renderer *renderer,
+                                       const ki_td_view *view,
+                                       const pleb_frontend *frontend,
+                                       bool still)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    float blink = still ? 1.0f :
+        0.55f + 0.45f * sinf((float)frontend->tick * 0.12f);
+    for (int band = 0; band < 8; ++band)
+        game_render_rect(renderer, view, 0.0f, 384.0f + (float)band * 8.0f,
+                         512.0f, 8.0f, UINT32_C(0x120c22),
+                         0.12f + 0.09f * (float)band);
+    draw_front_logo(renderer, view, 104.0f, 400.0f, 2, frontend->tick, still);
+    front_text_outlined(canvas, view, 200.0f, 404.0f, "DEMO", FRONT_CORAL,
+                        1);
+    front_text_centered(canvas, view, 400.0f, 410.0f, "PRESS ANY KEY",
+                        blink > 0.5f ? FRONT_CREAM : FRONT_LILAC, 1, true);
+}
+
+bool game_render_frontend(ki_td_soft_renderer *renderer,
+                          const pleb_frontend *frontend,
+                          const pleb_save_system *saves,
+                          const game_state *game,
+                          const game_graphics *graphics,
+                          const pleb_input_system *input)
+{
+    ki_td_view view;
+    render_palette palette;
+    bool still;
+    if (!renderer || !frontend || !game) return false;
+    still = game->reduced_motion ||
+            (input && input->accessibility.settings.reduced_motion);
+    if (frontend->screen == PLEB_FRONTEND_ATTRACT) {
+        if (!game_render_with_input(renderer, &frontend->demo, graphics,
+                                    NULL))
+            return false;
+        if (!pleb_accessibility_fit_view(
+                input ? &input->accessibility.settings : NULL,
+                ki_td_soft_width(renderer), ki_td_soft_height(renderer),
+                &view))
+            return false;
+        clip_to_view(renderer, &view);
+        draw_front_attract_overlay(renderer, &view, frontend, still);
+        return finish_render(renderer);
+    }
+    if (!pleb_accessibility_fit_view(
+            input ? &input->accessibility.settings : NULL,
+            ki_td_soft_width(renderer), ki_td_soft_height(renderer), &view))
+        return false;
+    clip_to_view(renderer, &view);
+    palette = palette_for(game);
+    draw_front_backdrop(renderer, &view, graphics, game,
+                        frontend->screen == PLEB_FRONTEND_TITLE ? 0.0f :
+                        0.45f);
+    switch (frontend->screen) {
+    case PLEB_FRONTEND_SETTINGS:
+        draw_front_settings(renderer, &view, frontend, game, &palette, input,
+                            still);
+        break;
+    case PLEB_FRONTEND_HELP:
+        draw_front_help(renderer, &view, frontend, game, &palette, input);
+        break;
+    case PLEB_FRONTEND_RECORDS:
+        draw_front_records(renderer, &view, frontend, game, &palette, input);
+        break;
+    default:
+        draw_front_title(renderer, &view, frontend, saves, game, &palette,
+                         input, still);
+        break;
+    }
+    {
+        ki_td_view legacy = centered_legacy_view(
+            &view, pleb_accessibility_panel_scale(
+                       input ? &input->accessibility.settings : NULL));
+        draw_input_overlay(renderer, &legacy, game, input, &palette);
+    }
+    return finish_render(renderer);
 }

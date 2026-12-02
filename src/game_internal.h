@@ -207,6 +207,9 @@ void pb_push_battle_log(game_state *game);
 bool pb_fail_test(char *error, size_t error_size, const char *message);
 int pb_minimum_int(int left, int right);
 int pb_maximum_int(int left, int right);
+/* Difficulty scaling; identity at PLEB_DIFFICULTY_STANDARD. */
+int pb_difficulty_enemy_hp(const game_state *game, int hp);
+int pb_difficulty_incoming_damage(const game_state *game, int damage);
 int pb_clamp_int(int value, int minimum, int maximum);
 int pb_capped_add(int value, int addition, int maximum);
 uint32_t pb_next_random(game_state *game);

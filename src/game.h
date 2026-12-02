@@ -95,13 +95,13 @@
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0xab693661)
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0xc89e5951)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0x12065378)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x0ec3709d)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0xdaa386ad)
 #define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0xff80f753)
 #define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0xedb1a164)
-#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0xca9cde29)
-#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0x1133fa76)
-#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0xd89fac87)
-#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0x0030a77d)
+#define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0xc67be402)
+#define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0xfea79309)
+#define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0xbfcd9557)
+#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0xf2bf515e)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -316,6 +316,15 @@ typedef enum pleb_rolling_hp_phase {
     PLEB_ROLLING_HP_TRANSITION,
     PLEB_ROLLING_HP_PHASE_COUNT
 } pleb_rolling_hp_phase;
+
+/* Runtime challenge level chosen on the title Settings page. Standard is
+ * the authored balance; it is not part of any save codec. */
+typedef enum pleb_difficulty {
+    PLEB_DIFFICULTY_STANDARD = 0,
+    PLEB_DIFFICULTY_RELAXED,
+    PLEB_DIFFICULTY_HARD,
+    PLEB_DIFFICULTY_COUNT
+} pleb_difficulty;
 
 typedef enum pleb_battle_outcome {
     PLEB_BATTLE_OUTCOME_NONE = 0,
@@ -553,6 +562,62 @@ typedef struct pleb_follower_state {
     game_player_facing facing;
 } pleb_follower_state;
 
+/* Presentation-only feedback derived from state changes each update:
+ * floating numbers, hit sparks, shake, confetti, level-up banners and
+ * footstep dust. Never saved and never read by game rules. */
+#define PLEB_FX_POPUP_SLOTS 12
+#define PLEB_FX_DUST_SLOTS 8
+#define PLEB_FX_POPUP_LIFE 26u
+#define PLEB_FX_DUST_LIFE 14u
+#define PLEB_FX_CONFETTI_LIFE 54u
+#define PLEB_FX_BANNER_LIFE 75u
+
+typedef enum pleb_fx_kind {
+    PLEB_FX_DAMAGE = 0,
+    PLEB_FX_BIG_DAMAGE,
+    PLEB_FX_HEAL,
+    PLEB_FX_HURT,
+    PLEB_FX_MISS
+} pleb_fx_kind;
+
+typedef struct pleb_fx_popup {
+    int value;
+    uint8_t kind;
+    bool on_party;
+    int8_t slot;
+    uint8_t age;
+    bool active;
+} pleb_fx_popup;
+
+typedef struct pleb_fx_dust {
+    int16_t x;
+    int16_t y;
+    uint8_t age;
+    bool active;
+} pleb_fx_dust;
+
+typedef struct pleb_fx_state {
+    pleb_fx_popup popups[PLEB_FX_POPUP_SLOTS];
+    pleb_fx_dust dust[PLEB_FX_DUST_SLOTS];
+    int enemy_hp[PLEB_ENEMY_SLOTS];
+    int party_hp[PLEB_PARTY_COUNT];
+    int party_level[PLEB_PARTY_COUNT];
+    int enemy_count;
+    int mode;
+    int area;
+    int player_x;
+    int player_y;
+    int standard_ticks;
+    int enemy_ticks;
+    uint8_t shake;
+    uint8_t confetti;
+    uint8_t banner;
+    int8_t banner_member;
+    int banner_level;
+    uint32_t serial;
+    bool ready;
+} pleb_fx_state;
+
 typedef struct game_state {
     int area;
     int player_x;
@@ -689,8 +754,11 @@ typedef struct game_state {
     double render_alpha;
     int motion_area;
     bool motion_ready;
+    pleb_difficulty difficulty;
+    pleb_fx_state fx;
 } game_state;
 
+void game_fx_step(game_state *game);
 void game_field_motion_reset(game_state *game);
 void game_field_motion_sync(game_state *game);
 void game_field_motion_step(game_state *game);

@@ -257,7 +257,7 @@ int pb_enemy_damage_against(const game_state *game,
             1, (damage * GAME_BACK_ROW_NUMERATOR +
                 GAME_BACK_ROW_DENOMINATOR - 1) /
                GAME_BACK_ROW_DENOMINATOR);
-    return damage;
+    return pb_difficulty_incoming_damage(game, damage);
 }
 
 static int enemy_hit_chance_against(const game_state *game,
@@ -706,7 +706,8 @@ bool pb_call_group_reinforcement(game_state *game)
     (void)memset(enemy, 0, sizeof *enemy);
     scale = game->story_stage * 2;
     enemy->kind = group->reinforcement_enemy;
-    enemy->max_hp = definition->max_hp + scale;
+    enemy->max_hp = pb_difficulty_enemy_hp(
+        game, definition->max_hp + scale);
     enemy->hp = enemy->max_hp;
     enemy->mood = pb_minimum_int(
         PLEB_MAX_MOOD, definition->mood + game->story_stage);

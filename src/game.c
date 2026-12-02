@@ -340,6 +340,7 @@ void game_update(game_state *game)
     game_field_motion_step(game);
     update_field_camera(game);
     advance_rolling_hp(game, rolling_phase);
+    game_fx_step(game);
     if (!pb_party_conscious(game)) {
         pb_recover_party(game);
     } else if (game->mode == GAME_MODE_ROLE &&

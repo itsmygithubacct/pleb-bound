@@ -707,7 +707,8 @@ game_event pb_begin_composite_group(
             int scale = game->story_stage * 2;
             if (!definition) return GAME_EVENT_NONE;
             enemy->kind = enemy_kinds[index];
-            enemy->max_hp = definition->max_hp + scale;
+            enemy->max_hp = pb_difficulty_enemy_hp(
+                game, definition->max_hp + scale);
             enemy->hp = enemy->max_hp;
             enemy->mood = pb_minimum_int(PLEB_MAX_MOOD,
                                       definition->mood + game->story_stage);

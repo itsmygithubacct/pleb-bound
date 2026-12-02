@@ -2,6 +2,7 @@
 
 #include "cinematics.h"
 #include "content.h"
+#include "frontend.h"
 #include "graphics.h"
 #include "input.h"
 #include "localization.h"
@@ -2469,6 +2470,32 @@ static int enemy_ai_replay_test(void)
     return EXIT_SUCCESS;
 }
 
+static int frontend_replay_test(const char *base_directory)
+{
+    pleb_frontend_replay_report report;
+    char error[256];
+    if (!pleb_frontend_replay_test(base_directory, &report, error,
+                                   sizeof error)) {
+        (void)fprintf(stderr, "FAIL frontend-replay: %s\n", error);
+        return EXIT_FAILURE;
+    }
+    if (report.hash != PLEB_FRONTEND_EXPECTED_REPLAY_CRC) {
+        (void)fprintf(stderr,
+                      "FAIL frontend-replay hash expected=%08x actual=%08x\n",
+                      PLEB_FRONTEND_EXPECTED_REPLAY_CRC, report.hash);
+        return EXIT_FAILURE;
+    }
+    (void)printf(
+        "PASS frontend-replay screens=%08x title=%08x settings=%08x "
+        "attract-ticks=%d attract-steps=%d attract-battles=%d "
+        "records-roundtrips=%d difficulty=%d mouse=%d hash=%08x\n",
+        report.screen_mask, report.title_mask, report.settings_mask,
+        report.attract_ticks, report.attract_steps,
+        report.attract_battles, report.records_roundtrips,
+        report.difficulty_samples, report.mouse_hits, report.hash);
+    return EXIT_SUCCESS;
+}
+
 static int save_slot_replay_test(const char *base_directory)
 {
     pleb_save_slot_replay_report report;
@@ -2570,6 +2597,9 @@ static void copy_save_status(game_state *game,
         game, saves->status, result == GAME_EVENT_ERROR);
 }
 
+/* The title layer of the interactive session; NULL in headless modes. */
+static pleb_frontend *runtime_frontend;
+
 static bool frontend_control(pleb_input_action action,
                              pleb_control *control)
 {
@@ -2609,9 +2639,20 @@ static void apply_input_route(const pleb_input_route *route,
     case PLEB_INPUT_ROUTE_GAME:
         if (frontend) {
             pleb_control control;
-            if (frontend_control(route->action, &control))
+            if (!frontend_control(route->action, &control)) {
+                /* other actions are inert on these screens */
+            } else if (runtime_frontend &&
+                       pleb_frontend_owns_screen(runtime_frontend, saves)) {
+                result = pleb_frontend_apply_control(
+                    runtime_frontend, saves, game, input, control);
+            } else {
                 result = game_save_system_apply_control(
                     saves, game, control);
+                if (result == GAME_EVENT_NONE &&
+                    control == PLEB_CONTROL_CANCEL && runtime_frontend &&
+                    pleb_frontend_slots_cancel(runtime_frontend, saves))
+                    result = GAME_EVENT_CANCEL;
+            }
         } else if (route->action == PLEB_INPUT_CANCEL &&
                    saves_ready && game->mode == GAME_MODE_WORLD) {
             result = game_save_system_save_and_open(saves, game);
@@ -2674,6 +2715,11 @@ static void handle_input_event(pleb_input_system *input,
 {
     pleb_input_route route;
     if (!input || !event) return;
+    if (runtime_frontend && event->phase != PLEB_INPUT_RELEASE &&
+        pleb_frontend_wake(runtime_frontend)) {
+        play_event(audio, game, GAME_EVENT_CANCEL);
+        return;
+    }
     /* Field directions are consumed once per completed stride, below.
      * OS/controller repeats remain useful for menus, never for walking. */
     if (game->mode == GAME_MODE_WORLD &&
@@ -2709,8 +2755,103 @@ static void handle_key(const kittykb_event *event,
             input, &translated, game, audio, saves);
 }
 
+static void dispatch_synthetic(pleb_input_system *input,
+                               pleb_input_action action,
+                               game_state *game, game_audio *audio,
+                               pleb_save_system *saves)
+{
+    pleb_input_event event;
+    event.action = action;
+    event.device = PLEB_INPUT_KEYBOARD;
+    event.phase = PLEB_INPUT_PRESS;
+    handle_input_event(input, &event, game, audio, saves);
+}
+
+/* Pointer support: on the title layer rows follow the pointer and a click
+ * chooses; everywhere else a left click confirms, a right click goes back
+ * and the wheel moves menu cursors. */
+static void handle_mouse(const kittyin_mouse_event *mouse,
+                         const ki_td_soft_renderer *renderer,
+                         pleb_input_system *input,
+                         game_state *game, game_audio *audio,
+                         pleb_save_system *saves)
+{
+    ki_td_view view;
+    float screen_x;
+    float screen_y;
+    float logical_x = -1.0f;
+    float logical_y = -1.0f;
+    bool title_layer;
+    if (!mouse || !renderer || !input) return;
+    screen_x = (float)mouse->x;
+    screen_y = (float)mouse->y;
+    if (mouse->pixel_coordinates) {
+        screen_x -= (float)kittyts_origin_x(&terminal_session);
+        screen_y -= (float)kittyts_origin_y(&terminal_session);
+    } else {
+        screen_x = (screen_x + 0.5f) *
+                   (float)kittyts_cell_width(&terminal_session);
+        screen_y = (screen_y + 0.5f) *
+                   (float)kittyts_cell_height(&terminal_session);
+    }
+    if (pleb_accessibility_fit_view(
+            &input->accessibility.settings, renderer->width,
+            renderer->height, &view))
+        (void)ki_td_screen_to_logical(&view, screen_x, screen_y,
+                                      &logical_x, &logical_y);
+    title_layer = runtime_frontend && saves && saves->initialized &&
+                  input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED &&
+                  pleb_frontend_owns_screen(runtime_frontend, saves);
+    if (title_layer &&
+        runtime_frontend->screen == PLEB_FRONTEND_ATTRACT) {
+        if (mouse->action != KITTYIN_MOUSE_MOVE)
+            dispatch_synthetic(input, PLEB_INPUT_CANCEL, game, audio,
+                               saves);
+        return;
+    }
+    if (mouse->action == KITTYIN_MOUSE_WHEEL) {
+        if (mouse->wheel_y != 0)
+            dispatch_synthetic(input, mouse->wheel_y < 0 ?
+                               PLEB_INPUT_UP : PLEB_INPUT_DOWN,
+                               game, audio, saves);
+        return;
+    }
+    if (title_layer && (mouse->action == KITTYIN_MOUSE_MOVE ||
+                        (mouse->action == KITTYIN_MOUSE_PRESS &&
+                         mouse->button == 1u))) {
+        int row = pleb_frontend_hit_row(runtime_frontend, saves,
+                                        logical_x, logical_y);
+        bool title = runtime_frontend->screen == PLEB_FRONTEND_TITLE;
+        int *cursor = title ? &runtime_frontend->title_cursor :
+                      &runtime_frontend->settings_cursor;
+        bool usable = row >= 0 &&
+            !(title && row == PLEB_TITLE_CONTINUE &&
+              !pleb_frontend_continue_available(saves));
+        if (usable && *cursor != row) {
+            *cursor = row;
+            play_event(audio, game, GAME_EVENT_CURSOR);
+        }
+        if (mouse->action == KITTYIN_MOUSE_MOVE) {
+            if (row >= 0) (void)pleb_frontend_wake(runtime_frontend);
+            return;
+        }
+        if (usable ||
+            runtime_frontend->screen == PLEB_FRONTEND_HELP ||
+            runtime_frontend->screen == PLEB_FRONTEND_RECORDS)
+            dispatch_synthetic(input, PLEB_INPUT_CONFIRM, game, audio,
+                               saves);
+        return;
+    }
+    if (mouse->action != KITTYIN_MOUSE_PRESS) return;
+    if (mouse->button == 1u)
+        dispatch_synthetic(input, PLEB_INPUT_CONFIRM, game, audio, saves);
+    else if (mouse->button == 3u)
+        dispatch_synthetic(input, PLEB_INPUT_CANCEL, game, audio, saves);
+}
+
 static int run_interactive(bool debug_overlay)
 {
+    pleb_frontend frontend;
     kittyts_options terminal_options;
     kilix_game_clock clock;
     kilix_game_clock_options clock_options;
@@ -2753,6 +2894,10 @@ static int run_interactive(bool debug_overlay)
                              PLEB_RUNTIME_RESULT_DEGRADED,
             graphics_ready ? 0u : 1u);
     saves_ready = game_save_system_init(&saves, NULL);
+    (void)pleb_frontend_init(&frontend, NULL);
+    runtime_frontend = saves_ready ? &frontend : NULL;
+    if (saves_ready && !pleb_frontend_continue_available(&saves))
+        frontend.title_cursor = PLEB_TITLE_CAMPAIGNS;
     if (log_ready)
         (void)pleb_runtime_log_write(
             &runtime_log, PLEB_RUNTIME_EVENT_SAVE,
@@ -2788,6 +2933,8 @@ static int run_interactive(bool debug_overlay)
     terminal_options.framebuffer.max_width = 1280;
     terminal_options.framebuffer.max_height = 800;
     terminal_options.focus_events = true;
+    terminal_options.mouse_tracking = KITTYIN_MOUSE_TRACKING_MOTION;
+    terminal_options.pixel_mouse = true;
     if (kittyts_start(&terminal_session, STDIN_FILENO, STDOUT_FILENO,
                       &terminal_options) != 0) {
         (void)fprintf(stderr, "%s: terminal start failed: %s\n",
@@ -2804,6 +2951,8 @@ static int run_interactive(bool debug_overlay)
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
         if (saves_ready) game_save_system_close(&saves);
+        runtime_frontend = NULL;
+        pleb_frontend_close(&frontend);
         pleb_input_close(&input);
         return EXIT_FAILURE;
     }
@@ -2826,6 +2975,8 @@ static int run_interactive(bool debug_overlay)
         game_graphics_destroy(&graphics);
         game_audio_shutdown(&audio);
         if (saves_ready) game_save_system_close(&saves);
+        runtime_frontend = NULL;
+        pleb_frontend_close(&frontend);
         pleb_input_close(&input);
         return EXIT_FAILURE;
     }
@@ -2893,6 +3044,9 @@ static int run_interactive(bool debug_overlay)
         while (kittyts_next_event(&terminal_session, &terminal_event)) {
             if (terminal_event.kind == KITTYIN_EVENT_KEY)
                 handle_key(&terminal_event.data.key, &input, &game, &audio, &saves);
+            else if (terminal_event.kind == KITTYIN_EVENT_MOUSE)
+                handle_mouse(&terminal_event.data.mouse, &renderer,
+                             &input, &game, &audio, &saves);
             else if (terminal_event.kind == KITTYIN_EVENT_FOCUS &&
                      !terminal_event.data.focus.focused)
                 pleb_input_release_all(&input);
@@ -2930,6 +3084,7 @@ static int run_interactive(bool debug_overlay)
                     PLEB_INPUT_ROUTE_GAME, walking_event.action};
                 apply_input_route(&walking_route, &input, &game, &audio, &saves);
             }
+            game.difficulty = frontend.records.difficulty;
             if (input.overlay_page ==
                     PLEB_INPUT_OVERLAY_CLOSED &&
                 (!saves_ready ||
@@ -2937,6 +3092,11 @@ static int run_interactive(bool debug_overlay)
                 game_update(&game);
                 pleb_accessibility_step_text(
                     &input.accessibility, &game);
+            }
+            if (saves_ready) {
+                pleb_frontend_observe(&frontend, &saves, &game);
+                if (pleb_frontend_owns_screen(&frontend, &saves))
+                    pleb_frontend_update(&frontend, &input);
             }
             game_audio_sync(
                 &audio, &game,
@@ -2951,9 +3111,13 @@ static int run_interactive(bool debug_overlay)
             bool rendered =
                 saves_ready &&
                 !game_save_system_is_playing(&saves) ?
-                game_render_save_system_with_input(
-                    &renderer, &saves, &game, &graphics,
-                    &input) :
+                (pleb_frontend_owns_screen(&frontend, &saves) ?
+                 game_render_frontend(
+                     &renderer, &frontend, &saves, &game, &graphics,
+                     &input) :
+                 game_render_save_system_with_input(
+                     &renderer, &saves, &game, &graphics,
+                     &input)) :
                 game_render_with_input(
                     &renderer, &game, &graphics, &input);
             if (!rendered ||
@@ -2994,6 +3158,8 @@ static int run_interactive(bool debug_overlay)
     }
     kittyts_stop(&terminal_session);
     kilix_game_signals_restore(&signals);
+    runtime_frontend = NULL;
+    pleb_frontend_close(&frontend);
     ki_td_soft_renderer_destroy(&renderer);
     game_graphics_destroy(&graphics);
     game_audio_shutdown(&audio);
@@ -3016,7 +3182,7 @@ static void usage(const char *program)
         "usage: %s [--selftest | --long-test TICKS | --render-test FILE | "
         "--render-tour DIR | "
         "--debug-overlay | --debug-battle-overlay | "
-        "--save-test DIR | --slot-replay-test DIR | "
+        "--save-test DIR | --slot-replay-test DIR | --frontend-replay-test DIR | "
         "--input-replay-test DIR | "
         "--accessibility-replay-test DIR | "
         "--release-readiness-quick-test DIR | "
@@ -3081,6 +3247,8 @@ int main(int argc, char **argv)
         return save_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--slot-replay-test") == 0)
         return save_slot_replay_test(argv[2]);
+    if (argc == 3 && strcmp(argv[1], "--frontend-replay-test") == 0)
+        return frontend_replay_test(argv[2]);
     if (argc == 3 && strcmp(argv[1], "--input-replay-test") == 0)
         return input_replay_test(argv[2]);
     if (argc == 3 &&
