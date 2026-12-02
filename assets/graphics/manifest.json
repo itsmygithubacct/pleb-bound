@@ -17,8 +17,8 @@
       "id": "backdrops",
       "path": "assets/graphics/atlases/backdrops.png",
       "source": "assets/graphics/source/backdrops.png",
-      "sha256": "fc1262e689ab513a704201fec109b06de6aba7590b733b5c0cbfad6da4b80062",
-      "sha256_source": "fc1262e689ab513a704201fec109b06de6aba7590b733b5c0cbfad6da4b80062",
+      "sha256": "21967d91c13cab002fb728ae9aa86182a924a2fdacb9838d575a17550d4b08ec",
+      "sha256_source": "21967d91c13cab002fb728ae9aa86182a924a2fdacb9838d575a17550d4b08ec",
       "alpha_required": false,
       "grid": {"columns": 2, "rows": 2, "width": 1254, "height": 1254, "cell_width": 627, "cell_height": 627},
       "row_labels": ["top", "bottom"],
@@ -42,7 +42,7 @@
       "path": "assets/graphics/atlases/maple-loop-npcs-v1.png",
       "source": "assets/graphics/source/maple-loop-npcs-v1-chroma.png",
       "sha256": "75e9ddbad724340c56c9f0669f500f17e50d78c41654fb37820a17532ac8eb4e",
-      "sha256_source": "30fbe7b7fac5cd5afefc8c5bdd8be9e9653d6b4c9a357885b122c60e34ef48b0",
+      "sha256_source": "d8288c0f79cb67d7fcbb0c3905f2b8137a343c57ed0de8155d3e05a88407d367",
       "alpha_required": true,
       "grid": {"columns": 4, "rows": 2, "width": 888, "height": 444, "cell_width": 222, "cell_height": 222},
       "row_labels": ["dog-walker", "neighborhood-volunteer"],
@@ -65,7 +65,7 @@
       "id": "environment",
       "path": "assets/graphics/atlases/environment.png",
       "source": "assets/graphics/source/environment.png",
-      "sha256": "cf25ad951025fb46660bfc1662183032555179dcadd7ee1370c32aa8bbc35228",
+      "sha256": "acb4a77bf940a1b599cb4c1dea2ca35b7bc6f623f7558e4f1d7025b921583a76",
       "sha256_source": "732727208ad663fa3b6427cea0ffbd87bdfa5e42853fa63ecdd12e94e2f8eba1",
       "alpha_required": false,
       "grid": {"columns": 8, "rows": 4, "width": 1776, "height": 888, "cell_width": 222, "cell_height": 222},
@@ -102,7 +102,7 @@
       "path": "assets/graphics/atlases/portraits.png",
       "source": "assets/graphics/source/portraits-chroma.png",
       "sha256": "fa9d7869c77cb70583f0a412003019d4085931b6f38350de1caf81cfdb513cc1",
-      "sha256_source": "e683eea65c814f028e93c48b33e8545650c80f545ffd052c9de795da76f38cb1",
+      "sha256_source": "32838c9f1f274b666bbf923c973bf331bac3fc52d96d386ce794c8d0a57a18f4",
       "alpha_required": true,
       "grid": {"columns": 4, "rows": 2, "width": 1776, "height": 888, "cell_width": 444, "cell_height": 444},
       "row_labels": ["neutral", "story-expression"],
@@ -113,8 +113,8 @@
       "id": "maple-loop-bus-v1",
       "path": "assets/graphics/atlases/maple-loop-bus-v1.png",
       "source": "assets/graphics/atlases/maple-loop-bus-v1.png",
-      "sha256": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b",
-      "sha256_source": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b",
+      "sha256": "f2499ac33ec5ebd429f5fe58343389d69f803f0ae8155036e4931b916ee30526",
+      "sha256_source": "f2499ac33ec5ebd429f5fe58343389d69f803f0ae8155036e4931b916ee30526",
       "alpha_required": true,
       "grid": {"columns": 1, "rows": 1, "width": 2027, "height": 776, "cell_width": 2027, "cell_height": 776},
       "row_labels": ["traffic"],
@@ -215,7 +215,7 @@
       "column_labels": ["a", "b", "c", "d"],
       "prompt_brief": "Twelve themed entrances, bottom anchored, transparent.",
       "sha256": "2b73dd9c58d4c3d164f28ceab03cf4bb54883a55097508388813d6d14540bbdf",
-      "sha256_source": "bc514b4fd258504d69684057f49c2d6644e143486739813022d7759c70153e30"
+      "sha256_source": "2ab6e5cb86e1b84fb4fcfdeaa3952b9c1f88086fdc6c3e7d8b1e98ae7e1a7741"
     }
   ],
   "bitmaps": [
@@ -306,7 +306,7 @@
       "height": 270,
       "sha256_png": "7e458756ff60edf59063927f0f80eeb638da20009e1b47fd50ecde59f74bc4fa",
       "sha256_ppm": "8945fc713ca3d510dfbb0f99d47e81261e80f65d15034147e7af82f57058629c",
-      "sha256_source": "5bbc77b47c3dc7a2b87f8f70aa30abed3332139442e818d661fa0805b71bc90a"
+      "sha256_source": "0e0e08018a0a3b6f7c2f0d556fca1949bb590c5ec92639325c5335578caed1c3"
     },
     {
       "id": "cin_library_open_route",
@@ -328,7 +328,7 @@
       "height": 270,
       "sha256_png": "cdd02a6438921b2c8a9326d1804f6faed72a17aba7280171190f90e478e8a81d",
       "sha256_ppm": "63a90fbbc64cd8568427f720feca78ff2f961578cfb2b3392ff227152755548c",
-      "sha256_source": "654b3b7af79535868424498fca4f361ff62b309a7b1007acd496442616307e28"
+      "sha256_source": "5ec48c1e550a27bc8ffdad650459456d7892d51446d9d8bb9225c149e1989781"
     },
     {
       "id": "cin_office_public_comment",
@@ -339,7 +339,7 @@
       "height": 270,
       "sha256_png": "5a529009c7440a9f25947f8491eae784c37083d78d79f126f52c69214b220bcd",
       "sha256_ppm": "dc813f1fc7cd60a09eeb344e1af4a6e3e8b7becd9220ee2155c0bb4fc66cf5a0",
-      "sha256_source": "3bd7ab9be0e0893730ec92c82f73ddc2f4f7759b22cb88cc3ab15a361bad8abe"
+      "sha256_source": "71e49bd3b416b744813b4ea141780015d2cdb8213eeefda76e5d8987a890b036"
     },
     {
       "id": "cin_dead_letter_arrival",
@@ -350,7 +350,7 @@
       "height": 270,
       "sha256_png": "9131d6af623bcc6e13b334ff844830355b48ea3f405002de659b92a523e428fc",
       "sha256_ppm": "d1598e8f34e03c2a8ac306fc413b70b8f49640ecb2ad4aabce6fced7c9360201",
-      "sha256_source": "0a5d1d3f776d6cc3c0012dd2a20aae7b0bd5f0c031daa52fd414477cffcfe199"
+      "sha256_source": "6eb3ec63bfe8a964d9f53d6d661728a6a3fa8a275c0416aae7c0a9007e197a93"
     },
     {
       "id": "cin_unanimous_confrontation",
@@ -361,7 +361,7 @@
       "height": 270,
       "sha256_png": "9fc33396d2ed18fbe00e3005f5085f61517fbb91d99add8d7fd180f00d75421d",
       "sha256_ppm": "ce596851fc30b1549231658e43181eefb340a5068fb88343f5e10c9fdf223084",
-      "sha256_source": "14e84b36b6d320e5594464e266c6da97fe6b42026506b4f65ab61b8ec5c4ab2d"
+      "sha256_source": "4c2afad0daaa8120d4008382630423cf134d3bb4559b319ec67f8755e239afd5"
     },
     {
       "id": "cin_ending_listening",
@@ -405,7 +405,7 @@
       "height": 270,
       "sha256_png": "6def8238c02ddef2dc726ab1c6aca2e96a3f9b8f6697ac1517db2d533a37a6e2",
       "sha256_ppm": "e5d633336c9f8f4378085fcfa3f6262659d4dcdb37a44e9f681de59d53283022",
-      "sha256_source": "a58005852e91d75b00ceaeba0ea80a838f05d176ea8e71be292629fb343cf3f0"
+      "sha256_source": "e56b37fbc60eda24b04fbb6516eb36e8d2730d7183888c6bf55da876782e24fb"
     },
     {
       "id": "title-key-art",
