@@ -7,6 +7,7 @@
 #include "kilix_ui.h"
 #include "localization.h"
 #include "render_primitives.h"
+#include "area_art.h"
 #include "save_slots.h"
 
 #include <math.h>
@@ -1343,6 +1344,17 @@ static void field_display_position(const game_state *game,
     }
 }
 
+/* A room smaller than the field view sits centred in a painted surround
+ * instead of hugging the top-left with a bare band below it. */
+static void center_small_field(float world_width, float world_height,
+                               float *camera_x, float *camera_y)
+{
+    if (world_width > 0.0f && world_width < (float)GAME_FIELD_VIEW_WIDTH)
+        *camera_x = floorf((world_width - (float)GAME_FIELD_VIEW_WIDTH) * 0.5f);
+    if (world_height > 0.0f && world_height < (float)GAME_FIELD_VIEW_HEIGHT)
+        *camera_y = floorf((world_height - (float)GAME_FIELD_VIEW_HEIGHT) * 0.5f);
+}
+
 static void field_camera_position(const game_state *game,
                                   float player_x, float player_y,
                                   float *camera_x, float *camera_y)
@@ -1369,12 +1381,53 @@ static void field_camera_position(const game_state *game,
             (float)(game->motion_ready ?
                 game->camera_previous_y * (1.0 - game->render_alpha) +
                 game->field_camera_y * game->render_alpha : game->field_camera_y), maximum_y);
+        center_small_field(world_width, world_height, camera_x, camera_y);
         return;
     }
     *camera_x = clamp_field_camera(
         focus_x - (float)GAME_FIELD_VIEW_WIDTH * 0.5f, maximum_x);
     *camera_y = clamp_field_camera(
         focus_y - (float)GAME_FIELD_VIEW_HEIGHT * 0.5f, maximum_y);
+    center_small_field(world_width, world_height, camera_x, camera_y);
+}
+
+/* Walkable hazards keep a readable marker over a composed plate: a soft
+ * coloured pool that breathes slowly, with the original glyph on top. */
+static void draw_field_hazard_marker(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const render_palette *palette,
+    char tile, int x, int y)
+{
+    float px = (float)x * FIELD_TILE_SIZE;
+    float py = (float)y * FIELD_TILE_SIZE;
+    float pulse = game->reduced_motion ? 0.0f :
+        0.5f + 0.5f * sinf((float)(game->tick % 120u) * 0.0523599f);
+    uint32_t pool = tile == '!' ? UINT32_C(0x7fc8f0) :
+                    tile == '?' ? UINT32_C(0xe08ad0) : UINT32_C(0x8fd88a);
+    ki_td_soft_fill_circle(
+        renderer, view, px + 24.0f, py + 26.0f, 21.0f + 2.0f * pulse,
+        pool, 0.20f + 0.08f * pulse);
+    ki_td_soft_fill_circle(
+        renderer, view, px + 24.0f, py + 26.0f, 13.0f, pool, 0.22f);
+    if (tile == '!') {
+        game_render_rect(
+            renderer, view, px + 22.0f, py + 12.0f,
+            4.0f, 18.0f, palette->text, 0.90f);
+        ki_td_soft_fill_circle(
+            renderer, view, px + 24.0f, py + 35.0f,
+            2.5f, palette->text, 0.95f);
+    } else if (tile == '?') {
+        ki_td_soft_fill_circle(
+            renderer, view, px + 24.0f, py + 24.0f,
+            9.0f, palette->accent, 0.40f);
+    } else if (tile == '+') {
+        game_render_rect(
+            renderer, view, px + 21.0f, py + 12.0f,
+            6.0f, 24.0f, palette->text, 0.80f);
+        game_render_rect(
+            renderer, view, px + 12.0f, py + 21.0f,
+            24.0f, 6.0f, palette->text, 0.80f);
+    }
 }
 
 static void draw_large_field_tile(
@@ -2294,6 +2347,8 @@ static void draw_large_field_world(
     float camera_y = 0.0f;
     ki_td_rgba8 world_plate;
     bool has_world_plate;
+    pleb_area_plate composed_plate;
+    bool has_composed_plate = false;
     world_draw_command commands[WORLD_DRAW_CAPACITY];
     size_t command_count = 0u;
     size_t command_index;
@@ -2365,6 +2420,42 @@ static void draw_large_field_world(
                 (float)source_x, (float)source_y, &visible_plate,
                 source_width, source_height, 1.0f);
     }
+    else if ((has_composed_plate =
+                  pleb_area_art_plate(graphics, game, &composed_plate))) {
+        ki_td_rgba8 visible_plate = composed_plate.image;
+        int source_x = (int)camera_x - composed_plate.origin_x - 2;
+        int source_y = (int)camera_y - composed_plate.origin_y - 2;
+        int source_width = GAME_FIELD_VIEW_WIDTH + 4;
+        int source_height = GAME_FIELD_VIEW_HEIGHT + 4;
+        if (source_x < 0) source_x = 0;
+        if (source_y < 0) source_y = 0;
+        if (source_x + source_width > visible_plate.width)
+            source_width = visible_plate.width - source_x;
+        if (source_y + source_height > visible_plate.height)
+            source_height = visible_plate.height - source_y;
+        if (source_width > 0 && source_height > 0) {
+            visible_plate.pixels +=
+                (size_t)source_y * visible_plate.stride +
+                (size_t)source_x * 4u;
+            visible_plate.width = source_width;
+            visible_plate.height = source_height;
+            game_render_image(
+                renderer, &world_view,
+                (float)(source_x + composed_plate.origin_x),
+                (float)(source_y + composed_plate.origin_y),
+                &visible_plate, source_width, source_height, 1.0f);
+        }
+        for (row = tile_visible.first_row;
+             row < tile_visible.first_row + tile_visible.row_count; ++row)
+            for (x = tile_visible.first_column;
+                 x < tile_visible.first_column + tile_visible.column_count;
+                 ++x) {
+                char tile = game_world_tile(game, game->area, x, row);
+                if (tile == '!' || tile == '?' || tile == '+')
+                    draw_field_hazard_marker(
+                        renderer, &world_view, game, palette, tile, x, row);
+            }
+    }
     else {
         for (row = tile_visible.first_row;
              row < tile_visible.first_row + tile_visible.row_count; ++row)
@@ -2385,7 +2476,7 @@ static void draw_large_field_world(
      * the readable layer instead: the scenery and its ambient traffic are
      * knocked back once, and everything drawn after this point - route
      * cues, actors, the party - stays at full weight. */
-    if (game->high_contrast && has_world_plate)
+    if (game->high_contrast && (has_world_plate || has_composed_plate))
         game_render_rect(
             renderer, &field_view, 0.0f, 0.0f,
             (float)field_view.logical_width,
@@ -2407,7 +2498,8 @@ static void draw_large_field_world(
              * contain pavement as well as walls; repainting their rectangles
              * erased parts of actors and vehicles. */
             if (!has_world_plate &&
-                       (tile == '#' || tile == 'D')) {
+                       (tile == 'D' ||
+                        (tile == '#' && !has_composed_plate))) {
                 (void)append_world_draw_command(
                     commands, &command_count,
                     (world_draw_command){

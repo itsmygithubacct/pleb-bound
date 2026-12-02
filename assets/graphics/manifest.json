@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "game": "pleb-bound",
-  "generated_at": "2026-07-27",
+  "generated_at": "2026-12-02",
   "generator": {
     "name": "OpenAI built-in image generation",
     "mode": "generation and reference-guided generation",
@@ -109,27 +109,263 @@
       "column_labels": ["pip", "mo", "dot", "beryl"],
       "prompt_brief": "Identity-consistent party and inventor dialogue portraits."
     },
-    {"id": "maple-loop-bus-v1", "path": "assets/graphics/atlases/maple-loop-bus-v1.png", "source": "assets/graphics/atlases/maple-loop-bus-v1.png", "sha256": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b", "sha256_source": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b", "alpha_required": true, "grid": {"columns": 1, "rows": 1, "width": 2027, "height": 776, "cell_width": 2027, "cell_height": 776}, "row_labels": ["traffic"], "column_labels": ["right"], "prompt_brief": "Original full-sized bus, orthographic three-quarter town view, transparent background. Full prompt in assets/graphics/source/vehicles-prompts.txt."},
-    {"id": "maple-loop-car-v1", "path": "assets/graphics/atlases/maple-loop-car-v1.png", "source": "assets/graphics/atlases/maple-loop-car-v1.png", "sha256": "a85d0d4b712622a9bfe3dd7b3ccc507cec5a3ed8fc9a2c03c41f33570396f21f", "sha256_source": "a85d0d4b712622a9bfe3dd7b3ccc507cec5a3ed8fc9a2c03c41f33570396f21f", "alpha_required": true, "grid": {"columns": 1, "rows": 1, "width": 1939, "height": 811, "cell_width": 1939, "cell_height": 811}, "row_labels": ["traffic"], "column_labels": ["left"], "prompt_brief": "Original full-sized car, orthographic three-quarter town view, transparent background. Full prompt in assets/graphics/source/vehicles-prompts.txt."}
+    {
+      "id": "maple-loop-bus-v1",
+      "path": "assets/graphics/atlases/maple-loop-bus-v1.png",
+      "source": "assets/graphics/atlases/maple-loop-bus-v1.png",
+      "sha256": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b",
+      "sha256_source": "7f506c12bb49a4c40e1fa8d5e63386529c5311f0bb99642d1d4279988723808b",
+      "alpha_required": true,
+      "grid": {"columns": 1, "rows": 1, "width": 2027, "height": 776, "cell_width": 2027, "cell_height": 776},
+      "row_labels": ["traffic"],
+      "column_labels": ["right"],
+      "prompt_brief": "Original full-sized bus, orthographic three-quarter town view, transparent background. Full prompt in assets/graphics/source/vehicles-prompts.txt."
+    },
+    {
+      "id": "maple-loop-car-v1",
+      "path": "assets/graphics/atlases/maple-loop-car-v1.png",
+      "source": "assets/graphics/atlases/maple-loop-car-v1.png",
+      "sha256": "a85d0d4b712622a9bfe3dd7b3ccc507cec5a3ed8fc9a2c03c41f33570396f21f",
+      "sha256_source": "a85d0d4b712622a9bfe3dd7b3ccc507cec5a3ed8fc9a2c03c41f33570396f21f",
+      "alpha_required": true,
+      "grid": {"columns": 1, "rows": 1, "width": 1939, "height": 811, "cell_width": 1939, "cell_height": 811},
+      "row_labels": ["traffic"],
+      "column_labels": ["left"],
+      "prompt_brief": "Original full-sized car, orthographic three-quarter town view, transparent background. Full prompt in assets/graphics/source/vehicles-prompts.txt."
+    },
+    {
+      "id": "world-grounds",
+      "path": "assets/graphics/atlases/world-grounds.png",
+      "source_paths": ["assets/graphics/source/world-kit/ground-lawn.png", "assets/graphics/source/world-kit/ground-pavement.png", "assets/graphics/source/world-kit/ground-linoleum.png", "assets/graphics/source/world-kit/ground-terrazzo.png", "assets/graphics/source/world-kit/ground-office.png", "assets/graphics/source/world-kit/ground-library.png", "assets/graphics/source/world-kit/ground-greenhouse.png", "assets/graphics/source/world-kit/ground-moon.png", "assets/graphics/source/world-kit/ground-fairground.png", "assets/graphics/source/world-kit/ground-paper.png", "assets/graphics/source/world-kit/ground-planks.png", "assets/graphics/source/world-kit/ground-tile.png"],
+      "alpha_required": false,
+      "grid": {"columns": 4, "rows": 3, "width": 1536, "height": 1152, "cell_width": 384, "cell_height": 384},
+      "row_labels": ["outdoor-and-shop", "interior", "special"],
+      "column_labels": ["a", "b", "c", "d"],
+      "prompt_brief": "Twelve seamless top-down ground materials: lawn, pavement, linoleum, terrazzo, office carpet, library carpet, greenhouse tile, moon concrete, fairground, paper shore, planks, washroom tile.",
+      "sha256": "01274154c74128a053f18f6f3c7ab033c1fe545ebf8af9b4f9e79ba5645668bc"
+    },
+    {
+      "id": "world-walls",
+      "path": "assets/graphics/atlases/world-walls.png",
+      "source_paths": ["assets/graphics/source/world-kit/wall-hedge.png", "assets/graphics/source/world-kit/wall-fence.png", "assets/graphics/source/world-kit/wall-shop.png", "assets/graphics/source/world-kit/wall-mall.png", "assets/graphics/source/world-kit/wall-office.png", "assets/graphics/source/world-kit/wall-library.png", "assets/graphics/source/world-kit/wall-glass.png", "assets/graphics/source/world-kit/wall-moon.png", "assets/graphics/source/world-kit/wall-logs.png", "assets/graphics/source/world-kit/wall-crates.png"],
+      "alpha_required": false,
+      "grid": {"columns": 1, "rows": 10, "width": 384, "height": 960, "cell_width": 384, "cell_height": 96},
+      "row_labels": ["hedge", "fence", "shop", "mall", "office", "library", "glass", "moon", "logs", "crates"],
+      "column_labels": ["face"],
+      "prompt_brief": "Ten horizontally seamless front-facing wall strips for room and yard top boundaries.",
+      "sha256": "d6b7951d120955db430ba7172b3738f3d7a1dcd26f08e6c2920bab58f88dc8d5"
+    },
+    {
+      "id": "world-props",
+      "path": "assets/graphics/atlases/world-props.png",
+      "source": "assets/graphics/source/world-kit/props.png",
+      "alpha_required": true,
+      "grid": {"columns": 8, "rows": 6, "width": 768, "height": 864, "cell_width": 96, "cell_height": 144},
+      "row_labels": ["outdoor", "shop", "civic", "library", "kitchen-laundry-garden", "uncanny"],
+      "column_labels": ["a", "b", "c", "d", "e", "f", "g", "h"],
+      "prompt_brief": "Forty-eight bottom-anchored 3/4 view furniture and scenery props drawn on collision blocks.",
+      "sha256": "f45e96ae4bb717cf799b804bc1a7292abff4bdd52d78aa87cf78d68df73bda63"
+    },
+    {
+      "id": "world-decals",
+      "path": "assets/graphics/atlases/world-decals.png",
+      "source": "assets/graphics/source/world-kit/decals.png",
+      "alpha_required": true,
+      "grid": {"columns": 8, "rows": 4, "width": 1024, "height": 512, "cell_width": 128, "cell_height": 128},
+      "row_labels": ["rugs-puddles-leaves", "cracks-paper-misc", "party-moon-street", "small-things"],
+      "column_labels": ["a", "b", "c", "d", "e", "f", "g", "h"],
+      "prompt_brief": "Thirty-two flat floor decals scattered on open floor.",
+      "sha256": "aeb4d182f9018828d57620f76daddb68722ffe2ee4b7c0cdc2e73dfe57bbeead"
+    }
   ],
   "bitmaps": [
-    {"id": "civic-mall-annex", "png": "assets/graphics/bitmaps/backdrops/civic-mall-annex.png", "ppm": "assets/graphics/bitmaps/backdrops/civic-mall-annex.ppm", "width": 320, "height": 180, "sha256_png": "686c3a247d6ef8679870e25bd34bbbe9ae60e6336b725efe5b9346993fa09b38", "sha256_ppm": "5311a1fdf081b7a43a3f5f292d77ff61ec64a138ce05595a29565e1296343640"},
-    {"id": "corner-mart", "png": "assets/graphics/bitmaps/backdrops/corner-mart.png", "ppm": "assets/graphics/bitmaps/backdrops/corner-mart.ppm", "width": 320, "height": 180, "sha256_png": "5ed3186fd962f13afc74144d39fd95b3fc9f65676f7e34a911f838571b58b548", "sha256_ppm": "18a9a810b5ebd4886161c88eb4c8f46e1fc4c82dd19a4076838440b1801cb472"},
-    {"id": "maple-loop", "png": "assets/graphics/bitmaps/backdrops/maple-loop.png", "ppm": "assets/graphics/bitmaps/backdrops/maple-loop.ppm", "width": 320, "height": 180, "sha256_png": "5f686f792a96808e95d42206f1697a715f998e937f3de630ff103d6f77732645", "sha256_ppm": "b203d88b2b72a02fca25c449f2ddca38230370cc02c1463ea0d13d5c4ab3f0f1"},
-    {"id": "maple-loop-world-v1", "png": "assets/graphics/bitmaps/worlds/maple-loop-world-v1.png", "ppm": "assets/graphics/bitmaps/worlds/maple-loop-world-v1.ppm", "width": 1920, "height": 1152, "sha256_png": "6157cb4528f6112d87f5018a590ad300513e364c0760c77fa3c5a907cf374399", "sha256_ppm": "e89f92f6bbd769b06e7592703b8c5d8d2460342ceb7b658084a0aba4184c1f28"},
-    {"id": "moon-basement", "png": "assets/graphics/bitmaps/backdrops/moon-basement.png", "ppm": "assets/graphics/bitmaps/backdrops/moon-basement.ppm", "width": 320, "height": 180, "sha256_png": "5be574aac7d0814359f02e87c6c82627c6803abe7b0d94c8303fb73634373c99", "sha256_ppm": "43cc9e9c7fe6627f6d7d376171c5269074dc5091f9479ff980ec2121813c000a"},
-    {"id": "cin_dusk_arrival", "png": "assets/graphics/bitmaps/cinematics/cin-01-dusk-bus-exchange.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-01-dusk-bus-exchange.ppm", "source": "assets/graphics/source/cinematics/cin-01-dusk-bus-exchange.png", "width": 480, "height": 270, "sha256_png": "154efd125aed90c111e2f5a20c3d36a002a2cd3725e8189f032acf1e7235dc8a", "sha256_ppm": "738669cfcdcbde49c6f9b151f7e4efdf4b235e583f89a095b08a1aa2204269ee", "sha256_source": "2b8c2bb9ad9a06b49bcc5dc4b4ff9fa566db02fe7d99f5778a08699f77f90252"},
-    {"id": "cin_raincheck_ledger", "png": "assets/graphics/bitmaps/cinematics/cin-02-raincheck-open-ledger.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-02-raincheck-open-ledger.ppm", "source": "assets/graphics/source/cinematics/cin-02-raincheck-open-ledger.png", "width": 480, "height": 270, "sha256_png": "391a0cb9442db8910c23c9ff9338559f1aea1ebac29ea96c6bbb494dc8fb883e", "sha256_ppm": "a96833ca7939066f59b734b67d23d4b2d407c695234840787051db495be567cc", "sha256_source": "72cf43d11f2738b78401dd19a3fe030091711274604405b634aac9855691842c"},
-    {"id": "cin_glasshouse_plain_forecast", "png": "assets/graphics/bitmaps/cinematics/cin-03-glasshouse-plain-forecast.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-03-glasshouse-plain-forecast.ppm", "source": "assets/graphics/source/cinematics/cin-03-glasshouse-plain-forecast.png", "width": 480, "height": 270, "sha256_png": "0023ba824cb8b9a4c60e3a53a517dbefe027fd6df4d944b15610245735a1ef87", "sha256_ppm": "b30e33aad7365ffd7e0f3af6381b2bb4c46821c4aaadeb971b63abf3f529c57b", "sha256_source": "90cfb083337820c1caee09db6430e8853ca3a8070db743d950cef64cb2a9e631"},
-    {"id": "cin_wqst_ten_seconds", "png": "assets/graphics/bitmaps/cinematics/cin-04-wqst-ten-seconds.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-04-wqst-ten-seconds.ppm", "source": "assets/graphics/source/cinematics/cin-04-wqst-ten-seconds.png", "width": 480, "height": 270, "sha256_png": "7e458756ff60edf59063927f0f80eeb638da20009e1b47fd50ecde59f74bc4fa", "sha256_ppm": "8945fc713ca3d510dfbb0f99d47e81261e80f65d15034147e7af82f57058629c", "sha256_source": "5bbc77b47c3dc7a2b87f8f70aa30abed3332139442e818d661fa0805b71bc90a"},
-    {"id": "cin_library_open_route", "png": "assets/graphics/bitmaps/cinematics/cin-05-library-open-route.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-05-library-open-route.ppm", "source": "assets/graphics/source/cinematics/cin-05-library-open-route.png", "width": 480, "height": 270, "sha256_png": "15ae8c75e1f735c0470d690d2160022c48566c9f59731b0c44b2acc5953953d3", "sha256_ppm": "3b66f682a0cd1ef951b9df61c50d515e1e8a5641a21e6f44bb145996f06e2359", "sha256_source": "6fd3ba52d938a6528949a4983708c0e54fdb636bc85c38cb6614b77e9a056dbb"},
-    {"id": "cin_fair_second_plan", "png": "assets/graphics/bitmaps/cinematics/cin-06-fairground-second-plan.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-06-fairground-second-plan.ppm", "source": "assets/graphics/source/cinematics/cin-06-fairground-second-plan.png", "width": 480, "height": 270, "sha256_png": "cdd02a6438921b2c8a9326d1804f6faed72a17aba7280171190f90e478e8a81d", "sha256_ppm": "63a90fbbc64cd8568427f720feca78ff2f961578cfb2b3392ff227152755548c", "sha256_source": "654b3b7af79535868424498fca4f361ff62b309a7b1007acd496442616307e28"},
-    {"id": "cin_office_public_comment", "png": "assets/graphics/bitmaps/cinematics/cin-07-office-public-comment.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-07-office-public-comment.ppm", "source": "assets/graphics/source/cinematics/cin-07-office-public-comment.png", "width": 480, "height": 270, "sha256_png": "5a529009c7440a9f25947f8491eae784c37083d78d79f126f52c69214b220bcd", "sha256_ppm": "dc813f1fc7cd60a09eeb344e1af4a6e3e8b7becd9220ee2155c0bb4fc66cf5a0", "sha256_source": "3bd7ab9be0e0893730ec92c82f73ddc2f4f7759b22cb88cc3ab15a361bad8abe"},
-    {"id": "cin_dead_letter_arrival", "png": "assets/graphics/bitmaps/cinematics/cin-08-dead-letter-arrival.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-08-dead-letter-arrival.ppm", "source": "assets/graphics/source/cinematics/cin-08-dead-letter-arrival.png", "width": 480, "height": 270, "sha256_png": "9131d6af623bcc6e13b334ff844830355b48ea3f405002de659b92a523e428fc", "sha256_ppm": "d1598e8f34e03c2a8ac306fc413b70b8f49640ecb2ad4aabce6fced7c9360201", "sha256_source": "0a5d1d3f776d6cc3c0012dd2a20aae7b0bd5f0c031daa52fd414477cffcfe199"},
-    {"id": "cin_unanimous_confrontation", "png": "assets/graphics/bitmaps/cinematics/cin-09-unanimous-confrontation.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-09-unanimous-confrontation.ppm", "source": "assets/graphics/source/cinematics/cin-09-unanimous-confrontation.png", "width": 480, "height": 270, "sha256_png": "9fc33396d2ed18fbe00e3005f5085f61517fbb91d99add8d7fd180f00d75421d", "sha256_ppm": "ce596851fc30b1549231658e43181eefb340a5068fb88343f5e10c9fdf223084", "sha256_source": "14e84b36b6d320e5594464e266c6da97fe6b42026506b4f65ab61b8ec5c4ab2d"},
-    {"id": "cin_ending_listening", "png": "assets/graphics/bitmaps/cinematics/cin-10-ending-listening.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-10-ending-listening.ppm", "source": "assets/graphics/source/cinematics/cin-10-ending-listening.png", "width": 480, "height": 270, "sha256_png": "5629fd006ea1b449c1f52c123b00e853467222d7ed73162a4d46736d0bcc5a6e", "sha256_ppm": "ee013c4bf2b33f18a6bb59fb8646af3941a5077ba38fcd6c8e515255da704943", "sha256_source": "b00932f7934f223a37cf89bcc014b5b7ae5d336f492f589b487220422a49b0c6"},
-    {"id": "cin_ending_rebuild", "png": "assets/graphics/bitmaps/cinematics/cin-11-ending-rebuild.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-11-ending-rebuild.ppm", "source": "assets/graphics/source/cinematics/cin-11-ending-rebuild.png", "width": 480, "height": 270, "sha256_png": "b295f3c1c36cb44107cddcc021c28345cc9711f1a0929cf26c8ae68d9db2416a", "sha256_ppm": "86d57222e54bab97d938f6cea49668042b9df92aefa5fdd72c128927dd6ad872", "sha256_source": "eb01a68f6daa863806f5addeaf60812786a9edc5c685afa889c980bbd243dc36"},
-    {"id": "cin_ending_patchwork", "png": "assets/graphics/bitmaps/cinematics/cin-12-ending-patchwork.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-12-ending-patchwork.ppm", "source": "assets/graphics/source/cinematics/cin-12-ending-patchwork.png", "width": 480, "height": 270, "sha256_png": "e919439866506df0c9482a5677c06fdb60184911c19d2c9633d50df24f0057f0", "sha256_ppm": "6b3109eb60e92b48de6e6eee9b25cd44d329f7e47abc339dbfada7594a99a58e", "sha256_source": "42c5e6f6a40a5eb87679f208973e3a6ad17e75d7bd6133a300c1f26bb98430df"},
-    {"id": "cin_dinner_coda", "png": "assets/graphics/bitmaps/cinematics/cin-13-dinner-coda.png", "ppm": "assets/graphics/bitmaps/cinematics/cin-13-dinner-coda.ppm", "source": "assets/graphics/source/cinematics/cin-13-dinner-coda.png", "width": 480, "height": 270, "sha256_png": "6def8238c02ddef2dc726ab1c6aca2e96a3f9b8f6697ac1517db2d533a37a6e2", "sha256_ppm": "e5d633336c9f8f4378085fcfa3f6262659d4dcdb37a44e9f681de59d53283022", "sha256_source": "a58005852e91d75b00ceaeba0ea80a838f05d176ea8e71be292629fb343cf3f0"}
+    {
+      "id": "civic-mall-annex",
+      "png": "assets/graphics/bitmaps/backdrops/civic-mall-annex.png",
+      "ppm": "assets/graphics/bitmaps/backdrops/civic-mall-annex.ppm",
+      "width": 320,
+      "height": 180,
+      "sha256_png": "686c3a247d6ef8679870e25bd34bbbe9ae60e6336b725efe5b9346993fa09b38",
+      "sha256_ppm": "5311a1fdf081b7a43a3f5f292d77ff61ec64a138ce05595a29565e1296343640"
+    },
+    {
+      "id": "corner-mart",
+      "png": "assets/graphics/bitmaps/backdrops/corner-mart.png",
+      "ppm": "assets/graphics/bitmaps/backdrops/corner-mart.ppm",
+      "width": 320,
+      "height": 180,
+      "sha256_png": "5ed3186fd962f13afc74144d39fd95b3fc9f65676f7e34a911f838571b58b548",
+      "sha256_ppm": "18a9a810b5ebd4886161c88eb4c8f46e1fc4c82dd19a4076838440b1801cb472"
+    },
+    {
+      "id": "maple-loop",
+      "png": "assets/graphics/bitmaps/backdrops/maple-loop.png",
+      "ppm": "assets/graphics/bitmaps/backdrops/maple-loop.ppm",
+      "width": 320,
+      "height": 180,
+      "sha256_png": "5f686f792a96808e95d42206f1697a715f998e937f3de630ff103d6f77732645",
+      "sha256_ppm": "b203d88b2b72a02fca25c449f2ddca38230370cc02c1463ea0d13d5c4ab3f0f1"
+    },
+    {
+      "id": "maple-loop-world-v1",
+      "png": "assets/graphics/bitmaps/worlds/maple-loop-world-v1.png",
+      "ppm": "assets/graphics/bitmaps/worlds/maple-loop-world-v1.ppm",
+      "width": 1920,
+      "height": 1152,
+      "sha256_png": "6157cb4528f6112d87f5018a590ad300513e364c0760c77fa3c5a907cf374399",
+      "sha256_ppm": "e89f92f6bbd769b06e7592703b8c5d8d2460342ceb7b658084a0aba4184c1f28"
+    },
+    {
+      "id": "moon-basement",
+      "png": "assets/graphics/bitmaps/backdrops/moon-basement.png",
+      "ppm": "assets/graphics/bitmaps/backdrops/moon-basement.ppm",
+      "width": 320,
+      "height": 180,
+      "sha256_png": "5be574aac7d0814359f02e87c6c82627c6803abe7b0d94c8303fb73634373c99",
+      "sha256_ppm": "43cc9e9c7fe6627f6d7d376171c5269074dc5091f9479ff980ec2121813c000a"
+    },
+    {
+      "id": "cin_dusk_arrival",
+      "png": "assets/graphics/bitmaps/cinematics/cin-01-dusk-bus-exchange.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-01-dusk-bus-exchange.ppm",
+      "source": "assets/graphics/source/cinematics/cin-01-dusk-bus-exchange.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "154efd125aed90c111e2f5a20c3d36a002a2cd3725e8189f032acf1e7235dc8a",
+      "sha256_ppm": "738669cfcdcbde49c6f9b151f7e4efdf4b235e583f89a095b08a1aa2204269ee",
+      "sha256_source": "2b8c2bb9ad9a06b49bcc5dc4b4ff9fa566db02fe7d99f5778a08699f77f90252"
+    },
+    {
+      "id": "cin_raincheck_ledger",
+      "png": "assets/graphics/bitmaps/cinematics/cin-02-raincheck-open-ledger.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-02-raincheck-open-ledger.ppm",
+      "source": "assets/graphics/source/cinematics/cin-02-raincheck-open-ledger.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "391a0cb9442db8910c23c9ff9338559f1aea1ebac29ea96c6bbb494dc8fb883e",
+      "sha256_ppm": "a96833ca7939066f59b734b67d23d4b2d407c695234840787051db495be567cc",
+      "sha256_source": "72cf43d11f2738b78401dd19a3fe030091711274604405b634aac9855691842c"
+    },
+    {
+      "id": "cin_glasshouse_plain_forecast",
+      "png": "assets/graphics/bitmaps/cinematics/cin-03-glasshouse-plain-forecast.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-03-glasshouse-plain-forecast.ppm",
+      "source": "assets/graphics/source/cinematics/cin-03-glasshouse-plain-forecast.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "0023ba824cb8b9a4c60e3a53a517dbefe027fd6df4d944b15610245735a1ef87",
+      "sha256_ppm": "b30e33aad7365ffd7e0f3af6381b2bb4c46821c4aaadeb971b63abf3f529c57b",
+      "sha256_source": "90cfb083337820c1caee09db6430e8853ca3a8070db743d950cef64cb2a9e631"
+    },
+    {
+      "id": "cin_wqst_ten_seconds",
+      "png": "assets/graphics/bitmaps/cinematics/cin-04-wqst-ten-seconds.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-04-wqst-ten-seconds.ppm",
+      "source": "assets/graphics/source/cinematics/cin-04-wqst-ten-seconds.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "7e458756ff60edf59063927f0f80eeb638da20009e1b47fd50ecde59f74bc4fa",
+      "sha256_ppm": "8945fc713ca3d510dfbb0f99d47e81261e80f65d15034147e7af82f57058629c",
+      "sha256_source": "5bbc77b47c3dc7a2b87f8f70aa30abed3332139442e818d661fa0805b71bc90a"
+    },
+    {
+      "id": "cin_library_open_route",
+      "png": "assets/graphics/bitmaps/cinematics/cin-05-library-open-route.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-05-library-open-route.ppm",
+      "source": "assets/graphics/source/cinematics/cin-05-library-open-route.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "15ae8c75e1f735c0470d690d2160022c48566c9f59731b0c44b2acc5953953d3",
+      "sha256_ppm": "3b66f682a0cd1ef951b9df61c50d515e1e8a5641a21e6f44bb145996f06e2359",
+      "sha256_source": "6fd3ba52d938a6528949a4983708c0e54fdb636bc85c38cb6614b77e9a056dbb"
+    },
+    {
+      "id": "cin_fair_second_plan",
+      "png": "assets/graphics/bitmaps/cinematics/cin-06-fairground-second-plan.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-06-fairground-second-plan.ppm",
+      "source": "assets/graphics/source/cinematics/cin-06-fairground-second-plan.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "cdd02a6438921b2c8a9326d1804f6faed72a17aba7280171190f90e478e8a81d",
+      "sha256_ppm": "63a90fbbc64cd8568427f720feca78ff2f961578cfb2b3392ff227152755548c",
+      "sha256_source": "654b3b7af79535868424498fca4f361ff62b309a7b1007acd496442616307e28"
+    },
+    {
+      "id": "cin_office_public_comment",
+      "png": "assets/graphics/bitmaps/cinematics/cin-07-office-public-comment.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-07-office-public-comment.ppm",
+      "source": "assets/graphics/source/cinematics/cin-07-office-public-comment.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "5a529009c7440a9f25947f8491eae784c37083d78d79f126f52c69214b220bcd",
+      "sha256_ppm": "dc813f1fc7cd60a09eeb344e1af4a6e3e8b7becd9220ee2155c0bb4fc66cf5a0",
+      "sha256_source": "3bd7ab9be0e0893730ec92c82f73ddc2f4f7759b22cb88cc3ab15a361bad8abe"
+    },
+    {
+      "id": "cin_dead_letter_arrival",
+      "png": "assets/graphics/bitmaps/cinematics/cin-08-dead-letter-arrival.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-08-dead-letter-arrival.ppm",
+      "source": "assets/graphics/source/cinematics/cin-08-dead-letter-arrival.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "9131d6af623bcc6e13b334ff844830355b48ea3f405002de659b92a523e428fc",
+      "sha256_ppm": "d1598e8f34e03c2a8ac306fc413b70b8f49640ecb2ad4aabce6fced7c9360201",
+      "sha256_source": "0a5d1d3f776d6cc3c0012dd2a20aae7b0bd5f0c031daa52fd414477cffcfe199"
+    },
+    {
+      "id": "cin_unanimous_confrontation",
+      "png": "assets/graphics/bitmaps/cinematics/cin-09-unanimous-confrontation.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-09-unanimous-confrontation.ppm",
+      "source": "assets/graphics/source/cinematics/cin-09-unanimous-confrontation.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "9fc33396d2ed18fbe00e3005f5085f61517fbb91d99add8d7fd180f00d75421d",
+      "sha256_ppm": "ce596851fc30b1549231658e43181eefb340a5068fb88343f5e10c9fdf223084",
+      "sha256_source": "14e84b36b6d320e5594464e266c6da97fe6b42026506b4f65ab61b8ec5c4ab2d"
+    },
+    {
+      "id": "cin_ending_listening",
+      "png": "assets/graphics/bitmaps/cinematics/cin-10-ending-listening.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-10-ending-listening.ppm",
+      "source": "assets/graphics/source/cinematics/cin-10-ending-listening.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "5629fd006ea1b449c1f52c123b00e853467222d7ed73162a4d46736d0bcc5a6e",
+      "sha256_ppm": "ee013c4bf2b33f18a6bb59fb8646af3941a5077ba38fcd6c8e515255da704943",
+      "sha256_source": "b00932f7934f223a37cf89bcc014b5b7ae5d336f492f589b487220422a49b0c6"
+    },
+    {
+      "id": "cin_ending_rebuild",
+      "png": "assets/graphics/bitmaps/cinematics/cin-11-ending-rebuild.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-11-ending-rebuild.ppm",
+      "source": "assets/graphics/source/cinematics/cin-11-ending-rebuild.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "b295f3c1c36cb44107cddcc021c28345cc9711f1a0929cf26c8ae68d9db2416a",
+      "sha256_ppm": "86d57222e54bab97d938f6cea49668042b9df92aefa5fdd72c128927dd6ad872",
+      "sha256_source": "eb01a68f6daa863806f5addeaf60812786a9edc5c685afa889c980bbd243dc36"
+    },
+    {
+      "id": "cin_ending_patchwork",
+      "png": "assets/graphics/bitmaps/cinematics/cin-12-ending-patchwork.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-12-ending-patchwork.ppm",
+      "source": "assets/graphics/source/cinematics/cin-12-ending-patchwork.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "e919439866506df0c9482a5677c06fdb60184911c19d2c9633d50df24f0057f0",
+      "sha256_ppm": "6b3109eb60e92b48de6e6eee9b25cd44d329f7e47abc339dbfada7594a99a58e",
+      "sha256_source": "42c5e6f6a40a5eb87679f208973e3a6ad17e75d7bd6133a300c1f26bb98430df"
+    },
+    {
+      "id": "cin_dinner_coda",
+      "png": "assets/graphics/bitmaps/cinematics/cin-13-dinner-coda.png",
+      "ppm": "assets/graphics/bitmaps/cinematics/cin-13-dinner-coda.ppm",
+      "source": "assets/graphics/source/cinematics/cin-13-dinner-coda.png",
+      "width": 480,
+      "height": 270,
+      "sha256_png": "6def8238c02ddef2dc726ab1c6aca2e96a3f9b8f6697ac1517db2d533a37a6e2",
+      "sha256_ppm": "e5d633336c9f8f4378085fcfa3f6262659d4dcdb37a44e9f681de59d53283022",
+      "sha256_source": "a58005852e91d75b00ceaeba0ea80a838f05d176ea8e71be292629fb343cf3f0"
+    }
   ]
 }

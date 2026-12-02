@@ -61,7 +61,11 @@ static const atlas_expectation ATLAS_EXPECTATIONS[
     {"items-effects", 8u, 4u},
     {"portraits", 4u, 2u},
     {"maple-loop-bus-v1", 1u, 1u},
-    {"maple-loop-car-v1", 1u, 1u}
+    {"maple-loop-car-v1", 1u, 1u},
+    {"world-grounds", 4u, 3u},
+    {"world-walls", 1u, 10u},
+    {"world-props", 8u, 6u},
+    {"world-decals", 8u, 4u}
 };
 
 static const char *const BACKDROP_IDS[GRAPHICS_BACKDROP_COUNT] = {

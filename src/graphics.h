@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define GAME_GRAPHICS_EXPECTED_IMAGE_COUNT (14u + GAME_CINEMATIC_COUNT)
+#define GAME_GRAPHICS_EXPECTED_IMAGE_COUNT (18u + GAME_CINEMATIC_COUNT)
 #define GAME_HERO_MOTION_VARIANT_COUNT 5
 
 typedef enum game_graphics_atlas {
@@ -20,6 +20,10 @@ typedef enum game_graphics_atlas {
     GAME_GRAPHICS_PORTRAITS,
     GAME_GRAPHICS_BUS,
     GAME_GRAPHICS_CAR,
+    GAME_GRAPHICS_WORLD_GROUNDS,
+    GAME_GRAPHICS_WORLD_WALLS,
+    GAME_GRAPHICS_WORLD_PROPS,
+    GAME_GRAPHICS_WORLD_DECALS,
     GAME_GRAPHICS_ATLAS_COUNT
 } game_graphics_atlas;
 

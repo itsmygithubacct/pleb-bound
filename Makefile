@@ -53,7 +53,7 @@ REPLAY_SRC := $(sort $(wildcard tests/replay_*.c))
 SRC := src/main.c $(GAME_SRC) src/content.c src/cinematics.c src/render.c src/render_primitives.c \
 	src/performance.c src/audio.c src/graphics.c src/profile.c \
 	src/save_slots.c src/input.c src/accessibility.c src/localization.c \
-	src/localization_replay.c src/release.c src/tour.c
+	src/localization_replay.c src/release.c src/tour.c src/area_art.c
 OBJ := $(patsubst src/%.c,build/%.o,$(SRC)) \
 	$(patsubst tests/%.c,build/%.o,$(REPLAY_SRC))
 DEP := $(OBJ:.o=.d)
