@@ -43,6 +43,7 @@ typedef struct game_graphics_impl {
     ki_td_rgba8 battle_backdrops[GRAPHICS_BACKDROP_COUNT][2];
     const kilix_asset_image *maple_loop_world;
     const kilix_asset_image *cinematics[GAME_CINEMATIC_COUNT];
+    const kilix_asset_image *title_art;
     uint8_t *hero_motion_pixels;
     ki_td_rgba8 hero_motion_cells[
         HERO_ROW_COUNT][GAME_HERO_MOTION_VARIANT_COUNT];
@@ -65,7 +66,8 @@ static const atlas_expectation ATLAS_EXPECTATIONS[
     {"world-grounds", 4u, 3u},
     {"world-walls", 1u, 10u},
     {"world-props", 8u, 6u},
-    {"world-decals", 8u, 4u}
+    {"world-decals", 8u, 4u},
+    {"world-doors", 4u, 3u}
 };
 
 static const char *const BACKDROP_IDS[GRAPHICS_BACKDROP_COUNT] = {
@@ -504,6 +506,20 @@ bool game_graphics_init(game_graphics *graphics)
         implementation->cinematics[index] = image;
         ++implementation->loaded_images;
     }
+    {
+        const kilix_asset_manifest_bitmap *record =
+            kilix_asset_manifest_find_bitmap(
+                &implementation->manifest, "title-key-art");
+        const kilix_asset_image *image = NULL;
+        if (record && record->width == 768u && record->height == 672u &&
+            resolve_png(&locator, &implementation->cache, &limits,
+                        record->path, &image) &&
+            image->width == record->width &&
+            image->height == record->height) {
+            implementation->title_art = image;
+            ++implementation->loaded_images;
+        }
+    }
     implementation->ready =
         implementation->loaded_images == GAME_GRAPHICS_EXPECTED_IMAGE_COUNT;
     return implementation->ready;
@@ -624,6 +640,14 @@ ki_td_rgba8 game_graphics_cinematic(const game_graphics *graphics, int index)
     return image_descriptor(implementation->cinematics[index]);
 }
 
+ki_td_rgba8 game_graphics_title_art(const game_graphics *graphics)
+{
+    const game_graphics_impl *implementation =
+        graphics ? graphics->implementation : NULL;
+    if (!implementation) return (ki_td_rgba8){0};
+    return image_descriptor(implementation->title_art);
+}
+
 bool game_graphics_assets_selftest(size_t *loaded_images)
 {
     game_graphics graphics = {0};
@@ -666,6 +690,12 @@ bool game_graphics_assets_selftest(size_t *loaded_images)
         ki_td_rgba8 cinematic = game_graphics_cinematic(&graphics, atlas);
         if (!ki_td_rgba8_is_valid(&cinematic) || cinematic.width != 480 ||
             cinematic.height != 270)
+            success = false;
+    }
+    if (success) {
+        ki_td_rgba8 title = game_graphics_title_art(&graphics);
+        if (!ki_td_rgba8_is_valid(&title) || title.width != 768 ||
+            title.height != 672)
             success = false;
     }
     game_graphics_destroy(&graphics);

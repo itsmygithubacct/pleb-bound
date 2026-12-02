@@ -13,6 +13,7 @@
 #include "content.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define CELL GAME_FIELD_TILE_PIXELS
@@ -1039,4 +1040,61 @@ bool pleb_area_art_plate(const game_graphics *graphics,
     }
     *plate = cached_plate;
     return true;
+}
+
+enum {
+    DOOR_HOUSE = 0, DOOR_SHOP, DOOR_SHUTTER, DOOR_OFFICE,
+    DOOR_LIBRARY, DOOR_GREENHOUSE, DOOR_HATCH_DOWN, DOOR_TENT,
+    DOOR_CABIN, DOOR_LIGHTHOUSE, DOOR_WAREHOUSE, DOOR_STAIRS_UP
+};
+
+static int door_for_theme(const area_theme *theme)
+{
+    if (!theme) return DOOR_HOUSE;
+    if (strcmp(theme->area_id, "appeals_tent") == 0 ||
+        strcmp(theme->area_id, "small_claims_fairground") == 0)
+        return DOOR_TENT;
+    if (strcmp(theme->area_id, "listening_lighthouse") == 0)
+        return DOOR_LIGHTHOUSE;
+    switch (theme->wall) {
+    case WALL_SHOP: return DOOR_SHOP;
+    case WALL_MALL: return DOOR_SHUTTER;
+    case WALL_OFFICE: return DOOR_OFFICE;
+    case WALL_LIBRARY: return DOOR_LIBRARY;
+    case WALL_GLASS: return DOOR_GREENHOUSE;
+    case WALL_MOON: return DOOR_HATCH_DOWN;
+    case WALL_LOGS: return DOOR_CABIN;
+    case WALL_CRATES: return DOOR_WAREHOUSE;
+    default: return DOOR_HOUSE;
+    }
+}
+
+int pleb_area_art_door_cell(const game_state *game, int x, int y)
+{
+    const area_theme *here;
+    const area_theme *there = NULL;
+    int destination = -1;
+    if (!game) return -1;
+    here = theme_for(game->area);
+    if (!here) return -1;
+    for (size_t index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = pleb_object((int)index);
+        if (!object || object->area != game->area ||
+            object->target_area < 0)
+            continue;
+        if (abs(object->x - x) <= 1 && abs(object->y - y) <= 1) {
+            destination = object->target_area;
+            break;
+        }
+    }
+    if (destination >= 0) there = theme_for(destination);
+    if (here->wall == WALL_MOON && (!there || there->wall != WALL_MOON))
+        return DOOR_STAIRS_UP;
+    if (there && there->wall == WALL_MOON && here->wall != WALL_MOON)
+        return DOOR_HATCH_DOWN;
+    if (here->mood == MOOD_DUSK && there && there->mood != MOOD_DUSK)
+        return door_for_theme(there);
+    if (here->mood == MOOD_DUSK && destination == 0)
+        return DOOR_HOUSE;
+    return door_for_theme(here);
 }

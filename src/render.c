@@ -1487,6 +1487,20 @@ static void draw_large_field_tile(
     }
 }
 
+static bool draw_foot_anchored_door(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_graphics *graphics, int door, float foot_x, float foot_y,
+    float alpha)
+{
+    ki_td_rgba8 cell = game_graphics_cell(
+        graphics, GAME_GRAPHICS_WORLD_DOORS, door / 4, door % 4);
+    const float size = FIELD_TILE_SIZE * 2.0f;
+    if (!ki_td_rgba8_is_valid(&cell)) return false;
+    game_render_image(renderer, view, foot_x - size * 0.5f,
+                      foot_y - size, &cell, (int)size, (int)size, alpha);
+    return true;
+}
+
 static void draw_large_field_structure(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
     const game_state *game, const game_graphics *graphics,
@@ -1499,6 +1513,11 @@ static void draw_large_field_structure(
     foot_x = ((float)x + 0.5f) * FIELD_TILE_SIZE;
     foot_y = ((float)y + 1.0f) * FIELD_TILE_SIZE;
     if (tile == 'D') {
+        int door = pleb_area_art_door_cell(game, x, y);
+        if (door >= 0 && draw_foot_anchored_door(
+                renderer, view, graphics, door, foot_x, foot_y,
+                game->high_contrast ? 0.86f : 1.0f))
+            return;
         (void)draw_environment_cell_seamless(
             renderer, view, graphics, environment,
             environment_door_column(environment),

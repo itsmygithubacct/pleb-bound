@@ -176,6 +176,17 @@
       "column_labels": ["a", "b", "c", "d", "e", "f", "g", "h"],
       "prompt_brief": "Thirty-two flat floor decals scattered on open floor.",
       "sha256": "aeb4d182f9018828d57620f76daddb68722ffe2ee4b7c0cdc2e73dfe57bbeead"
+    },
+    {
+      "id": "world-doors",
+      "path": "assets/graphics/atlases/world-doors.png",
+      "source": "assets/graphics/source/world-kit/doors.png",
+      "alpha_required": true,
+      "grid": {"columns": 4, "rows": 3, "width": 768, "height": 576, "cell_width": 192, "cell_height": 192},
+      "row_labels": ["home-shop-mall-office", "library-greenhouse-hatch-tent", "cabin-lighthouse-warehouse-stairs"],
+      "column_labels": ["a", "b", "c", "d"],
+      "prompt_brief": "Twelve themed entrances, bottom anchored, transparent.",
+      "sha256": "2b73dd9c58d4c3d164f28ceab03cf4bb54883a55097508388813d6d14540bbdf"
     }
   ],
   "bitmaps": [
@@ -366,6 +377,17 @@
       "sha256_png": "6def8238c02ddef2dc726ab1c6aca2e96a3f9b8f6697ac1517db2d533a37a6e2",
       "sha256_ppm": "e5d633336c9f8f4378085fcfa3f6262659d4dcdb37a44e9f681de59d53283022",
       "sha256_source": "a58005852e91d75b00ceaeba0ea80a838f05d176ea8e71be292629fb343cf3f0"
+    },
+    {
+      "id": "title-key-art",
+      "png": "assets/graphics/bitmaps/title/title-key-art.png",
+      "ppm": "assets/graphics/bitmaps/title/title-key-art.ppm",
+      "source": "assets/graphics/source/title/title-key-art.png",
+      "width": 768,
+      "height": 672,
+      "sha256_png": "7b50a6deeb0fdb24247f4678893469b05f364f39a9a702004f0b85749f7b9baa",
+      "sha256_ppm": "3ad4511b2813c21cd5a9f9032a21ff687e2dc0f0a77701db89ae941d01b70a42",
+      "sha256_source": "8f0a71a2d4f80e858e8e05d2b8e508bcf9ca313db041a6fe01523dfdd5c9974e"
     }
   ]
 }

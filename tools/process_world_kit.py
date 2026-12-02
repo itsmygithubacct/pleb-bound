@@ -192,6 +192,38 @@ def verify_atlas(path, columns, rows, cell_size, *, bottom_aligned=False, sprite
                     raise ValueError(f"{path.name}: unexpected sprite size in cell {col + 1}, {row + 1}")
 
 
+def doors():
+    name = "doors.png"
+    with Image.open(SOURCE / name) as master:
+        if master.mode != "RGBA":
+            raise ValueError(f"{name}: master must be RGBA")
+        source = master.copy()
+    columns, rows, cell = 4, 3, 192
+    xs, ys = uniform_grid(source.width, columns), uniform_grid(source.height, rows)
+    sheet = Image.new("RGBA", (columns * cell, rows * cell))
+    for row in range(rows):
+        for col in range(columns):
+            label = f"{name} cell {col + 1}, {row + 1}"
+            sprite = source.crop((xs[col], ys[row], xs[col + 1], ys[row + 1]))
+            alpha = sprite.getchannel("A").point(lambda value: 255 if value >= 128 else 0)
+            bounds = alpha.getbbox()
+            if bounds is None:
+                raise ValueError(f"{label}: empty master cell")
+            sprite = sprite.crop(bounds)
+            scale = min(90 / sprite.width, 91 / sprite.height)
+            # Keep the squat hatch and staircase legible at the game's display size.
+            size = (round(sprite.width * scale), max(86, round(sprite.height * scale)))
+            sprite = resize_sprite(sprite, size, opaque=True, label=label)
+            x = col * cell + (cell - sprite.width) // 2
+            y = (row + 1) * cell - sprite.height
+            sheet.paste(sprite, (x, y))
+    path = OUTPUT / "world-doors.png"
+    sheet.save(path, optimize=True)
+    verify_atlas(path, columns, rows, (cell, cell), bottom_aligned=True,
+                 sprite_size=((150, 170), (180, 190)))
+    print("Verified world-doors atlas (12 bottom-aligned entrances).")
+
+
 def build_materials():
     """Write the four runtime atlases the game loads through its manifest."""
     grounds = Image.new("RGB", (4 * 384, 3 * 384))

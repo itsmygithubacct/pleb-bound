@@ -29,6 +29,11 @@ typedef struct pleb_area_plate {
 bool pleb_area_art_plate(const game_graphics *graphics,
                          const game_state *game, pleb_area_plate *plate);
 
+/* World-doors atlas cell (row-major, 4 columns) for the doorway at x,y
+ * in the current area, or -1 when the area keeps its legacy door tile.
+ * Outdoor doors show the building they lead into. */
+int pleb_area_art_door_cell(const game_state *game, int x, int y);
+
 /* Theme metadata for tests and tooling. */
 int pleb_area_art_theme_count(void);
 bool pleb_area_art_has_theme(int area);
