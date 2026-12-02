@@ -609,11 +609,6 @@ static render_palette palette_for(const game_state *game)
     return palette;
 }
 
-static int title_scale(const ki_td_view *view)
-{
-    return view->scale >= 2.0f ? 2 : 1;
-}
-
 static float text_pixel_scale(const ki_td_view *view)
 {
     /* The original 320x240 menu coordinates used a half-size font in a
@@ -6140,7 +6135,7 @@ bool game_render_with_input(
             (float)ui_view.logical_width,
             (float)ui_view.logical_height,
             palette.background,
-            game->high_contrast ? 0.62f : 0.44f);
+            game->high_contrast ? 0.70f : 0.58f);
     }
     ui_view = centered_legacy_view(
         &ui_view,
@@ -6196,19 +6191,24 @@ bool game_render_with_input(
                      (pseudo ? 32 : 24)},
                         &status_style, NULL);
     canvas = ki_td_soft_canvas(renderer);
-    text_at(canvas, &ui_view, 18.0f, 10.0f, GAME_PROFILE.title,
-            palette.accent, title_scale(&ui_view));
+    text_at(canvas, &ui_view, 24.0f, contextual_modal ? 14.0f : 12.0f,
+            GAME_PROFILE.title, palette.accent, 1);
     if (debug_overlay)
         text_at(canvas, &ui_view, 111.0f, 14.0f,
                 "DEBUG", palette.hazard, 1);
     area = pleb_area(game->area);
     (void)snprintf(status, sizeof status,
-                   "%.18s // CH %d // $%d B$%d",
+                   "%.26s // CH %d // $%d B$%d",
                    area ? area->name : "NOWHERE", game->story_stage,
                    game->cash, game->bank_balance);
-    text_at(
-        canvas, &ui_view, pseudo ? 140.0f : 153.0f,
-        14.0f, status, palette.text, 1);
+    {
+        float status_width = (float)sr_text_width(status, 1) *
+                             text_pixel_scale(&ui_view) / ui_view.scale;
+        float status_x = 298.0f - status_width;
+        if (status_x < 70.0f) status_x = 70.0f;
+        text_at(canvas, &ui_view, pseudo ? 140.0f : status_x,
+                contextual_modal ? 14.0f : 12.0f, status, palette.text, 1);
+    }
     if (game->mode == GAME_MODE_DIALOGUE) {
         pleb_text_block dialogue;
         size_t line;

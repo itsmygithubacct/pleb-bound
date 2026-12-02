@@ -22803,6 +22803,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.4b1f62b87c7fab4e",
+      "text": "%.26s // CH %d // $%d B$%d",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.4b3005f0ad7071b6",
       "text": "Service desks sell goods, bank spare cash, store ",
       "domain": "runtime",
@@ -23365,13 +23372,6 @@
     {
       "id": "runtime.render.79ff9a51789986bc",
       "text": "%s  %d/%d SLOTS  // GIVE > %s",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.render.7b00c22b5cdb5593",
-      "text": "%.18s // CH %d // $%d B$%d",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
