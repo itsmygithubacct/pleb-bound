@@ -1,4 +1,4 @@
-# Pleb-Bound
+# Pleb-Bound systems reference
 
 Pleb-Bound is an original offbeat suburban party RPG with a compact,
 start-to-finish campaign. Pip, Mo, Dot, and inventor Beryl investigate
@@ -39,7 +39,7 @@ Area dimensions are explicit and independently bounded from 20×12 through
 768×672 world camera a 16×14-tile view matching the proportions of a
 256×224 SNES frame; older campaign-save positions are migrated into the expanded layout.
 
-New campaigns begin at a controller-driven three-slot selector. Each slot is
+The title screen opens first; its Campaigns entry leads to a controller-driven three-slot selector. Each slot is
 isolated, can be continued, renamed, or deleted, and carries player-selected
 names for all four principal party roles plus optional Comfort Dish and Lucky
 Sound answers. All six prompts use the same keyboard/controller on-screen
@@ -391,6 +391,42 @@ and aligned to his lowest opaque foot pixel. His downward cycle preserves the
 idle upper body byte-for-byte and alternately lifts the straight frontal legs,
 so he no longer leans sideways or shifts his torso while walking.
 
+## Title layer, difficulty, records and feedback
+
+`src/frontend.c` owns the screens above the campaign slots: Title (Continue,
+Campaigns, Settings, How to Play, Records, Quit), Settings, four How to Play
+pages, Records, and an attract demo. After 20 seconds idle on the title the
+demo runs its own `game_state` for up to 70 seconds, walking Maple Loop with
+a scripted walker and fighting with scripted commands; any key, click or
+button returns to the title. Leaving play saves the active slot and lands on
+the title with Continue selected.
+
+Difficulty is a runtime value (`game_state.difficulty`) applied every fixed
+update from the profile, never saved in campaign slots. Standard is the
+identity; Relaxed scales enemy HP by 0.8 and incoming damage by 0.75; Hard
+scales enemy HP by 1.25 and incoming damage by 1.3. The profile store
+`profile-records.save` (96-byte `PBPR` version 1 payload, beside the settings
+files) also holds lifetime records: battles won, peaceful endings, bosses,
+party defeats, completions, fastest completion, total and per-slot play
+seconds, highest level and most steps. Records are observed from the live
+campaign each update and written every ten seconds and on exit.
+
+Pointer input uses SGR pixel mouse reports with motion tracking. On the title
+layer, menu rows follow the pointer and a left click chooses; elsewhere a left
+click is Confirm, a right click is Cancel and the wheel is Up/Down, routed
+through the same action layer as keys.
+
+`src/game_fx.c` derives presentation-only feedback from state changes each
+update: damage, heal and miss numbers for enemies and party, hit sparks, an
+enemy jolt, battle shake on heavy hits, victory confetti, a level-up banner
+and footstep dust. It never touches rules or the random stream and is not
+saved; Reduced motion keeps the numbers and drops the motion.
+
+`--frontend-replay-test DIR` checks menu navigation, the settings values,
+difficulty ordering, records persistence, mouse row hit-testing and a full
+attract run against a golden hash. `--render-tour DIR` writes every area,
+battle visual, the title screens and effect samples as PPM images.
+
 ## Controls
 
 Keyboard and controller input share one context-aware action layer. The runtime
@@ -450,8 +486,8 @@ every four updates, while commands remain one press per action.
   restore-control-defaults, and quit actions. The Accessibility page exposes
   all thirteen settings plus its own restore-defaults action; arrows select and
   change values immediately. F2–F5 and F9 remain direct keyboard shortcuts.
-  Escape withdraws from a menu; from the world it saves and opens the campaign
-  selector. Q saves the active slot and quits. Authored phones also save the
+  Escape withdraws from a menu; from the world it saves and returns to the
+  title screen, where Continue resumes. Q saves the active slot and quits. Authored phones also save the
   active slot.
 
 ## Build, test, and package
