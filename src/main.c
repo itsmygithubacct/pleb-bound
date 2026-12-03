@@ -18,6 +18,20 @@
 #include <string.h>
 #include <unistd.h>
 
+/* A terminal that is still opening its tab can answer the graphics probe
+ * late: give it longer, then probe once more, so a late reply still counts
+ * instead of ending the game before it starts. */
+static int start_terminal(kittyts_session *session, int input_fd,
+                          int output_fd, const kittyts_options *options)
+{
+    kittyts_options patient = *options;
+    if (patient.framebuffer.probe_timeout_ms < 3000)
+        patient.framebuffer.probe_timeout_ms = 3000;
+    if (kittyts_start(session, input_fd, output_fd, &patient) == 0) return 0;
+    if (errno != ENOTSUP) return -1;
+    return kittyts_start(session, input_fd, output_fd, &patient);
+}
+
 static kittyts_session terminal_session;
 
 _Static_assert(GAME_EXPECTED_SELFTEST_CRC != 0u,
@@ -2935,8 +2949,8 @@ static int run_interactive(bool debug_overlay)
     terminal_options.focus_events = true;
     terminal_options.mouse_tracking = KITTYIN_MOUSE_TRACKING_MOTION;
     terminal_options.pixel_mouse = true;
-    if (kittyts_start(&terminal_session, STDIN_FILENO, STDOUT_FILENO,
-                      &terminal_options) != 0) {
+    if (start_terminal(&terminal_session, STDIN_FILENO, STDOUT_FILENO,
+                       &terminal_options) != 0) {
         (void)fprintf(stderr, "%s: terminal start failed: %s\n",
                       GAME_PROFILE.id, strerror(errno));
         if (log_ready) {

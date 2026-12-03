@@ -4,6 +4,12 @@ All notable changes to Pleb-Bound are recorded here.
 
 ## Unreleased
 
+### Fixed
+
+- Starting in a terminal that is still opening its tab no longer fails:
+  the graphics probe waits three seconds and runs once more when the
+  reply comes late, so `kilix games play` reaches the title screen.
+
 ### Added
 - Title screen over new key art with a drawn, animated logo, and a menu:
   Continue, Campaigns, Settings, How to Play, Records and Quit.
