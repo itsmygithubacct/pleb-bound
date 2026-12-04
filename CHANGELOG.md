@@ -6,6 +6,7 @@ All notable changes to Pleb-Bound are recorded here.
 
 ### Fixed
 
+- saves work when ~/.local/share is a symlink.
 - Buildings can be entered again: walking into a doorway (or pressing Enter
   on it) goes inside. The Corner Mart, Civic Mall, Maple Mailroom and
   Hydrant Assembly Hall doors now sit on the painted doorways, and a
