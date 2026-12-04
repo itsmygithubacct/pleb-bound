@@ -32,7 +32,6 @@ KILIX_CONTENT_DIR ?= third_party/kilix-content
 KILIX_GAME_TOOLS_DIR ?= third_party/kilix-game-tools
 KILIX_GAME_TOOLS_ROOT := $(abspath $(KILIX_GAME_TOOLS_DIR))
 KILIX_GAME_TOOLS_PYTHONPATH := $(KILIX_GAME_TOOLS_ROOT)/src:$(abspath $(KILIX_CONTENT_DIR))/src
-SOUND_GENERATOR_DIR ?= ../../kilix-apps/python-sound-generator
 
 override CPPFLAGS += -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L \
 	-DPLEB_BOUND_DATA_DIR=\"$(DATADIR)\" -Ibuild \
@@ -78,11 +77,8 @@ LOCALE_SOURCE := content/locales/en-US.json
 LOCALIZATION_COMPILER := tools/compile_localization.py
 LOCALIZATION_HEADER := build/generated_localization.h
 
-AUDIO_PROVIDER := quirky-rpg
-AUDIO_STYLE_FLAG := --style
 AUDIO_STYLE := suburban
-AUDIO_CHECK_CUE := battle_start
-AUDIO_FOLEY_MIX ?= 0.90
+SFX_RENDERER := tools/render_sfx.py
 AUDIO_OUTPUT_DIR := assets/audio/core/$(AUDIO_STYLE)
 AUDIO_MANIFEST := $(AUDIO_OUTPUT_DIR)/manifest.json
 AUDIO_LEDGER := assets/audio/source-provenance.json
@@ -334,6 +330,7 @@ test-content: | build
 test-audio:
 	PYTHONPATH="$(KILIX_GAME_TOOLS_PYTHONPATH)" $(PYTHON) \
 		-m kilix_game_tools validate-audio $(AUDIO_MANIFEST) $(AUDIO_LEDGER)
+	$(PYTHON) $(SFX_RENDERER) --check
 	$(PYTHON) $(MUSIC_LOOP_TOOL) --check $(RUNTIME_AUDIO_MANIFEST)
 	$(PYTHON) $(RUNTIME_AUDIO_VALIDATOR) --check
 
@@ -351,21 +348,10 @@ test-link: $(BIN)
 	NM=$(NM) tools/verify_shared_link.sh ./$(BIN)
 
 audio-check:
-	test -d "$(SOUND_GENERATOR_DIR)/python_sound_generator"
-	PYTHONPATH="$(SOUND_GENERATOR_DIR)" $(PYTHON) -m python_sound_generator \
-		$(AUDIO_PROVIDER) info $(AUDIO_CHECK_CUE) \
-		$(AUDIO_STYLE_FLAG) $(AUDIO_STYLE) >/dev/null
-	PYTHONPATH="$(SOUND_GENERATOR_DIR)" $(PYTHON) -m python_sound_generator \
-		$(AUDIO_PROVIDER) sources >/dev/null
-	@echo "PASS: $(AUDIO_PROVIDER) audio provider ($(AUDIO_STYLE))"
+	$(PYTHON) $(SFX_RENDERER) --check
 
 audio:
-	test -d "$(SOUND_GENERATOR_DIR)/python_sound_generator"
-	PYTHONPATH="$(SOUND_GENERATOR_DIR)" $(PYTHON) -m python_sound_generator \
-		$(AUDIO_PROVIDER) pack core $(AUDIO_STYLE_FLAG) $(AUDIO_STYLE) \
-		--foley-mix $(AUDIO_FOLEY_MIX) --out assets/audio
-	PYTHONPATH="$(SOUND_GENERATOR_DIR)" $(PYTHON) -m python_sound_generator \
-		$(AUDIO_PROVIDER) sources --json > $(AUDIO_LEDGER)
+	$(PYTHON) $(SFX_RENDERER)
 
 test-shared:
 	$(MAKE) -C $(KILIX_GAME_KIT_ROOT) test

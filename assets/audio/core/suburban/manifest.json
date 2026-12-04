@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "generator": "quirky_rpg_sound_generator",
-  "command": "pack",
+  "generator": "pleb_bound_sfx",
+  "command": "render",
   "format": "mono 44100 Hz signed 16-bit PCM WAV",
   "audio": {
     "sample_rate": 44100,
@@ -9,1283 +9,1329 @@
     "sample_width": 2,
     "encoding": "signed PCM WAV"
   },
-  "seed_scheme": "stable-v2",
-  "source_audio": "optional CC0 cloth, body, wooden-bat, creature, panel, and latch recordings reused by logical path and cartridge-treated",
+  "seed_scheme": "sha256-cue-v1",
+  "source_audio": "none",
   "source_licensing": "CC0 1.0",
-  "source_provenance": "generators/quirky_rpg_sound_generator/sources/provenance.json",
-  "synthesis": "deterministic original reduced-resolution identity layers plus physical blunt-weapon movement and cartridge-treated Foley",
+  "source_provenance": "assets/audio/source-provenance.json",
+  "synthesis": "deterministic original synthesis in tools/render_sfx.py: mallet, glockenspiel, FM bell and plucked-string models, filtered-noise whooshes and clicks, swept-sine thumps; no recordings or samples",
   "pack": "core",
+  "loudness": {
+    "measure": "max of gated 40 ms RMS after a 100 Hz high-pass and 2 kHz lift, and unweighted gated RMS - 1.5 dB",
+    "ceiling_dbfs": -3.0,
+    "class_targets_db": {
+      "tick": -31.0,
+      "ui": -24.0,
+      "sfx": -20.0,
+      "impact": -19.0,
+      "event": -17.5
+    }
+  },
   "provenance": {
-    "source_audio": "optional CC0 cloth, body, wooden-bat, creature, panel, and latch recordings reused by logical path and cartridge-treated",
+    "source_audio": "none",
     "source_licensing": "CC0 1.0",
-    "source_provenance": "generators/quirky_rpg_sound_generator/sources/provenance.json",
-    "synthesis": "deterministic original reduced-resolution identity layers plus physical blunt-weapon movement and cartridge-treated Foley"
+    "source_provenance": "assets/audio/source-provenance.json",
+    "synthesis": "deterministic original synthesis in tools/render_sfx.py: mallet, glockenspiel, FM bell and plucked-string models, filtered-noise whooshes and clicks, swept-sine thumps; no recordings or samples"
   },
   "artifacts": [
     {
       "file": "interface/cursor_move.wav",
       "cue": "cursor_move",
       "group": "interface",
-      "seed": 8903023839364544205,
+      "seed": 2400326872153878607,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "tick"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.08,
-      "peak_dbfs": -10.0,
-      "rms_dbfs": -22.162,
-      "sha256": "40b65a68676ca9824f22e24ee1129e4f02890016db8d36bb3be4c2d465ea61a3",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_cursor_move"
+      ],
+      "duration_seconds": 0.045,
+      "peak_dbfs": -20.936,
+      "rms_dbfs": -33.851,
+      "sha256": "74d2a7678f395745320f17511ca028e72449c7083a4e414bc4c33041a82549ae",
       "loop": false
     },
     {
       "file": "interface/menu_confirm.wav",
       "cue": "menu_confirm",
       "group": "interface",
-      "seed": 2539775055364248256,
+      "seed": 7703206942990283548,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "ui"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.24,
-      "peak_dbfs": -7.0,
-      "rms_dbfs": -14.577,
-      "sha256": "0aa0514afe5c609ce7f8a64d1f314203046ca82875dbab6431a3b152b7dd0ece",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_menu_confirm"
+      ],
+      "duration_seconds": 0.512,
+      "peak_dbfs": -12.067,
+      "rms_dbfs": -28.073,
+      "sha256": "b8b57100c92c05dde523ef655dea3c3c9a684bc13550da38e9eadb699b65cc87",
       "loop": false
     },
     {
       "file": "interface/menu_cancel.wav",
       "cue": "menu_cancel",
       "group": "interface",
-      "seed": 2686429997847029079,
+      "seed": 6110518519485998317,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "ui"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.24,
-      "peak_dbfs": -8.0,
-      "rms_dbfs": -15.943,
-      "sha256": "8aedeab7da9ba8b6f5f187efb4cc3aeaea64ebd06b299131bc88ad2a2ffcda5a",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_menu_cancel"
+      ],
+      "duration_seconds": 0.483,
+      "peak_dbfs": -13.178,
+      "rms_dbfs": -27.263,
+      "sha256": "0d58f1da08b07a3887eaabc1dbad2c0ee3e20ebb6b0925b15109b6ec4a126513",
       "loop": false
     },
     {
       "file": "interface/menu_error.wav",
       "cue": "menu_error",
       "group": "interface",
-      "seed": 3969636132319578986,
+      "seed": 8997595694663243706,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "ui"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.32,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -16.925,
-      "sha256": "efd3a98f9a845dc86f7d94155a20efefd72a5258f7a93f9cbf8a4a32cb7374b9",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_menu_error"
+      ],
+      "duration_seconds": 0.528,
+      "peak_dbfs": -12.183,
+      "rms_dbfs": -26.145,
+      "sha256": "4a9e9c6a0538bd8ed72630ebfa7a00778509f4c0fdf85097f322d01bb687a603",
       "loop": false
     },
     {
       "file": "dialogue/text_blip.wav",
       "cue": "text_blip",
       "group": "dialogue",
-      "seed": 7556364205400524660,
+      "seed": 397545253042625064,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "tick"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.09,
-      "peak_dbfs": -12.0,
-      "rms_dbfs": -23.757,
-      "sha256": "b1c7e70ae4727774b73cc986efeb59fdd4f89abba164849c3a1b5ea026a39b44",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_text_blip"
+      ],
+      "duration_seconds": 0.05,
+      "peak_dbfs": -19.852,
+      "rms_dbfs": -32.722,
+      "sha256": "bf0b6de424e11d3e2954b1d43f96b332ef10e0a16880eabf69368a7ac0d29367",
       "loop": false
     },
     {
       "file": "dialogue/dialogue_open.wav",
       "cue": "dialogue_open",
       "group": "dialogue",
-      "seed": 8215792460506640631,
+      "seed": 5594577712755174538,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "ui"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.38,
-      "peak_dbfs": -8.0,
-      "rms_dbfs": -19.614,
-      "sha256": "05c87c92997f0c416542329d60b26f65d82973d1ae3f67c92352273564767e8c",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_dialogue_open"
+      ],
+      "duration_seconds": 0.666,
+      "peak_dbfs": -12.445,
+      "rms_dbfs": -27.579,
+      "sha256": "416c4ad91f7a096adb82d8087652de57474e47bfe2e698ef5f6fb0c1e740b7c7",
       "loop": false
     },
     {
       "file": "dialogue/exclamation.wav",
       "cue": "exclamation",
       "group": "dialogue",
-      "seed": 4009348152053080918,
+      "seed": 1027293468042458822,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.3,
-      "peak_dbfs": -4.5,
-      "rms_dbfs": -11.109,
-      "sha256": "458d3c51d8c8bae0d135c23eaae146c762788d983985faeb81aa4db12ea58cd1",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_exclamation"
+      ],
+      "duration_seconds": 0.567,
+      "peak_dbfs": -11.56,
+      "rms_dbfs": -24.726,
+      "sha256": "a1b7bd5bc04fd2e7d98f61626d9bc2fb43fa9992daac7fa4a21256ec5dabf29d",
       "loop": false
     },
     {
       "file": "dialogue/comedy_sting.wav",
       "cue": "comedy_sting",
       "group": "dialogue",
-      "seed": 6745391140105195307,
+      "seed": 7658507836411067431,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.58,
-      "peak_dbfs": -5.5,
-      "rms_dbfs": -15.252,
-      "sha256": "6b7a27bc1d338c7e0cf3ee1b5fabe8d5d38be669c423638914de452e8d5349e9",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_comedy_sting"
+      ],
+      "duration_seconds": 0.868,
+      "peak_dbfs": -10.931,
+      "rms_dbfs": -22.944,
+      "sha256": "f64d82bf3ca23e1f5a35f469397b09554b4f2e09f9d0afd756f16cf7b1a2a9a9",
       "loop": false
     },
     {
       "file": "items/item_get.wav",
       "cue": "item_get",
       "group": "items",
-      "seed": 6011658549662099280,
+      "seed": 7247990478644744244,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.62,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -14.078,
-      "sha256": "787d2bdeed53a2343368952e2ea5b6e7f64cf4208c1283adffefa12cdc4bc8a4",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_item_get"
+      ],
+      "duration_seconds": 0.886,
+      "peak_dbfs": -6.602,
+      "rms_dbfs": -20.656,
+      "sha256": "4688554b5f4f55ae4f34812f4b6387ad05b68d5032962a2e3468cd648c63bbd8",
       "loop": false
     },
     {
       "file": "items/equip.wav",
       "cue": "equip",
       "group": "items",
-      "seed": 3217670131605449853,
+      "seed": 3731039249875007000,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
-      "sources": [
-        "creature_foley_generator/sources/artisticdude_armor_light.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_equip"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.42,
-      "peak_dbfs": -4.5,
-      "rms_dbfs": -16.127,
-      "sha256": "7d13ba3bd8d5202119da6dbd6c838a479595acfb8f5ca585c7413f5274a86c4a",
+      "duration_seconds": 0.632,
+      "peak_dbfs": -8.039,
+      "rms_dbfs": -25.268,
+      "sha256": "102b91c1896bdf46db9c4030748537bce9b3fcc3fea8ba9cac48a9ff87e80ee4",
       "loop": false
     },
     {
       "file": "items/heal.wav",
       "cue": "heal",
       "group": "items",
-      "seed": 7839859498093607077,
+      "seed": 8653847162247261460,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.78,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -14.384,
-      "sha256": "c4289e4947dd87e5885a975a9ce670839c21bf799a304e52aa35055683721c5c",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_heal"
+      ],
+      "duration_seconds": 1.025,
+      "peak_dbfs": -8.757,
+      "rms_dbfs": -22.928,
+      "sha256": "66f2a2423e1508e20783921d9e0cd9f014bca8c8960f8c92db75908c4aa446f5",
       "loop": false
     },
     {
       "file": "items/status_inflicted.wav",
       "cue": "status_inflicted",
       "group": "items",
-      "seed": 334665739747571040,
+      "seed": 5529579245158037388,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.64,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -9.621,
-      "sha256": "a5132f2d62f5c049f4709be5b24f4c15997a9fb0bc5ca2d7fe361c3f23989fac",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_status_inflicted"
+      ],
+      "duration_seconds": 0.823,
+      "peak_dbfs": -8.8,
+      "rms_dbfs": -22.189,
+      "sha256": "356aa38acc02dc0de3f69d7357d2b7ee95e35fcb81021b9f77c08008eb21d7ef",
       "loop": false
     },
     {
       "file": "items/level_up.wav",
       "cue": "level_up",
       "group": "items",
-      "seed": 8881161359305643219,
+      "seed": 4502158770003162995,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 1.05,
-      "peak_dbfs": -3.5,
-      "rms_dbfs": -12.921,
-      "sha256": "fc98b302445091f7656e96a0dcc0020bda18a3e3ec87de0621d61a01c753fcec",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_level_up"
+      ],
+      "duration_seconds": 1.325,
+      "peak_dbfs": -6.025,
+      "rms_dbfs": -20.273,
+      "sha256": "4907fc77e8a80c90bd44da0243ac142d0ef2773dbf10bc63788ecf5ef8b92966",
       "loop": false
     },
     {
       "file": "psychic/psi_charge.wav",
       "cue": "psi_charge",
       "group": "psychic",
-      "seed": 1630763516368066629,
+      "seed": 2505432405031193439,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.88,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -13.45,
-      "sha256": "ab7941c762133a838caa72aed54a6b24d545c48282e1e21012ab47fbe45141ab",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_psi_charge"
+      ],
+      "duration_seconds": 1.248,
+      "peak_dbfs": -6.476,
+      "rms_dbfs": -23.964,
+      "sha256": "cca864a9f7a654f5eca3aa474a89a5f777b3cd67b519656d7529f49d4727e3ed",
       "loop": false
     },
     {
       "file": "psychic/psi_cast.wav",
       "cue": "psi_cast",
       "group": "psychic",
-      "seed": 8480093698526498853,
+      "seed": 4551016911424640598,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.64,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -8.669,
-      "sha256": "e0d286a4b96f1632f180655779870fc329f7570ce482797afd45285ae44e73db",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_psi_cast"
+      ],
+      "duration_seconds": 0.812,
+      "peak_dbfs": -10.212,
+      "rms_dbfs": -24.545,
+      "sha256": "3d29273e7ff56aa05b1c45c330baf548be6dfd9d5a2defa7ed3d16e22b16911e",
       "loop": false
     },
     {
       "file": "psychic/psi_impact.wav",
       "cue": "psi_impact",
       "group": "psychic",
-      "seed": 8193808420522093888,
+      "seed": 6216330821180306985,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "impact"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.72,
-      "peak_dbfs": -1.5,
-      "rms_dbfs": -13.951,
-      "sha256": "0cf5b923cb6916a4b9a8f27ff0bc95e25724c6bdc644686cd4ebc04eec07ede4",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_psi_impact"
+      ],
+      "duration_seconds": 0.805,
+      "peak_dbfs": -5.526,
+      "rms_dbfs": -20.689,
+      "sha256": "f3a8fe9de6ef0148235dbf8c13ddca132df45d2cd62d96565d4beb76708239c1",
       "loop": false
     },
     {
       "file": "psychic/shield_up.wav",
       "cue": "shield_up",
       "group": "psychic",
-      "seed": 9219856195793647132,
+      "seed": 1431157498185507314,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.76,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -13.073,
-      "sha256": "9e40e1eb61182bb47989fc1b2d9b7ae772d13b3be3c4b329631e3d94af61821b",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_shield_up"
+      ],
+      "duration_seconds": 0.862,
+      "peak_dbfs": -9.091,
+      "rms_dbfs": -23.347,
+      "sha256": "1298da7fcd2d07b95c55f544e3875747eefc376c89c4339f3e6a1c630b13e7e5",
       "loop": false
     },
     {
       "file": "psychic/teleport.wav",
       "cue": "teleport",
       "group": "psychic",
-      "seed": 1627317175997909039,
+      "seed": 7812257355329907290,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.98,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -12.809,
-      "sha256": "5d3752622ce6a2d2080af5633df585a0fb100fa589d61dbc401475a2f93285b2",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_teleport"
+      ],
+      "duration_seconds": 1.229,
+      "peak_dbfs": -10.57,
+      "rms_dbfs": -22.653,
+      "sha256": "afec0752ea164f935367a50ed8a938f58fe33d45248fbf57f24c3ced1e266749",
       "loop": false
     },
     {
       "file": "battle/battle_start.wav",
       "cue": "battle_start",
       "group": "battle",
-      "seed": 56902020246704186,
+      "seed": 591827627543116251,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.92,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -12.995,
-      "sha256": "435291ed274e8fa21239df3084615e8cb0aeed0bb164ed8d187213eba54454ba",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_battle_start"
+      ],
+      "duration_seconds": 0.901,
+      "peak_dbfs": -5.163,
+      "rms_dbfs": -20.398,
+      "sha256": "e646b37dec575b3146ea00c9cbbf99958606cdba48b47eb93f250a6e509d3188",
       "loop": false
     },
     {
       "file": "battle/player_hit.wav",
       "cue": "player_hit",
       "group": "battle",
-      "seed": 6692579354211124178,
+      "seed": 6489702588621877930,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "impact"
       },
-      "sources": [
-        "unarmed_foley_generator/sources/independent_nu_hit_20.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_player_hit"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.34,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -16.896,
-      "sha256": "334893a2f2e3a1478d905d99f78fa3b132729ec0a427170a05b0ea10cf4b9f01",
+      "duration_seconds": 0.456,
+      "peak_dbfs": -5.565,
+      "rms_dbfs": -20.5,
+      "sha256": "1bb652c761dc41d32c92cbb0f67269699fa8bda35239b44b98327c8261ee0613",
       "loop": false
     },
     {
       "file": "battle/enemy_hit.wav",
       "cue": "enemy_hit",
       "group": "battle",
-      "seed": 5608902698140258620,
+      "seed": 3966562140844719732,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "impact"
       },
-      "sources": [
-        "unarmed_foley_generator/sources/independent_nu_hit_08.wav",
-        "wood_noise_generator/sources/rubberduck_wood_hit_04.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_enemy_hit"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.38,
-      "peak_dbfs": -3.0,
-      "rms_dbfs": -19.903,
-      "sha256": "61204de2e9aaa8d07818145e35e55ad4be447e9a75e6c489735329d91a6e5def",
+      "duration_seconds": 0.46,
+      "peak_dbfs": -5.943,
+      "rms_dbfs": -21.717,
+      "sha256": "bfe84f87ac5d28daf6f88900d150a4ba87d15238e5965ae9d44c76db7debdb24",
       "loop": false
     },
     {
       "file": "battle/critical_hit.wav",
       "cue": "critical_hit",
       "group": "battle",
-      "seed": 7414434453721649246,
+      "seed": 6199596154534781339,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
-      "sources": [
-        "unarmed_foley_generator/sources/independent_nu_hit_34.wav",
-        "wood_noise_generator/sources/rubberduck_wood_hit_01.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_critical_hit"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.68,
-      "peak_dbfs": -1.0,
-      "rms_dbfs": -18.332,
-      "sha256": "1feae393ad112ff28b87a6ebee7c60ab67876178b30dca2c9144610cc29f4405",
+      "duration_seconds": 0.599,
+      "peak_dbfs": -5.536,
+      "rms_dbfs": -19.995,
+      "sha256": "fc22b2e9cc14d388ff83a1c29fb405c92dafca32ae869f7b74ef5a16bd428898",
       "loop": false
     },
     {
       "file": "battle/victory.wav",
       "cue": "victory",
       "group": "battle",
-      "seed": 7411752417024795151,
+      "seed": 3482626950940373616,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 1.18,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -12.195,
-      "sha256": "ca030fac23ede6e25eb756338e4bde136da823e82292e6bfca14d0cbeed3f1ba",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_victory"
+      ],
+      "duration_seconds": 1.402,
+      "peak_dbfs": -5.372,
+      "rms_dbfs": -19.413,
+      "sha256": "bfe019f3177a3654ba3f2f88b84bdd468f33b0818eacffc50770f40d5ae2717e",
       "loop": false
     },
     {
       "file": "world/door_transition.wav",
       "cue": "door_transition",
       "group": "world",
-      "seed": 990222571979665450,
+      "seed": 5141749183740855740,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
-      "sources": [
-        "wood_noise_generator/sources/rutgermuller_wood_plank_scraping.wav",
-        "door_sound_generator/sources/laleksic_lock.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_door_transition"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.48,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -13.974,
-      "sha256": "7799db4ec84cc4e4cf7b7d8120a0e825d9832ccdac00aedd00b1f54173e26a62",
+      "duration_seconds": 0.793,
+      "peak_dbfs": -5.348,
+      "rms_dbfs": -22.45,
+      "sha256": "4f81358d8179b851f2a9c0089d5a67e268e2825357b5ca7408d33bca59f2cba2",
       "loop": false
     },
     {
       "file": "world/phone_ring.wav",
       "cue": "phone_ring",
       "group": "world",
-      "seed": 906878561940857066,
+      "seed": 1313490283725494240,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.92,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -16.702,
-      "sha256": "76b0447396f44d932df4f3c445178531a7f11fb42b079b60e2de8602af45d316",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_phone_ring"
+      ],
+      "duration_seconds": 1.118,
+      "peak_dbfs": -7.724,
+      "rms_dbfs": -23.017,
+      "sha256": "300914b449760e7396074e76384e32d4a6fc64cbea6ccec3f740f1d3980a3ea4",
       "loop": false
     },
     {
       "file": "world/save_complete.wav",
       "cue": "save_complete",
       "group": "world",
-      "seed": 2345758984523986693,
+      "seed": 8133933056668293662,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.84,
-      "peak_dbfs": -7.0,
-      "rms_dbfs": -16.902,
-      "sha256": "4242033864764ae4da3072be941f7ae252c35612c2746cce49c1a4016d93aaf4",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_save_complete"
+      ],
+      "duration_seconds": 0.963,
+      "peak_dbfs": -10.736,
+      "rms_dbfs": -22.547,
+      "sha256": "0487696099fd00d901235295d3ecbc6d3bf272c2e979dea664613733b833f014",
       "loop": false
     },
     {
       "file": "world/party_join.wav",
       "cue": "party_join",
       "group": "world",
-      "seed": 6614564530720905745,
+      "seed": 3534159638598625310,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 1.1,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -13.976,
-      "sha256": "06e2691672da950156aa5047b5c4d304d06c26b78e9cf667a08e7a576fbe0dd1",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_party_join"
+      ],
+      "duration_seconds": 1.296,
+      "peak_dbfs": -5.466,
+      "rms_dbfs": -20.383,
+      "sha256": "721d81fa4912d2e4147038ff0b969b6f30dd5e79d0b7e0eb8718675f3b8be734",
       "loop": false
     },
     {
       "file": "world/strange_event.wav",
       "cue": "strange_event",
       "group": "world",
-      "seed": 1741668717473892256,
+      "seed": 290434406202724258,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.88,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -13.357,
-      "sha256": "676bb1117d061ac6459eb616a880c902d900493d80c1a4d681dfcaeab4c09db0",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_strange_event"
+      ],
+      "duration_seconds": 1.099,
+      "peak_dbfs": -9.009,
+      "rms_dbfs": -23.916,
+      "sha256": "887a8f9a385331851566441cb0851fc31d51dc2b7316e8d1c468ca240d616eb0",
       "loop": false
     },
     {
       "file": "battle/attack_swing.wav",
       "cue": "attack_swing",
       "group": "battle",
-      "seed": 1476132309771649127,
+      "seed": 5693885200746740744,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
-      "sources": [
-        "creature_foley_generator/sources/artisticdude_chainmail.wav"
-      ],
+      "sources": [],
       "procedural_sources": [
-        "generator:combat_generators/swing"
+        "tools/render_sfx.py:r_attack_swing"
       ],
-      "duration_seconds": 0.48,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -16.734,
-      "sha256": "546222f0a2332f0de0e71fd2c3c650780dcd33c3c0fad1aabe1acf498e846248",
+      "duration_seconds": 0.3,
+      "peak_dbfs": -6.98,
+      "rms_dbfs": -22.832,
+      "sha256": "707bff2fde69307a0c344c60c44f232d7acf00c4788022e2b2fa0b8599bab0ef",
       "loop": false
     },
     {
       "file": "battle/attack_miss.wav",
       "cue": "attack_miss",
       "group": "battle",
-      "seed": 8426297912798892965,
+      "seed": 3063479967432331509,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
-      "sources": [
-        "creature_foley_generator/sources/artisticdude_cloth_heavy.wav"
-      ],
+      "sources": [],
       "procedural_sources": [
-        "generator:combat_generators/swing"
+        "tools/render_sfx.py:r_attack_miss"
       ],
-      "duration_seconds": 0.48,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -17.55,
-      "sha256": "42054e7bcff8e4f5f190b93b56d882bd82495ea77765b0200f1cc05d9c7c35a0",
+      "duration_seconds": 0.687,
+      "peak_dbfs": -7.989,
+      "rms_dbfs": -24.224,
+      "sha256": "293978bd7326c6a6a55873626b949a1b662f45019d5669801b96293b5b3f442b",
       "loop": false
     },
     {
       "file": "battle/enemy_attack.wav",
       "cue": "enemy_attack",
       "group": "battle",
-      "seed": 2028851350155806011,
+      "seed": 7430689675072885293,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "impact"
       },
-      "sources": [
-        "creature_foley_generator/sources/rubberduck_creature_attack_03.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_enemy_attack"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.6,
-      "peak_dbfs": -3.5,
-      "rms_dbfs": -21.22,
-      "sha256": "8d097a8f0e309b27a91d387a3e9b13aef56023c304ce9a9756932025ec6e791b",
+      "duration_seconds": 0.755,
+      "peak_dbfs": -6.758,
+      "rms_dbfs": -22.049,
+      "sha256": "bea6185a621b6e2b8b8c2627d125afb0cc3c6c1a3e1a4826f99458d0a3ccfc5b",
       "loop": false
     },
     {
       "file": "battle/defend.wav",
       "cue": "defend",
       "group": "battle",
-      "seed": 6551724180795898424,
+      "seed": 5060768510804550860,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.48,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -15.004,
-      "sha256": "ea1191d983846ab5d422b166b21a9ceea2e52a0f01dea7c6901d2e59e1190ecf",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_defend"
+      ],
+      "duration_seconds": 0.563,
+      "peak_dbfs": -7.597,
+      "rms_dbfs": -23.86,
+      "sha256": "825edd98983a9d225956bd139b02331622f92d3de695597bdf601b9de01fdc17",
       "loop": false
     },
     {
       "file": "battle/run_success.wav",
       "cue": "run_success",
       "group": "battle",
-      "seed": 5818625037127055821,
+      "seed": 7737170756183802806,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.68,
-      "peak_dbfs": -4.5,
-      "rms_dbfs": -13.628,
-      "sha256": "2efe96689c6b7dfcea6423dd49ff48dd9b1a7defebcf75b85eb6aab9b2abf2b1",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_run_success"
+      ],
+      "duration_seconds": 0.906,
+      "peak_dbfs": -9.671,
+      "rms_dbfs": -23.416,
+      "sha256": "98295b7f76b3b92e2f8c317c48987f97b1a5fe6768d54e585f7b6b9442ca87d7",
       "loop": false
     },
     {
       "file": "battle/run_failure.wav",
       "cue": "run_failure",
       "group": "battle",
-      "seed": 6271568853721203572,
+      "seed": 8843004321486448094,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.54,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -10.023,
-      "sha256": "3baba4964a3e6a314f875b2552ba4aff7090c33edee7baad077e03f7e7c42f61",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_run_failure"
+      ],
+      "duration_seconds": 0.726,
+      "peak_dbfs": -5.567,
+      "rms_dbfs": -21.776,
+      "sha256": "5833bb7f1751cec2e33e9c37c90103658b9a14a8c2b85e5af95fcded31be800a",
       "loop": false
     },
     {
       "file": "battle/mortal_warning.wav",
       "cue": "mortal_warning",
       "group": "battle",
-      "seed": 1974800687337575406,
+      "seed": 2600039227583827403,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.76,
-      "peak_dbfs": -2.0,
-      "rms_dbfs": -14.265,
-      "sha256": "37630f41aecc848c9732ac72b729a3ae4c6ea819bca04abc7d383b9953e9b046",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_mortal_warning"
+      ],
+      "duration_seconds": 1.25,
+      "peak_dbfs": -4.893,
+      "rms_dbfs": -17.965,
+      "sha256": "96c02fc208d48fa625b6e2fa0f96954fb0fb5058e19e175d007e7a0544d56413",
       "loop": false
     },
     {
       "file": "battle/shield_break.wav",
       "cue": "shield_break",
       "group": "battle",
-      "seed": 7430622307143460011,
+      "seed": 7100083417995265524,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "impact"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.64,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -18.517,
-      "sha256": "4c676bbf55487d0921c1ac5f2851f7c164d88b904f5d621a13184fc6f009fae1",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_shield_break"
+      ],
+      "duration_seconds": 0.752,
+      "peak_dbfs": -5.262,
+      "rms_dbfs": -22.566,
+      "sha256": "197b8a4841dec1de45614bb19e896086b817100265aec5b805d22f853f836efd",
       "loop": false
     },
     {
       "file": "battle/status_cured.wav",
       "cue": "status_cured",
       "group": "battle",
-      "seed": 3722432824986907630,
+      "seed": 2706167589944132458,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.62,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -14.363,
-      "sha256": "a10d1cc35c7a9e44cda4ba24092f4ac1385cca8723672ff2baa316c28d1837c6",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_status_cured"
+      ],
+      "duration_seconds": 0.786,
+      "peak_dbfs": -9.366,
+      "rms_dbfs": -23.325,
+      "sha256": "4735cc059b1729e1ded6cd8458c3f9818d83a46bf54a36ffe7cdd2e983d23463",
       "loop": false
     },
     {
       "file": "battle/revive.wav",
       "cue": "revive",
       "group": "battle",
-      "seed": 7748911634660252467,
+      "seed": 881580275446172623,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.96,
-      "peak_dbfs": -3.0,
-      "rms_dbfs": -13.075,
-      "sha256": "280b993b7c7814dbbc53eb282b9e9101d5a546087e70bf705108fa069c69fd54",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_revive"
+      ],
+      "duration_seconds": 1.203,
+      "peak_dbfs": -6.129,
+      "rms_dbfs": -20.429,
+      "sha256": "e69c617ac08914443921e02bb27f538ff898fa4864421a6d13929cdce8623c28",
       "loop": false
     },
     {
       "file": "battle/enemy_defeat.wav",
       "cue": "enemy_defeat",
       "group": "battle",
-      "seed": 8369986535110640204,
+      "seed": 8743076160529273386,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
-      "sources": [
-        "creature_foley_generator/sources/rubberduck_creature_die_01.wav"
+      "sources": [],
+      "procedural_sources": [
+        "tools/render_sfx.py:r_enemy_defeat"
       ],
-      "procedural_sources": [],
-      "duration_seconds": 0.72,
-      "peak_dbfs": -3.0,
-      "rms_dbfs": -22.031,
-      "sha256": "2a1581788c1663defd710d38304b7300ccf0caef4573a73add69153a01f8851b",
+      "duration_seconds": 0.828,
+      "peak_dbfs": -6.476,
+      "rms_dbfs": -22.669,
+      "sha256": "cc10f70bf66574d84b7d50dc6b8f4316d70ad531dc25457bf0433f93ff1af094",
       "loop": false
     },
     {
       "file": "battle/party_down.wav",
       "cue": "party_down",
       "group": "battle",
-      "seed": 7227295802727940980,
+      "seed": 5352292572737550388,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
-      "sources": [
-        "unarmed_foley_generator/sources/independent_nu_hit_34.wav"
-      ],
+      "sources": [],
       "procedural_sources": [
-        "generator:combat_generators/body_fall"
+        "tools/render_sfx.py:r_party_down"
       ],
-      "duration_seconds": 1.06,
-      "peak_dbfs": -2.0,
-      "rms_dbfs": -15.991,
-      "sha256": "1d549e304d8a0a8c35c2198474faf0dd07c676b2ba3b5e7011e9aceacf4607f6",
+      "duration_seconds": 1.266,
+      "peak_dbfs": -5.787,
+      "rms_dbfs": -18.343,
+      "sha256": "f0c0268369f85bb624fcd1febaf2737cdf1a43fed51181f490229ec3cba36330",
       "loop": false
     },
     {
       "file": "battle/boss_start.wav",
       "cue": "boss_start",
       "group": "battle",
-      "seed": 761296498078263144,
+      "seed": 3588726545433230778,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 1.02,
-      "peak_dbfs": -1.5,
-      "rms_dbfs": -15.945,
-      "sha256": "0596771b911ce7db62c5546c0049c8b7ef9a92061722d0b4bb8c1bbcdfad1a34",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_boss_start"
+      ],
+      "duration_seconds": 1.253,
+      "peak_dbfs": -5.069,
+      "rms_dbfs": -17.009,
+      "sha256": "7f6597626ff3c5a477bbee203fbaf9c89b7e27a4f0cd03f5c8ff3d1bdd1ef0df",
       "loop": false
     },
     {
       "file": "battle/mood_shift.wav",
       "cue": "mood_shift",
       "group": "battle",
-      "seed": 4544821875584090642,
+      "seed": 3038060047984537853,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.56,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -15.237,
-      "sha256": "445d21c2eae3fa5f7d7f2721421a2daff66ba06476fd85e002c487817d49e0c5",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_mood_shift"
+      ],
+      "duration_seconds": 0.854,
+      "peak_dbfs": -8.918,
+      "rms_dbfs": -22.254,
+      "sha256": "ee63392c08d4692bc0a956317a979eeec0c9f1ab61aa6711b93c602b32449d73",
       "loop": false
     },
     {
       "file": "battle/surrender.wav",
       "cue": "surrender",
       "group": "battle",
-      "seed": 474033798495992753,
+      "seed": 1708022415136810423,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.86,
-      "peak_dbfs": -3.5,
-      "rms_dbfs": -13.421,
-      "sha256": "af9c7086add7db3b1e5d185a27be861c02c7a17bc136f0f5b523cf6cb0eb6d86",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_surrender"
+      ],
+      "duration_seconds": 1.03,
+      "peak_dbfs": -6.344,
+      "rms_dbfs": -22.662,
+      "sha256": "6a7e12abd2e6ab11c2b8474724a02c2480065298ca7fcf57fda37606c1b1f4b5",
       "loop": false
     },
     {
       "file": "field/enemy_notice.wav",
       "cue": "enemy_notice",
       "group": "field",
-      "seed": 2000418934861245714,
+      "seed": 3858334911647769659,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.46,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -14.592,
-      "sha256": "6833202b80879e97809f9b34c980587e7b4087aac6a8825aa4372cc5580e03e4",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_enemy_notice"
+      ],
+      "duration_seconds": 0.588,
+      "peak_dbfs": -10.14,
+      "rms_dbfs": -24.715,
+      "sha256": "78e40881cd0c01a0f9c71ceceaeb31fc379cec31f433497f92aa58b40d296428",
       "loop": false
     },
     {
       "file": "field/player_advantage.wav",
       "cue": "player_advantage",
       "group": "field",
-      "seed": 6779411024408680277,
+      "seed": 5940316639854430980,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.72,
-      "peak_dbfs": -3.5,
-      "rms_dbfs": -13.131,
-      "sha256": "f1e15ba9c86db9a172ae564268db935c929255847baf121c664d60ca2fc69a10",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_player_advantage"
+      ],
+      "duration_seconds": 0.922,
+      "peak_dbfs": -7.073,
+      "rms_dbfs": -23.872,
+      "sha256": "0f47c41165e19952970a3ef0102a149c969e20822b87f254b63db263c9c84ce0",
       "loop": false
     },
     {
       "file": "field/enemy_advantage.wav",
       "cue": "enemy_advantage",
       "group": "field",
-      "seed": 490862620956542863,
+      "seed": 7942327251414420280,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.72,
-      "peak_dbfs": -2.5,
-      "rms_dbfs": -9.186,
-      "sha256": "8dbda6b373f0262827477da64d4aa879c448fa56e44ee4bda1881c0de87da08b",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_enemy_advantage"
+      ],
+      "duration_seconds": 0.865,
+      "peak_dbfs": -6.707,
+      "rms_dbfs": -22.594,
+      "sha256": "4fe4852f79f57d220753cd9d4272dfbd9a0ac37954691cbd4d215f75ab507658",
       "loop": false
     },
     {
       "file": "field/instant_win.wav",
       "cue": "instant_win",
       "group": "field",
-      "seed": 2888497749066301378,
+      "seed": 527661083218094576,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.82,
-      "peak_dbfs": -3.0,
-      "rms_dbfs": -12.497,
-      "sha256": "902759d5e15b28c6e4dd94b244b28fa16cbfd4cb8e80f8b048f63fd9c44d154f",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_instant_win"
+      ],
+      "duration_seconds": 0.876,
+      "peak_dbfs": -8.415,
+      "rms_dbfs": -23.649,
+      "sha256": "0d3133a51b137c6e0878885d071d926f1f7490adf6b70b05133326af075b022d",
       "loop": false
     },
     {
       "file": "field/enemy_join.wav",
       "cue": "enemy_join",
       "group": "field",
-      "seed": 3061876025475131367,
+      "seed": 5488139029498459454,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.54,
-      "peak_dbfs": -3.0,
-      "rms_dbfs": -15.526,
-      "sha256": "3d12be2831c461b94ef93d861e827cd9cb06cfe960025bff28b341577d6e88bd",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_enemy_join"
+      ],
+      "duration_seconds": 0.583,
+      "peak_dbfs": -6.953,
+      "rms_dbfs": -22.829,
+      "sha256": "e19ea229c7482dbc6ce9ff8868556956574dc0902a0f2c4f7225a83157d8239b",
       "loop": false
     },
     {
       "file": "field/footstep.wav",
       "cue": "footstep",
       "group": "field",
-      "seed": 7196063548855382739,
+      "seed": 7541314754579329060,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "tick"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.2,
-      "peak_dbfs": -10.0,
-      "rms_dbfs": -21.77,
-      "sha256": "f2ca5fbe72b58b31cdf61e1fe2d60bd45abb798f9ef45799f386e5df13db369f",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_footstep"
+      ],
+      "duration_seconds": 0.1,
+      "peak_dbfs": -13.598,
+      "rms_dbfs": -30.946,
+      "sha256": "1e5aa8f4968d8a90bc8bb2c1007e41621e4f942c94664eb810ae398950b4b7eb",
       "loop": false
     },
     {
       "file": "field/mount_move.wav",
       "cue": "mount_move",
       "group": "field",
-      "seed": 4878023256864292197,
+      "seed": 969351943382281230,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "ui"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.62,
-      "peak_dbfs": -7.0,
-      "rms_dbfs": -13.824,
-      "sha256": "445794ee7c78247dd9ce3c37252147f4eace7c162f2744715c31132ed12d514c",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_mount_move"
+      ],
+      "duration_seconds": 0.6,
+      "peak_dbfs": -15.884,
+      "rms_dbfs": -22.616,
+      "sha256": "703c515b52a24b6cfcd5a3d9957908ec7abe2551fb2dfd65d03cab25742c7ccd",
       "loop": false
     },
     {
       "file": "field/secret_found.wav",
       "cue": "secret_found",
       "group": "field",
-      "seed": 5148047626907261333,
+      "seed": 9098323990501142717,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "event"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.92,
-      "peak_dbfs": -3.5,
-      "rms_dbfs": -13.608,
-      "sha256": "e78c76660be4cb54c10620471bceca7ad1cd4dfe83bf42ebecaf190f1c443198",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_secret_found"
+      ],
+      "duration_seconds": 1.051,
+      "peak_dbfs": -6.897,
+      "rms_dbfs": -20.556,
+      "sha256": "9b0c4f8af891dcb194e8e473ee1930be4c6eb252460c1b54a2ffaab515edc989",
       "loop": false
     },
     {
       "file": "roles/inspire.wav",
       "cue": "inspire",
       "group": "roles",
-      "seed": 516518519084282797,
+      "seed": 9122720621200368238,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.88,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -15.764,
-      "sha256": "32bc52989d6452ad7ec6ba29af195e4c3b37429cf320114abad607a5516007f2",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_inspire"
+      ],
+      "duration_seconds": 1.027,
+      "peak_dbfs": -9.247,
+      "rms_dbfs": -21.88,
+      "sha256": "93750239aa10d9667c4d04d1f780eabbc5816dd22f6e0d793111563359d97df7",
       "loop": false
     },
     {
       "file": "roles/scan_enemy.wav",
       "cue": "scan_enemy",
       "group": "roles",
-      "seed": 6586493989869108507,
+      "seed": 8203384863934108247,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.64,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -14.585,
-      "sha256": "859a4c38f474c81545da317df115c690de6393c40f3a64db281a7aff0511c04e",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_scan_enemy"
+      ],
+      "duration_seconds": 0.965,
+      "peak_dbfs": -9.109,
+      "rms_dbfs": -23.449,
+      "sha256": "050dbaed27a40304f90c77a948968a82a4876e64a6e998508863c9527a138ce8",
       "loop": false
     },
     {
       "file": "roles/gadget_use.wav",
       "cue": "gadget_use",
       "group": "roles",
-      "seed": 1215265713818941300,
+      "seed": 5830235779904836076,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.66,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -14.615,
-      "sha256": "55f07e6ea68fefc58a81393084b6da714650073b64690d138411070b69127766",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_gadget_use"
+      ],
+      "duration_seconds": 0.912,
+      "peak_dbfs": -12.693,
+      "rms_dbfs": -22.73,
+      "sha256": "29747d8a1f755d4d163092ba4b210bea56490f814530339d77dc4a634711e2b7",
       "loop": false
     },
     {
       "file": "roles/gadget_break.wav",
       "cue": "gadget_break",
       "group": "roles",
-      "seed": 6034526047211921674,
+      "seed": 3245260592192969780,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "impact"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.62,
-      "peak_dbfs": -3.0,
-      "rms_dbfs": -9.705,
-      "sha256": "2038876d85d7a74503993d9b5ad6afbbafc0cb768f0aca65002e56ec3dd44b17",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_gadget_break"
+      ],
+      "duration_seconds": 0.654,
+      "peak_dbfs": -5.412,
+      "rms_dbfs": -21.391,
+      "sha256": "893cdc658c504fb5275b5606ddba2f9d5d3bfbf6b0ef9b3fffcf287a658342f4",
       "loop": false
     },
     {
       "file": "roles/gadget_repair.wav",
       "cue": "gadget_repair",
       "group": "roles",
-      "seed": 8636051942289701075,
+      "seed": 7939638779332381545,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.84,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -16.572,
-      "sha256": "045327a391ac08c07c6f28c621fd973887ad8a6bdb53ea2946dccec014a23b0f",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_gadget_repair"
+      ],
+      "duration_seconds": 0.991,
+      "peak_dbfs": -13.782,
+      "rms_dbfs": -25.664,
+      "sha256": "23ae296f9690669321dddca43768979f6aed67b6d19968ab72c851eba9c823d7",
       "loop": false
     },
     {
       "file": "roles/mimic.wav",
       "cue": "mimic",
       "group": "roles",
-      "seed": 2411502240295145482,
+      "seed": 6964034005400431500,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.72,
-      "peak_dbfs": -4.0,
-      "rms_dbfs": -15.542,
-      "sha256": "ad6c770268697d62397a0a259c2687a7b7c1dd41ea54958008231a450a68c5d8",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_mimic"
+      ],
+      "duration_seconds": 0.894,
+      "peak_dbfs": -9.011,
+      "rms_dbfs": -22.459,
+      "sha256": "67b4c19097ef14d19bfa0555c6d19851b8b96fbf8dbe8c6de900944a26398609",
       "loop": false
     },
     {
       "file": "services/atm.wav",
       "cue": "atm",
       "group": "services",
-      "seed": 8952173424586573765,
+      "seed": 6118171568354195965,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.58,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -15.674,
-      "sha256": "034289a9ae70e5599f46b986afad6a67914ff0c7524bd51c79dfd555b1348878",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_atm"
+      ],
+      "duration_seconds": 0.753,
+      "peak_dbfs": -10.024,
+      "rms_dbfs": -24.684,
+      "sha256": "65dfa8ad1d822bd083969adcfb313ed942d9eee1092c6e67bc1fbad633df7546",
       "loop": false
     },
     {
       "file": "services/shop.wav",
       "cue": "shop",
       "group": "services",
-      "seed": 3076077716129461835,
+      "seed": 2293123117162059028,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.62,
-      "peak_dbfs": -5.5,
-      "rms_dbfs": -15.432,
-      "sha256": "c3af62163948763adb9423bac124ea8b17e1625590ec2b88c527e8f7c3682462",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_shop"
+      ],
+      "duration_seconds": 0.795,
+      "peak_dbfs": -9.457,
+      "rms_dbfs": -24.222,
+      "sha256": "1d04c6675f75a73a53c6a34ea7d92ec3aa89d9c66e6e80ba8472708f87ee58b1",
       "loop": false
     },
     {
       "file": "services/hospital.wav",
       "cue": "hospital",
       "group": "services",
-      "seed": 3474342335466402062,
+      "seed": 1969756586455305483,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.92,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -17.46,
-      "sha256": "6d83afeef996a4effc4f66ef2d161ff416f71fb5faba0dce95c373626959519f",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_hospital"
+      ],
+      "duration_seconds": 1.129,
+      "peak_dbfs": -10.589,
+      "rms_dbfs": -21.422,
+      "sha256": "322bdc794d66680a6594268a7de1b6bc7bafe70e27f65ed329c6e86b689bb509",
       "loop": false
     },
     {
       "file": "services/inn.wav",
       "cue": "inn",
       "group": "services",
-      "seed": 6156080113194152803,
+      "seed": 145570578549573317,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 1.02,
-      "peak_dbfs": -8.0,
-      "rms_dbfs": -20.029,
-      "sha256": "ee7417e870e12b08744100b4fb2eb73a5b6eefa0b91f07b3a32a13de99749732",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_inn"
+      ],
+      "duration_seconds": 1.75,
+      "peak_dbfs": -6.784,
+      "rms_dbfs": -25.973,
+      "sha256": "78f73728f56acbfbdc09b928eb1a399582fff26504ee9637f91975e9c962086f",
       "loop": false
     },
     {
       "file": "services/delivery.wav",
       "cue": "delivery",
       "group": "services",
-      "seed": 2257971603619968079,
+      "seed": 804705305676880464,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.74,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -15.57,
-      "sha256": "da8b7a80de5bd1648f78d38e3f4275a19fd99c8983c6f87871cbfb8bf2623d36",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_delivery"
+      ],
+      "duration_seconds": 0.793,
+      "peak_dbfs": -12.936,
+      "rms_dbfs": -24.416,
+      "sha256": "f1b8b979e7d111e2f6884d291e43a4d4b1f409e0d15d34b3d31e092008feeddc",
       "loop": false
     },
     {
       "file": "conditions/poison_tick.wav",
       "cue": "poison_tick",
       "group": "conditions",
-      "seed": 4592855618650968169,
+      "seed": 3953878671582217062,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.46,
-      "peak_dbfs": -5.0,
-      "rms_dbfs": -11.681,
-      "sha256": "bade624643f1c3dc7de9b8de2ce7c37c2811fc456aac8c441f663a6d89978d8c",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_poison_tick"
+      ],
+      "duration_seconds": 0.615,
+      "peak_dbfs": -10.199,
+      "rms_dbfs": -22.13,
+      "sha256": "cb9b3d5709b636a3d856eb542dc6cb9ee3bd2a4cbf79b48c59b0865b85a15b02",
       "loop": false
     },
     {
       "file": "conditions/confusion.wav",
       "cue": "confusion",
       "group": "conditions",
-      "seed": 5319574043457161861,
+      "seed": 4775436955357850104,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.68,
-      "peak_dbfs": -4.5,
-      "rms_dbfs": -11.974,
-      "sha256": "987dc9220d7d5123a7d23c46e371372767d87e0dd0583a001329025082a824c9",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_confusion"
+      ],
+      "duration_seconds": 0.854,
+      "peak_dbfs": -9.324,
+      "rms_dbfs": -22.907,
+      "sha256": "d5418838ffc593837a92cd9e9b3293f2ad0f3bece68ae7e4226a2db561e6c821",
       "loop": false
     },
     {
       "file": "conditions/homesick.wav",
       "cue": "homesick",
       "group": "conditions",
-      "seed": 507075277752501685,
+      "seed": 5582512622547197660,
       "variation": 1,
       "options": {
         "style": "suburban",
-        "intensity": 0.85,
-        "foley_mix": 0.9
+        "level_class": "sfx"
       },
       "sources": [],
-      "procedural_sources": [],
-      "duration_seconds": 0.86,
-      "peak_dbfs": -6.0,
-      "rms_dbfs": -14.511,
-      "sha256": "d7de3b219f0b6656473828e841313ea795ab32ef6e330f8a334a187bf4b5c78f",
+      "procedural_sources": [
+        "tools/render_sfx.py:r_homesick"
+      ],
+      "duration_seconds": 1.12,
+      "peak_dbfs": -8.893,
+      "rms_dbfs": -22.874,
+      "sha256": "2451d701b7c4948b9c54060954a4b763e488365fd9f01976e5f253aafd951454",
       "loop": false
     }
-  ],
-  "asset_catalog": "assets/catalog.json"
+  ]
 }

@@ -193,11 +193,31 @@ class ReleaseArtifactTests(unittest.TestCase):
                 self.audio_provenance,
             )
 
-    def test_rejects_audio_license_drift(self) -> None:
+    def test_rejects_recorded_audio_collections(self) -> None:
+        # The core bank is synthesized; a ledger that grows a recorded
+        # collection no longer matches the release.
         provenance = deepcopy(self.audio_provenance)
-        provenance["collections"][0]["license"] = "unverified"
-        with self.assertRaisesRegex(ValueError, "invalid license"):
+        provenance["collections"].append({
+            "author": "someone",
+            "license": "CC0 1.0",
+            "logical_files": ["recorded/hit.wav"],
+            "name": "recordings",
+            "owner_provenance": "recorded/provenance.json",
+            "source_page": "https://example.invalid/recordings",
+        })
+        provenance["inventory"].append("recorded/hit.wav")
+        with self.assertRaisesRegex(ValueError, "inventory is incomplete"):
             VALIDATOR.validate_audio(ROOT, self.audio, provenance)
+
+    def test_rejects_unlisted_audio_level_class(self) -> None:
+        manifest = deepcopy(self.audio)
+        manifest["artifacts"][0]["options"]["level_class"] = "loud"
+        with self.assertRaisesRegex(ValueError, "recipe is invalid"):
+            VALIDATOR.validate_audio(
+                ROOT,
+                manifest,
+                self.audio_provenance,
+            )
 
     def test_rejects_runtime_music_hash_drift(self) -> None:
         music = deepcopy(self.runtime_music)

@@ -98,7 +98,7 @@ AUDIO_MANIFEST_KEYS = {
     "pack",
     "provenance",
     "artifacts",
-    "asset_catalog",
+    "loudness",
 }
 AUDIO_ARTIFACT_KEYS = {
     "file",
@@ -292,13 +292,13 @@ def validate_audio(
     ):
         fail("audio manifest header is invalid")
     if (
-        manifest.get("generator") != "quirky_rpg_sound_generator"
-        or manifest.get("command") != "pack"
+        manifest.get("generator") != "pleb_bound_sfx"
+        or manifest.get("command") != "render"
         or manifest.get("pack") != "core"
-        or manifest.get("seed_scheme") != "stable-v2"
-        or manifest.get("asset_catalog") != "assets/catalog.json"
+        or manifest.get("seed_scheme") != "sha256-cue-v1"
+        or manifest.get("source_audio") != "none"
         or manifest.get("source_provenance")
-        != "generators/quirky_rpg_sound_generator/sources/provenance.json"
+        != "assets/audio/source-provenance.json"
     ):
         fail("audio generation recipe is invalid")
     if manifest.get("audio") != {
@@ -337,12 +337,13 @@ def validate_audio(
         fail("audio provenance contains unresolved sources")
     inventory = provenance.get("inventory")
     collections = provenance.get("collections")
+    # The core bank is fully synthesized (tools/render_sfx.py): the ledger
+    # declares no recorded sources and no artifact may cite one.
     if (
         not isinstance(inventory, list)
-        or len(inventory) != 24
-        or len(set(inventory)) != len(inventory)
+        or inventory
         or not isinstance(collections, list)
-        or len(collections) != 5
+        or collections
     ):
         fail("audio provenance inventory is incomplete")
     inventory_set = {
@@ -409,12 +410,10 @@ def validate_audio(
             isinstance(artifact.get("seed"), bool)
             or not isinstance(artifact.get("seed"), int)
             or artifact["seed"] < 0
-            or artifact.get("options")
-            != {
-                "style": "suburban",
-                "intensity": 0.85,
-                "foley_mix": 0.90,
-            }
+            or not isinstance(artifact.get("options"), dict)
+            or artifact["options"].get("style") != "suburban"
+            or artifact["options"].get("level_class")
+            not in {"tick", "ui", "sfx", "impact", "event"}
             or not isinstance(artifact.get("loop"), bool)
         ):
             fail(f"audio artifact {index} recipe is invalid")
@@ -467,7 +466,7 @@ def validate_audio(
             fail(
                 f"audio artifact {index} procedural sources must be an array"
             )
-    if len(used_sources) != 12:
+    if used_sources:
         fail("audio artifact source coverage drifted")
     return declared, installed, {
         "artifacts": len(artifacts),

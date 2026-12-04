@@ -31,9 +31,9 @@ by code at runtime; no text is baked into any image.
 
 ## Audio
 
-Sound effects are rendered deterministically by the pinned
-`python_sound_generator` authoring tool (`make audio`); any recorded layer
-comes only from that tool's approved CC0/public-domain catalog. The music
+Sound effects are synthesized from code by `tools/render_sfx.py`
+(`make audio`); no recording, sample or third-party sound is used, and
+`audio/source-provenance.json` declares no recorded sources. The music
 themes and stings in `audio/runtime/showcase/` are original pattern-authored
 synthesis with no sample banks, and the ambience beds in
 `audio/runtime/ambience/` are deterministic synthesized loops. Seeds, checksums,
