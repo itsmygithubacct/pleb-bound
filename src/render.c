@@ -3182,6 +3182,101 @@ static void draw_encounter(ki_td_soft_renderer *renderer,
     }
 }
 
+
+/* Halfway between the panel and its text colour: present but quiet. */
+static uint32_t muted_text(const render_palette *palette)
+{
+    uint32_t result = 0u;
+    unsigned int shift;
+    for (shift = 0u; shift < 32u; shift += 8u) {
+        uint32_t text = (palette->text >> shift) & 0xffu;
+        uint32_t panel = (palette->panel >> shift) & 0xffu;
+        result |= ((text + panel) / 2u) << shift;
+    }
+    return result;
+}
+
+static const char *inventory_kind_label(const pleb_item_def *item)
+{
+    if (!item) return "GOODS";
+    switch (item->kind) {
+    case PLEB_ITEM_WEAPON: return "WEAPON";
+    case PLEB_ITEM_BODY: return "BODY GEAR";
+    case PLEB_ITEM_HEAD: return "HEAD GEAR";
+    case PLEB_ITEM_CHARM: return "CHARM";
+    case PLEB_ITEM_KEY: return "KEY ITEM";
+    case PLEB_ITEM_CONSUMABLE:
+    default:
+        break;
+    }
+    switch (item->family) {
+    case PLEB_ITEM_FAMILY_MODIFIER: return "MODIFIER";
+    case PLEB_ITEM_FAMILY_TRANSFORMING: return "CHANGES OVER TIME";
+    case PLEB_ITEM_FAMILY_GADGET: return "GADGET";
+    default: return "SUPPLY";
+    }
+}
+
+/* The selected item's card fills the lower half of the goods panel: what
+ * it is and is worth, its full description, and what using it would do
+ * (equipment shows every stat change spelled out). */
+static void draw_inventory_card(
+    ki_td_soft_renderer *renderer, const ki_td_view *view,
+    const game_state *game, const render_palette *palette,
+    const pleb_item_def *item, const kilix_ui_inventory_item *entry,
+    const char *details)
+{
+    sr_canvas *canvas = ki_td_soft_canvas(renderer);
+    char line[PLEB_LOCALIZATION_VISIBLE_BYTES];
+    if (!item || !entry) return;
+    game_render_rect(
+        renderer, view, 24.0f, 113.0f, 270.0f, 1.0f,
+        palette->wall, 0.8f);
+    if (item->price > 0)
+        (void)snprintf(
+            line, sizeof line, "%s // VALUE $%d // HELD x%d%s",
+            inventory_kind_label(item), item->price, entry->quantity,
+            entry->equipped ? " // WORN" : "");
+    else
+        (void)snprintf(
+            line, sizeof line, "%s // NOT FOR SALE // HELD x%d",
+            inventory_kind_label(item), entry->quantity);
+    text_at(canvas, view, 28.0f, 116.0f, line, palette->accent, 1);
+    (void)wrapped_text_at(
+        canvas, view, 28.0f, 127.0f, 10.0f,
+        item->description, 44u, 2u, palette->text);
+    if (item->kind == PLEB_ITEM_WEAPON || item->kind == PLEB_ITEM_BODY ||
+        item->kind == PLEB_ITEM_HEAD || item->kind == PLEB_ITEM_CHARM) {
+        pleb_equipment_preview preview;
+        if (game_equipment_preview(
+                game, game->inventory_owner, game->selected_item,
+                &preview)) {
+            (void)snprintf(
+                line, sizeof line,
+                "IF WORN: OFF%+d DEF%+d ACC%+d EVA%+d RES%+d",
+                preview.attack_after - preview.attack_before,
+                preview.defense_after - preview.defense_before,
+                preview.accuracy_after - preview.accuracy_before,
+                preview.evasion_after - preview.evasion_before,
+                preview.resistance_after - preview.resistance_before);
+            text_at(canvas, view, 28.0f, 149.0f, line,
+                    preview.eligible ? palette->text : muted_text(palette), 1);
+            return;
+        }
+    }
+    if (item->heal_hp > 0 || item->heal_pp > 0) {
+        (void)snprintf(
+            line, sizeof line, "RESTORES %d HP // %d PP%s",
+            item->heal_hp, item->heal_pp,
+            item->cures_condition ? " // CURES" : "");
+        text_at(canvas, view, 28.0f, 149.0f, line, palette->text, 1);
+    } else if (details && strcmp(details, item->description) != 0) {
+        (void)wrapped_text_at(
+            canvas, view, 28.0f, 149.0f, 10.0f,
+            details, 44u, 1u, palette->text);
+    }
+}
+
 static void draw_inventory(ki_td_soft_renderer *renderer,
                            const ki_td_view *view, const game_state *game,
                            const game_graphics *graphics,
@@ -3406,14 +3501,24 @@ static void draw_inventory(ki_td_soft_renderer *renderer,
             canvas, view, 28.0f, y, row_label,
             selected ? palette->accent : palette->text, 1);
     }
+    if (game->inventory_filter == PLEB_INVENTORY_FILTER_OWNED) {
+        /* Show the pocket's unused capacity instead of blank rows. */
+        int shown = visible_count - first_visible;
+        int free_slots = PLEB_PERSONAL_INVENTORY_SLOTS -
+            game_inventory_used_slots(game, game->inventory_owner);
+        for (index = shown < 0 ? 0 : shown;
+             index < 4 && index < shown + free_slots; ++index)
+            text_at(
+                canvas, view, 28.0f, 62.0f + (float)index * 13.0f,
+                "  - free slot -", muted_text(palette), 1);
+    }
     if (selected_position >= 0 &&
         game->selected_item >= 0 &&
-        game->selected_item < PLEB_INVENTORY_COUNT) {
-        (void)wrapped_text_at(
-            canvas, view, 28.0f, 116.0f, 11.0f,
-            details[game->selected_item], 44u, 4u,
-            palette->text);
-    }
+        game->selected_item < PLEB_INVENTORY_COUNT)
+        draw_inventory_card(
+            renderer, view, game, palette,
+            pleb_item(game->selected_item),
+            &items[game->selected_item], details[game->selected_item]);
 }
 
 static const char *status_equipment_name(int item)
@@ -4323,13 +4428,9 @@ static void draw_input_overlay(
     } else {
         text_at(canvas, view, 65.0f, 27.0f,
                 "ACCESSIBILITY", palette->accent, 2);
-        text_at(
-            canvas, view, 30.0f, 44.0f,
-            pleb_localization_mode() == PLEB_LOCALE_PSEUDO ?
-            "SETTING // VALUE" :
-            "SETTING                                  VALUE",
-            palette->text, 1);
-        for (row = 0; row < 11; ++row) {
+        /* All thirteen settings plus Restore and Back fit at once:
+         * nine-unit rows, with a small gap before the two actions. */
+        for (row = 0; row < PLEB_INPUT_ACCESS_VISIBLE_ROWS; ++row) {
             int option = input->accessibility_scroll + row;
             char value[32] = "";
             const char *name;
@@ -4361,7 +4462,8 @@ static void draw_input_overlay(
                     selected ? '>' : ' ', name, value);
             text_at(
                 canvas, view, 30.0f,
-                56.0f + (float)row * 11.0f,
+                45.0f + (float)row * 9.0f +
+                    (option >= PLEB_ACCESSIBILITY_OPTION_COUNT ? 3.0f : 0.0f),
                 label,
                 selected ? palette->accent : palette->text, 1);
         }
@@ -4369,24 +4471,24 @@ static void draw_input_overlay(
             label, sizeof label, "%.76s", input->status);
         if (pleb_localization_mode() == PLEB_LOCALE_PSEUDO) {
             (void)wrapped_text_at(
-                canvas, view, 20.0f, 174.0f, 10.0f,
-                label, 54u, 2u, palette->accent);
+                canvas, view, 20.0f, 183.0f, 10.0f,
+                label, 54u, 1u, palette->accent);
             (void)wrapped_text_at(
-                canvas, view, 20.0f, 195.0f, 9.0f,
+                canvas, view, 20.0f, 193.0f, 9.0f,
                 input->active_device == PLEB_INPUT_CONTROLLER ?
                 "PAD UD:MOVE LR:CHANGE A:SET B:BACK START:CLOSE" :
                 "UD:MOVE LR:CHANGE ENTER:SET ESC:BACK F1:CLOSE",
                 54u, 2u, palette->text);
             text_at(
-                canvas, view, 20.0f, 216.0f,
+                canvas, view, 20.0f, 211.0f,
                 "ALL CAMPAIGNS // SAVED NOW",
                 palette->text, 1);
         } else {
             text_at(
-                canvas, view, 30.0f, 181.0f,
+                canvas, view, 30.0f, 185.0f,
                 label, palette->accent, 1);
             text_at(
-                canvas, view, 30.0f, 194.0f,
+                canvas, view, 30.0f, 196.0f,
                 input->active_device == PLEB_INPUT_CONTROLLER ?
                 "PAD UD CHOOSE  LR CHANGE  A CHANGE  B BACK  START CLOSE" :
                 "UD CHOOSE  LR CHANGE  ENTER CHANGE  ESC BACK  F1 CLOSE",
