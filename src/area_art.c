@@ -208,11 +208,15 @@ static const area_theme AREA_THEMES[] = {
      {PROP(4, 2), PROP(4, 3), PROP(4, 2), PROP(4, 3)},
      {PROP(4, 3), PROP(4, 2), PROP(4, 3), PROP(4, 2)}, PROP(1, 2),
      WASH_DECALS, {240, 250, 255}},
-    {"chore_lending_library", GROUND_LIBRARY, WALL_LIBRARY, LIQUID_WATER,
+    /* A tool library, not a book one: plank floor, potting benches and
+     * crates of lendable gear, so it no longer reads as the county
+     * library's carpeted stacks. */
+    {"chore_lending_library", GROUND_PLANKS, WALL_LIBRARY, LIQUID_WATER,
      MOOD_INDOOR,
-     {PROP(3, 0), PROP(3, 1), PROP(3, 0), PROP(3, 3)},
-     {PROP(3, 0), PROP(3, 2), PROP(0, 7), PROP(3, 0)}, PROP(3, 3),
-     LIBRARY_DECALS, {255, 242, 226}},
+     {PROP(4, 4), PROP(3, 1), PROP(4, 7), PROP(5, 7)},
+     {PROP(4, 4), PROP(0, 6), PROP(0, 7), PROP(4, 5)}, PROP(4, 4),
+     D(DECAL_SAWDUST) | D(DECAL_MAT) | D(DECAL_NOTES) |
+         D(DECAL_RUG_RUNNER) | D(DECAL_MITTEN), {246, 250, 236}},
     {"forecast_archive", GROUND_OFFICE, WALL_LIBRARY, LIQUID_WATER,
      MOOD_INDOOR,
      {PROP(3, 5), PROP(3, 2), PROP(3, 5), PROP(3, 4)},
