@@ -3066,12 +3066,12 @@ static int run_interactive(bool debug_overlay)
                 pleb_input_release_all(&input);
         }
         {
-            bool frontend =
+            bool on_frontend =
                 saves_ready &&
                 !game_save_system_is_playing(&saves);
             pleb_input_event controller_event;
             pleb_input_poll_controller(
-                &input, game.mode, frontend);
+                &input, game.mode, on_frontend);
             while (pleb_input_next_event(
                        &input, &controller_event))
                 handle_input_event(

@@ -535,20 +535,21 @@ static void paint_liquid(plate_canvas *canvas, int origin_x, int origin_y,
                         const float radius = 15.0f;
                         float corner_x = -1.0f;
                         float corner_y = -1.0f;
-                        if (open_left && open_up && px < radius && py < radius) {
+                        if (open_left && open_up && (float)px < radius && (float)py < radius) {
                             corner_x = radius - (float)px;
                             corner_y = radius - (float)py;
                         } else if (open_right && open_up &&
-                                   CELL - 1 - px < radius && py < radius) {
+                                   (float)(CELL - 1 - px) < radius &&
+                                   (float)py < radius) {
                             corner_x = radius - (float)(CELL - 1 - px);
                             corner_y = radius - (float)py;
-                        } else if (open_left && open_down && px < radius &&
-                                   CELL - 1 - py < radius) {
+                        } else if (open_left && open_down && (float)px < radius &&
+                                   (float)(CELL - 1 - py) < radius) {
                             corner_x = radius - (float)px;
                             corner_y = radius - (float)(CELL - 1 - py);
                         } else if (open_right && open_down &&
-                                   CELL - 1 - px < radius &&
-                                   CELL - 1 - py < radius) {
+                                   (float)(CELL - 1 - px) < radius &&
+                                   (float)(CELL - 1 - py) < radius) {
                             corner_x = radius - (float)(CELL - 1 - px);
                             corner_y = radius - (float)(CELL - 1 - py);
                         }
