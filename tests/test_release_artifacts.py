@@ -159,7 +159,7 @@ class ReleaseArtifactTests(unittest.TestCase):
         first = VALIDATOR.validate_all(ROOT, CONTRACT_PATH, ARCHIVE)
         second = VALIDATOR.validate_all(ROOT, CONTRACT_PATH, ARCHIVE)
         self.assertEqual(first, second)
-        self.assertEqual(first["source"]["media"], 178)
+        self.assertEqual(first["source"]["media"], 183)
         self.assertEqual(first["audio"]["artifacts"], 78)
         self.assertEqual(first["audio"]["core_artifacts"], 65)
         self.assertEqual(first["audio"]["runtime_artifacts"], 13)

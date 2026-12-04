@@ -76,6 +76,14 @@ MEDIA_KEYS = {
     "graphics_manifest",
     "cinematic_index",
 }
+# README screenshots: tracked source media that never ship in the archive.
+DOCUMENTATION_MEDIA = frozenset({
+    "docs/screenshots/battle.png",
+    "docs/screenshots/interior.png",
+    "docs/screenshots/maple-loop.png",
+    "docs/screenshots/settings.png",
+    "docs/screenshots/title.png",
+})
 AUDIO_MANIFEST_KEYS = {
     "schema_version",
     "generator",
@@ -919,8 +927,11 @@ def validate_all(
     graphics_declared, graphics_installed, graphics_summary = validate_graphics(
         root, graphics_manifest, cinematic_index
     )
-    declared_media = audio_declared | runtime_declared | graphics_declared
-    if len(declared_media) != 178:
+    declared_media = (
+        audio_declared | runtime_declared | graphics_declared |
+        DOCUMENTATION_MEDIA
+    )
+    if len(declared_media) != 183:
         fail("declared source media count drifted")
     source_summary = validate_tracked_paths(
         root,
