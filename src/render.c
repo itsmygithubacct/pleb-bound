@@ -2160,24 +2160,32 @@ static void draw_maple_route_gate(
 }
 
 /* Vehicles are authored RGBA sprites with opaque bodywork, sharing the
- * world's units. The bus spans seven tiles; the car spans three and a half. */
+ * world's units. Position, size and sprite come from FIELD_VEHICLES. */
 static void draw_maple_loop_vehicles(
     ki_td_soft_renderer *renderer, const ki_td_view *view,
     const game_state *game, const game_graphics *graphics, int vehicle)
 {
-    if (game->area != 0) return;
+    const game_field_vehicle *placed =
+        game_field_vehicle_at((size_t)vehicle);
+    game_graphics_atlas graphic;
+    ki_td_rgba8 asset;
+    if (!placed || game->area != placed->area) return;
+    if (placed->sprite == 0) graphic = GAME_GRAPHICS_BUS;
+    else if (placed->sprite == 1) graphic = GAME_GRAPHICS_CAR;
+    else return;
     /* Parked beside the curb, clear of the crossing. The painted street has
      * no through-road behind the civic buildings at either end. */
-    float x = vehicle == 0 ? 974.0f : 580.0f;
-    int width = vehicle == 0 ? 336 : 168;
-    int height = vehicle == 0 ? 120 : 70;
-    float bottom = vehicle == 0 ? 516.0f : 558.0f;
-    ki_td_rgba8 asset = game_graphics_cell(graphics,
-        vehicle == 0 ? GAME_GRAPHICS_BUS : GAME_GRAPHICS_CAR, 0, 0);
-    ki_td_soft_fill_ellipse(renderer, view, x + (float)width * 0.5f, bottom,
-                            (float)width * 0.46f, 6.0f, UINT32_C(0x180f1d), 0.28f);
-    game_render_image(renderer, view, x, bottom - (float)height,
-                      &asset, width, height, 1.0f);
+    asset = game_graphics_cell(graphics, graphic, 0, 0);
+    ki_td_soft_fill_ellipse(
+        renderer, view,
+        (float)placed->draw_x + (float)placed->draw_width * 0.5f,
+        (float)placed->draw_bottom,
+        (float)placed->draw_width * 0.46f, 6.0f,
+        UINT32_C(0x180f1d), 0.28f);
+    game_render_image(
+        renderer, view, (float)placed->draw_x,
+        (float)placed->draw_bottom - (float)placed->draw_height,
+        &asset, placed->draw_width, placed->draw_height, 1.0f);
 }
 
 static void draw_maple_loop_ambient_foreground(
@@ -2482,11 +2490,14 @@ static void draw_large_field_world(
                     renderer, &world_view, game, graphics, palette,
                     game_world_tile(game, game->area, x, row), x, row);
     }
-    if (has_world_plate && game->area == 0)
-        for (int vehicle = 0; vehicle < 2; ++vehicle)
+    if (has_world_plate)
+        for (size_t vehicle = 0; vehicle < game_field_vehicle_count(); ++vehicle) {
+            const game_field_vehicle *placed = game_field_vehicle_at(vehicle);
+            if (!placed || placed->area != game->area) continue;
             (void)append_world_draw_command(commands, &command_count,
-                (world_draw_command){(vehicle == 0 ? 516 : 558) * WORLD_BASELINE_SCALE,
-                    0, WORLD_DRAW_VEHICLE, vehicle, vehicle, 0, 0});
+                (world_draw_command){placed->draw_bottom * WORLD_BASELINE_SCALE,
+                    0, WORLD_DRAW_VEHICLE, (int)vehicle, (int)vehicle, 0, 0});
+        }
     /* The tile path already answers high contrast through the palette, but
      * the baked plate cannot be repainted per setting.  Separate it from
      * the readable layer instead: the scenery and its ambient traffic are
