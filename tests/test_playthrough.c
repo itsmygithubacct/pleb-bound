@@ -1,4 +1,5 @@
 #include "game_internal.h"
+#include "frontend.h"
 
 /* Fresh-save campaign: only player controls and save/load change the game.
  * The planner queries collision geometry without simulating combat or RNG. */
@@ -11,6 +12,19 @@ static unsigned long inputs;
 static unsigned long battles;
 static unsigned long saves;
 static bool field_reinforcement_saved;
+static pleb_difficulty difficulty;
+static bool stop_on_defeat_quietly;
+
+/* Battle telemetry for the difficulty comparison: rounds fought, HP the
+ * party lost, knockouts, and the lowest HP share any member reached. */
+typedef struct campaign_stats {
+    long rounds;
+    long hp_lost;
+    int knockouts;
+    int lowest_hp_percent;
+    bool defeated;
+} campaign_stats;
+static campaign_stats stats;
 
 static bool check(const game_state *game)
 {
@@ -37,6 +51,9 @@ static bool round_trip(game_state *game)
         return false;
     }
     *game = restored;
+    /* Difficulty is a profile setting, re-applied every frame by the
+     * frontend; it is not part of the save payload. */
+    game->difficulty = difficulty;
     saves++;
     return true;
 }
@@ -63,7 +80,8 @@ static bool step(game_state *game)
     updates++;
     if (!check(game)) return false;
     const pleb_group_def *group = pleb_group(game->encounter_group);
-    if (!field_reinforcement_saved && game->mode == GAME_MODE_ENCOUNTER &&
+    if (difficulty == PLEB_DIFFICULTY_STANDARD &&
+        !field_reinforcement_saved && game->mode == GAME_MODE_ENCOUNTER &&
         game->field_encounter_enemy >= 0 && group &&
         game->enemy_count > group->enemy_count) {
         if (!reinforcement_rejections(game) || !round_trip(game)) return false;
@@ -107,9 +125,36 @@ static bool settle(game_state *game)
             fprintf(stderr, "UNHANDLED mode=%d %s\n", game->mode, game->message);
             return false;
         }
-        if (!step(game)) return false;
+        {
+            int before[PLEB_PARTY_COUNT];
+            int round = game->battle_round;
+            bool fighting = game->mode == GAME_MODE_ENCOUNTER;
+            for (int member = 0; member < PLEB_PARTY_COUNT; ++member)
+                before[member] = game->party[member].target_hp;
+            if (!step(game)) return false;
+            if (fighting && game->mode == GAME_MODE_ENCOUNTER) {
+                for (int member = 0; member < PLEB_PARTY_COUNT; ++member) {
+                    const pleb_party_member *party = &game->party[member];
+                    if (!(game->joined_mask & (UINT32_C(1) << member)) ||
+                        party->max_hp <= 0)
+                        continue;
+                    if (party->target_hp < before[member])
+                        stats.hp_lost += before[member] - party->target_hp;
+                    if (before[member] > 0 && party->target_hp <= 0)
+                        stats.knockouts++;
+                    if (party->target_hp * 100 / party->max_hp <
+                        stats.lowest_hp_percent)
+                        stats.lowest_hp_percent =
+                            party->target_hp * 100 / party->max_hp;
+                }
+                if (game->battle_round > round)
+                    stats.rounds += game->battle_round - round;
+            }
+        }
         if (game->defeat_count != defeats) {
-            fprintf(stderr, "DEFEAT: %s\n", game->message);
+            stats.defeated = true;
+            if (!stop_on_defeat_quietly)
+                fprintf(stderr, "DEFEAT: %s\n", game->message);
             return false;
         }
     }
@@ -204,25 +249,47 @@ static bool visit(game_state *game, const char *id)
     return false;
 }
 
-int main(void)
+static const char *const route[] = {
+    "beryl", "mart_door", "mart_exit", "voting_hydrant", "mall_door",
+    "mall_cop", "moon_escalator", "moon_principal", "laundry_console",
+    "raincheck_bus", "raincheck_ledger", "glasshouse_gate",
+    "plain_forecast_console", "dead_air_path", "library_road",
+    "overdue_slot", "second_plan_booth", "office_gate",
+    "public_comment_terminal", "dead_letter_sorter", "listening_machine"
+};
+
+static bool campaign(pleb_difficulty level, game_state *game)
 {
-    static const char *const route[] = {
-        "beryl", "mart_door", "mart_exit", "voting_hydrant", "mall_door",
-        "mall_cop", "moon_escalator", "moon_principal", "laundry_console",
-        "raincheck_bus", "raincheck_ledger", "glasshouse_gate",
-        "plain_forecast_console", "dead_air_path", "library_road",
-        "overdue_slot", "second_plan_booth", "office_gate",
-        "public_comment_terminal", "dead_letter_sorter", "listening_machine"
-    };
-    game_state game;
-    game_init(&game);
+    difficulty = level;
+    memset(&stats, 0, sizeof stats);
+    stats.lowest_hp_percent = 100;
+    game_init(game);
+    game->difficulty = level;
     for (size_t i = 0; i < sizeof route / sizeof route[0]; ++i) {
-        if (!visit(&game, route[i])) {
-            fprintf(stderr, "FAIL playthrough object=%s updates=%lu inputs=%lu battles=%lu stage=%d\n",
-                    route[i], updates, inputs, battles, game.story_stage);
-            return EXIT_FAILURE;
+        if (!visit(game, route[i])) {
+            if (!stop_on_defeat_quietly || !stats.defeated)
+                fprintf(stderr, "FAIL playthrough object=%s updates=%lu inputs=%lu battles=%lu stage=%d difficulty=%s\n",
+                        route[i], updates, inputs, battles, game->story_stage,
+                        pleb_difficulty_name(level));
+            return false;
         }
     }
+    return true;
+}
+
+static double damage_per_round(const campaign_stats *sample)
+{
+    return sample->rounds > 0 ?
+           (double)sample->hp_lost / (double)sample->rounds : 0.0;
+}
+
+int main(void)
+{
+    game_state game;
+    campaign_stats standard, relaxed, hard;
+    unsigned long standard_battles;
+    if (!campaign(PLEB_DIFFICULTY_STANDARD, &game))
+        return EXIT_FAILURE;
     if (!game.campaign_complete || game.mode != GAME_MODE_COMPLETE ||
         game.milestone_flags != UINT32_C(255) || game.defeat_count != 0u ||
         !field_reinforcement_saved || battles == 0u) {
@@ -231,5 +298,39 @@ int main(void)
     }
     printf("PASS playthrough updates=%lu inputs=%lu battles=%lu saves=%lu stage=%d\n",
            updates, inputs, battles, saves, game.story_stage);
+    standard = stats;
+    standard_battles = battles;
+
+    /* Relaxed must finish the whole campaign on auto-battle with nobody
+     * knocked out, taking clearly less damage per round. */
+    if (!campaign(PLEB_DIFFICULTY_RELAXED, &game) ||
+        !game.campaign_complete || game.defeat_count != 0u)
+        return EXIT_FAILURE;
+    relaxed = stats;
+    /* Hard may cost the auto-battler a fight (Mom's checkpoint rescue);
+     * measure it up to the first defeat. */
+    stop_on_defeat_quietly = true;
+    if (!campaign(PLEB_DIFFICULTY_HARD, &game) && !stats.defeated)
+        return EXIT_FAILURE;
+    hard = stats;
+    if (relaxed.knockouts != 0 ||
+        relaxed.lowest_hp_percent <= standard.lowest_hp_percent ||
+        relaxed.hp_lost * 10 > standard.hp_lost * 7 ||
+        damage_per_round(&relaxed) > damage_per_round(&standard) * 0.8 ||
+        damage_per_round(&hard) < damage_per_round(&standard) * 1.15 ||
+        damage_per_round(&hard) > damage_per_round(&standard) * 2.0 ||
+        hard.rounds == 0) {
+        fprintf(stderr,
+                "FAIL difficulty balance standard=%ld/%ld/%d relaxed=%ld/%ld/%d/%d hard=%ld/%ld/%d\n",
+                standard.hp_lost, standard.rounds, standard.lowest_hp_percent,
+                relaxed.hp_lost, relaxed.rounds, relaxed.lowest_hp_percent,
+                relaxed.knockouts, hard.hp_lost, hard.rounds, hard.knockouts);
+        return EXIT_FAILURE;
+    }
+    printf("PASS difficulty-balance battles=%lu standard=%.1f relaxed=%.1f hard=%.1f damage/round relaxed-low=%d%% standard-low=%d%% hard-defeated=%s\n",
+           standard_battles, damage_per_round(&standard),
+           damage_per_round(&relaxed), damage_per_round(&hard),
+           relaxed.lowest_hp_percent, standard.lowest_hp_percent,
+           hard.defeated ? "yes" : "no");
     return EXIT_SUCCESS;
 }
