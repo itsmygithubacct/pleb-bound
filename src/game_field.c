@@ -984,3 +984,98 @@ game_event pb_advance_field_enemies(game_state *game)
     pb_keep_followers_clear_of_field_enemies(game);
     return notice_event;
 }
+
+/* Cells that were open in earlier releases and are blocked now: Maple
+ * Loop's old doorway corridors (walled when the doors moved onto the painted
+ * doorways in 0.2.4) and everything under the now-solid parked vehicles. */
+static bool cell_closed_by_layout_change(int area_index, int x, int y)
+{
+    static const int maple_closed[][2] = {
+        {9, 5}, {10, 5}, {9, 6}, {5, 13}, {5, 14}, {5, 15}, {6, 13},
+        {33, 13}, {33, 14}, {33, 15}, {34, 13}
+    };
+    size_t index;
+    if (game_field_vehicle_blocks_cell(area_index, x, y)) return true;
+    if (area_index != 0) return false;
+    for (index = 0u;
+         index < sizeof maple_closed / sizeof maple_closed[0]; ++index)
+        if (maple_closed[index][0] == x && maple_closed[index][1] == y)
+            return true;
+    return false;
+}
+
+static bool settle_nearest_walkable(
+    const game_state *game, int area_index, int *x, int *y)
+{
+    const pleb_area_def *area = pleb_area(area_index);
+    int radius;
+    if (!game || !area || !x || !y) return false;
+    if (pb_tile_walkable_for_game(game, area_index, *x, *y)) return true;
+    for (radius = 1; radius < area->width + area->height; ++radius) {
+        int dy;
+        for (dy = -radius; dy <= radius; ++dy) {
+            int span = radius - (dy < 0 ? -dy : dy);
+            int candidates[2];
+            int count = span == 0 ? 1 : 2;
+            int pick;
+            candidates[0] = *x - span;
+            candidates[1] = *x + span;
+            for (pick = 0; pick < count; ++pick) {
+                int cx = candidates[pick];
+                int cy = *y + dy;
+                if (pb_tile_walkable_for_game(game, area_index, cx, cy) &&
+                    !pb_field_hazard_at(area_index, cx, cy)) {
+                    *x = cx;
+                    *y = cy;
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+/* Maps change between releases (Maple Loop's doors moved onto the painted
+ * doorways; the parked bus and car became solid). A save taken on a cell
+ * that is no longer walkable settles onto the nearest open cell instead of
+ * being rejected as corrupt. Saves on still-open cells are untouched. */
+void pb_settle_saved_positions(game_state *game)
+{
+    size_t index;
+    bool moved = false;
+    if (!game || !pleb_area(game->area)) return;
+    if (cell_closed_by_layout_change(
+            game->area, game->player_x, game->player_y) &&
+        settle_nearest_walkable(
+            game, game->area, &game->player_x, &game->player_y)) {
+        pb_field_reset_player_subcell(game);
+        moved = true;
+    }
+    if (pleb_area(game->checkpoint_area) &&
+        cell_closed_by_layout_change(
+            game->checkpoint_area, game->checkpoint_x, game->checkpoint_y))
+        (void)settle_nearest_walkable(
+            game, game->checkpoint_area,
+            &game->checkpoint_x, &game->checkpoint_y);
+    for (index = 0u; index < PLEB_FIELD_ENEMY_COUNT; ++index) {
+        const pleb_field_enemy_def *definition = &PLEB_FIELD_ENEMIES[index];
+        pleb_field_enemy_state *field = &game->field_enemies[index];
+        if (!cell_closed_by_layout_change(
+                definition->area, field->x, field->y))
+            continue;
+        field->x = definition->x;
+        field->y = definition->y;
+        field->mode = PLEB_FIELD_DESPAWN;
+        field->wait_steps = 0;
+        field->respawn_steps = 1;
+    }
+    for (index = 0u; !moved && index < PLEB_FOLLOWER_SLOTS; ++index)
+        if (cell_closed_by_layout_change(
+                game->area, game->followers[index].x,
+                game->followers[index].y))
+            moved = true;
+    if (moved) {
+        pb_rejoin_followers(game);
+        pb_defer_legacy_field_spawn_conflicts(game);
+    }
+}

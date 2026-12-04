@@ -41,7 +41,7 @@
         ],
         "required_output": [
           "pleb-bound 0.3.0",
-          "content=aad65fbe",
+          "content=586b216d",
           "save=22"
         ]
       },
@@ -51,7 +51,7 @@
         ],
         "required_output": [
           "PASS selftest",
-          "hash=0ff02c65"
+          "hash=d831e134"
         ]
       },
       {
@@ -71,7 +71,7 @@
         "required_output": [
           "PASS localization-replay",
           "clipped=0",
-          "hash=60e80f21"
+          "hash=851388a7"
         ]
       },
       {
@@ -95,7 +95,7 @@
           "checks=0000007f",
           "updates=36000",
           "seconds=1200",
-          "hash=8b4bea67"
+          "hash=fc176c1a"
         ]
       }
     ]

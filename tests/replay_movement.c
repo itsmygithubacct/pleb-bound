@@ -181,14 +181,18 @@ bool pb_follower_replay_test(
             &game, PLEB_GUEST_NEIGHBORHOOD_VOLUNTEER))
         return pb_fail_test(error, error_size,
                          "transition follower train could not form");
+    /* Odd cycles walk through the doorways; even cycles use Enter from the
+     * step in front of them. Both must regroup the whole train. */
     game.area = mart_door->area;
-    game.player_x = mart_door->x - 1;
-    game.player_y = mart_door->y;
+    game.player_x = mart_door->x;
+    game.player_y = mart_door->y + 1;
     pb_rejoin_followers(&game);
     for (cycle = 0; cycle < 32; ++cycle) {
-        if (game_move(&game, 1, 0) == GAME_EVENT_ERROR ||
-            game_action(&game) != GAME_EVENT_DIALOGUE ||
-            game_action(&game) != GAME_EVENT_DOOR ||
+        bool walk_in = (cycle & 1) != 0;
+        if ((walk_in ?
+                game_move(&game, 0, -1) != GAME_EVENT_DOOR :
+                game_action(&game) != GAME_EVENT_DIALOGUE ||
+                game_action(&game) != GAME_EVENT_DOOR) ||
             game.area != mart_door->target_area ||
             game.player_x != mart_door->target_x ||
             game.player_y != mart_door->target_y ||
@@ -199,12 +203,13 @@ bool pb_follower_replay_test(
                              "followers failed an interior transition");
         report->follower_steps++;
         report->follower_transitions++;
-        if (game_move(
-                &game,
-                mart_exit->x - game.player_x,
-                mart_exit->y - game.player_y) == GAME_EVENT_ERROR ||
-            game_action(&game) != GAME_EVENT_DIALOGUE ||
-            game_action(&game) != GAME_EVENT_DOOR ||
+        if ((walk_in ?
+                game_move(
+                    &game,
+                    mart_exit->x - game.player_x,
+                    mart_exit->y - game.player_y) != GAME_EVENT_DOOR :
+                game_action(&game) != GAME_EVENT_DIALOGUE ||
+                game_action(&game) != GAME_EVENT_DOOR) ||
             game.area != mart_exit->target_area ||
             game.player_x != mart_exit->target_x ||
             game.player_y != mart_exit->target_y ||
@@ -517,7 +522,9 @@ bool pb_field_movement_replay_test(
         game.player_y = player_y;
         pb_rejoin_followers(&game);
         old_steps = game.steps;
-        for (attempt = 0; attempt < 3; ++attempt) {
+        /* One push into the obstacle either stops on the same cell or
+         * slides one cell around its corner; it never enters it. */
+        for (attempt = 0; attempt < 1; ++attempt) {
             int anchor_x;
             int anchor_y;
             movement = game_move(&game, dx, dy);
@@ -526,16 +533,23 @@ bool pb_field_movement_replay_test(
                     &game, game.area,
                     pb_field_player_box_at(anchor_x, anchor_y)))
                 break;
-            if (movement == GAME_EVENT_ERROR) break;
         }
         if (game_world_tile(
                 &game, 0, player_x + dx, player_y + dy) !=
                 plate_collision_cases[collision_index].blocked_tile ||
-            movement != GAME_EVENT_ERROR ||
-            game.player_x != player_x ||
-            game.player_y != player_y ||
-            game.steps < old_steps ||
-            game.steps > old_steps + UINT32_C(1) ||
+            (movement == GAME_EVENT_ERROR ?
+                game.player_x != player_x ||
+                game.player_y != player_y ||
+                game.steps != old_steps :
+                (dx != 0 ?
+                    game.player_x != player_x ||
+                    (game.player_y != player_y - 1 &&
+                     game.player_y != player_y + 1) :
+                    game.player_y != player_y ||
+                    (game.player_x != player_x - 1 &&
+                     game.player_x != player_x + 1)) ||
+                game.steps != old_steps + UINT32_C(1)) ||
+            game.player_offset_x != 0 || game.player_offset_y != 0 ||
             !pb_follower_train_valid(&game))
             return pb_fail_test(
                 error, error_size,

@@ -6,6 +6,17 @@ All notable changes to Pleb-Bound are recorded here.
 
 ### Fixed
 
+- Buildings can be entered again: walking into a doorway (or pressing Enter
+  on it) goes inside. The Corner Mart, Civic Mall, Maple Mailroom and
+  Hydrant Assembly Hall doors now sit on the painted doorways, and a
+  regression test walks into and enters every door in the game.
+- The Maple Loop bus and parked car are solid. Their ground footprints block
+  movement and the party walks behind the bus roof instead of through it.
+- Field movement is grid-aligned: every step lands on a cell centre (the old
+  half-steps snagged on corners), and pushing into a corner with one side
+  open slides you around it. Saves made on a cell that the new layout closes
+  are moved to the nearest open cell when loaded.
+
 - Starting in a terminal that is still opening its tab no longer fails:
   the graphics probe waits three seconds and runs once more when the
   reply comes late, so `kilix games play` reaches the title screen.
@@ -38,6 +49,22 @@ All notable changes to Pleb-Bound are recorded here.
   difficulty, mouse rows and attract demo in `make test`.
 
 ### Changed
+
+- Every sound effect is new: 65 original cues synthesized from code by
+  `tools/render_sfx.py` (mallets, bells, plucks, thumps and whooshes in one
+  key), levelled by class so menu ticks, ordinary events, hits and rewards
+  sit at consistent volumes. No recordings or samples are used any more.
+- Difficulty rebalanced from full-campaign simulations: Relaxed now takes
+  70% enemy HP and 60% damage (no knockouts in testing), Hard 115% enemy HP
+  and 140% damage (harder hits, less grind than before). Standard is
+  unchanged.
+- The Accessibility page shows all thirteen settings plus Restore and Back
+  at once, with no scrolling.
+- The goods panel shows the selected item's card: kind, value, full
+  description and what equipping it would change, with free pocket slots
+  listed.
+- The Chore Lending Library is now a plank-floored tool library, no longer a
+  copy of the County Library's stacks.
 - Escape from the field saves and returns to the title (Continue resumes);
   the campaign slot selector is still one step away under Campaigns.
 - Long enemy names wrap onto two lines instead of being cut off.

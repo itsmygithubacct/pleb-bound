@@ -23,6 +23,51 @@ bool pb_field_boxes_intersect(
            left.top < right.bottom && left.bottom > right.top;
 }
 
+/* Ground footprints inside each parked sprite's opaque bounds, measured
+ * from maple-loop-bus-v1.png (336x120 at x 974, bottom 516; opaque
+ * 983..1301 x 412..497) and maple-loop-car-v1.png (168x70 at x 580, bottom
+ * 558; opaque 586..743 x 494..554). The bus roof above y 430 is depth, not
+ * ground: the curb row behind it stays walkable and the y-sorted bus is
+ * drawn over the party there, so it reads as walking behind the bus. */
+static const game_field_vehicle FIELD_VEHICLES[] = {
+    {0, 0, 974, 516, 336, 120, 983, 430, 1301, 497},
+    {0, 1, 580, 558, 168, 70, 586, 494, 743, 554}
+};
+
+size_t game_field_vehicle_count(void)
+{
+    return sizeof FIELD_VEHICLES / sizeof FIELD_VEHICLES[0];
+}
+
+const game_field_vehicle *game_field_vehicle_at(size_t index)
+{
+    return index < game_field_vehicle_count() ?
+           &FIELD_VEHICLES[index] : NULL;
+}
+
+static bool field_box_vehicles_clear(
+    int area_index, field_collision_box box)
+{
+    size_t index;
+    for (index = 0u; index < game_field_vehicle_count(); ++index) {
+        const game_field_vehicle *vehicle = &FIELD_VEHICLES[index];
+        field_collision_box solid;
+        if (vehicle->area != area_index) continue;
+        solid.left = vehicle->solid_left;
+        solid.top = vehicle->solid_top;
+        solid.right = vehicle->solid_right;
+        solid.bottom = vehicle->solid_bottom;
+        if (pb_field_boxes_intersect(box, solid)) return false;
+    }
+    return true;
+}
+
+bool game_field_vehicle_blocks_cell(int area, int x, int y)
+{
+    return !field_box_vehicles_clear(
+        area, pb_field_character_box_at_cell(x, y));
+}
+
 static int field_floor_tile(int pixels)
 {
     if (pixels >= 0) return pixels / GAME_FIELD_TILE_PIXELS;
@@ -106,7 +151,7 @@ static bool field_box_objects_clear(
     const game_state *game, int area_index, field_collision_box box)
 {
     size_t index;
-    if (!game) return false;
+    if (!game || !field_box_vehicles_clear(area_index, box)) return false;
     for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
         const pleb_object_def *object = &PLEB_OBJECTS[index];
         int object_x;
@@ -220,87 +265,66 @@ static bool field_try_player_position(
     return true;
 }
 
-static bool field_probe_clear(
-    const game_state *game, field_collision_box probe)
+static bool field_cell_move_clear(
+    const game_state *game, int x, int y)
 {
-    return probe.right > probe.left && probe.bottom > probe.top &&
-           pb_field_box_static_clear(game, game->area, probe);
+    return pb_field_box_static_clear(
+        game, game->area, pb_field_character_box_at_cell(x, y));
 }
 
+/* Field movement is a grid: every accepted step ends on a cell center, so
+ * the logical cell, the drawn feet and every interaction distance agree.
+ * Partial steps used to let the party creep half a cell into walls above it
+ * and then walk along the half row, which read as snagging and changed the
+ * stride length. A blocked step instead slides around a corner when exactly
+ * one side offers a way forward (the side cell and the cell ahead of it are
+ * both open), so pressing toward a doorway one cell off still gets there. */
 bool pb_resolve_field_move(
     const game_state *game, int dx, int dy, field_move_result *result)
 {
-    field_collision_box full_box;
-    field_collision_box first_probe;
-    field_collision_box second_probe;
     int origin_x;
     int origin_y;
     int full_dx;
     int full_dy;
-    int half_dx;
-    int half_dy;
-    int nudge_dx = 0;
-    int nudge_dy = 0;
-    int quarter;
-    bool first_blocked;
-    bool second_blocked;
+    int cell_x;
+    int cell_y;
+    int side;
+    int slide = 0;
+    int open_sides = 0;
     if (!game || !result ||
         !(((dx == -1 || dx == 1) && dy == 0) ||
           ((dy == -1 || dy == 1) && dx == 0)))
         return false;
     pb_field_player_anchor(game, &origin_x, &origin_y);
-    full_dx = pb_field_step_to_next_center(game->player_offset_x, dx);
-    full_dy = pb_field_step_to_next_center(game->player_offset_y, dy);
+    /* A saved sub-cell offset (older saves) snaps back onto the grid with
+     * the first step: the perpendicular axis returns to its center too. */
+    full_dx = dx != 0 ?
+        pb_field_step_to_next_center(game->player_offset_x, dx) :
+        -game->player_offset_x;
+    full_dy = dy != 0 ?
+        pb_field_step_to_next_center(game->player_offset_y, dy) :
+        -game->player_offset_y;
     if (field_try_player_position(
             game, origin_x + full_dx, origin_y + full_dy,
             result, FIELD_MOVE_FULL, origin_x, origin_y))
         return true;
-    half_dx = full_dx / 2;
-    half_dy = full_dy / 2;
-    if (full_dx != 0 && half_dx == 0) half_dx = full_dx < 0 ? -1 : 1;
-    if (full_dy != 0 && half_dy == 0) half_dy = full_dy < 0 ? -1 : 1;
-    if (field_try_player_position(
-            game, origin_x + half_dx, origin_y + half_dy,
-            result, FIELD_MOVE_HALF, origin_x, origin_y))
-        return true;
-
-    full_box = pb_field_player_box_at(
-        origin_x + full_dx, origin_y + full_dy);
-    first_probe = full_box;
-    second_probe = full_box;
-    if (dx != 0) {
-        quarter = (full_box.bottom - full_box.top + 3) / 4;
-        if (dx > 0) {
-            first_probe.left = full_box.right - 1;
-            second_probe.left = full_box.right - 1;
-        } else {
-            first_probe.right = full_box.left + 1;
-            second_probe.right = full_box.left + 1;
+    if (game->player_offset_x != 0 || game->player_offset_y != 0)
+        return false;
+    cell_x = game->player_x;
+    cell_y = game->player_y;
+    for (side = -1; side <= 1; side += 2) {
+        int side_x = cell_x + (dx == 0 ? side : 0);
+        int side_y = cell_y + (dy == 0 ? side : 0);
+        if (field_cell_move_clear(game, side_x, side_y) &&
+            field_cell_move_clear(game, side_x + dx, side_y + dy)) {
+            open_sides++;
+            slide = side;
         }
-        first_probe.bottom = first_probe.top + quarter;
-        second_probe.top = second_probe.bottom - quarter;
-    } else {
-        quarter = (full_box.right - full_box.left + 3) / 4;
-        if (dy > 0) {
-            first_probe.top = full_box.bottom - 1;
-            second_probe.top = full_box.bottom - 1;
-        } else {
-            first_probe.bottom = full_box.top + 1;
-            second_probe.bottom = full_box.top + 1;
-        }
-        first_probe.right = first_probe.left + quarter;
-        second_probe.left = second_probe.right - quarter;
     }
-    first_blocked = !field_probe_clear(game, first_probe);
-    second_blocked = !field_probe_clear(game, second_probe);
-    if (first_blocked == second_blocked) return false;
-    if (dx != 0)
-        nudge_dy = pb_field_step_to_next_center(
-            game->player_offset_y, first_blocked ? 1 : -1);
-    else
-        nudge_dx = pb_field_step_to_next_center(
-            game->player_offset_x, first_blocked ? 1 : -1);
+    if (open_sides != 1) return false;
     return field_try_player_position(
-        game, origin_x + nudge_dx, origin_y + nudge_dy,
+        game,
+        origin_x + (dx == 0 ? slide * GAME_FIELD_TILE_PIXELS : 0),
+        origin_y + (dy == 0 ? slide * GAME_FIELD_TILE_PIXELS : 0),
         result, FIELD_MOVE_CORNER_NUDGE, origin_x, origin_y);
 }

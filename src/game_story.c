@@ -536,6 +536,85 @@ const char *pb_arc_callback_text(
     return object->callbacks[kind];
 }
 
+int pb_field_door_at(const game_state *game, int area_index, int x, int y)
+{
+    size_t index;
+    if (!game) return -1;
+    for (index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        int object_x;
+        int object_y;
+        if (object->area == area_index &&
+            object->script == PLEB_SCRIPT_DOOR &&
+            pleb_object_position(
+                object, game->object_flags, &object_x, &object_y) &&
+            object_x == x && object_y == y)
+            return (int)index;
+    }
+    return -1;
+}
+
+/* Walking into a doorway uses the door directly: the same gates as talking
+ * to it (chapter, authored condition), then the same transition. */
+game_event pb_enter_door(game_state *game, int object_index)
+{
+    const pleb_object_def *object = pleb_object(object_index);
+    if (!game || !object || object->script != PLEB_SCRIPT_DOOR)
+        return GAME_EVENT_NONE;
+    if (game->story_stage < object->required_stage) {
+        (void)snprintf(game->message, sizeof game->message,
+                       "The plot requests chapter %d before proceeding.",
+                       object->required_stage);
+        return GAME_EVENT_ERROR;
+    }
+    if (!object_condition_met(game, object)) {
+        pb_set_message(
+            game,
+            object->blocked_text ?
+                object->blocked_text :
+                "That door is waiting for another state.");
+        return GAME_EVENT_ERROR;
+    }
+    pb_dismount_party(game);
+    return pb_resolve_object(game, object_index);
+}
+
+/* Enter talks to what the leader faces first, then what the leader stands
+ * on, and only then to anything else within one cell. Facing a door beside
+ * a chatty neighbour now opens the door. */
+static int field_interaction_object(const game_state *game)
+{
+    int facing_x = game->player_x;
+    int facing_y = game->player_y;
+    int index;
+    if (game->player_facing == GAME_PLAYER_LEFT) facing_x--;
+    else if (game->player_facing == GAME_PLAYER_RIGHT) facing_x++;
+    else if (game->player_facing == GAME_PLAYER_UP) facing_y--;
+    else facing_y++;
+    for (index = 0; index < (int)PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        int object_x;
+        int object_y;
+        if (object->area == game->area &&
+            pleb_object_position(
+                object, game->object_flags, &object_x, &object_y) &&
+            object_x == facing_x && object_y == facing_y)
+            return index;
+    }
+    for (index = 0; index < (int)PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        int object_x;
+        int object_y;
+        if (object->area == game->area &&
+            pleb_object_position(
+                object, game->object_flags, &object_x, &object_y) &&
+            object_x == game->player_x && object_y == game->player_y)
+            return index;
+    }
+    return pleb_object_near_state(
+        game->area, game->player_x, game->player_y, game->object_flags);
+}
+
 game_event pb_resolve_object(game_state *game, int object_index)
 {
     const pleb_object_def *object = pleb_object(object_index);
@@ -906,9 +985,7 @@ game_event game_action(game_state *game)
         }
         return pb_resolve_object(game, game->dialogue_object);
     }
-    object_index = pleb_object_near_state(
-        game->area, game->player_x, game->player_y,
-        game->object_flags);
+    object_index = field_interaction_object(game);
     object = pleb_object(object_index);
     if (!object) {
         pb_set_message(game, "Nobody nearby has useful gossip.");

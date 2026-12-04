@@ -13024,6 +13024,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.579b31d7e9701623",
+      "text": "That door is waiting for another state.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.57baf18347ab3716",
       "text": "Bought and equipped %s for %s at $%d.",
       "domain": "runtime",
@@ -18197,6 +18204,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.game.cbc1fed9dac58f5c",
+      "text": "A doorway. Walk into it, or press Enter.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.game.cbe6b62f22a5d3b4",
       "text": "knockout changed personal inventory",
       "domain": "runtime",
@@ -22348,6 +22362,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.1d6a1d6c08cbb41f",
+      "text": " // WORN",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.1d7eaecc4a49e933",
       "text": "%s // %s FAMILY // ZERO PP",
       "domain": "runtime",
@@ -22383,8 +22404,22 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.1f0181f5a268d3a0",
+      "text": "SUPPLY",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.1f635e128bede643",
       "text": "ENT",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.202771dce76e6634",
+      "text": "  - free slot -",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22434,6 +22469,13 @@
     {
       "id": "runtime.render.2802fef6d88ceb19",
       "text": "UD:MOVE LR:CHANGE ENTER:SET ESC:BACK F1:CLOSE",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.282e262d32dd3c49",
+      "text": "%s // NOT FOR SALE // HELD x%d",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22532,6 +22574,13 @@
     {
       "id": "runtime.render.30a262b23599bd94",
       "text": "No campaign yet. Start one in Campaigns.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.33685387296fffce",
+      "text": "CHARM",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22775,6 +22824,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.45e5b0dd9565b165",
+      "text": "%s // VALUE $%d // HELD x%d%s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.46eddefa26b9774d",
       "text": "  Progress is isolated; DELETE remains available.",
       "domain": "runtime",
@@ -22812,6 +22868,13 @@
     {
       "id": "runtime.render.4b3005f0ad7071b6",
       "text": "Service desks sell goods, bank spare cash, store ",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.4bc39a937cd19be2",
+      "text": "KEY ITEM",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -22882,6 +22945,13 @@
     {
       "id": "runtime.render.5103b9df5af788b3",
       "text": "THE MAILBOXES DEMAND A RECOUNT.",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.51c5fada0afdc562",
+      "text": " // CURES",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23008,6 +23078,13 @@
     {
       "id": "runtime.render.5cabfcedb6750606",
       "text": "Highest level",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.5cbaaf4fcaa0b3c3",
+      "text": "HEAD GEAR",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23314,6 +23391,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.75b50fe7efd7a655",
+      "text": "BODY GEAR",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.7609874831a23f22",
       "text": "%u",
       "domain": "runtime",
@@ -23489,13 +23573,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.render.86a1e682da897659",
-      "text": "SETTING // VALUE",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.render.86c4446cd3075629",
       "text": "CALL",
       "domain": "runtime",
@@ -23505,6 +23582,13 @@
     {
       "id": "runtime.render.872f006dcc99ecb7",
       "text": "%u:%02u:%02u",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.89b6c0da25247dda",
+      "text": "IF WORN: OFF%+d DEF%+d ACC%+d EVA%+d RES%+d",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23526,6 +23610,13 @@
     {
       "id": "runtime.render.8c3ac9eaa7b77346",
       "text": "CHECKPOINT PHONE + REMOTE DESK",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.8c5dfb6ad3ce1262",
+      "text": "MODIFIER",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23643,6 +23734,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.9c33be38be62e097",
+      "text": "CHANGES OVER TIME",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.9cecb6657ee23084",
       "text": "UI size and timing assists.",
       "domain": "runtime",
@@ -23680,6 +23778,13 @@
     {
       "id": "runtime.render.a0462d0838772694",
       "text": "ROLE TIP // %s %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.a1e00a80487be26e",
+      "text": "RESTORES %d HP // %d PP%s",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -23771,6 +23876,13 @@
     {
       "id": "runtime.render.ada93cde8c4463c5",
       "text": "%.18s // %s",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
+      "id": "runtime.render.ae75b2880b5b5e40",
+      "text": "WEAPON",
       "domain": "runtime",
       "columns": 48,
       "lines": 4
@@ -24077,6 +24189,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.render.cc12fd8412240539",
+      "text": "GADGET",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.render.cc1d2f838445db7a",
       "text": "EMPTY",
       "domain": "runtime",
@@ -24198,13 +24317,6 @@
     {
       "id": "runtime.render.da0da54ae79f75b4",
       "text": "%s %d/%d // %s // +%s",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.render.da6a6d49a2977616",
-      "text": "SETTING                                  VALUE",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

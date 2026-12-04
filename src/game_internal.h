@@ -48,7 +48,6 @@ typedef struct field_collision_box {
 typedef enum field_move_kind {
     FIELD_MOVE_BLOCKED = 0,
     FIELD_MOVE_FULL,
-    FIELD_MOVE_HALF,
     FIELD_MOVE_CORNER_NUDGE
 } field_move_kind;
 
@@ -458,6 +457,8 @@ const char *pb_arc_callback_text(
     const game_state *game, const pleb_object_def *object,
     pleb_arc_callback_kind *selected_kind);
 game_event pb_resolve_object(game_state *game, int object_index);
+int pb_field_door_at(const game_state *game, int area_index, int x, int y);
+game_event pb_enter_door(game_state *game, int object_index);
 
 /* game_validate.c */
 bool pb_equipment_valid(const pleb_party_member *member,
@@ -481,6 +482,7 @@ void pb_dismount_party(game_state *game);
 bool pb_follower_slot_active(const game_state *game, int slot);
 pleb_follower_state pb_follower_leader_state(const game_state *game);
 void pb_rejoin_followers(game_state *game);
+void pb_settle_saved_positions(game_state *game);
 bool pb_relocate_party(game_state *game, int area_index, int x, int y);
 bool pb_transition_party(game_state *game, int area_index, int x, int y);
 void pb_ensure_follower_leader_synced(game_state *game);

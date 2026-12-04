@@ -1,5 +1,6 @@
 #include "game_internal.h"
 #include "input.h"
+#include "replay_internal.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -142,9 +143,319 @@ static bool devices(void)
     return true;
 }
 
+/* 0.2.4 play-test regressions: the parked bus and car were walk-through,
+ * Maple Loop's buildings could not be entered, and partial steps left the
+ * party off the grid. */
+
+static void place(game_state *game, int area, int x, int y)
+{
+    game_init(game);
+    pb_isolate_field_enemy(game, -1);
+    game->area = area;
+    game->player_x = x;
+    game->player_y = y;
+    game->story_stage = 20;
+    pb_field_reset_player_subcell(game);
+    pb_rejoin_followers(game);
+}
+
+static bool feet_clear_of_vehicles(const game_state *game)
+{
+    int anchor_x, anchor_y;
+    field_collision_box feet;
+    pb_field_player_anchor(game, &anchor_x, &anchor_y);
+    feet = pb_field_player_box_at(anchor_x, anchor_y);
+    for (size_t index = 0u; index < game_field_vehicle_count(); ++index) {
+        const game_field_vehicle *vehicle = game_field_vehicle_at(index);
+        field_collision_box solid = {
+            vehicle->solid_left, vehicle->solid_top,
+            vehicle->solid_right, vehicle->solid_bottom};
+        if (vehicle->area == game->area &&
+            pb_field_boxes_intersect(feet, solid))
+            return false;
+    }
+    return true;
+}
+
+static bool vehicles(void)
+{
+    static const int dirs[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+    game_state game;
+    int blocked_cells = 0;
+    CHECK(game_field_vehicle_count() == 2u);
+    for (size_t index = 0u; index < game_field_vehicle_count(); ++index) {
+        const game_field_vehicle *vehicle = game_field_vehicle_at(index);
+        const pleb_area_def *area = pleb_area(vehicle->area);
+        int x0 = vehicle->solid_left / GAME_FIELD_TILE_PIXELS - 2;
+        int x1 = vehicle->solid_right / GAME_FIELD_TILE_PIXELS + 2;
+        int y0 = vehicle->solid_top / GAME_FIELD_TILE_PIXELS - 2;
+        int y1 = vehicle->solid_bottom / GAME_FIELD_TILE_PIXELS + 2;
+        CHECK(area != NULL);
+        /* The solid footprint stays inside the drawn sprite. */
+        CHECK(vehicle->solid_left >= vehicle->draw_x &&
+              vehicle->solid_right <= vehicle->draw_x + vehicle->draw_width &&
+              vehicle->solid_bottom <= vehicle->draw_bottom &&
+              vehicle->solid_top >= vehicle->draw_bottom - vehicle->draw_height);
+        for (int y = y0; y <= y1; ++y)
+            for (int x = x0; x <= x1; ++x) {
+                if (game_field_vehicle_blocks_cell(vehicle->area, x, y)) {
+                    blocked_cells++;
+                    CHECK(!pb_tile_walkable_for_game(NULL, vehicle->area, x, y));
+                    continue;
+                }
+                if (!pb_tile_walkable_for_game(NULL, vehicle->area, x, y) ||
+                    pleb_object_near_state(vehicle->area, x, y, 0u) >= 0)
+                    continue;
+                /* From every open cell around it, three pushes each way
+                 * never put the party's feet inside the vehicle. */
+                for (int d = 0; d < 4; ++d) {
+                    place(&game, vehicle->area, x, y);
+                    for (int push = 0; push < 3 && game.mode == GAME_MODE_WORLD &&
+                                       game.area == vehicle->area; ++push) {
+                        (void)game_move(&game, dirs[d][0], dirs[d][1]);
+                        CHECK(game.player_offset_x == 0 && game.player_offset_y == 0);
+                        if (game.area != vehicle->area) break;
+                        CHECK(feet_clear_of_vehicles(&game));
+                        CHECK(!game_field_vehicle_blocks_cell(
+                            game.area, game.player_x, game.player_y));
+                    }
+                }
+            }
+    }
+    if (blocked_cells != 11)
+        fprintf(stderr, "vehicle-blocked cells: %d\n", blocked_cells);
+    CHECK(blocked_cells == 11); /* bus: row 9 cols 20-26; car: row 10 cols 12-15 */
+    /* The bus body fills row 9 between the crossing and the shop block:
+     * walking into it from the street or from the curb behind it stops. */
+    place(&game, 0, 24, 11);
+    for (int push = 0; push < 5; ++push) (void)game_move(&game, 0, -1);
+    CHECK(game.player_y == 10 && game.player_x == 24);
+    place(&game, 0, 24, 7);
+    for (int push = 0; push < 5; ++push) (void)game_move(&game, 0, 1);
+    CHECK(game.player_y == 8 && game.player_x == 24);
+    for (int x = 23; x <= 26; ++x)
+        CHECK(game_field_vehicle_blocks_cell(0, x, 9));
+    place(&game, 0, 13, 9);
+    for (int push = 0; push < 5; ++push) (void)game_move(&game, 0, 1);
+    CHECK(game.player_y == 9 && game.player_x == 13);
+    return true;
+}
+
+static bool door_approach(const game_state *probe, const pleb_object_def *door,
+                          int *dx, int *dy)
+{
+    static const int dirs[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+    for (int d = 0; d < 4; ++d) {
+        int wall_x = door->x + dirs[d][0], wall_y = door->y + dirs[d][1];
+        int from_x = door->x - dirs[d][0], from_y = door->y - dirs[d][1];
+        if (!pb_tile_walkable_for_game(probe, door->area, wall_x, wall_y) &&
+            pb_tile_walkable_for_game(probe, door->area, from_x, from_y)) {
+            *dx = dirs[d][0];
+            *dy = dirs[d][1];
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool solid_object_at(int area_index, int x, int y)
+{
+    for (size_t index = 0u; index < PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *object = &PLEB_OBJECTS[index];
+        if (object->area == area_index && object->x == x && object->y == y &&
+            pb_field_object_is_solid(object))
+            return true;
+    }
+    return false;
+}
+
+static bool reachable(const game_state *probe, int area_index, int from_x,
+                      int from_y, int goal_x, int goal_y)
+{
+    static const int dirs[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+    bool seen[GAME_WORLD_ROWS][GAME_WORLD_COLUMNS] = {{false}};
+    int queue[GAME_WORLD_ROWS * GAME_WORLD_COLUMNS][2];
+    int head = 0, tail = 0;
+    const pleb_area_def *area = pleb_area(area_index);
+    if (!area) return false;
+    queue[tail][0] = from_x;
+    queue[tail++][1] = from_y;
+    seen[from_y][from_x] = true;
+    while (head < tail) {
+        int x = queue[head][0], y = queue[head++][1];
+        if (x == goal_x && y == goal_y) return true;
+        for (int d = 0; d < 4; ++d) {
+            int nx = x + dirs[d][0], ny = y + dirs[d][1];
+            if (nx < 0 || ny < 0 || nx >= area->width || ny >= area->height ||
+                seen[ny][nx] ||
+                !pb_tile_walkable_for_game(probe, area_index, nx, ny) ||
+                (solid_object_at(area_index, nx, ny) &&
+                 !(nx == goal_x && ny == goal_y)))
+                continue;
+            seen[ny][nx] = true;
+            queue[tail][0] = nx;
+            queue[tail++][1] = ny;
+        }
+    }
+    return false;
+}
+
+static bool doors(void)
+{
+    game_state game;
+    int walked = 0, talked = 0, open_doors = 0;
+    for (int index = 0; index < (int)PLEB_OBJECT_COUNT; ++index) {
+        const pleb_object_def *door = pleb_object(index);
+        const pleb_area_def *area;
+        int dx, dy;
+        game_event event = GAME_EVENT_NONE;
+        if (!door || door->script != PLEB_SCRIPT_DOOR) continue;
+        area = pleb_area(door->area);
+        CHECK(area != NULL);
+        place(&game, door->area, area->start_x, area->start_y);
+        bool in_wall = door_approach(&game, door, &dx, &dy);
+        if (!in_wall) {
+            /* A free-standing stop or gate is used with Enter only. */
+            static const int dirs[4][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}};
+            bool found = false;
+            for (int d = 0; d < 4 && !found; ++d)
+                if (pb_tile_walkable_for_game(&game, door->area,
+                        door->x - dirs[d][0], door->y - dirs[d][1]) &&
+                    !solid_object_at(door->area, door->x - dirs[d][0],
+                                     door->y - dirs[d][1])) {
+                    dx = dirs[d][0];
+                    dy = dirs[d][1];
+                    found = true;
+                }
+            CHECK(found);
+        }
+        if (!reachable(&game, door->area, area->start_x, area->start_y,
+                       door->x - dx, door->y - dy)) {
+            fprintf(stderr, "door %s cannot be reached from %s's start\n",
+                    door->id, area->id);
+            return false;
+        }
+        /* Walking in: one step onto the doorway toward its wall. */
+        place(&game, door->area, door->x - dx, door->y - dy);
+        event = in_wall ? game_move(&game, dx, dy) : GAME_EVENT_DOOR;
+        if (!in_wall) {
+            CHECK(game_move(&game, dx, dy) != GAME_EVENT_DOOR &&
+                  game.area == door->area);
+            place(&game, door->target_area, door->target_x, door->target_y);
+        }
+        if (event != GAME_EVENT_DOOR || game.area != door->target_area ||
+            game.player_x != door->target_x || game.player_y != door->target_y ||
+            !game_validate(&game, NULL, 0u)) {
+            fprintf(stderr, "walking into %s gave event=%d area=%d at %d,%d: %s\n",
+                    door->id, event, game.area, game.player_x, game.player_y,
+                    game.message);
+            return false;
+        }
+        if (in_wall) walked++;
+        else open_doors++;
+        /* Pressing Enter on the step in front, facing it. */
+        place(&game, door->area, door->x - dx, door->y - dy);
+        game.player_facing = dx < 0 ? GAME_PLAYER_LEFT :
+                             dx > 0 ? GAME_PLAYER_RIGHT :
+                             dy < 0 ? GAME_PLAYER_UP : GAME_PLAYER_DOWN;
+        for (int line = 0; line < 8 && event != GAME_EVENT_ERROR &&
+                           game.area == door->area; ++line)
+            event = game_action(&game);
+        if (game.area != door->target_area ||
+            game.player_x != door->target_x || game.player_y != door->target_y) {
+            fprintf(stderr, "Enter at %s gave area=%d: %s\n", door->id,
+                    game.area, game.message);
+            return false;
+        }
+        talked++;
+        /* Crossing a doorway sideways (when that is possible) does not
+         * use it. */
+        if (pb_tile_walkable_for_game(NULL, door->area, door->x - dy, door->y - dx) &&
+            pb_tile_walkable_for_game(NULL, door->area, door->x + dy, door->y + dx) &&
+            (dx != 0 || dy != 0)) {
+            place(&game, door->area, door->x - dy, door->y - dx);
+            event = game_move(&game, dy, dx);
+            CHECK(event != GAME_EVENT_DOOR && game.area == door->area);
+        }
+    }
+    CHECK(walked >= 70 && open_doors <= 4 && talked == walked + open_doors);
+
+    /* Maple Loop's four buildings open from their painted doorways. */
+    static const struct { const char *id; int x, y; } painted[] = {
+        {"maple_mailroom_door", 8, 5}, {"mart_door", 29, 5},
+        {"mall_door", 7, 14}, {"hydrant_assembly_hall_door", 31, 14}};
+    for (size_t i = 0; i < sizeof painted / sizeof painted[0]; ++i) {
+        const pleb_object_def *door = pleb_object(pleb_object_index(painted[i].id));
+        CHECK(door && door->area == 0 && door->x == painted[i].x &&
+              door->y == painted[i].y);
+        CHECK(game_world_tile(NULL, 0, door->x, door->y) == 'D');
+        CHECK(game_world_tile(NULL, 0, door->x, door->y - 1) == '#');
+        CHECK(pb_tile_walkable_for_game(NULL, 0, door->x, door->y + 1));
+    }
+    /* A chapter-gated door says so instead of opening. */
+    {
+        const pleb_object_def *mall = pleb_object(pleb_object_index("mall_door"));
+        place(&game, 0, mall->x, mall->y + 1);
+        game.story_stage = 0;
+        CHECK(game_move(&game, 0, -1) != GAME_EVENT_DOOR);
+        CHECK(game.area == 0 && strstr(game.message, "chapter") != NULL);
+        CHECK(game_move(&game, 0, -1) == GAME_EVENT_ERROR && game.area == 0);
+        game.story_stage = mall->required_stage;
+        CHECK(game_move(&game, 0, -1) == GAME_EVENT_DOOR &&
+              game.area == mall->target_area);
+    }
+    return true;
+}
+
+static bool grid_alignment(void)
+{
+    static const int dirs[4][2] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+    game_state game;
+    uint32_t seed = UINT32_C(0x5eed1234);
+    for (int area = 0; area < (int)PLEB_AREA_COUNT; ++area) {
+        const pleb_area_def *definition = pleb_area(area);
+        place(&game, area, definition->start_x, definition->start_y);
+        for (int move = 0; move < 400; ++move) {
+            int x = game.player_x, y = game.player_y;
+            uint32_t before = game.steps;
+            game_event event;
+            seed = seed * UINT32_C(1664525) + UINT32_C(1013904223);
+            if (game.area != area) break;
+            if (game.mode != GAME_MODE_WORLD) {
+                /* A random encounter interrupts; resume on the same cell. */
+                place(&game, area, x, y);
+                before = game.steps;
+            }
+            event = game_move(&game, dirs[seed >> 30][0], dirs[seed >> 30][1]);
+            CHECK(game.player_offset_x == 0 && game.player_offset_y == 0);
+            if (game.area != area) break;
+            /* Every accepted step is exactly one cell; a refusal is none. */
+            if (event == GAME_EVENT_ERROR)
+                CHECK(game.steps == before);
+            else if (game.steps == before + 1u)
+                CHECK(abs(game.player_x - x) + abs(game.player_y - y) == 1);
+        }
+    }
+    /* A save from the old sub-cell model snaps back onto the grid. */
+    place(&game, 0, 18, 13);
+    game.player_offset_y = -24;
+    (void)game_move(&game, 1, 0);
+    CHECK(game.player_offset_x == 0 && game.player_offset_y == 0 &&
+          game.player_x == 19 && game.player_y == 13);
+    /* Pressing up one cell beside the house path slides onto it. */
+    place(&game, 0, 9, 7);
+    CHECK(game_move(&game, 0, -1) != GAME_EVENT_ERROR);
+    CHECK(game.player_x == 8 && game.player_y == 7);
+    CHECK(game_move(&game, 0, -1) != GAME_EVENT_ERROR && game.player_y == 6);
+    CHECK(game_move(&game, 0, -1) == GAME_EVENT_DOOR && game.area == 12);
+    return true;
+}
+
 int main(void)
 {
-    if (!walking() || !devices()) return EXIT_FAILURE;
-    puts("PASS movement: steady 60Hz samples, followers, turns, taps, releases, menus, controller disconnect, relocation");
+    if (!walking() || !devices() || !vehicles() || !doors() ||
+        !grid_alignment())
+        return EXIT_FAILURE;
+    puts("PASS movement: steady 60Hz samples, followers, turns, taps, releases, menus, controller disconnect, relocation, solid vehicles, every door walked and entered, grid-aligned steps, corner slide");
     return EXIT_SUCCESS;
 }

@@ -69,8 +69,22 @@ Kilix motion tracks; the camera and actors sample the same render alpha. The
 runtime aims for 60 presentations per second, subject to rendering and terminal
 throughput. Painted maps are drawn once: collision cells are not foreground art.
 
+Every step moves exactly one cell. When the next cell is blocked but one side
+and the cell diagonally ahead on that side are open, the step slides one cell
+sideways around the corner instead of stopping dead. Painted vehicles (the
+Maple Loop bus and parked car) carry a ground-footprint box in
+`game_collision.c`; cells whose feet box touches it are solid, and the bus roof
+above its footprint is depth only, so the party passes behind it. Doors open
+from Enter, or by walking into the doorway: stepping onto a door toward its
+wall, or pushing into the wall while standing on it, enters with the same
+chapter and condition gates.
+
 `make test-movement-quality test-presentation` checks continuous motion,
 followers, turns, input releases, view fitting, text bounds and the bus silhouette.
+The movement-quality test also requires the vehicles to block exactly their
+eleven footprint cells, walks into and enters every door in the campaign with
+both methods, checks grid alignment over random walks in every area, and
+exercises the corner slide.
 The SDK supplies allocation-free motion and destination-sampled nearest-neighbor
 sprites, including opaque rendering at fractional window scales.
 
@@ -366,8 +380,13 @@ music and ambience before a timed release. Master, music, SFX, UI, and
 ambience remain separate mixer buses, with the player-facing Effects setting
 controlling the final three together.
 
-Core manifests record deterministic synthesis and the ten cues that
-incorporate aggressively processed CC0 Foley. Runtime manifests record
+The core bank is synthesized by `tools/render_sfx.py` from code alone (no
+recordings or samples): mallet, glockenspiel, FM-bell and plucked-string
+models, swept-sine thumps, and band-passed noise whooshes and clicks, in F
+major so overlapping cues stay consonant. Each cue belongs to a loudness
+class (tick, UI, SFX, impact, event) and is normalized to that class's gated,
+weighted level under a -3 dBFS soft-knee ceiling. `make audio-check`
+re-renders the bank and requires byte-identical files. Runtime manifests record
 pattern-only music synthesis, ambience recipes, exact WAV hashes, durations,
 and measured loop seams. The four music loops receive a deterministic
 equal-power head/tail overlap. Release packages include the complete 65-WAV
@@ -629,8 +648,9 @@ version-1 through version-21 migration fixtures,
 shared-library suites, strict Clang, ASan/UBSan, staged-install audio smoke
 testing, a reproducible checked release archive, a read-only clean-install
 package check, and the fixed 2,592,000-update release soak. `make authoring-gate`
-separately verifies the external pinned sound generator; portable source and CI
-builds do not require that sibling checkout.
+re-renders the sound-effect bank with `tools/render_sfx.py --check` (numpy
+required; without it the check is skipped and the manifest checksums still
+apply).
 
 `make package` creates `build/dist/pleb-bound-0.3.0.tar.gz` and its SHA-256
 file. The archive installs the binary, authoritative campaign, stable-ID, and
@@ -680,8 +700,8 @@ no RPATH or RUNPATH, and depend only on `libc.so.6`, `libm.so.6`, and
 `make test-release-readiness` simulates exactly 24 hours at 30 updates per
 second. Its checked run covers 2,212,150 world updates, 379,850 battle updates,
 13,650 encounters, 48 canonical codec round-trips, and four durable
-save/reloads at golden hash `4d13b16e`. The shorter blocking replay uses
-36,000 updates and hash `8b4bea67`.
+save/reloads at golden hash `b4768077`. The shorter blocking replay uses
+36,000 updates and hash `fc176c1a`.
 
 ## Save compatibility
 
@@ -731,8 +751,9 @@ byte and records each member's head slot by stable head-kind ordinal. This
 sparse layout can grow the authored goods catalog without a dense
 catalog-sized payload. The payload also stores the player's signed pixel
 offset from the current field-cell center and the signed displacement of an
-active walk, so a half-step or corner recovery reloads at the exact feet-box
-position.
+active walk, so a step or corner slide in progress reloads at the exact
+feet-box position. Steps are whole cells; an offset left by an older save is
+snapped back to the cell centre on the next step.
 
 Role-family tier selection is transient: saving from that menu stores the
 underlying encounter and current action token, then a load starts each family
@@ -861,11 +882,14 @@ logical `runtime.game` domain, preserving published text IDs and save fixtures.
 
 `make test-playthrough` starts a new campaign and reaches the ending using normal
 movement, interaction, and automatic battle commands. Collision-only planning
-handles half-steps around scenery; it never rewinds combat, teleports the party,
+routes whole-cell steps around scenery; it never rewinds combat, teleports the party,
 grants rewards, or edits progression. The route validates every update and
 resumes from saves after each stop, including a field encounter after its
 reinforcement arrives. Invalid reinforcement identities, rewards, and timing
-remain rejected. This supplements the isolated mechanic and campaign fixtures.
+remain rejected. The same route then runs on Relaxed and Hard: Relaxed must
+finish with no defeats or knockouts and clearly less damage per round, and
+Hard must deal clearly more damage per round (measured up to any defeat).
+This supplements the isolated mechanic and campaign fixtures.
 
 Static battle scenery is composed during graphics initialization. Sprite drawing
 uses the shared SDK's destination-sampled nearest-neighbor path; rectangle
@@ -891,5 +915,5 @@ allocation-free hot-frame checks still apply.
 - `kilix-story`: transactional one-shot object and chapter progression.
 - `kilix-content`: validates immutable installation/catalog metadata only.
 - `kilix-game-tools`: shared catalog, audio, and graphics release validation.
-- `python_sound_generator`: external, pinned authoring provider used by
-  `make audio` and `make authoring-gate`.
+- `tools/render_sfx.py`: in-repo sound-effect synthesizer used by `make audio`
+  and `make audio-check`.

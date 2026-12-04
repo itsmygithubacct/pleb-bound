@@ -30,6 +30,8 @@ pixel graphics straight into a Kitty-graphics terminal.
 - Three independent save slots with named parties; the game saves when you
   leave or quit, and phones save on the spot.
 - Keyboard, mouse and game controller, with every action remappable.
+- An original sound set synthesized from code (`tools/render_sfx.py`), with
+  every effect levelled by class so clicks stay quiet and rewards stand out.
 - Accessibility: four text speeds, reduced motion, flash and shake reduction,
   high contrast, three UI sizes, timing assist and offsets, symbol encounter
   cues, and separate master, music and effects volumes.
@@ -67,7 +69,7 @@ Saves, settings and records live in your user data directory
 | Action | Keyboard | Mouse |
 |---|---|---|
 | Move / choose | Arrows or WASD | Wheel, hover |
-| Confirm, talk, open doors | Enter or Space | Left click |
+| Confirm, talk, open doors | Enter or Space (or walk into a doorway) | Left click |
 | Back; save and return to title | Escape | Right click |
 | Pause menu (save, load, remap, accessibility, quit) | F1 | |
 | Goods and equipment | I | |

@@ -75,33 +75,33 @@
 #define PLEB_TIMING_OFFSET_MIN (-12)
 #define PLEB_TIMING_OFFSET_MAX 12
 
-#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0x0ff02c65)
-#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0x968e1c5f)
+#define GAME_EXPECTED_SELFTEST_CRC UINT32_C(0xd831e134)
+#define GAME_EXPECTED_LONGTEST_CRC UINT32_C(0xd61b9260)
 #define GAME_EXPECTED_ROLLING_HP_REPLAY_CRC UINT32_C(0x249742ad)
 #define GAME_EXPECTED_FIELD_ACTION_REPLAY_CRC UINT32_C(0xb20fb16f)
 #define GAME_EXPECTED_OBJECT_ROLE_REPLAY_CRC UINT32_C(0xb0ae94da)
-#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x885f05e6)
+#define GAME_EXPECTED_FIELD_REPLAY_CRC UINT32_C(0x88f091c5)
 #define GAME_EXPECTED_INVENTORY_REPLAY_CRC UINT32_C(0xfd800115)
 #define GAME_EXPECTED_SERVICE_REPLAY_CRC UINT32_C(0xe34f2114)
 #define GAME_EXPECTED_PROGRESSION_REPLAY_CRC UINT32_C(0xdcc2235c)
 #define GAME_EXPECTED_POWER_REPLAY_CRC UINT32_C(0xa2c72d2e)
 #define GAME_EXPECTED_CONDITION_REPLAY_CRC UINT32_C(0x3c0d4d00)
-#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0x6dbb6c78)
-#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0x0114fdcb)
-#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x8074ffe5)
-#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0xa30fdd4f)
-#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0xd954328e)
-#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x99122ff1)
+#define GAME_EXPECTED_ROLE_REPLAY_CRC UINT32_C(0xd07eecdf)
+#define GAME_EXPECTED_BALANCE_REPLAY_CRC UINT32_C(0xc5dc80ea)
+#define GAME_EXPECTED_CAMPAIGN_PROFILE_CRC UINT32_C(0x74529e08)
+#define GAME_EXPECTED_CAMPAIGN_REPLAY_CRC UINT32_C(0x755f8ceb)
+#define GAME_EXPECTED_SIDE_STORY_REPLAY_CRC UINT32_C(0x5aaad36d)
+#define GAME_EXPECTED_ENEMY_AI_REPLAY_CRC UINT32_C(0x412da2c0)
 #define GAME_EXPECTED_SAVE_SLOT_REPLAY_CRC UINT32_C(0xab693661)
 #define GAME_EXPECTED_AUDIO_REPLAY_CRC UINT32_C(0xc89e5951)
 #define GAME_EXPECTED_RENDER_CRC UINT32_C(0x12065378)
-#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x07a85c24)
+#define GAME_EXPECTED_RENDER_SUITE_CRC UINT32_C(0x8a031b71)
 #define GAME_EXPECTED_RENDER_PERFORMANCE_CRC UINT32_C(0xff80f753)
-#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0xedb1a164)
+#define GAME_EXPECTED_ENVIRONMENT_NEIGHBORHOOD_CRC UINT32_C(0x2363ffe9)
 #define GAME_EXPECTED_ENVIRONMENT_MERCANTILE_CRC UINT32_C(0xc67be402)
 #define GAME_EXPECTED_ENVIRONMENT_CIVIC_CRC UINT32_C(0xfea79309)
 #define GAME_EXPECTED_ENVIRONMENT_UNCANNY_CRC UINT32_C(0xbfcd9557)
-#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0xf2bf515e)
+#define GAME_EXPECTED_ENVIRONMENT_REPLAY_CRC UINT32_C(0x5e362227)
 
 typedef enum game_mode {
     GAME_MODE_WORLD = 0,
@@ -1312,6 +1312,28 @@ bool game_field_instant_victory_eligible(
     pleb_encounter_advantage advantage);
 bool game_destination_known(const game_state *game, int destination);
 char game_world_tile(const game_state *game, int area, int x, int y);
+
+/* Parked vehicles painted over Maple Loop. Each one is drawn from its own
+ * sprite at draw_* (world pixels) and blocks movement over solid_*, the
+ * sprite's opaque bounds, so the party walks around it rather than through
+ * it. Cells whose standing feet box overlaps a solid footprint are not
+ * walkable for anyone (player, followers, field enemies, landings). */
+typedef struct game_field_vehicle {
+    int area;
+    int sprite; /* 0 = bus, 1 = car */
+    int draw_x;
+    int draw_bottom;
+    int draw_width;
+    int draw_height;
+    int solid_left;
+    int solid_top;
+    int solid_right;
+    int solid_bottom;
+} game_field_vehicle;
+
+size_t game_field_vehicle_count(void);
+const game_field_vehicle *game_field_vehicle_at(size_t index);
+bool game_field_vehicle_blocks_cell(int area, int x, int y);
 int game_campaign_next_milestone(const game_state *game);
 const char *game_campaign_objective(const game_state *game);
 int game_inventory_quantity(const game_state *game, int owner, int item);

@@ -240,6 +240,8 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     game_event condition_event;
     bool control_disrupted;
     bool transformed = false;
+    bool door_blocked = false;
+    int door;
     if (!game || game->mode != GAME_MODE_WORLD) return GAME_EVENT_NONE;
     pb_ensure_follower_leader_synced(game);
     control_disrupted = pb_adjust_field_movement(game, &dx, &dy);
@@ -250,6 +252,14 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     face_movement(game, dx, dy);
     area = pleb_area(game->area);
     if (!area) return GAME_EVENT_NONE;
+    /* Standing in a doorway and pushing into its wall goes through. */
+    door = pb_field_door_at(
+        game, game->area, game->player_x, game->player_y);
+    if (door >= 0 && game->player_offset_x == 0 &&
+        game->player_offset_y == 0 &&
+        !pb_tile_walkable_for_game(
+            game, game->area, game->player_x + dx, game->player_y + dy))
+        return pb_enter_door(game, door);
     if (!pb_resolve_field_move(game, dx, dy, &movement)) {
         pb_set_message(
             game, control_disrupted ?
@@ -301,6 +311,19 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
     else
         game->followers[PLEB_ROLE_KID] = pb_follower_leader_state(game);
     pb_keep_followers_clear_of_field_enemies(game);
+    /* Stepping onto a doorway toward its wall (up the porch steps, down onto
+     * an interior exit mat) enters it; walking across a doorway sideways
+     * only points it out. */
+    door = movement.kind == FIELD_MOVE_FULL ?
+        pb_field_door_at(
+            game, game->area, game->player_x, game->player_y) : -1;
+    if (door >= 0 &&
+        !pb_tile_walkable_for_game(
+            game, game->area, game->player_x + dx, game->player_y + dy)) {
+        game_event door_event = pb_enter_door(game, door);
+        if (door_event == GAME_EVENT_DOOR) return door_event;
+        door_blocked = true;
+    }
     transformed =
         pb_advance_item_transformations(game, true) > 0;
     condition_event = pb_apply_field_condition_ticks(game);
@@ -310,8 +333,11 @@ static game_event move_one_field_cell(game_state *game, int dx, int dy)
         game->area, game->player_x, game->player_y);
     hazard_event = pb_apply_field_hazard(game, hazard);
     if (hazard_event == GAME_EVENT_NONE &&
-        condition_event == GAME_EVENT_NONE) {
-        if (tile == 'N' || tile == 'D' || tile == 'P' || tile == 'O') {
+        condition_event == GAME_EVENT_NONE && !door_blocked) {
+        if (tile == 'D') {
+            pb_set_message(
+                game, "A doorway. Walk into it, or press Enter.");
+        } else if (tile == 'N' || tile == 'P' || tile == 'O') {
             pb_set_message(
                 game, "Something nearby seems interactable. Press Enter.");
         } else if (transformed) {

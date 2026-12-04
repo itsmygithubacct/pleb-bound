@@ -178,6 +178,7 @@ static bool decode_legacy(game_state *game, const uint8_t *payload,
     restored.checkpoint_y = restored.player_y;
     pb_defer_legacy_field_spawn_conflicts(&restored);
     pb_set_message(&restored, "Version-1 save migrated into campaign version 22.");
+    pb_settle_saved_positions(&restored);
     if (!game_validate(&restored, NULL, 0u)) return false;
     *game = restored;
     return true;
@@ -281,6 +282,7 @@ static bool decode_v2(game_state *game, const uint8_t *payload,
     pb_set_message(&restored, "Version-2 party save migrated to campaign version 22.");
     if (restored.mode == GAME_MODE_ENCOUNTER)
         pb_push_battle_log(&restored);
+    pb_settle_saved_positions(&restored);
     if (offset != GAME_V2_BYTES || !game_validate(&restored, NULL, 0u))
         return false;
     *game = restored;
@@ -420,6 +422,7 @@ static bool decode_v3(game_state *game, const uint8_t *payload,
     if (offset > GAME_V3_BYTES) return false;
     for (padding = offset; padding < GAME_V3_BYTES; ++padding)
         if (payload[padding] != 0u) return false;
+    pb_settle_saved_positions(&restored);
     if (!game_validate(&restored, NULL, 0u)) return false;
     if (restored.mode == GAME_MODE_DIALOGUE) {
         const pleb_object_def *object = pleb_object(restored.dialogue_object);
@@ -1144,6 +1147,7 @@ static bool decode_modern(game_state *game, const uint8_t *payload,
         return false;
     for (padding = offset; padding < payload_size; ++padding)
         if (payload[padding] != 0u) return false;
+    pb_settle_saved_positions(&restored);
     if (!game_validate(&restored, NULL, 0u)) return false;
     if (restored.mode == GAME_MODE_DIALOGUE) {
         if (restored.campaign_program >= 0) {

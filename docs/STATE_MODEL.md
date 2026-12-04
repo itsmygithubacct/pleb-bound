@@ -584,7 +584,7 @@ set-piece battles. Its regional actor mask is `00ffff00`; together with the
 original prefix, this proves runtime contact and persistence for all 24 stable
 actors. Return pathfinding is bounded by the same authored leash as chase and
 patrol movement, so routing around an obstacle cannot produce an invalid
-off-leash step. The complete field replay hash is `885f05e6`.
+off-leash step. The complete field replay hash is `88f091c5`.
 
 The same matrix performs 1,536 hard transitions through every authored door,
 defeat recovery, destination travel, area starts, and safe destinations with
@@ -1066,7 +1066,7 @@ menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
 flash-off, symbol-cue encounter, the optional-personal-answer frontend, and
 paired default/debug field and battle views. Its 99-state suite hash is
-`0ec3709d`; the representative encounter frame hash is `12065378`.
+`8a031b71`; the representative encounter frame hash is `12065378`.
 
 The debug presentation flag is transient input/runtime state and is never
 serialized into a campaign or settings store. Ordinary startup, `game_render`,
@@ -1194,13 +1194,13 @@ strict-Clang, and sanitizer test run. It checks the `0700`/`0600` modes,
 structured-log grammar and bound, canonical loading in the presence of an
 incomplete atomic-write temporary, a delivered SIGTERM followed by an exact
 durable save, mixed world/battle coverage, and four codec round-trips. Its
-golden hash is `8b4bea67`.
+golden hash is `fc176c1a`.
 
 The full release soak performs exactly 2,592,000 fixed updates: 24 simulated
 hours at 30 Hz. The pinned route contains 2,212,150 world and 379,850 battle
 updates across 13,650 encounters. It completes 48 exact
 encode/decode/re-encode boundaries and four atomic save/load boundaries, with
-all game invariants checked after every update. Its golden hash is `4d13b16e`.
+all game invariants checked after every update. Its golden hash is `b4768077`.
 
 The package contract fixes Linux x86-64, little-endian ELF64, the System V ABI,
 PIE, GNU_RELRO, a non-executable stack, the glibc x86-64 interpreter, no RPATH
@@ -1683,7 +1683,7 @@ player-selected names used by the selector, UI, and authored dialogue. Two
 matching personal-answer records preserve Comfort Dish and Lucky Sound for
 later optional callback substitution. Four signed 32-bit boundary fields
 preserve the player's X/Y pixel offset from the current field-cell center and
-the X/Y displacement of an active walk, so a half-step or corner recovery
+the X/Y displacement of an active walk, so a step or corner slide in progress
 reloads at the exact feet-box position.
 
 The version-15-compatible prefix reuses the former 32-byte group-goods region

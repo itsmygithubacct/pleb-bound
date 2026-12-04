@@ -56,7 +56,8 @@ bool pb_tile_walkable_for_game(
     const game_state *game, int area_index, int x, int y)
 {
     char tile = game_world_tile(game, area_index, x, y);
-    return tile != '\0' && tile != '#' && tile != '~' && tile != 'X';
+    return tile != '\0' && tile != '#' && tile != '~' && tile != 'X' &&
+           !game_field_vehicle_blocks_cell(area_index, x, y);
 }
 
 const pleb_hazard_def *pb_field_hazard_at(
