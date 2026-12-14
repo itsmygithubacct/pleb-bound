@@ -161,6 +161,7 @@ typedef struct pleb_input_replay_report {
     int inventory_loadouts;
 } pleb_input_replay_report;
 
+/* Resets bindings only. Initialize the rest of the input state separately. */
 void pleb_input_set_defaults(pleb_input_system *input);
 bool pleb_input_init(pleb_input_system *input, const char *base_directory,
                      bool live_controller);

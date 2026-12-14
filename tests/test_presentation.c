@@ -74,7 +74,7 @@ int main(void)
     };
     ki_td_soft_renderer renderer = {0};
     game_graphics graphics = {0};
-    pleb_input_system input;
+    pleb_input_system input = {0};
     game_state game;
     size_t frames = 0u;
     bool ok = game_graphics_init(&graphics);

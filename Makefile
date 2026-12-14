@@ -354,7 +354,8 @@ audio:
 	$(PYTHON) $(SFX_RENDERER)
 
 test-shared:
-	$(MAKE) -C $(KILIX_GAME_KIT_ROOT) test
+	# The signal test deliberately terminates a child. Keep core dumps out of the SDK.
+	ulimit -c 0 && $(MAKE) -C $(KILIX_GAME_KIT_ROOT) test
 	$(MAKE) -C $(KILIX_TOP_DOWN_ROOT) \
 		SOFT_RASTER_DIR="$(SOFT_RASTER_DIR)" test
 	$(MAKE) -C $(KILIX_WORLD_ROOT) test

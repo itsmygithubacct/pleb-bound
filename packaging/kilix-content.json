@@ -5,27 +5,27 @@
       "id": "pleb-bound",
       "label": "Pleb-Bound",
       "kind": "game",
-      "icon": "",
-      "description": "An authored offbeat suburban party-RPG campaign.",
+      "icon": "games",
+      "description": "Lead four suburban friends from Maple Loop to the Dead Letter Sea in a terminal RPG where you can talk your way out of fights.",
       "source": {
         "type": "git",
         "repository": "https://github.com/itsmygithubacct/pleb-bound",
-        "ref": "88eb7ff567fcd463263c9c0f706a041fd65c3129"
+        "ref": "94262fc69b4550a64380a04dfe90d98e3a76f0ed"
       },
       "binary": "pleb-bound",
       "build": [
-        "make"
+        "make",
+        "all"
       ],
-      "dependency_hint": "needs a C compiler, make, and zlib",
+      "dependency_hint": "needs a C11 compiler, make, Python 3, zlib, libm, and pthreads",
       "capabilities": [
         "kitty-graphics",
         "kitty-keyboard",
-        "audio",
-        "persistent-state"
+        "kitty-mouse",
+        "audio"
       ],
       "launch": {
-        "mode": "terminal",
-        "preferred_size": "100x35"
+        "mode": "terminal"
       }
     }
   ]

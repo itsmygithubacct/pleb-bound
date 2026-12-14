@@ -98,6 +98,21 @@ class ReleaseReadinessValidatorTests(unittest.TestCase):
             output, self.contract["platform"]
         )
         self.assertTrue(parsed["pie"])
+        for flags in ("NOW PIE", "PIE NOW"):
+            with self.subTest(flags=flags):
+                result = VALIDATOR.parse_readelf(
+                    output.replace("Flags: PIE", "Flags: " + flags),
+                    self.contract["platform"],
+                )
+                self.assertTrue(result["pie"])
+        for flags in ("NOW", "PIE_OTHER", "NOW\n Flags: PIE"):
+            with self.subTest(flags=flags), self.assertRaisesRegex(
+                VALIDATOR.ValidationError, "PIE dynamic flag"
+            ):
+                VALIDATOR.parse_readelf(
+                    output.replace("Flags: PIE", "Flags: " + flags),
+                    self.contract["platform"],
+                )
         with self.assertRaises(VALIDATOR.ValidationError):
             VALIDATOR.parse_readelf(
                 output.replace(" RW 0x10", " RWE 0x10"),

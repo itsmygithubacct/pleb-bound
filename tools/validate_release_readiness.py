@@ -244,7 +244,8 @@ def parse_readelf(output: str, platform: dict[str, Any]) -> dict[str, Any]:
     for tag in platform["forbidden_dynamic_tags"]:
         if re.search(rf"\({re.escape(tag)}\)", output):
             raise ValidationError(f"forbidden dynamic tag {tag} is present")
-    if "Flags: PIE" not in output:
+    flags = re.search(r"\(FLAGS_1\)[ \t]+Flags:([^\n]*)", output)
+    if not flags or "PIE" not in flags.group(1).split():
         raise ValidationError("PIE dynamic flag is missing")
     if not any(
         line.lstrip().startswith("GNU_RELRO") for line in output.splitlines()
