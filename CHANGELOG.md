@@ -6,6 +6,8 @@ All notable changes to Pleb-Bound are recorded here.
 
 ### Fixed
 
+- Normal exits no longer send redundant frame resets to Kitty. An
+  interrupted frame still triggers terminal recovery.
 - saves work when ~/.local/share is a symlink.
 - Buildings can be entered again: walking into a doorway (or pressing Enter
   on it) goes inside. The Corner Mart, Civic Mall, Maple Mailroom and

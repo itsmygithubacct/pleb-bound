@@ -11,8 +11,10 @@ pixel graphics straight into a Kitty-graphics terminal.
 
 | | |
 |---|---|
-| ![Maple Loop](docs/screenshots/maple-loop.png) | ![A battle](docs/screenshots/battle.png) |
-| ![An interior](docs/screenshots/interior.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Maple Loop](docs/screenshots/maple-loop.png) | ![Unpaid Parking Meter and Hostile Coupon battle](docs/screenshots/battle.png) |
+| ![Inside the Route Permit Nook](docs/screenshots/interior.png) | ![Settings](docs/screenshots/settings.png) |
+
+Captured in Kitty at 1024 × 896 during a new campaign.
 
 ## Features
 
