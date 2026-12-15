@@ -1,6 +1,8 @@
 #include "input.h"
 #include "content.h"
 
+#include "kitty_terminal_session.h"
+
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -787,8 +789,7 @@ bool pleb_input_keyboard_event(pleb_input_system *input,
                     input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED);
             }
     if (event->action == KITTYKB_ACTION_RELEASE) return false;
-    if ((folded_key(event->key) == 'c' &&
-         (event->modifiers & KITTYKB_MOD_CTRL) != 0u)) {
+    if (kittyts_is_interrupt(event)) {
         action = PLEB_INPUT_QUIT;
     } else {
         action = resolve_keyboard(input, event, mode, frontend);

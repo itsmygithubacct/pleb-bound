@@ -43,6 +43,24 @@ static void setup(pleb_input_system *input, game_state *game)
     game_field_motion_reset(game);
 }
 
+static bool interrupts(void)
+{
+    game_state game;
+    pleb_input_system input;
+    pleb_input_event event;
+    kittykb_event key_event = {.key = 0x0441u, .base_layout_key = 'c',
+                               .modifiers = KITTYKB_MOD_CTRL, .action = KITTYKB_ACTION_PRESS};
+    setup(&input, &game);
+    CHECK(pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    CHECK(event.action == PLEB_INPUT_QUIT);
+    key_event.action = KITTYKB_ACTION_RELEASE;
+    CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    key_event = (kittykb_event){.key = 3u, .action = KITTYKB_ACTION_PRESS};
+    CHECK(pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    CHECK(event.action == PLEB_INPUT_QUIT);
+    return true;
+}
+
 static bool walking(void)
 {
     game_state game;
@@ -453,7 +471,7 @@ static bool grid_alignment(void)
 
 int main(void)
 {
-    if (!walking() || !devices() || !vehicles() || !doors() ||
+    if (!interrupts() || !walking() || !devices() || !vehicles() || !doors() ||
         !grid_alignment())
         return EXIT_FAILURE;
     puts("PASS movement: steady 60Hz samples, followers, turns, taps, releases, menus, controller disconnect, relocation, solid vehicles, every door walked and entered, grid-aligned steps, corner slide");
