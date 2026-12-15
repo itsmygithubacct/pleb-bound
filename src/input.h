@@ -16,7 +16,7 @@
 #define PLEB_INPUT_ACCESS_VISIBLE_ROWS PLEB_INPUT_ACCESS_MENU_COUNT
 #define PLEB_INPUT_REPEAT_DELAY 12u
 #define PLEB_INPUT_REPEAT_INTERVAL 4u
-#define PLEB_INPUT_EXPECTED_REPLAY_CRC UINT32_C(0xffcf865b)
+#define PLEB_INPUT_EXPECTED_REPLAY_CRC UINT32_C(0x31805a5b)
 #define PLEB_INPUT_CONTROLLER_NONE UINT16_MAX
 #define PLEB_INPUT_CONTROLLER_LEFT UINT16_C(64)
 #define PLEB_INPUT_CONTROLLER_RIGHT UINT16_C(65)
@@ -203,6 +203,9 @@ void pleb_input_binding_label(const pleb_input_system *input,
                               pleb_input_action action,
                               int column, char *label,
                               size_t label_size);
+void pleb_input_play_key_label(const pleb_input_system *input,
+                               pleb_input_action action,
+                               char *label, size_t label_size);
 void pleb_input_prompt(const pleb_input_system *input,
                        game_mode mode, bool frontend,
                        char *prompt, size_t prompt_size);

@@ -21753,6 +21753,13 @@
       "lines": 4
     },
     {
+      "id": "runtime.input.fc08919f285316c2",
+      "text": "BKSP",
+      "domain": "runtime",
+      "columns": 48,
+      "lines": 4
+    },
+    {
       "id": "runtime.input.fd92a6a6e99ed41b",
       "text": "%s DESTINATION %s GO %s BACK %s SYSTEM",
       "domain": "runtime",
@@ -22299,13 +22306,6 @@
       "lines": 4
     },
     {
-      "id": "runtime.render.1514c8dd693ffb4f",
-      "text": "BACKSPACE",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
       "id": "runtime.render.1665258ad21957e8",
       "text": "The recollection has temporarily misplaced its picture.",
       "domain": "runtime",
@@ -22322,13 +22322,6 @@
     {
       "id": "runtime.render.17a203c8f163b886",
       "text": "Stored lifecycles pause until retrieval.",
-      "domain": "runtime",
-      "columns": 48,
-      "lines": 4
-    },
-    {
-      "id": "runtime.render.18c4964e3683852c",
-      "text": "BSP",
       "domain": "runtime",
       "columns": 48,
       "lines": 4

@@ -5005,8 +5005,10 @@ static void compact_battle_binding(
     int column =
         input && input->active_device == PLEB_INPUT_CONTROLLER ? 2 : 0;
     const char *source;
-    pleb_input_binding_label(
-        input, action, column, binding, sizeof binding);
+    if (column == 0)
+        pleb_input_play_key_label(input, action, binding, sizeof binding);
+    else
+        pleb_input_binding_label(input, action, column, binding, sizeof binding);
     source = strncmp(binding, "PAD ", 4u) == 0 ?
              binding + 4 : binding;
     if (strcmp(source, "ENTER") == 0)
@@ -5015,8 +5017,6 @@ static void compact_battle_binding(
         source = "ESC";
     else if (strcmp(source, "SPACE") == 0)
         source = "SPC";
-    else if (strcmp(source, "BACKSPACE") == 0)
-        source = "BSP";
     (void)snprintf(compact, 8u, "%.4s", source);
 }
 
@@ -7247,8 +7247,8 @@ static void draw_front_help(ki_td_soft_renderer *renderer,
         PLEB_INPUT_INVENTORY
     };
     for (int index = 0; index < 8; ++index)
-        pleb_input_binding_label(input, actions[index], 0, keys[index],
-                                 sizeof keys[index]);
+        pleb_input_play_key_label(input, actions[index], keys[index],
+                                  sizeof keys[index]);
     switch (frontend->help_page) {
     case 0:
         (void)snprintf(lines[count++], sizeof lines[0],

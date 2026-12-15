@@ -82,7 +82,10 @@ binding editor. Bindings may be shared only when their actions never overlap
 in one of those contexts. The binding editor exposes two keyboard columns and
 one controller column for every gameplay action. Capturing a collision swaps
 the old value into the conflicting slot and validates the complete matrix
-before committing it. F1–F5, F9, Menu, Q, and controller Start remain reserved
+before committing it. Esc opens the system menu in active play and goes
+back inside menus. The alternate Back binding handles withdrawal and story
+skips when Esc opens the system menu. Ctrl+C is ignored before binding
+capture or movement tracking. F1–F5, F9, Menu, Q, and controller Start remain reserved
 so the system routes cannot become unreachable. Delete or controller Y restores
 one selected default; the system menu can restore the whole matrix.
 
@@ -120,7 +123,7 @@ recovery, twelve timing samples cover keyboard/controller activation, early
 and late calibration, assist widening, an ordinary missed-window action, all
 three patterns, and signed wraparound. Two additional 31-action physical
 workflows filter, sort, share, and equip a complete four-member loadout using
-keyboard and controller. Its golden hash is `ffcf865b`.
+keyboard and controller. Its golden hash is `31805a5b`.
 
 ## Global accessibility policy
 
@@ -1066,7 +1069,7 @@ menus, VM cinematic, ending, postgame, controller-prompt, system-menu, and
 binding-editor states, plus the complete Accessibility page and a large-UI,
 flash-off, symbol-cue encounter, the optional-personal-answer frontend, and
 paired default/debug field and battle views. Its 99-state suite hash is
-`8a031b71`; the representative encounter frame hash is `12065378`.
+`0763ed17`; the representative encounter frame hash is `d6dbfdfd`.
 
 The debug presentation flag is transient input/runtime state and is never
 serialized into a campaign or settings store. Ordinary startup, `game_render`,
@@ -1603,7 +1606,7 @@ retries the same delivery without duplicating earlier mutations. A group-owned
 item already present at its stack cap counts as delivered, so a protected key
 cannot deadlock the campaign.
 
-Reaching an event's authored presentation marks its program as seen. Escape
+Reaching an event's authored presentation marks its program as seen. Backspace
 may then skip a program declared skippable. Skip runs the remaining semantic
 mutations against a staged copy with the current/default choice and commits
 only if the complete post-event state validates. Dialogue, waits, camera,

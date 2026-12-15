@@ -530,6 +530,13 @@ static bool keyboard_binding_matches(const kittykb_event *event,
            folded_key(event->base_layout_key) == binding;
 }
 
+static bool escape_opens_system(game_mode mode)
+{
+    return mode == GAME_MODE_WORLD || mode == GAME_MODE_ENCOUNTER ||
+           mode == GAME_MODE_DIALOGUE || mode == GAME_MODE_CAMPAIGN ||
+           mode == GAME_MODE_CINEMATIC;
+}
+
 static pleb_input_action resolve_keyboard(
     const pleb_input_system *input, const kittykb_event *event,
     game_mode mode, bool frontend)
@@ -538,6 +545,9 @@ static pleb_input_action resolve_keyboard(
     int slot;
     bool overlay_open =
         input->overlay_page != PLEB_INPUT_OVERLAY_CLOSED;
+    if (event->key == KITTYKB_KEY_ESCAPE)
+        return !frontend && !overlay_open && escape_opens_system(mode) ?
+            PLEB_INPUT_SYSTEM : PLEB_INPUT_CANCEL;
     for (action = 0; action < PLEB_INPUT_ACTION_COUNT; ++action) {
         if (!pleb_input_action_is_active(
                 (pleb_input_action)action, mode, frontend,
@@ -603,8 +613,11 @@ static bool set_remapped_binding(pleb_input_system *input,
                 continue;
             for (slot = 0;
                  slot < PLEB_INPUT_KEYBOARD_BINDINGS; ++slot)
-                if (input->bindings[other].keyboard[slot] == value)
+                if (input->bindings[other].keyboard[slot] == value) {
+                    /* Do not swap the fixed menu key onto a movement or action binding. */
+                    if (old == KITTYKB_KEY_ESCAPE) return false;
                     input->bindings[other].keyboard[slot] = old;
+                }
         }
         input->bindings[action].keyboard[column] = value;
     } else {
@@ -729,6 +742,8 @@ bool pleb_input_keyboard_event(pleb_input_system *input,
     pleb_input_action action;
     uint32_t captured;
     if (!input || !event || !translated) return false;
+    /* Ignore the chord before binding capture or tracking held directions. */
+    if (kittyts_is_interrupt(event)) return false;
     if (input->capture) {
         if (event->action != KITTYKB_ACTION_PRESS) return false;
         input->active_device = PLEB_INPUT_KEYBOARD;
@@ -775,7 +790,8 @@ bool pleb_input_keyboard_event(pleb_input_system *input,
     /* Record physical releases even after a menu has changed the context. */
     for (int direction = 0; direction < 4; ++direction)
         for (int binding = 0; binding < PLEB_INPUT_KEYBOARD_BINDINGS; ++binding)
-            if (folded_key(event->key) == input->bindings[direction].keyboard[binding]) {
+            if (event->key != KITTYKB_KEY_ESCAPE &&
+                folded_key(event->key) == input->bindings[direction].keyboard[binding]) {
                 if (event->action == KITTYKB_ACTION_PRESS)
                     input->field_keyboard_down[direction][binding] = true;
                 else if (event->action == KITTYKB_ACTION_RELEASE)
@@ -789,11 +805,7 @@ bool pleb_input_keyboard_event(pleb_input_system *input,
                     input->overlay_page == PLEB_INPUT_OVERLAY_CLOSED);
             }
     if (event->action == KITTYKB_ACTION_RELEASE) return false;
-    if (kittyts_is_interrupt(event)) {
-        action = PLEB_INPUT_QUIT;
-    } else {
-        action = resolve_keyboard(input, event, mode, frontend);
-    }
+    action = resolve_keyboard(input, event, mode, frontend);
     if (action == PLEB_INPUT_ACTION_COUNT ||
         (event->action == KITTYKB_ACTION_REPEAT &&
          !pleb_input_action_allows_repeat(action)))
@@ -1428,6 +1440,27 @@ void pleb_input_binding_label(const pleb_input_system *input,
             label, label_size);
 }
 
+/* Existing profiles use Escape as the first Back binding. Keep the
+ * stored pair intact and show the usable key where Escape pauses. */
+void pleb_input_play_key_label(const pleb_input_system *input,
+                               pleb_input_action action,
+                               char *label, size_t label_size)
+{
+    int column = 0;
+    char key[24];
+    if (!label || !label_size) return;
+    if (action == PLEB_INPUT_SYSTEM) {
+        keyboard_key_label(KITTYKB_KEY_ESCAPE, label, label_size);
+        return;
+    }
+    if (action == PLEB_INPUT_CANCEL &&
+        (!input || input->bindings[action].keyboard[0] == KITTYKB_KEY_ESCAPE))
+        column = 1;
+    pleb_input_binding_label(input, action, column, key, sizeof key);
+    (void)snprintf(label, label_size, "%s",
+                   strcmp(key, "BACKSPACE") == 0 ? "BKSP" : key);
+}
+
 static void prompt_binding(const pleb_input_system *input,
                            pleb_input_action action,
                            char label[16])
@@ -1481,6 +1514,11 @@ void pleb_input_prompt(const pleb_input_system *input,
     prompt_binding(input, PLEB_INPUT_GIVE, give);
     prompt_binding(input, PLEB_INPUT_DROP, drop);
     prompt_binding(input, PLEB_INPUT_HELP, help);
+    if (!frontend && escape_opens_system(mode) &&
+        (!input || input->active_device != PLEB_INPUT_CONTROLLER)) {
+        pleb_input_play_key_label(input, PLEB_INPUT_CANCEL, cancel, sizeof cancel);
+        pleb_input_play_key_label(input, PLEB_INPUT_SYSTEM, system, sizeof system);
+    }
     if (frontend) {
         (void)snprintf(
             prompt, prompt_size,

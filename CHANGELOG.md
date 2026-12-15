@@ -4,6 +4,15 @@ All notable changes to Pleb-Bound are recorded here.
 
 ## Unreleased
 
+### Changed
+
+- Esc pauses in the field, in battle and during story scenes. Press it
+  again to resume. Esc still goes back in menus. Backspace saves and
+  returns to the title from the world, runs from battle or skips a scene
+  when allowed.
+- Ctrl+C leaves the game and its control bindings alone. Use the pause
+  menu or Q to quit.
+
 ### Fixed
 
 - Normal exits no longer send redundant frame resets to Kitty. An

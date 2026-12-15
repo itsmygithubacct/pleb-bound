@@ -72,21 +72,26 @@ Saves, settings and records live in your user data directory
 |---|---|---|
 | Move / choose | Arrows or WASD | Wheel, hover |
 | Confirm, talk, open doors | Enter or Space (or walk into a doorway) | Left click |
-| Back; save and return to title | Escape | Right click |
-| Pause menu (save, load, remap, accessibility, quit) | F1 | |
+| Back in a menu | Esc or Backspace | Right click |
+| Save and return to title from the world | Backspace | Right click |
+| Pause menu (save, load, remap, accessibility, quit) | Esc or F1 | |
 | Goods and equipment | I | |
 | Party status and formation | F | |
 | Field powers | P | |
 | Check without using | C | |
 | Battle: Bash, PSI, Goods, Talk | 1, 2, 3, 4 | Left click confirms |
-| Battle: Role, Guard, Auto, Run | R, G, X, Escape | |
+| Battle: Role, Guard, Auto, Run | R, G, X, Backspace | |
 | Save and quit | Q | |
+
+Esc pauses in the field, in battle and during story scenes. Press Esc again
+to resume. Backspace (BKSP in short prompts) skips eligible scenes. Ctrl+C
+leaves the game running.
 
 With a controller, the stick or D-pad moves, A confirms, B goes back and
 Start pauses; every other button is shown in the on-screen prompts.
 
-Every gameplay binding can be changed from Settings > Remap controls or the
-pause menu, and prompts follow whichever device you used last. The full
+Remap gameplay keys in Settings > Remap controls or the pause menu. Esc
+always pauses or goes back. Prompts follow whichever device you used last. The full
 reference, including menus and the postgame gallery, is in
 [docs/SYSTEMS.md](docs/SYSTEMS.md#controls).
 

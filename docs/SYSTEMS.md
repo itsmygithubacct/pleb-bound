@@ -451,8 +451,8 @@ battle visual, the title screens and effect samples as PPM images.
 Keyboard and controller input share one context-aware action layer. The runtime
 detects controllers without restarting, returns to keyboard prompts after a
 disconnect, and changes every on-screen prompt to the most recently used
-device. F1 or controller Start opens the system menu from gameplay, campaign
-selection, dialogue, and cinematics. Its Controls page can remap two keyboard
+device. Esc opens the system menu in the field, in battle, during dialogue
+and in story scenes. F1 and controller Start also open it from menus. Its Controls page can remap two keyboard
 bindings and one controller binding for each gameplay action; a conflicting
 binding is swapped safely and saved immediately. Only directional input
 repeats: controller movement begins repeating after 12 fixed updates and then
@@ -469,7 +469,7 @@ every four updates, while commands remain one press per action.
 - Battle: Left/Right selects an opponent; Up/Down or P selects learned PSI; I
   selects the next policy-approved carried battle good; 1 Bashes, 2 uses PSI,
   3 uses the selected good, 4 Talks, R opens the active member's role family,
-  G Guards, X starts or stops persistent Auto, and Escape attempts to run. Any
+  G Guards, X starts or stops persistent Auto, and Backspace attempts to run. Any
   manual command or target/PSI/item selection also interrupts Auto. For
   one-ally PSI, Left/Right selects a conscious party target instead.
 - Menus: inventory Up/Down selects a good; Left/Right selects its owner or the
@@ -505,9 +505,11 @@ every four updates, while commands remain one press per action.
   restore-control-defaults, and quit actions. The Accessibility page exposes
   all thirteen settings plus its own restore-defaults action; arrows select and
   change values immediately. F2–F5 and F9 remain direct keyboard shortcuts.
-  Escape withdraws from a menu; from the world it saves and returns to the
-  title screen, where Continue resumes. Q saves the active slot and quits. Authored phones also save the
-  active slot.
+  Esc goes back in a menu or resumes from the system menu. Backspace
+  saves and returns to the title from the world, where Continue resumes.
+  It can also dismiss dialogue or skip an eligible story scene. Ctrl+C has
+  no effect. Q saves the active slot and quits. Authored phones also save
+  the active slot.
 
 ## Build, test, and package
 
@@ -558,7 +560,7 @@ repeat, nonrepeating commands, prompt switching, connect/disconnect/reconnect,
 conflict-safe keyboard/controller remapping, and one exact settings round trip
 plus malformed-settings recovery, with a twelve-vector keyboard/controller,
 latency, assist, and missed-window matrix plus two 31-action full-party
-loadout workflows at golden hash `ffcf865b`,
+loadout workflows at golden hash `31805a5b`,
 a dedicated accessibility replay covering all thirteen settings, four text
 speeds and confirm-to-reveal, three battle speeds, four rolling-HP policies,
 seven signed timing offsets, three UI scales, three flash/shake levels, two

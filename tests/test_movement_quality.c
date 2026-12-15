@@ -51,13 +51,76 @@ static bool interrupts(void)
     kittykb_event key_event = {.key = 0x0441u, .base_layout_key = 'c',
                                .modifiers = KITTYKB_MOD_CTRL, .action = KITTYKB_ACTION_PRESS};
     setup(&input, &game);
-    CHECK(pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
-    CHECK(event.action == PLEB_INPUT_QUIT);
+    pleb_input_route route;
+    char prompt[192];
+    const game_mode play[] = {
+        GAME_MODE_WORLD, GAME_MODE_ENCOUNTER, GAME_MODE_DIALOGUE,
+        GAME_MODE_CAMPAIGN, GAME_MODE_CINEMATIC
+    };
+    CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
     key_event.action = KITTYKB_ACTION_RELEASE;
     CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
     key_event = (kittykb_event){.key = 3u, .action = KITTYKB_ACTION_PRESS};
+    CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    key_event.key = 'c';
+    key_event.modifiers = KITTYKB_MOD_CTRL;
+    input.capture = true;
+    CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    CHECK(input.capture);
+    /* A collision must not put the reserved Escape key on Move Up. */
+    input.binding_cursor = PLEB_INPUT_CANCEL;
+    input.binding_column = 0;
+    key_event.key = 'w';
+    key_event.modifiers = 0;
+    CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    CHECK(input.capture && input.bindings[PLEB_INPUT_UP].keyboard[1] == 'w');
+    CHECK(input.bindings[PLEB_INPUT_CANCEL].keyboard[0] == KITTYKB_KEY_ESCAPE);
+    key_event.key = KITTYKB_KEY_ESCAPE;
+    CHECK(!pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    CHECK(!input.capture);
+    key_event.key = 'c';
     CHECK(pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
-    CHECK(event.action == PLEB_INPUT_QUIT);
+    CHECK(event.action == PLEB_INPUT_CHECK);
+    /* An old binding swap could put Escape on a direction. */
+    input.bindings[PLEB_INPUT_CANCEL].keyboard[0] = 'w';
+    input.bindings[PLEB_INPUT_UP].keyboard[1] = KITTYKB_KEY_ESCAPE;
+    key_event.key = KITTYKB_KEY_ESCAPE;
+    CHECK(pleb_input_keyboard_event(&input, &key_event, game.mode, false, &event));
+    CHECK(event.action == PLEB_INPUT_SYSTEM);
+    CHECK(!input.field_keyboard_down[PLEB_INPUT_UP][1]);
+    pleb_input_set_defaults(&input);
+    for (size_t i = 0; i < sizeof play / sizeof play[0]; ++i) {
+        key_event.key = KITTYKB_KEY_ESCAPE;
+        CHECK(pleb_input_keyboard_event(&input, &key_event, play[i], false, &event));
+        CHECK(event.action == PLEB_INPUT_SYSTEM);
+        CHECK(pleb_input_route_event(&input, &event, &route));
+        CHECK(input.overlay_page == PLEB_INPUT_OVERLAY_SYSTEM);
+        key_event.action = KITTYKB_ACTION_REPEAT;
+        CHECK(!pleb_input_keyboard_event(&input, &key_event, play[i], false, &event));
+        key_event.action = KITTYKB_ACTION_PRESS;
+        CHECK(pleb_input_keyboard_event(&input, &key_event, play[i], false, &event));
+        CHECK(event.action == PLEB_INPUT_CANCEL);
+        CHECK(pleb_input_route_event(&input, &event, &route));
+        CHECK(input.overlay_page == PLEB_INPUT_OVERLAY_CLOSED);
+        key_event.key = KITTYKB_KEY_BACKSPACE;
+        CHECK(pleb_input_keyboard_event(&input, &key_event, play[i], false, &event));
+        CHECK(event.action == PLEB_INPUT_CANCEL);
+    }
+    key_event.key = KITTYKB_KEY_ESCAPE;
+    CHECK(pleb_input_keyboard_event(&input, &key_event, GAME_MODE_INVENTORY, false, &event));
+    CHECK(event.action == PLEB_INPUT_CANCEL);
+    CHECK(pleb_input_keyboard_event(&input, &key_event, game.mode, true, &event));
+    CHECK(event.action == PLEB_INPUT_CANCEL);
+    pleb_input_prompt(&input, GAME_MODE_WORLD, false, prompt, sizeof prompt);
+    CHECK(strstr(prompt, "ESC SYSTEM") != NULL);
+    pleb_input_prompt(&input, GAME_MODE_ENCOUNTER, false, prompt, sizeof prompt);
+    CHECK(strstr(prompt, "RUN BKSP") != NULL);
+    input.bindings[PLEB_INPUT_CANCEL].keyboard[1] = 'y';
+    pleb_input_prompt(&input, GAME_MODE_ENCOUNTER, false, prompt, sizeof prompt);
+    CHECK(strstr(prompt, "RUN Y") != NULL);
+    key_event.key = 'y';
+    CHECK(pleb_input_keyboard_event(&input, &key_event, GAME_MODE_ENCOUNTER, false, &event));
+    CHECK(event.action == PLEB_INPUT_CANCEL);
     return true;
 }
 
